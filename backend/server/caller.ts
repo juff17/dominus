@@ -7,6 +7,11 @@ export const CALLER_HEADER = 'dominus-caller'
 
 export const unknownCaller = (detail: string): Problem => new Problem(403, 'unknown-caller', 'This token must name an agent Dominus is watching', detail)
 
+export function neededCaller(scope: string, caller: Agent | null): Agent | null {
+  if (scope === 'propose' && !caller) throw new Problem(403, 'unknown-caller', 'Only an agent does this', 'Only the MCP server’s token names an agent')
+  return caller
+}
+
 export function callerPidOf(header: string | string[] | undefined): number {
   const value = Array.isArray(header) ? header[0] : header
   if (!value || !/^[1-9][0-9]{0,9}$/.test(value.trim())) throw unknownCaller('Send Dominus-Caller: the pid of the agent process this server serves')

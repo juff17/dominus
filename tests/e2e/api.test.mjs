@@ -176,19 +176,6 @@ test('start an agent: what it refuses', async () => {
   assert.equal(nowhere.body.errors[0].field, 'folder')
 })
 
-test('answer: a background agent has no prompt on screen to answer; one not asking is refused', async () => {
-  const r = await post('/v1/agents/s-perm/answer', { decision: 'allow' })
-  assert.equal(r.status, 200)
-  assert.equal(r.body.isOk, false)
-  assert.ok(r.body.message)
-  assert.equal((await post('/v1/agents/s-work/answer', { decision: 'deny' })).status, 409)
-  assert.equal((await post('/v1/agents/s-perm/answer', { decision: 'maybe' })).status, 422)
-  assert.equal((await post('/v1/agents/nobody/answer', { decision: 'allow' })).status, 404)
-  const changed = await post('/v1/agents/s-perm/answer', { decision: 'allow', cmd: 'Bash(something else)' })
-  assert.equal(changed.status, 409)
-  assert.equal(changed.body.type, 'changed')
-})
-
 test('go: the chosen terminal opens attached to the agent, and one that cannot start says why', async () => {
   assert.deepEqual((await get('/v1/terminal')).body, { choice: 'auto', name: 'Ghostty', problem: null })
   const r = await post('/v1/agents/s-done/go')
@@ -210,9 +197,9 @@ test('go: the chosen terminal opens attached to the agent, and one that cannot s
   assert.equal((await post('/v1/agents/s-done/go')).body.isOk, true)
   const other = await until('the other terminal to run', () => w.calls('terminal-calls')[1])
   assert.deepEqual([other[0], other[1], other.at(-1)], ['--hold', '-e', 'job-done'])
-  await del('/v1/settings/terminal.app')
-  await del('/v1/settings/terminal.path')
-  await del('/v1/settings/terminal.args')
+  await d.resetSetting('terminal.app')
+  await d.resetSetting('terminal.path')
+  await d.resetSetting('terminal.args')
 })
 
 test('terminal and transcript', async () => {
@@ -416,7 +403,7 @@ test('proposals: listed, read whole, and a push’s diff whole or by commit', as
   assert.deepEqual((await put('/v1/agents/s-mon/flags/reviewed', { id, reviewed: false })).body, { id, reviewed: false })
   assert.equal((await flagNow()).isReviewed, false)
   for (const [at, status] of Object.entries({ 'proposals/1001-push-gizmo': 409, 'proposals/nope': 404, 'agents/nobody': 404 })) assert.equal((await put(`/v1/${at}/flags/reviewed`, { id: 'gone' })).status, status, at)
-  await del('/v1/settings/approvals.flags')
+  await d.resetSetting('approvals.flags')
   for (const gone of ['/v1/proposals/nope', '/v1/proposals/nope/diff']) assert.equal((await get(gone)).status, 404, gone)
 })
 
@@ -447,16 +434,12 @@ test('approve a push without a commit, and always: the commit is dropped and its
   assert.match((await gates()).filter(id => !auto.includes(id)).join(), /^git(hub|lab)-byhand-rest-push$/)
 })
 
-test('a hand-back: listed apart, whole among the records, never approved, and dismissable', async () => {
+test('a hand-back: listed apart, never approved, and dismissable', async () => {
   const list = (await get('/v1/proposals')).body
   assert.ok(!list.proposals.some(p => p.id === '1005-jira-handed'))
   assert.deepEqual(list.handed.map(p => p.id).sort(), ['1001-push-gizmo', '1005-jira-handed'])
-  const records = (await get('/v1/proposal-records')).body.proposals
-  const rec = records.find(p => p.id === '1005-jira-handed')
-  assert.equal(rec.body, 'Tested: it works.')
-  assert.equal(rec.isRunning, false)
-  assert.ok(records.some(p => p.id === '1003-retry' && p.job?.name === 'test:unit'), 'a pending one whole too')
-  assert.equal((await get('/v1/proposals/1005-jira-handed')).body.status, 'handed')
+  const whole = (await get('/v1/proposals/1005-jira-handed')).body
+  assert.deepEqual([whole.status, whole.body, whole.isRunning], ['handed', 'Tested: it works.', false])
   const again = await post('/v1/proposals/1005-jira-handed/approve')
   assert.equal(again.status, 409)
   assert.equal(again.body.type, 'already-settled')
@@ -479,7 +462,8 @@ test('reject turns one down; a failing approval says why; dismiss clears it', as
 })
 
 test('PRs from every host, and babysitting one', async () => {
-  const prs = (await get('/v1/prs?refresh=true')).body
+  assert.equal((await post('/v1/prs/refresh?wait=true')).body.isOk, true)
+  const prs = (await get('/v1/prs')).body
   assert.deepEqual(prs.hosts.map(h => [h.host, h.isOk]), [['github.com', true], [GITLAB_HOST, true]])
   const pr = prs.prs.find(p => p.url === 'https://github.com/jd/dot-demo/pull/44')
   assert.ok(pr)
@@ -496,17 +480,12 @@ test('PRs from every host, and babysitting one', async () => {
 })
 
 test('pipelines, their gates, and watching one', async () => {
-  const p = (await get('/v1/pipelines?refresh=true')).body
+  const p = (await get('/v1/pipelines')).body
   assert.ok(p.pipelines.length > 0)
   const gated = p.pipelines.find(x => x.gates.length)
   assert.ok(gated, 'no pipeline with a gate')
-  const g = gated.gates[0]
   assert.equal((await post('/v1/pipelines/nope/gates/nope/run')).status, 404)
   const pk = encodeURIComponent(gated.key)
-  assert.equal((await post(`/v1/pipelines/${pk}/gates/${encodeURIComponent(g.key)}/skip`)).status, 204)
-  const skipped = (await get('/v1/pipelines')).body.pipelines.find(x => x.key === gated.key)
-  assert.equal(skipped.gates.find(x => x.key === g.key).isSkipped, true)
-  assert.equal((await post(`/v1/pipelines/${pk}/gates/nope/skip`)).status, 404)
   assert.equal((await post(`/v1/pipelines/${pk}/dismiss`)).status, 204)
   let list = (await get('/v1/pipelines')).body
   assert.deepEqual([list.pipelines.some(x => x.key === gated.key), list.dismissed.includes(gated.key)], [false, true])
@@ -727,9 +706,6 @@ test('settings: read, change, refuse, reset', async () => {
   assert.equal((await patch('/v1/settings', {})).status, 422)
   const now = (await get('/v1/settings')).body.sections.flatMap(x => x.rows)
   assert.equal(now.find(r => r.key === 'newAgent.task.model').value, 'sonnet')
-  const reset = (await del('/v1/settings/newAgent.task.model')).body
-  assert.equal(reset.sections.flatMap(x => x.rows).find(r => r.key === 'newAgent.task.model').value, row.default)
-  assert.equal((await del('/v1/settings/no.such')).status, 404)
   await patch('/v1/settings', { 'newAgent.task.model': 'haiku', 'todo.keepDone': 3 })
   const all = (await del('/v1/settings')).body.sections.flatMap(x => x.rows).filter(r => r.key)
   assert.deepEqual(

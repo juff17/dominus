@@ -96,10 +96,10 @@ export function chatRoutes(ctx: Context, { chat, lists }: ChatWorld = chatWorld(
     }
   }
   const routes = [
-    serve('GET /v1/agents/{agentId}/chat', ({ req, query, answer }) => answer(200, chatPage(need(req.params.agentId), query))),
+    serve('GET /v1/agents/{agentId}/chat', ({ params, query, answer }) => answer(200, chatPage(need(params.agentId), query))),
 
-    serve('POST /v1/agents/{agentId}/chat', async ({ req, body, answer }) => {
-      const a = live(req.params.agentId)
+    serve('POST /v1/agents/{agentId}/chat', async ({ params, body, answer }) => {
+      const a = live(params.agentId)
       const { text, images } = renumber(body.text, body.images ?? [])
       const sent = chat.send(a, [text, imagesLine(images)].filter(Boolean).join('\n\n'), body.denies)
       const how = await does('send', a, sent)
@@ -107,22 +107,22 @@ export function chatRoutes(ctx: Context, { chat, lists }: ChatWorld = chatWorld(
       return answer(200, { ...how, isMenu: r.ok && r.isMenu === true, isTyped: !r.ok && r.isTyped === true })
     }),
 
-    serve('POST /v1/agents/{agentId}/chat/stop', async ({ req, answer }) => {
-      const a = live(req.params.agentId)
+    serve('POST /v1/agents/{agentId}/chat/stop', async ({ params, answer }) => {
+      const a = live(params.agentId)
       if (a.state !== AgentState.Working && a.state !== AgentState.Needs) return answer(200, { isOk: true, message: '' })
       return answer(200, await does('stop turn', a, chat.stop(a)))
     }),
 
-    serve('GET /v1/agents/{agentId}/chat/ask', async ({ req, answer }) => answer(200, { ask: await askOnce(need(req.params.agentId)) })),
+    serve('GET /v1/agents/{agentId}/chat/ask', async ({ params, answer }) => answer(200, { ask: await askOnce(need(params.agentId)) })),
 
-    serve('POST /v1/agents/{agentId}/chat/choose', async ({ req, body, answer }) => {
-      const a = live(req.params.agentId)
+    serve('POST /v1/agents/{agentId}/chat/choose', async ({ params, body, answer }) => {
+      const a = live(params.agentId)
       if (a.state !== AgentState.Needs) throw conflict('not-waiting', t('hub.notes.answerKeys'))
       return answer(200, await does('choose', a, chat.choose(a, body.n, body.id)))
     }),
 
-    serve('POST /v1/agents/{agentId}/chat/answers', async ({ req, body, answer }) => {
-      const a = live(req.params.agentId)
+    serve('POST /v1/agents/{agentId}/chat/answers', async ({ params, body, answer }) => {
+      const a = live(params.agentId)
       const only = body.id.startsWith(SHOWN) ? onlyShown(await chat.screen(a)) : null
       const questions = only ? (only.id === body.id ? [only.question] : []) : (runningTools(feedOf(a)).find(i => i.id === body.id)?.questions ?? [])
       if (a.state !== AgentState.Needs || !questions.length) throw conflict('not-waiting', t('chat.questionGone'))
@@ -131,7 +131,7 @@ export function chatRoutes(ctx: Context, { chat, lists }: ChatWorld = chatWorld(
       return answer(200, await does('answer', a, chat.answer(a, questions, body.answers.map(x => ({ picks: x.picks, other: x.other.replace(/\s+/g, ' ').trim() })), only !== null)))
     }),
 
-    serve('GET /v1/agents/{agentId}/commands', async ({ req, answer }) => answer(200, await lists(need(req.params.agentId)))),
+    serve('GET /v1/agents/{agentId}/commands', async ({ params, answer }) => answer(200, await lists(need(params.agentId)))),
   ]
   return { routes }
 }

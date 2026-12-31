@@ -1,6 +1,8 @@
 import { optionFor } from '../../../../backend/clients/jira/options.ts'
 import { type Draft, FieldKind, type FieldSpec, type TicketFields } from './draft-model.ts'
 
+export const among = <T extends string>(all: readonly T[], one: string): T | undefined => all.find(x => x === one)
+
 export type Option = { value: string; label: string }
 type Value = { id: string; name: string }
 

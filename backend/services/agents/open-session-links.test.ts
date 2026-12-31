@@ -31,7 +31,7 @@ function started(o: Started = {}) {
   const hosts = () => o.hosts ?? []
   let state: AgentdState | null = null
   const { prsOf, listedPrsOf, prOf } = agentPrs({ hosts, openedBy: id => o.opened?.[id] ?? [], reviewedBy: () => [], proposals: () => [] })
-  const snapshot = () => buildSnapshot({ state, proposals: [], steppedAt: 0, revs: () => ({}) }, { prsOf, listedPrsOf, prOf, openersOf: () => [], ticketsOf: () => o.tickets ?? {}, linksOf: id => links.ofAgent(id), closesOf: () => null })
+  const snapshot = () => buildSnapshot({ state, proposals: [], steppedAt: 0 }, { prsOf, listedPrsOf, prOf, openersOf: () => [], ticketsOf: () => o.tickets ?? {}, linksOf: id => links.ofAgent(id), closesOf: () => null })
   const links: OpenSessionLinks = openSessionLinks({ state: () => state, publish: () => {} }, { approved: { linkedTo: () => o.linked ?? [], version: () => '' }, links: () => ({}), hosts, prsOf, snapshot, projects: o.projects ?? root })
   const show = (...agents: Agent[]) => void (state = { at: 1, agents })
   const seen = () => {

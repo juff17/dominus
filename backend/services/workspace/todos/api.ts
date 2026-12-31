@@ -65,6 +65,7 @@ const params = { todoId: 'The todo’s whole id (a prefix is not looked up)' }
 export const TODO_API = {
   'GET /v1/todos': {
     id: 'listTodos', scope: 'read', tag,
+    dependsOn: ['todos'],
     summary: 'The todo list across every repo',
     query: z.object({ done: flag(true).describe('false leaves done ones out') }),
     replies: { 200: { says: 'The todos', schema: z.object({ todos: z.array(Todo), categories: z.array(Category), types: z.array(TaskType) }) } },
@@ -113,5 +114,14 @@ export const TODO_API = {
     body: z.object({ todoIds: z.array(z.string()).min(1), folder: z.string().optional().describe(FOLDER), inWorktree: z.boolean().optional(), model: z.enum(MODEL_IDS).optional() }),
     replies: { 200: RESULT, 202: ACCEPTED },
     refuses: [404, 409],
+  },
+  'GET /v1/repos': {
+    id: 'listRepos', scope: 'read', tag: 'Repos',
+    dependsOn: ['todos'],
+    summary: 'The repos Dominus knows on this machine',
+    description: "The repos the todos are in, and every other git repo in the same parent folders, as dominus-todo repos lists them. The repo pickers read them from here. Each one's repo and root are what changeTodo takes to move a todo there.",
+    replies: {
+      200: { says: 'The repos, by root', schema: z.object({ repos: z.array(z.strictObject({ repo: z.string().describe("The repo's name, its folder's"), root: z.string().describe("The repo's main checkout") })) }) },
+    },
   },
 } as const satisfies Api

@@ -38,7 +38,7 @@ export function useWhileShown<A extends unknown[]>(run: (...a: A) => void): (...
   }
 }
 
-export type Changes = { tell: () => void; useChanges: () => void }
+export type Changes = { tell: () => void; listen: (l: () => void) => Undo; useChanges: () => void }
 export function changes(): Changes {
   let version = 0
   const listeners = new Set<() => void>()
@@ -52,6 +52,7 @@ export function changes(): Changes {
       version++
       for (const l of listeners) l()
     },
+    listen: subscribe,
     useChanges: () => void useSyncExternalStore(subscribe, now),
   }
 }

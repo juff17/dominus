@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks'
-import { type Agent, ago, ask, onlyOne, openAgent, useApi, useLive, useNav, useOnce } from '../api.ts'
+import { type Agent, ago, ask, onlyOne, openAgent, useLive, useNav, useOnce } from '../api.ts'
 import { timeOf } from '../clock.ts'
 import { type Got, actOn, send, useGot } from '../endpoints.ts'
 import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
@@ -27,7 +27,7 @@ export type GroupBy = (typeof GroupBy)[keyof typeof GroupBy]
 export function TodoScreen() {
   const { snapshot } = useLive()
   const { route, lastAgent } = useNav()
-  const { data, error, reload } = useGot('GET /v1/todos')
+  const { data, error } = useGot('GET /v1/todos')
   const [busy, once] = useOnce()
   const [by, setBy] = useState<GroupBy>('category')
   const [text, setText] = useState('')
@@ -35,7 +35,7 @@ export function TodoScreen() {
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [where, setWhere] = useState<TodoPlace | null>(null)
   const [filing, addOnce] = useOnce()
-  const settings = useApi<{ sections: { rows: { key?: string; value?: unknown }[] }[] }>('/v1/settings')
+  const settings = useGot('GET /v1/settings')
   const handoffWhere = settings.data?.sections.flatMap(x => x.rows).find(r => r.key === 'todo.handoff.branch')?.value === 'branch' ? 'branch' : 'worktree'
   const [showDone, setShowDone] = useState(false)
   const [form, setForm] = useState<'add' | Editable | null>(null)
@@ -200,7 +200,6 @@ export function TodoScreen() {
           categories={data.categories}
           types={data.types}
           close={() => setForm(null)}
-          saved={reload}
           {...(form === 'add'
             ? {
                 add: {

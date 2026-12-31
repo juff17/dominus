@@ -1,4 +1,5 @@
 import { ShownKind, type TicketField } from '../../../../backend/clients/jira/ticket-field.ts'
+import type { TicketEnded, TicketPr } from '../../../../backend/services/tickets/api.ts'
 import type { Mark } from '../marks.ts'
 import { Tone } from '../states.ts'
 import { ROLE_NAME, Role } from './ticket-model.ts'
@@ -7,24 +8,7 @@ const PipeState = { Passed: 'passed', Failed: 'failed', Running: 'running', Pend
 type PipeState = (typeof PipeState)[keyof typeof PipeState]
 export const PrState = { Open: 'open', Merged: 'merged', Closed: 'closed' } as const
 export type PrState = (typeof PrState)[keyof typeof PrState]
-export type TicketPr = {
-  url: string
-  ref: string
-  repo: string
-  title: string
-  state: PrState
-  at: number
-  isDraft: boolean
-  isLive: boolean
-  pipeline: { state: PipeState; job: string; done: number; total: number } | null
-  reviews: { approvedBy: string[]; required: number; changes: boolean } | null
-  behind: number | null
-  hasConflict: boolean
-  monitors: { key: string; kind: string; state: string }[]
-}
-const How = { Finished: 'finished', Closed: 'closed', Failed: 'failed' } as const
-type How = (typeof How)[keyof typeof How]
-export type Ended = { id: string; how: How; at: number; branch: string; hasFolder: boolean }
+export type Ended = TicketEnded
 export type Line = { text: string; tone: Tone; role?: Role; icon?: string }
 
 export function approvals(r: NonNullable<TicketPr['reviews']>): string {
@@ -86,17 +70,6 @@ export function branchText(pr: TicketPr): Line {
 }
 
 export const MONITOR_NAME: Record<string, string> = { pr: 'PR babysit', pipe: 'Pipeline watch', logs: 'Log watcher' }
-
-export type TicketDetails = {
-  description: string
-  components: string[]
-  labels: string[]
-  reporter: string
-  fields: TicketField[]
-  links: { how: string; key: string; type: string; typeIcon?: string; title: string; url: string; status: string; isDone: boolean }[]
-  comments: { id: string; by: string; at: number; body: string }[] | null
-  commentCount: number
-}
 
 export function fieldDate(f: Pick<TicketField, 'kind' | 'value'>, locale?: string): string {
   const at = new Date(f.kind === ShownKind.Date ? `${f.value}T00:00` : f.value)

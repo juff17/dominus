@@ -1,12 +1,9 @@
-type Variable = { name: string; isSecret: boolean; value?: string }
-export type Environment = { id: string; name: string; instructions: string; variables: Variable[] }
+import type { Environment, EnvironmentInput, Environments } from '../../../../backend/services/settings/api.ts'
+
 const Store = { Keyring: 'keyring', File: 'file' } as const
-type Store = (typeof Store)[keyof typeof Store]
-export type Environments = { environments: Environment[]; store: Store; hasKeyring: boolean }
 
 export type DraftVariable = { key: number; name: string; from: string; isSecret: boolean; isSaved: boolean; value: string | null }
 export type Draft = { key: number; id: string | null; name: string; instructions: string; variables: DraftVariable[] }
-export type Body = { name: string; instructions: string; variables: { name: string; isSecret: boolean; value?: string; from?: string }[] }
 
 const SECRET_NAME = /PASS|TOKEN|SECRET|KEY|CREDENTIAL|PRIVATE/i
 
@@ -30,7 +27,7 @@ export function flipped(v: DraftVariable): DraftVariable {
 
 const isBlank = (v: DraftVariable): boolean => !v.name.trim() && !v.value && !v.isSaved
 
-export const bodyOf = (d: Draft): Body => ({
+export const bodyOf = (d: Draft): EnvironmentInput => ({
   name: d.name.trim(),
   instructions: d.instructions.trim(),
   variables: d.variables
@@ -55,7 +52,7 @@ export type Quick = { name: string; url: string; username: string; password: str
 
 const withScheme = (url: string): string => (!url || /^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? url : `${/^(localhost|127\.|\[::1\])/i.test(url) ? 'http' : 'https'}://${url}`)
 
-export function quickBody(q: Quick): Body {
+export function quickBody(q: Quick): EnvironmentInput {
   const variables = [
     { name: 'URL', isSecret: false, value: withScheme(q.url.trim()) },
     { name: 'USERNAME', isSecret: false, value: q.username.trim() },

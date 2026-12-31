@@ -6,17 +6,18 @@ import { type Report, changedAt } from '../services/logs/reports.ts'
 import { cut, fenced, lineText, unfenced, when, zone } from '../services/logs/say.ts'
 import type { LineGroup } from '../services/logs/search.ts'
 import { type Choices, Tone } from '../services/logs/types.ts'
-import { type Args, type Op, type Tool, type ToolContext, type ToolResult, enc, obj, prop, reply, some } from './tool-kit.ts'
+import { op, sent } from './ops.ts'
+import { type Args, type Op, type Tool, type ToolContext, type ToolResult, enc, obj, prop, reply } from './tool-kit.ts'
 
 const OPS = {
-  searchLogs: { id: 'searchLogs', method: 'GET', path: '/v1/logs/search' },
-  getLogStatus: { id: 'getLogStatus', method: 'GET', path: '/v1/logs/status' },
-  changeLogComment: { id: 'changeLogComment', method: 'PATCH', path: '/v1/logs/comments/{commentId}' },
-  updateWatcher: { id: 'updateWatcher', method: 'PATCH', path: '/v1/watchers/{watcherId}' },
-  createReport: { id: 'createReport', method: 'POST', path: '/v1/reports' },
-  updateReport: { id: 'updateReport', method: 'POST', path: '/v1/reports/{reportId}/updates' },
-  listReports: { id: 'listReports', method: 'GET', path: '/v1/reports' },
-} as const satisfies Record<string, Op>
+  searchLogs: op('GET /v1/logs/search', 'searchLogs'),
+  getLogStatus: op('GET /v1/logs/status', 'getLogStatus'),
+  changeLogComment: op('PATCH /v1/logs/comments/{commentId}', 'changeLogComment'),
+  updateWatcher: op('PATCH /v1/watchers/{watcherId}', 'updateWatcher'),
+  createReport: op('POST /v1/reports', 'createReport'),
+  updateReport: op('POST /v1/reports/{reportId}/updates', 'updateReport'),
+  listReports: op('GET /v1/reports', 'listReports'),
+}
 
 const PLACE = 'where the logs are, as a path such as prod-1/petstore/upload-worker (context, namespace, workload, then a pod and a container) or local/petstore/api (Docker: project, service)'
 const ASKED_MOST = 50
@@ -144,7 +145,7 @@ export const LOG_TOOLS: readonly Tool[] = [
     }),
     OPS.updateWatcher,
     async (a, cx) =>
-      tell<{ name: string; reads: string[]; wakeSays: string[]; quietAbout: string }>(await cx.api.call('PATCH', '/v1/watchers/me', some(a, ['name', 'reads', 'wakeOn', 'quietAbout', 'doing'])), OPS.updateWatcher, w =>
+      tell<{ name: string; reads: string[]; wakeSays: string[]; quietAbout: string }>(await cx.api.call('PATCH', '/v1/watchers/me', sent('PATCH /v1/watchers/{watcherId}', a, ['name', 'reads', 'wakeOn', 'quietAbout', 'doing'])), OPS.updateWatcher, w =>
         [`Your watch: ${w.name}`, `Reads: ${w.reads.join(', ') || 'nothing yet'}`, `Wakes you on: ${w.wakeSays.join('; ')}`, `Quiet about: ${w.quietAbout || 'nothing said'}`].join('\n'),
       ),
   ),
@@ -164,7 +165,7 @@ export const LOG_TOOLS: readonly Tool[] = [
       ['kind', 'title', 'why'],
     ),
     OPS.createReport,
-    async (a, cx) => tell<Report>(await cx.api.call('POST', OPS.createReport.path, some(a, ['kind', 'title', 'why', 'next', 'lines', 'services', 'sameAs'])), OPS.createReport, r => `Reported as ${r.id}${r.sameAs ? `, on the same card as ${r.sameAs}` : ''}.`),
+    async (a, cx) => tell<Report>(await cx.api.call('POST', OPS.createReport.path, sent('POST /v1/reports', a, ['kind', 'title', 'why', 'next', 'lines', 'services', 'sameAs'])), OPS.createReport, r => `Reported as ${r.id}${r.sameAs ? `, on the same card as ${r.sameAs}` : ''}.`),
   ),
   tool(
     'update_report',
@@ -183,7 +184,7 @@ export const LOG_TOOLS: readonly Tool[] = [
       ['id', 'news'],
     ),
     OPS.updateReport,
-    async (a, cx) => tell<Report>(await cx.api.call('POST', `/v1/reports/${enc(String(a.id))}/updates`, some(a, ['news', 'kind', 'title', 'why', 'next', 'lines', 'services'])), OPS.updateReport, r => `Updated ${r.id}.`),
+    async (a, cx) => tell<Report>(await cx.api.call('POST', `/v1/reports/${enc(String(a.id))}/updates`, sent('POST /v1/reports/{reportId}/updates', a, ['news', 'kind', 'title', 'why', 'next', 'lines', 'services'])), OPS.updateReport, r => `Updated ${r.id}.`),
   ),
   tool(
     'list_reports',

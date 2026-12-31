@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { Screen, act, ask, call, enc, go, messageOf, say, useApi, useNav } from '../api.ts'
+import { Screen, ask, go, messageOf, say, useNav } from '../api.ts'
+import type { SettingsRow } from '../../../../backend/services/settings/api.ts'
+import { actOn, send, useGot } from '../endpoints.ts'
 import { useAdjust } from '../effects.ts'
 import { Banner, Check, RemoveButton, Row } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
@@ -17,38 +19,10 @@ import { SpeechModelRow } from './speechmodel.tsx'
 import { FieldDefaultsSetting, TeamSetting } from './choicepick.tsx'
 import { Button, IconButton } from '../button.tsx'
 
-type Choice = { value: string; label: string }
 const Look = { Radio: 'radio', Menu: 'menu' } as const
 type Look = (typeof Look)[keyof typeof Look]
-type Item = {
-  key?: string
-  head?: string
-  label?: string
-  sub?: string
-  note?: string
-  type?: 'bool' | 'choice' | 'number' | 'text' | 'file' | 'list' | 'hosts' | 'flags' | 'order' | 'prompt' | 'skill' | string
-  choices?: Choice[]
-  look?: Look
-  min?: number
-  step?: number
-  max?: number
-  unit?: string
-  empty?: string
-  dir?: boolean
-  exec?: boolean
-  default?: unknown
-  value?: unknown
-  prompt?: string
-  login?: string
-  picker?: string
-  hidden?: boolean
-  none?: boolean
-  keep?: string[]
-  when?: string
-  warn?: string
-}
-type View = { sections: { id: string; group?: string; name: string; where: string; rows: Item[] }[] }
-type Prompt = { id: string; path: string; body: string; default: string; custom: boolean }
+type Item = SettingsRow
+type Choice = NonNullable<Item['choices']>[number]
 
 const PROMPT_NAME: Record<string, string> = { general: 'Your instructions for every agent', flags: 'What needs a person', task: 'Your instructions', 'todo-handoff': 'Your instructions for a todo', ticket: 'Your instructions for a ticket', review: 'Your instructions for a reviewer', logs: 'Your instructions for the logs chat' }
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
@@ -57,7 +31,7 @@ const withoutBareHeads = (rows: Item[]): Item[] => rows.filter((r, i) => !r.head
 
 export function Settings() {
   const { route } = useNav()
-  const { data, error, reload } = useApi<View>('/v1/settings')
+  const { data, error } = useGot('GET /v1/settings')
   const [q, setQ] = useState('')
   const [closed, setClosed] = useState<Record<string, boolean>>({})
   if (!data) return error ? <ReadError what="the settings" why={error} /> : <Empty>Reading the settings…</Empty>
@@ -67,16 +41,13 @@ export function Settings() {
   const shown = (r: Item) => !r.hidden && (!r.when || values.get(r.when) !== false)
   const hits = ql ? data.sections.flatMap(s => s.rows.filter(r => r.key && shown(r) && `${r.label} ${r.sub} ${r.key}`.toLowerCase().includes(ql)).map(r => ({ s, r }))) : []
   const change = async (key: string, value: unknown): Promise<boolean> => {
-    const reply = await call('PATCH', '/v1/settings', { [key]: value })
-    const res = messageOf(reply)
+    const res = messageOf(await send('PATCH /v1/settings', {}, { [key]: value }))
     if (!res.isOk) say(res)
-    reload()
     return res.isOk
   }
   const resetAll = async () => {
     if (!(await ask('Put every setting back to its default? Your instructions and your rules in Automations are kept.', 'Reset all', true))) return
-    await act('DELETE', '/v1/settings')
-    reload()
+    await actOn('DELETE /v1/settings')
   }
   return (
     <div class="page">
@@ -128,7 +99,7 @@ export function Settings() {
               ) : r.login === 'jira' ? (
                 <JiraLoginRow key="jira-login" label={r.label ?? 'Jira login'} sub={r.sub ?? ''} />
               ) : r.picker === 'board' ? (
-                <BoardRow key="board" label={r.label ?? 'Board'} sub={r.sub ?? ''} id={String(values.get('jira.board') ?? '')} name={String(values.get('jira.boardName') ?? '')} reload={reload} />
+                <BoardRow key="board" label={r.label ?? 'Board'} sub={r.sub ?? ''} id={String(values.get('jira.board') ?? '')} name={String(values.get('jira.boardName') ?? '')} />
               ) : r.picker === 'speechModel' ? (
                 <SpeechModelRow key="speech-model" label={r.label ?? 'Speech model'} sub={r.sub ?? ''} />
               ) : r.picker === 'environments' ? (
@@ -292,7 +263,7 @@ function ListControl({ r, label, change }: { r: Item; label: string; change: (v:
   )
 }
 
-function BoardRow({ label, sub, id, name, reload }: { label: string; sub: string; id: string; name: string; reload: () => void }) {
+function BoardRow({ label, sub, id, name }: { label: string; sub: string; id: string; name: string }) {
   const [picking, setPicking] = useState(false)
   useEffect(() => void loadBoards(), [])
   return (
@@ -301,29 +272,27 @@ function BoardRow({ label, sub, id, name, reload }: { label: string; sub: string
       <Button onClick={() => setPicking(true)}>
         Choose a board
       </Button>
-      {picking && <BoardPicker close={() => (setPicking(false), reload())} />}
+      {picking && <BoardPicker close={() => setPicking(false)} />}
     </SettingRow>
   )
 }
 
 function PromptRow({ id, label }: { id: string; label: string }) {
-  const { data, error, reload } = useApi<{ prompts: Prompt[] }>('/v1/prompts')
+  const { data, error } = useGot('GET /v1/prompts')
   const p = data?.prompts.find(x => x.id === id)
   const [body, setBody] = useState(p?.body ?? '')
   useAdjust(() => setBody(p?.body ?? ''), [p?.body])
   const save = async () => {
     if (!p || body === p.body) return
-    const res = messageOf(await call('PUT', `/v1/prompts/${enc(id)}`, { body }))
+    const res = messageOf(await send('PUT /v1/prompts/{promptId}', { promptId: id }, { body }))
     if (!res.isOk) {
       say(res)
       setBody(p.body)
     }
-    reload()
   }
   const reset = async () => {
-    const res = messageOf(await call('DELETE', `/v1/prompts/${enc(id)}`))
+    const res = messageOf(await send('DELETE /v1/prompts/{promptId}', { promptId: id }))
     if (!res.isOk) say(res)
-    reload()
   }
   const where = p ? p.custom ? <span class="mono">{p.path}</span> : 'Using the default.' : error ? '' : 'Reading your instructions…'
   const resetButton = p?.custom && (

@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { refWord } from '../../../../backend/core/pr-label.ts'
-import { type Agent, type AgentPr, D, MonitorState, type PastMonitor, type ProposalSummary, Screen, ago, go, openAgent, opened, stopMonitor, useApi, useLive } from '../api.ts'
+import { type Agent, type AgentPr, D, MonitorState, type PastMonitor, type ProposalSummary, Screen, ago, go, openAgent, opened, stopMonitor, useLive } from '../api.ts'
+import { useGot } from '../endpoints.ts'
 import { Badge, Ink, Row } from '../parts.tsx'
 import { STATE, Tone } from '../states.ts'
 import { Glyph, ICON, Icon, Marked } from '../icons.tsx'
@@ -9,7 +10,7 @@ import { lookOfApproval } from './approval-look.ts'
 import { nameOf } from './board.tsx'
 import { type Facts, type Member, type PrNode, type Waits, factsOf, isWatching, liveMonitors, memberLabel, memberState, placeWaits, rowKey, treeOf, watchOf } from './family-model.ts'
 import { approvalKey, rowText } from './monitor-approvals-model.ts'
-import type { Pr, PrList } from './monitors.tsx'
+import type { Pr } from '../../../../backend/services/monitors/api.ts'
 import { RUN_LOOK } from './running-model.ts'
 import { PR_STATE } from './ticket-pr.tsx'
 import { type TicketOf, openLink, useTicketOf } from './worklinks.ts'
@@ -18,7 +19,7 @@ import { Button, IconButton } from '../button.tsx'
 export const openSession = (id: string, agent: Agent | undefined): void => void (agent ? openAgent(agent) : go({ screen: Screen.Session, agentId: id }))
 
 export function useFacts(): (url: string) => { facts: Facts; pipeline: Pr['pipeline'] } | null {
-  const prs = useApi<PrList>('/v1/prs').data?.prs
+  const prs = useGot('GET /v1/prs').data?.prs
   return url => {
     const pr = prs?.find(p => p.url === url)
     return pr ? { facts: factsOf(pr), pipeline: pr.pipeline } : null
@@ -179,7 +180,7 @@ export function WorkTree({ id, agent, tickets, prs, ended }: { id: string; agent
   const { snapshot } = useLive()
   const facts = useFacts()
   const ticketOf = useTicketOf()
-  const board = useApi<{ tickets?: { key: string; title: string }[] }>('/v1/tickets').data?.tickets
+  const board = useGot('GET /v1/tickets').data?.tickets
   const tree = treeOf(id, { tickets, prs }, snapshot?.families ?? [], snapshot?.agents ?? [])
   const isWatcher = [...tree.prs, ...tree.tickets.flatMap(t => t.prs)].some(n => n.agents.some(m => m.id === id && isWatching(m)))
   const shown = agent && isWatcher ? watchOf(agent)?.key : undefined

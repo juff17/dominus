@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type Work, groupWork, namesOf, orderOf } from './worknames.ts'
+import type { Work } from '../../../backend/services/approvals/api.ts'
+import { groupWork, namesOf, orderOf } from './worknames.ts'
 
 const work = (w: Partial<Work>): Work => ({ repo: 'dominus', forge: 'github', mr: null, ticket: '', branch: '', base: '', worktree: '', agent: '', ...w })
 const mr42 = { ref: '#42', title: 'Clearer approval names', url: 'https://github.com/o/dominus/pull/42' }

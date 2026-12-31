@@ -5,17 +5,20 @@ import { BY_KEY, SECTIONS, type SettingKey, type SettingRow } from '../../settin
 import { PROMPTS as PROMPT_IDS, type PromptFile, fileOf, resetPrompt, savePrompt, viewOf } from '../../settings/prompts.ts'
 import { problemWith } from '../../settings/apps.ts'
 import { terminalOf } from '../../settings/terminal.ts'
-import { load, parseHosts, parseList, reset, resetAll, setMany, settingsFile, valid } from '../../settings/settings.ts'
+import { load, parseHosts, parseList, resetAll, setMany, settingsFile, valid } from '../../settings/settings.ts'
 import { fileVersion } from '../../core/versions.ts'
 import { type InstalledSkill, installedSkills } from '../../core/skills.ts'
 import { RowType, skillChoices } from '../../settings/rows.ts'
 import type { Context } from '../../server/context.ts'
-import { invalid, notFound, objectBody, ok, route, str } from '../../server/http.ts'
-import { RouteScope } from '../../server/auth.ts'
+import { invalid, notFound } from '../../server/http.ts'
+import { serving } from '../../server/serve.ts'
+import { SETTINGS_API, type SettingsRow } from './api.ts'
 import { type Part, resource } from '../../server/module.ts'
 
+const serve = serving(SETTINGS_API)
+
 function rowView(r: object, values: Record<string, unknown>, skills: () => InstalledSkill[]) {
-  const out: Record<string, unknown> = {}
+  const out: SettingsRow = {}
   for (const [k, v] of Object.entries(r)) out[k] = v instanceof RegExp ? v.source : v
   if ('key' in r && typeof r.key === 'string') out.value = values[r.key]
   const s = BY_KEY.get(String(out.key))
@@ -65,58 +68,47 @@ function promptOf(id: string): PromptFile {
 
 export function settingsRoutes(ctx: Context): Part {
   const resources = [
-    resource('/v1/settings', () => fileVersion(settingsFile())),
-    resource('/v1/terminal', () => fileVersion(settingsFile())),
-    resource('/v1/prompts', () => PROMPT_IDS.map(id => fileVersion(fileOf(id)))),
+    resource('settings', () => fileVersion(settingsFile())),
+    resource('prompts', () => PROMPT_IDS.map(id => fileVersion(fileOf(id)))),
   ]
   const routes = [
-    route('GET', '/v1/settings', RouteScope.Read, () => ok(settingsView())),
+    serve('GET /v1/settings', ({ answer }) => answer(200, settingsView())),
 
-    route('GET', '/v1/terminal', RouteScope.Read, () => {
+    serve('GET /v1/terminal', ({ answer }) => {
       const term = terminalOf(load())
-      return ok({ choice: term.choice, name: term.name, problem: term.problem })
+      return answer(200, { choice: term.choice, name: term.name, problem: term.problem })
     }),
 
-    route('PATCH', '/v1/settings', RouteScope.Admin, async req => {
-      const o = objectBody(await req.body())
+    serve('PATCH /v1/settings', ({ body, answer }) => {
+      const o = { ...body }
       if (!Object.keys(o).length) throw invalid('body', 'name at least one setting')
       const rows = check(o)
       const patch = Object.fromEntries(rows.map(r => [r.key, o[r.key]]))
       setMany(patch as Partial<Record<SettingKey, never>>)
       ctx.log.info('settings changed', { keys: Object.keys(patch), values: plainValues(patch) })
-      return ok(settingsView())
+      return answer(200, settingsView())
     }),
 
-    route('DELETE', '/v1/settings', RouteScope.Admin, () => {
+    serve('DELETE /v1/settings', ({ answer }) => {
       resetAll()
       ctx.log.info('settings reset', {})
-      return ok(settingsView())
+      return answer(200, settingsView())
     }),
 
-    route('DELETE', '/v1/settings/{key}', RouteScope.Admin, req => {
-      const key = req.params.key
-      const r = BY_KEY.get(key)
-      if (!r || r.type === RowType.Data) throw notFound(t('desktop.api.noSetting', { key }))
-      reset(key as SettingKey)
-      ctx.log.info('setting reset', { key })
-      return ok(settingsView())
-    }),
+    serve('GET /v1/prompts', ({ answer }) => answer(200, { prompts: PROMPT_IDS.map(viewOf) })),
 
-    route('GET', '/v1/prompts', RouteScope.Read, () => ok({ prompts: PROMPT_IDS.map(viewOf) })),
-
-    route('PUT', '/v1/prompts/{promptId}', RouteScope.Admin, async req => {
-      const id = promptOf(req.params.promptId)
-      const body = str(objectBody(await req.body()), 'body', { required: true, empty: true }) ?? ''
+    serve('PUT /v1/prompts/{promptId}', ({ params, body: { body }, answer }) => {
+      const id = promptOf(params.promptId)
       const view = savePrompt(id, body)
       ctx.log.info('prompt saved', { id, chars: body.length, custom: view.custom })
-      return ok(view)
+      return answer(200, view)
     }),
 
-    route('DELETE', '/v1/prompts/{promptId}', RouteScope.Admin, req => {
-      const id = promptOf(req.params.promptId)
+    serve('DELETE /v1/prompts/{promptId}', ({ params, answer }) => {
+      const id = promptOf(params.promptId)
       const view = resetPrompt(id)
       ctx.log.info('prompt reset', { id })
-      return ok(view)
+      return answer(200, view)
     }),
   ]
   return { routes, resources }

@@ -41,6 +41,7 @@ const params = { agentId: 'The agent’s session id' }
 export const CHAT_API = {
   'GET /v1/agents/{agentId}/chat': {
     id: 'getChat', scope: 'read', tag, params,
+    dependsOn: [],
     summary: 'The conversation with its tool calls, and what changed in it since',
     query: z.object({
       since: z.string().optional().describe('The version of the page before. Only what changed since is sent, unless isWhole says otherwise'),
@@ -78,6 +79,7 @@ export const CHAT_API = {
   },
   'GET /v1/agents/{agentId}/chat/ask': {
     id: 'getChatAsk', scope: 'read', tag, params,
+    dependsOn: [],
     summary: 'The permission prompt or question the agent waits on',
     replies: { 200: { says: 'What it asks, or null when it asks nothing', schema: z.object({ ask: Ask.nullable() }) } },
     refuses: [404],
@@ -101,6 +103,7 @@ export const CHAT_API = {
   },
   'GET /v1/agents/{agentId}/commands': {
     id: 'listCommands', scope: 'read', tag, params,
+    dependsOn: [],
     summary: 'The skills and commands that / offers in the agent’s folder',
     replies: { 200: { says: 'The commands, in the agent’s own order', schema: CommandList } },
     refuses: [404],

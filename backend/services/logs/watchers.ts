@@ -8,11 +8,12 @@ import { watcherAgain, watcherPrompt, watcherTakeOver } from '../../core/prompts
 import type { LogHub } from './hub.ts'
 import { LogProblem } from './world.ts'
 import { PlaceError, isReadable, parsePlace, sayPath, textOf } from '../../core/log-place.ts'
-import { type Report, type ReportBook, ReportState, changedAt } from './reports.ts'
+import { type Report, type ReportBook, changedAt } from './reports.ts'
 import { fenced, lineText, when, zone } from './say.ts'
 import { type Collection, DAY, centerDir, collection, linesOf } from './store.ts'
 import { type Mood, type Seen, moodOf, sayOf } from './watcher-view.ts'
-import { Ending, MOST_READS, type Marks, RuleError, type Timing, type WakeEvent, type WakeRule, Watch, readMarks, readRules, sayRule } from './wake.ts'
+import { Ending, type Marks, RuleError, type Timing, type WakeEvent, type WakeRule, Watch, readMarks, readRules, sayRule } from './wake.ts'
+import { ReportState, WATCHER_LIMITS as LIMITS } from './words.ts'
 
 export const WatcherState = { Running: 'running', Stopped: 'stopped', Failed: 'failed' } as const
 export type WatcherState = (typeof WatcherState)[keyof typeof WatcherState]
@@ -40,7 +41,6 @@ export type Watcher = {
   resumes: number[]
 }
 
-export const LIMITS = { prompt: 4000, name: 40, quietAbout: 160, doing: 80 } as const
 const KEPT_MS = 30 * DAY
 const STARTING_MS = 90_000
 const GONE_MS = 20_000
@@ -284,7 +284,7 @@ export function watcherService(w: WatcherWorld) {
   }
 
   async function checkReads(reads: readonly string[]): Promise<string[]> {
-    if (!reads.length || reads.length > MOST_READS) throw new RuleError('reads', `Give 1 to ${MOST_READS} places`)
+    if (!reads.length || reads.length > LIMITS.reads) throw new RuleError('reads', `Give 1 to ${LIMITS.reads} places`)
     const places = [...new Set(reads)].map(text => {
       try {
         return parsePlace(text)

@@ -19,7 +19,7 @@ type Environment = { id: string; name: string; instructions: string; variables: 
 
 type EnvironmentView = { id: string; name: string; instructions: string; variables: ({ name: string; value: string; isSecret: false } | { name: string; isSecret: true })[] }
 type EnvironmentsView = { environments: EnvironmentView[]; store: Store; hasKeyring: boolean }
-export type VariableInput = { name: string; value?: string; isSecret: boolean; from?: string }
+type VariableInput = { name: string; value?: string; isSecret: boolean; from?: string }
 export type EnvironmentInput = { name: string; instructions: string; variables: VariableInput[] }
 type Value = { name: string; value: string; isSecret: boolean }
 type FilledEnvironment = { id: string; name: string; instructions: string; values: Value[] }

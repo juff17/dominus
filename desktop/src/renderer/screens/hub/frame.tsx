@@ -1,7 +1,7 @@
 import { Component, type ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Widget, type WidgetKind, defaultOption, listRows } from '../../../../../backend/services/workspace/hub/layout.ts'
-import { D, ago, useApi } from '../../api.ts'
+import { D, ago, type useApi } from '../../api.ts'
 import { Ink, Pill } from '../../parts.tsx'
 import { Tone } from '../../states.ts'
 import { ICON, Icon } from '../../icons.tsx'
@@ -207,11 +207,11 @@ export function List<T>({ px, rows, items, cols, keyOf, label, open, isOn }: { p
 
 export const short = (ms: number | null | undefined): string => ago(ms).split(' ')[0] ?? ''
 
-export type Read<T> = { data: T | null; error: string | null; notApplicable: string | null; isLoading: boolean; reload: () => void; okAt: number }
+type Found<T> = ReturnType<typeof useApi<T>>
+export type Read<T> = Found<T> & { okAt: number }
 const RETRY_MS = 30_000
 
-export function useRead<T>(path: string | null, deps: unknown[] = []): Read<T> {
-  const r = useApi<T>(path, deps)
+export function useRead<T>(r: Found<T>): Read<T> {
   const okAt = useRef(0)
   useEffect(() => {
     if (r.data && !r.error) okAt.current = Date.now()

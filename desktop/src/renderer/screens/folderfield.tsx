@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { enc, useApi } from '../api.ts'
+import { type Got, useGotIf } from '../endpoints.ts'
 import { useAdjust } from '../effects.ts'
 import { bare, matching, startedOver, typedPath, under, upFrom } from '../folderpath.ts'
 import { Tag } from '../parts.tsx'
@@ -7,9 +7,8 @@ import { Tone } from '../states.ts'
 import { Chevron, ICON, Icon } from '../icons.tsx'
 import { Empty, Hit } from '../ui.tsx'
 
-type Folder = { name: string; isRepoRoot: boolean; hasFolders: boolean }
-type Inside = { path: string; exists: boolean; isReadable: boolean; folders: Folder[]; files?: { name: string }[] }
-type Entry = Folder & { isFile: boolean }
+type Inside = Got<'GET /v1/folders/inside'>
+type Entry = Inside['folders'][number] & { isFile: boolean }
 export type Files = 'any' | 'exec'
 const SHOWN = 200
 const PANEL_GAP = 4
@@ -36,7 +35,7 @@ export function FolderField({ label, value, onChange, onDone, placeholder, files
   if (text === null) latest.current = value
   const isOpen = text !== null
   const { dir, q } = typedPath(text ?? '')
-  const { data, error } = useApi<Inside>(isOpen ? `/v1/folders/inside?path=${enc(dir)}${files ? `&files=${files}` : ''}` : null)
+  const { data, error } = useGotIf(isOpen, 'GET /v1/folders/inside', { path: dir, files })
   const all = matching(entries(data), q)
   const hits = all.slice(0, SHOWN)
   const picked = hits[at ?? (q ? 0 : -1)]

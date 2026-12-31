@@ -26,8 +26,8 @@ const call = async (method, path, body) => {
 const get = path => call('GET', path)
 
 test('a pipeline’s jobs: what each can do, its log, and retry and cancel', async () => {
-  assert.equal((await d.call('GET', '/v1/prs?refresh=true')).status, 200)
-  const { pipelines } = (await get('/v1/pipelines?refresh=true')).body
+  assert.equal((await d.call('POST', '/v1/prs/refresh?wait=true')).status, 200)
+  const { pipelines } = (await get('/v1/pipelines')).body
   const at = number => `/v1/pipelines/${encodeURIComponent(pipelines.find(x => x.forge === 'gl' && x.number === number).key)}`
   const tagged = (await get(`${at(4512)}/jobs`)).body
   assert.deepEqual(tagged.jobs.map(j => [j.name, j.can]), [['build', 'again'], ['test', 'again'], ['scan', 'again'], ['deploy:prod-1', 'run'], ['deploy:prod-2', 'run'], ['notify', null]])
@@ -42,7 +42,7 @@ test('a pipeline’s jobs: what each can do, its log, and retry and cancel', asy
   const retried = await act(`${at(4512)}/jobs/9000/retry`)
   assert.deepEqual([retried.isOk, retried.message], [true, 'Retried scan'])
   assert.equal(posted().at(-1), 'projects/platform%2Fapi/jobs/9000/retry')
-  assert.equal((await get('/v1/proposal-records')).body.proposals.some(p => p.job?.name === 'scan'), false, 'your own retry leaves nothing in Approvals')
+  assert.equal(JSON.stringify((await get('/v1/proposals')).body).includes('scan'), false, 'your own retry leaves nothing in Approvals')
   const before = posted().length
   assert.match((await act(`${at(4512)}/jobs/9003/retry`)).message, /notify changed since it was shown/)
   assert.match((await act(`${at(4512)}/retry`)).message, /changed since it was shown/)
@@ -108,12 +108,11 @@ test('run a gate: the forge is told to run that job, and a gate that is gone is 
   assert.deepEqual(sent().slice(before.length), [`projects/platform%2Fapi/jobs/${gate.id}/play`])
 })
 
-test('a PR that is already watched isn’t watched twice, and a refresh that isn’t true or false is refused', async () => {
+test('a PR that is already watched isn’t watched twice', async () => {
   const watched = (await get('/v1/prs')).body.prs.find(p => p.monitorKey)
   const starts = () => w.calls('claude-calls').filter(c => c.args[0] === '--session-id').length
   const before = starts()
   const r = await call('POST', '/v1/monitors/pr', { prUrls: [watched.url] })
   assert.deepEqual([r.status, r.body.type], [409, 'watched'])
   assert.equal(starts(), before)
-  assert.equal((await get('/v1/pipelines?refresh=1')).status, 422)
 })

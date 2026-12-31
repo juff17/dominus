@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type Environment, addressOf, afterSave, blankVariable, bodyOf, draftOf, flipped, isChanged, keptIn, matching, quickBody, renamed, secretsOf } from './environment-model.ts'
+import type { Environment } from '../../../../backend/services/settings/api.ts'
+import { addressOf, afterSave, blankVariable, bodyOf, draftOf, flipped, isChanged, keptIn, matching, quickBody, renamed, secretsOf } from './environment-model.ts'
 import { QA_URL } from '../../../../tests/fixtures/names.ts'
 
 const QA: Environment = {

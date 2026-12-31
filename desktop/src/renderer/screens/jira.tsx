@@ -1,6 +1,8 @@
 import { useState } from 'preact/hooks'
 import { JIRA_CLASSIC, JIRA_SCOPES, JIRA_TOKEN_PAGE } from '../../../../backend/settings/scopes.ts'
-import { D, ask, call, messageOf, opened, say, useApi } from '../api.ts'
+import { D, ask, messageOf, opened, say } from '../api.ts'
+import type { JiraLogin } from '../../../../backend/services/tickets/api.ts'
+import { send, useGot } from '../endpoints.ts'
 import { useAdjust } from '../effects.ts'
 import { Banner } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
@@ -14,10 +16,9 @@ import { Button } from '../button.tsx'
 export const Field = { Site: 'site', Email: 'email', Kind: 'kind', Token: 'token' } as const
 export type Field = (typeof Field)[keyof typeof Field]
 const EnvStore = { Keyring: 'keyring', File: 'file', Env: 'env', None: 'none' } as const
-type EnvStore = (typeof EnvStore)[keyof typeof EnvStore]
 export const TokenKind = { Scoped: 'scoped', Classic: 'classic' } as const
 export type TokenKind = (typeof TokenKind)[keyof typeof TokenKind]
-export type JiraLogin = { file: string; site: string; email: string; kind: TokenKind; isTokenSet: boolean; fromEnv: Field[]; store: EnvStore; hasKeyring: boolean; name?: string | null }
+type Changes = Partial<Pick<JiraLogin, 'site' | 'email' | 'kind'> & { token: string }>
 
 function storeNote(d: Pick<JiraLogin, 'store' | 'hasKeyring' | 'file'>): { text: string; isWarning: boolean } | null {
   if (d.store === EnvStore.Keyring) return { text: 'Kept in your system keyring.', isWarning: false }
@@ -28,8 +29,8 @@ function storeNote(d: Pick<JiraLogin, 'store' | 'hasKeyring' | 'file'>): { text:
 
 const ENV_NAME: Record<Field, string> = { site: 'JIRA_SITE', email: 'JIRA_EMAIL', kind: 'JIRA_TOKEN_KIND', token: 'JIRA_API_TOKEN' }
 
-function changesOf(now: JiraLogin, draft: { site: string; email: string; kind: TokenKind; token: string }): Partial<Record<Field, string>> {
-  const out: Partial<Record<Field, string>> = {}
+function changesOf(now: JiraLogin, draft: { site: string; email: string; kind: TokenKind; token: string }): Changes {
+  const out: Changes = {}
   if (draft.site.trim() !== now.site) out.site = draft.site.trim()
   if (draft.email.trim() !== now.email) out.email = draft.email.trim()
   if (draft.kind !== now.kind) out.kind = draft.kind
@@ -39,7 +40,7 @@ function changesOf(now: JiraLogin, draft: { site: string; email: string; kind: T
 }
 
 export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
-  const { data, error, reload } = useApi<JiraLogin>('/v1/jira')
+  const { data, error } = useGot('GET /v1/jira')
   const [site, setSite] = useState('')
   const [email, setEmail] = useState('')
   const [kind, setKind] = useState<TokenKind>('scoped')
@@ -68,29 +69,27 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
         set in the environment as <span class="mono">{ENV_NAME[f]}</span>, which wins over .env
       </span>
     )
-  const put = async (body: Partial<Record<Field, string | null>>, done: string): Promise<boolean> => {
+  const put = async (body: { [K in keyof Changes]: Changes[K] | null }, done: string): Promise<boolean> => {
     setBusy(true)
-    const r = await call<JiraLogin>('PUT', '/v1/jira', body)
+    const r = await send('PUT /v1/jira', {}, body)
     setBusy(false)
     const res = messageOf(r)
     if (!res.isOk) {
       say(res)
       return false
     }
-    const name = (r.body as JiraLogin | null)?.name
+    const name = r.body.name
     say({ isOk: true, message: name ? `${done} Jira knows you as ${name}.` : done })
     setToken('')
     forgetBoards()
-    reload()
     return true
   }
   const save = () => void put(changes, 'Saved the Jira login.')
   const seal = async () => {
     setBusy(true)
-    const res = messageOf(await call<JiraLogin>('POST', '/v1/jira/keyring'))
+    const res = messageOf(await send('PUT /v1/jira', {}, { store: 'keyring' }))
     setBusy(false)
     say(res.isOk ? { isOk: true, message: 'The token is in your system keyring now' } : res)
-    reload()
   }
   const clear = async (f: Field) => {
     const what = f === Field.Token ? 'the API token' : `the ${f}`

@@ -1,0 +1,218 @@
+import { type AskedOf, askRoute } from '../../../tests/ask-route.ts'
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, test } from 'node:test'
+import type { Agent } from '../../agents/classify.ts'
+import { logger } from '../../core/log.ts'
+import type { Settings } from '../../settings/catalog.ts'
+import type { Context } from '../../server/context.ts'
+import { Problem, type Reply } from '../../server/http.ts'
+import { startModel } from './board.ts'
+import { draftRoutes } from './draft-routes.ts'
+import { type DraftWorld, draftsService } from './draft-service.ts'
+import { draftStore } from './drafts.ts'
+import { SETTINGS, fakeWorld, prefsAt, setup } from './fixtures.test.ts'
+import type { TicketNeeds } from './open.ts'
+import { ticketRoutes } from './routes.ts'
+import { ticketsService } from './service.ts'
+import { ok } from '../../core/result.ts'
+import type { TicketFields } from '../../clients/jira/tracker.ts'
+import { ACCOUNT_EMAIL } from '../../../tests/fixtures/names.ts'
+
+const dirs: string[] = []
+after(() => dirs.forEach(d => rmSync(d, { recursive: true, force: true })))
+process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'ticket-settings-')), 'settings.json')
+for (const key of ['JIRA_SITE', 'JIRA_EMAIL', 'JIRA_API_TOKEN', 'JIRA_TOKEN_KIND']) delete process.env[key]
+
+const SESSION = { id: 's1', jobId: 'job-1', title: 'x', kind: 'bg', cwd: '/', state: 'idle', stopped: false } as Agent
+const FIELDS: TicketFields = { project: 'ENG', types: [{ id: '1', name: 'Story', fields: [{ id: 'extra', name: 'Extra', required: false, multi: false, isExtra: true, options: [] }] }], sprints: [], teams: [], defaults: {} }
+
+const wire = (reply: Reply) => ({ status: reply.status, json: JSON.parse(JSON.stringify('json' in reply ? reply.json : null)) })
+
+async function open() {
+  const dir = mkdtempSync(join(tmpdir(), 'ticket-routes-'))
+  dirs.push(dir)
+  const { w } = fakeWorld(dir)
+  writeFileSync(w.envFile, '')
+  const picked: unknown[] = []
+  const searched: string[] = []
+  const tracker = w.tracker({ site: '', email: '', token: '', kind: 'scoped', board: '', cloudId: '', teamId: '' } as unknown as Parameters<typeof w.tracker>[0])
+  const m = startModel(setup, prefsAt('/work'))
+  const real = ticketsService(m, { ...w, tracker: () => ({ ...tracker, boards: async q => (searched.push(q), { ok: true, value: [] }) }) })
+  const started: unknown[][] = []
+  const svc: typeof real = { ...real, pick: async b => (picked.push(b), ok('')), start: async (t, ...o) => (started.push([t.key, ...o]), ok('')) }
+  await svc.refresh()
+  const log = logger('tickets')
+  const ctx = { log, publish: () => {}, state: () => ({ agents: [] }), agents: () => [], act: async (_asked: unknown, _name: string, _fields: unknown, work: () => Promise<unknown>): Promise<Reply> => ({ status: 200, json: await work() }) } as unknown as Context
+  const drafting: DraftWorld = {
+    store: draftStore(join(dir, 'drafts')),
+    now: Date.now,
+    agents: () => [],
+    start: async () => ({ err: '', name: 'writer', jobId: 'job-w' }),
+    stop: async () => ({ ok: true, err: '' }),
+    tell: async () => ({ how: 'sent', err: '' }),
+    hasSession: () => false,
+    writer: () => ({ id: 'jira', fields: async () => ({ ok: true, value: FIELDS }), file: async () => ({ ok: false, why: 'failed', err: 'no' }) }),
+    board: () => ({ id: '42', name: 'Payments', sprint: null }),
+    provider: 'jira',
+    settings: () => ({ ...SETTINGS, 'tickets.write.skill': 'dominus:ticket-write', 'tickets.write.model': 'sonnet', 'tickets.write.effort': 'medium' }) as Settings,
+    folder: () => dir,
+    installed: () => true,
+  }
+  const drafts = draftsService(drafting)
+  const needs: Omit<TicketNeeds, 'closeWriter'> = {
+    hosts: () => [],
+    monitorsNow: () => () => [],
+    past: { record: () => {}, list: () => [], among: () => [], find: () => undefined, hide: () => false, version: () => '' },
+    openedBy: () => [],
+    reopenRefused: () => null,
+    reopen: async () => ({ ...ok(''), data: { jobId: 'job-2' } }),
+  }
+  const k = { m, svc, envFile: w.envFile, isOpened: true, reviewedBy: () => [], ofAgents: () => ({}), url: svc.url }
+  const parts = [ticketRoutes(ctx, k, needs), draftRoutes(ctx, drafts)]
+  const ask = async (name: string, asked: AskedOf = {}) => wire(await askRoute(parts.flatMap(p => p.routes), name, asked))
+  const refused = async (name: string, asked: AskedOf = {}): Promise<[number, string, string[]]> => {
+    try {
+      await ask(name, asked)
+    } catch (err) {
+      assert.ok(err instanceof Problem, String(err))
+      return [err.status, err.type, err.errors.map(e => e.field)]
+    }
+    return assert.fail(`${name} took ${JSON.stringify(asked).slice(0, 200)}`)
+  }
+  const versionOf = (topic: string) => parts.flatMap(p => p.resources ?? []).find(r => r.topic === topic)?.version()
+  const envText = () => readFileSync(w.envFile, 'utf8')
+  return { ask, refused, versionOf, envText, envFile: w.envFile, picked, searched, started, drafts }
+}
+
+test('the Jira login: null clears a value, an unknown one is refused, and nothing to change is refused', async () => {
+  const { ask, refused, envText } = await open()
+  const name = 'PUT /v1/jira'
+  const saved = (await ask(name, { body: { email: ACCOUNT_EMAIL, kind: 'classic' } })).json
+  assert.deepEqual([saved.email, saved.kind, saved.name], [ACCOUNT_EMAIL, 'classic', null])
+  assert.equal((await ask(name, { body: { email: null } })).json.email, '')
+  assert.doesNotMatch(envText(), new RegExp(ACCOUNT_EMAIL))
+  await Promise.all(
+    ([[{}, 'body'], [{ email: 1 }, 'email'], [{ kind: 'other' }, 'kind'], [{ kind: '' }, 'kind'], [{ email: 'x', password: 'y' }, 'password'], [{ email: 'a\nb' }, 'body']] as const).map(async ([body, field]) => assert.deepEqual(await refused(name, { body }), [422, 'invalid', [field]], JSON.stringify(body))),
+  )
+})
+
+test('the Jira token moves to the keyring by store alone', async () => {
+  const { refused, envFile, envText } = await open()
+  const name = 'PUT /v1/jira'
+  assert.deepEqual(await refused(name, { body: { store: 'keyring', email: 'x' } }), [422, 'invalid', ['store']])
+  assert.deepEqual(await refused(name, { body: { store: 'keyring', token: null } }), [422, 'invalid', ['store']])
+  assert.deepEqual(await refused(name, { body: { store: 'file' } }), [422, 'invalid', ['store']])
+  assert.deepEqual(await refused(name, { body: { store: 'keyring' } }), [409, 'no-token', []])
+  writeFileSync(envFile, 'JIRA_API_TOKEN=not-real\n')
+  assert.deepEqual(await refused(name, { body: { store: 'keyring' } }), [409, 'no-keyring', []])
+  assert.match(envText(), /JIRA_API_TOKEN=not-real/)
+})
+
+test('boards: no words list them all, and one picked by its id alone goes by it', async () => {
+  const { ask, refused, picked, searched } = await open()
+  await ask('GET /v1/tickets/boards')
+  await ask('GET /v1/tickets/boards', { query: 'q=Pay' })
+  assert.deepEqual(searched, ['', 'Pay'])
+  await ask('PUT /v1/tickets/board', { body: { boardId: '7', name: null } })
+  assert.deepEqual(picked, [{ id: '7', name: '7', project: '' }])
+  await Promise.all(
+    ([[{}, 'boardId'], [{ boardId: ' ' }, 'boardId'], [{ boardId: '7', project: {} }, 'project']] as const).map(async ([body, field]) => assert.deepEqual(await refused('PUT /v1/tickets/board', { body }), [422, 'invalid', [field]])),
+  )
+  await Promise.all(
+    ['', 'path='].map(async query => assert.deepEqual(await refused('GET /v1/tickets/icons', { query }), [422, 'invalid', ['path']])),
+  )
+})
+
+test('an agent on a ticket: what is only for a reviewer is refused for a worker, and nulls are left out', async () => {
+  const { ask, refused, started } = await open()
+  const name = 'POST /v1/tickets/{ticketKey}/agents'
+  const on = (body: unknown, ticketKey = 'ENG-1') => ({ params: { ticketKey }, body })
+  await ask(name, on({ role: 'review', isFix: null, scope: 'test', context: null, environmentId: null, more: 1 }))
+  assert.deepEqual(started, [['ENG-1', 'review', false, '', '', 'test']])
+  await Promise.all(
+    ([
+      [{}, 'role'],
+      [{ role: 'boss' }, 'role'],
+      [{ role: 'work', isFix: true }, 'isFix'],
+      [{ role: 'work', scope: 'both' }, 'scope'],
+      [{ role: 'review', scope: 'none' }, 'scope'],
+      [{ role: 'review', scope: 'review', environmentId: 'qa' }, 'environmentId'],
+      [{ role: 'work', context: 'x'.repeat(2001) }, 'context'],
+    ] as const).map(async ([body, field]) => assert.deepEqual(await refused(name, on(body)), [422, 'invalid', [field]], JSON.stringify(body).slice(0, 60))),
+  )
+  assert.equal((await refused(name, on({ role: 'work' }, 'ENG-99')))[0], 404)
+  assert.deepEqual(await refused('POST /v1/tickets/{ticketKey}/agents/{role}/reopen', { params: { ticketKey: 'ENG-1', role: 'boss' } }), [422, 'invalid', ['role']])
+  const shown = (await ask('GET /v1/tickets')).json.tickets[0]
+  assert.deepEqual(shown.agents, { work: null, review: null })
+})
+
+test('a move and the quick adds name what is wrong with them', async () => {
+  const { refused, ask } = await open()
+  const params = { ticketKey: 'ENG-1' }
+  await Promise.all(
+    [undefined, ' ', '99'].map(async columnId => assert.deepEqual(await refused('POST /v1/tickets/{ticketKey}/move', { params, body: { columnId } }), [422, 'invalid', ['columnId']])),
+  )
+  await Promise.all(
+    ['', 'role=', 'role=boss'].map(async query => assert.deepEqual(await refused('GET /v1/tickets/{ticketKey}/context', { params, query }), [422, 'invalid', ['role']])),
+  )
+  assert.deepEqual((await ask('GET /v1/tickets/{ticketKey}/context', { params, query: 'role=work' })).json, { max: 2000, chips: [] })
+})
+
+test('a draft: its fields are checked one by one, and an unknown one is refused', async () => {
+  const { ask, refused, drafts, versionOf } = await open()
+  const name = 'POST /v1/tickets/session-drafts'
+  const write = (more: object) => ({ caller: SESSION, body: { title: '[api] Limit exports', body: '', ...more } })
+  const { id, version } = (await ask(name, write({ fields: { type: '', priority: null, labels: ['a'], custom: { customfield_10050: '7' } }, repo: null, why: null }))).json
+  assert.deepEqual([version, drafts.fieldsOf(String(id))], [1, { labels: ['a'], custom: { customfield_10050: '7' } }])
+  await Promise.all(
+    ([
+      [{ title: ' ' }, 'title'],
+      [{ body: null }, 'body'],
+      [{ fields: [] }, 'fields'],
+      [{ fields: { team: 'x' } }, 'fields.team'],
+      [{ fields: { labels: 'x' } }, 'fields.labels'],
+      [{ fields: { custom: { summary: 'x' } } }, 'fields.custom'],
+      [{ fields: { custom: { customfield_1: 1 } } }, 'fields.custom.customfield_1'],
+      [{ fields: { custom: { customfield_1: 'x'.repeat(5001) } } }, 'fields.custom.customfield_1'],
+    ] as const).map(async ([more, field]) => assert.deepEqual(await refused(name, write(more)), [422, 'invalid', [field]], JSON.stringify(more).slice(0, 60))),
+  )
+
+  const params = { draftId: String(id) }
+  const edit = (body: object) => refused('PUT /v1/tickets/drafts/{draftId}', { params, body })
+  await Promise.all(
+    [undefined, null, -1, 1.5, '1'].map(async v => assert.deepEqual(await edit({ version: v, title: 'x' }), [422, 'invalid', ['version']], String(v))),
+  )
+  assert.deepEqual(await edit({ version: 0, title: 'x' }), [409, 'stale', []])
+  assert.deepEqual(await edit({ version: 1, title: '' }), [422, 'invalid', []])
+  const note = (body: object) => refused('POST /v1/tickets/drafts/{draftId}/notes', { params, body })
+  await Promise.all(
+    [undefined, ' ', 'x'.repeat(4001)].map(async text => assert.deepEqual(await note({ text }), [422, 'invalid', ['text']])),
+  )
+  assert.deepEqual(await note({ text: 'x', quote: ['x'] }), [422, 'invalid', ['quote']])
+
+  const was = versionOf('drafts') as Map<string, string>
+  assert.equal(drafts.unseen(), 1)
+  await Promise.all(
+    [{}, { isSeen: false }].map(async body => assert.deepEqual(await refused('PUT /v1/tickets/drafts/{draftId}/marks', { params, body }), [422, 'invalid', ['isSeen']])),
+  )
+  assert.equal((await ask('PUT /v1/tickets/drafts/{draftId}/marks', { params, body: { isSeen: true } })).status, 204)
+  assert.equal(drafts.unseen(), 0)
+  assert.notEqual((versionOf('drafts') as Map<string, string>).get(String(id)), was.get(String(id)))
+  assert.equal((await refused('PUT /v1/tickets/drafts/{draftId}/marks', { params: { draftId: 'nope' }, body: { isSeen: true } }))[0], 404)
+  assert.equal((await refused('PUT /v1/tickets/drafts/{draftId}/marks', { params, body: { isSeen: true }, caller: SESSION }))[0], 403)
+})
+
+test('a new draft asks for words and only takes pictures pasted for a ticket, and the fields leave out the optional ones', async () => {
+  const { ask, refused } = await open()
+  await Promise.all(
+    ([[{}, 'ask'], [{ ask: ' ' }, 'ask'], [{ ask: 'x', images: ['/etc/passwd'] }, 'images']] as const).map(async ([body, field]) => assert.deepEqual(await refused('POST /v1/tickets/drafts', { body }), [422, 'invalid', [field]])),
+  )
+  assert.equal((await ask('POST /v1/tickets/drafts', { body: { ask: 'x', images: null, repo: '', skill: '', sprint: null } })).status, 201)
+  const fieldsAt = async (query: string) => (await ask('GET /v1/tickets/fields', { query })).json.types[0].fields
+  assert.deepEqual([(await fieldsAt('')).length, (await fieldsAt('all=true')).length], [0, 1])
+  assert.equal((await refused('GET /v1/tickets/fields', { query: 'draftId=' }))[0], 404)
+  assert.deepEqual(await refused('GET /v1/tickets/fields', { query: 'fresh=1' }), [422, 'invalid', ['fresh']])
+})

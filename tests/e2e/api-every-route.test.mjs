@@ -10,7 +10,7 @@ import { world } from './world.mjs'
 
 const WATCHER_ONLY = ['PATCH /v1/watchers/{watcherId}', 'POST /v1/reports', 'POST /v1/reports/{reportId}/updates']
 const BYTES = { 'POST /v1/images': 'image/png', 'POST /v1/dictation/sessions/{dictationId}/audio': 'audio/l16' }
-const FOUND_FIRST = {
+const GOOD = {
   'POST /v1/agents/{agentId}/chat': { text: 'x' },
   'POST /v1/agents/{agentId}/chat/choose': { id: 'x', n: 1 },
   'POST /v1/agents/{agentId}/chat/answers': { id: 'x', answers: [{ picks: [0], other: '' }] },
@@ -22,7 +22,25 @@ const FOUND_FIRST = {
   'POST /v1/todos/handoff': { todoIds: ['nobody'] },
   'PUT /v1/tickets/drafts/{draftId}': { version: 0, title: 'x' },
   'POST /v1/tickets/drafts/{draftId}/versions': { version: 0, title: 'x', body: 'x' },
+  'PUT /v1/agents/{agentId}/marks': { isSeen: true },
+  'PUT /v1/agents/{agentId}/close-when-merged': { isOn: true },
+  'PUT /v1/agents/{agentId}/changes/viewed': { path: 'x' },
+  'PUT /v1/agents/{agentId}/flags/reviewed': { id: 'x' },
+  'PUT /v1/proposals/{proposalId}/marks': { reviewed: { flagId: 'x' } },
+  'PUT /v1/proposals/{proposalId}/viewed': { path: 'x' },
+  'PUT /v1/proposals/{proposalId}/flags/reviewed': { id: 'x' },
+  'POST /v1/monitors': { prUrls: ['https://github.com/nobody/nothing/pull/1'] },
+  'POST /v1/pipelines/{pipelineKey}/actions': { action: 'cancel' },
+  'PUT /v1/pipelines/{pipelineKey}/marks': { isDismissed: true },
+  'POST /v1/tickets/{ticketKey}/move': { columnId: '1' },
+  'POST /v1/tickets/{ticketKey}/agents': { role: 'work' },
+  'POST /v1/tickets/drafts/{draftId}/notes': { text: 'x' },
+  'POST /v1/tickets/drafts/{draftId}/file': { version: 0 },
+  'PUT /v1/tickets/drafts/{draftId}/marks': { isSeen: true },
+  'PUT /v1/prompts/{promptId}': { body: 'x' },
+  'PUT /v1/automations/{app}/{event}': { rules: [] },
 }
+const ASKED = { 'GET /v1/agents/{agentId}/changes/diff': '?path=x', 'GET /v1/tickets/{ticketKey}/context': '?role=work' }
 
 let w
 let call
@@ -147,6 +165,6 @@ test('a wait that isn’t true or false is refused, and nothing starts', async (
 })
 
 test('what isn’t there is not found', async () => {
-  await allAnswer(404, o => names(o, 404) && (o.path.includes('{') || nameOf(o) in FOUND_FIRST) && !/\/reopen$|\/dictation\//.test(o.path), o => call(o.method, nobody(o), o.op.requestBody ? (FOUND_FIRST[nameOf(o)] ?? {}) : undefined, headersFor(o)))
+  await allAnswer(404, o => names(o, 404) && (o.path.includes('{') || nameOf(o) in GOOD) && !/\/reopen$|\/dictation\//.test(o.path), o => call(o.method, `${nobody(o)}${ASKED[nameOf(o)] ?? ''}`, o.op.requestBody ? (GOOD[nameOf(o)] ?? {}) : undefined, headersFor(o)))
   for (const path of ['/v1/history/nobody/reopen', '/v1/tickets/ENG-99/agents/work/reopen']) assert.equal((await call('POST', path, path.includes('history') ? {} : undefined)).status, 404, path)
 })

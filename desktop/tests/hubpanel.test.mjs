@@ -146,7 +146,7 @@ test('Hub: the panel closes once its approval or note is settled, and stays whil
   await d.call('PATCH', '/v1/settings', { 'approvals.requireViewed': false })
   await actions.getByRole('button', { name: 'Push', exact: true }).click()
   await panel.locator('.banner').filter({ hasText: 'This failed' }).waitFor()
-  await d.call('DELETE', '/v1/settings/approvals.requireViewed')
+  await d.resetSetting('approvals.requireViewed')
   await actions.getByRole('button', { name: 'Dismiss' }).click()
   await closed()
   assert.equal((await d.get('/v1/proposals/1004-push-fail')).status, 404)

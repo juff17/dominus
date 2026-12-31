@@ -1,11 +1,14 @@
 import { useState } from 'preact/hooks'
 import type { Tally } from '../../../../backend/clients/forge/tally.ts'
-import { act as send, useOnce } from '../api.ts'
+import { useOnce } from '../api.ts'
+import { actOn } from '../endpoints.ts'
 import { Tone } from '../states.ts'
-import type { Pipeline } from './monitors.tsx'
+import type { Pipeline } from '../../../../backend/services/monitors/api.ts'
 import { Ink } from '../parts.tsx'
-import { type Act, actOf, callsOf, saidOf } from './pipe-act-model.ts'
+import { type Act, actOf, type PipeCall, callsOf, saidOf } from './pipe-act-model.ts'
 import { Button } from '../button.tsx'
+
+export const pipeCall = (c: PipeCall) => ('proposalId' in c ? actOn('POST /v1/proposals/{proposalId}/reject', { proposalId: c.proposalId }) : actOn('POST /v1/pipelines/{pipelineKey}/actions', { pipelineKey: c.pipelineKey }, c.body))
 
 type Props = { tally: Tally; pipes: readonly Pipeline[] }
 const NAME: Record<Act['kind'], string> = { retry: 'Retry', undo: 'Undo', run: 'Run' }
@@ -43,11 +46,11 @@ export function PipeAct({ tally, pipes, ask, after }: Props & { ask?: (a: Act) =
   if (!act) return null
   const what = saidOf(tally, pipes).text
   const calls = callsOf(act)
-  const key = calls.join(' ')
+  const key = JSON.stringify(calls)
   const go = () =>
     void once(async () => {
       setAsked('')
-      for (const path of calls) await send('POST', path)
+      for (const c of calls) await pipeCall(c)
       after?.()
     })
   const isProduction = act.kind !== 'undo' && act.isProduction

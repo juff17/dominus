@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { modelName } from '../../../../backend/settings/models.ts'
-import { act, type Agent, ago, call, enc, home, messageOf, Need, pin, popped, useApi, useLive, useNav, useOnce, usePinned } from '../api.ts'
+import { type Agent, ago, home, messageOf, Need, pin, popped, useLive, useNav, useOnce, usePinned } from '../api.ts'
 import { useAdjust, useRetry } from '../effects.ts'
 import { Check, Tabs } from '../parts.tsx'
 import { STATE } from '../states.ts'
 import { Empty, HIGH_CONTEXT, useEscape } from '../ui.tsx'
 import { ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
-import { type ChangeView, type Changes, ChangesTab, changesPath } from './changes.tsx'
+import { type ChangeView, ChangesTab, seenAs } from './changes.tsx'
+import { type Got, actOn, send, useGot, useGotIf, useGotOn } from '../endpoints.ts'
 import { isAgentView } from '../agentview.ts'
 import { mainTab, tabAt, useAgentView } from '../agentpane.ts'
 import { AgentView } from '../../../../backend/settings/agent-view.ts'
@@ -15,7 +16,8 @@ import { PopTab } from '../../main/popaddress.ts'
 import { popAgent, setTyper, shellOf, typerElsewhere, useHold } from '../windows.ts'
 import { Elsewhere, PopButton } from './popout.tsx'
 import { Term, type Typer } from './terminal.tsx'
-import { type Diagram, SessionDiagrams } from './diagrams.tsx'
+import type { Diagram } from '../../../../backend/services/workspace/diagrams/api.ts'
+import { SessionDiagrams } from './diagrams.tsx'
 import { PastView, usePast, usePastAgent } from './past.tsx'
 import { settled } from '../lastsession.ts'
 import { OpenIn, WorkTree } from './family.tsx'
@@ -77,7 +79,7 @@ export function useChangesPane(a: Agent, isShown: boolean, ended = false) {
     const t = setInterval(() => setTick(n => n + 1), CHANGES_EVERY_MS)
     return () => clearInterval(t)
   }, [isShown])
-  const changes = useApi<Changes>(ended ? null : changesPath(a.id, view), [a.cmd, a.state, tick])
+  const changes = useGotOn([a.cmd, a.state, tick], !ended, 'GET /v1/agents/{agentId}/changes', { agentId: a.id, ...seenAs(view) })
   const [changesOpened, setChangesOpened] = useState(isShown)
   if (isShown && !changesOpened) setChangesOpened(true)
   const typer = useRef<Typer | null>(null)
@@ -92,7 +94,7 @@ export function useChangesPane(a: Agent, isShown: boolean, ended = false) {
 const Restart = ({ a, then }: { a: Agent; then?: () => void }) => {
   const [busy, once] = useOnce()
   return (
-    <Button kind="main" disabled={busy} onClick={() => void once(() => act('POST', `/v1/agents/${enc(a.id)}/restart`)).then(then)}>
+    <Button kind="main" disabled={busy} onClick={() => void once(() => actOn('POST /v1/agents/{agentId}/restart', { agentId: a.id })).then(then)}>
       {busy ? 'Restarting…' : 'Restart'}
     </Button>
   )
@@ -124,11 +126,12 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
   useEscape(() => setDetails(false))
   useAdjust(() => setDetails(false), [tab])
   const isDocked = tab !== 'changes' && tab !== 'diagrams'
-  const diagrams = useApi<{ diagrams: Diagram[] }>(ended ? null : `/v1/agents/${enc(a.id)}/diagrams`)
+  const diagrams = useGotIf(!ended, 'GET /v1/diagrams', { agentId: a.id })
   const s = a.isStopped ? STATE.stopped : STATE[a.state]
   const drawnLast = useRef<Diagram[] | null>(null)
-  if (diagrams.data) drawnLast.current = diagrams.data.diagrams
-  const drawn = diagrams.data?.diagrams ?? (ended ? (drawnLast.current ?? []) : null)
+  const now = diagrams.data ? diagrams.data.sessions.flatMap(x => x.diagrams) : null
+  if (now) drawnLast.current = now
+  const drawn = now ?? (ended ? (drawnLast.current ?? []) : null)
   const hasNone = drawn?.length === 0
   const { changes, pane, onTyper } = useChangesPane(a, tab === 'changes', ended)
   return (
@@ -210,8 +213,8 @@ function AgentTerminal(props: AgentTerminalProps) {
   return <OwnTerminal {...props} />
 }
 
-type Argv = { argv: string[]; cwd: string }
-function useArgv(path: string, where = '', starts = () => {}): { argv: Argv | null; why: string; again: () => void } {
+type Argv = Got<'GET /v1/agents/{agentId}/terminal'>
+function useArgv(agentId: string, kind: 'session' | 'shell', where = '', starts = () => {}): { argv: Argv | null; why: string; again: () => void } {
   const { isUp } = useLive()
   const [argv, setArgv] = useState<Argv | null>(null)
   const [why, setWhy] = useState('')
@@ -222,7 +225,7 @@ function useArgv(path: string, where = '', starts = () => {}): { argv: Argv | nu
     starts()
     setArgv(null)
     setWhy('')
-    void call<Argv>('GET', path).then(r => {
+    void send('GET /v1/agents/{agentId}/terminal', { agentId, kind }).then(r => {
       if (gone) return
       if (r.status === 200) setArgv(r.body)
       else setWhy(messageOf(r).message)
@@ -230,7 +233,7 @@ function useArgv(path: string, where = '', starts = () => {}): { argv: Argv | nu
     return () => {
       gone = true
     }
-  }, [path, where, n])
+  }, [agentId, kind, where, n])
   useRetry(isUp, why !== '', again)
   return { argv, why, again }
 }
@@ -238,7 +241,7 @@ function useArgv(path: string, where = '', starts = () => {}): { argv: Argv | nu
 function OwnTerminal({ a, isShown = true, onTyper, onLeft }: AgentTerminalProps) {
   const inSession = useRef(false)
   const where = `${a.isStopped}:${a.pane?.session ?? ''}:${a.pane?.window ?? ''}:${a.jobId ?? ''}`
-  const { argv, why, again } = useArgv(`/v1/agents/${enc(a.id)}/terminal`, where, () => {
+  const { argv, why, again } = useArgv(a.id, 'session', where, () => {
     inSession.current = false
   })
   if (why)
@@ -270,7 +273,7 @@ function ShellTerminal(props: { a: Agent; onExit: () => void }) {
 }
 
 function OwnShell({ a, onExit }: { a: Agent; onExit: () => void }) {
-  const { argv, why } = useArgv(`/v1/agents/${enc(a.id)}/shell`)
+  const { argv, why } = useArgv(a.id, 'shell')
   if (why)
     return (
       <div class="term term-says">
@@ -294,7 +297,7 @@ function CloseWhenMerged({ id, isOn }: { id: string; isOn: boolean }) {
   const [asked, setAsked] = useState<boolean | null>(null)
   const change = async (next: boolean) => {
     setAsked(next)
-    await act('PUT', `/v1/agents/${enc(id)}/close-when-merged`, { isOn: next })
+    await actOn('PUT /v1/agents/{agentId}/close-when-merged', { agentId: id }, { isOn: next })
     setAsked(null)
   }
   return (
@@ -306,7 +309,7 @@ function CloseWhenMerged({ id, isOn }: { id: string; isOn: boolean }) {
 
 function Details({ a, ended }: { a: Agent; ended: boolean }) {
   const ctx = Math.round(ctxPct(a))
-  const terminal = useApi<{ name: string; problem: string | null }>('/v1/terminal').data
+  const terminal = useGot('GET /v1/terminal').data
   const tree = a.worktree?.split('/').at(-1)
   return (
     <>
@@ -314,7 +317,7 @@ function Details({ a, ended }: { a: Agent; ended: boolean }) {
         folder={a.cwd}
         terminal={
           !ended && (a.pane || a.jobId)
-            ? { title: terminal?.problem ?? (terminal ? `Opens in ${terminal.name}` : undefined), onClick: () => void act('POST', `/v1/agents/${enc(a.id)}/go`) }
+            ? { title: terminal?.problem ?? (terminal ? `Opens in ${terminal.name}` : undefined), onClick: () => void actOn('POST /v1/agents/{agentId}/go', { agentId: a.id }) }
             : undefined
         }
       />

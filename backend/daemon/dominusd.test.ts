@@ -63,7 +63,7 @@ const reader: Tokens = {
 
 test('a streaming reply leaves the in-flight count once it starts but still counts as an open stream, so a restart for new code needn’t wait for it and a waiting watcher keeps dominusd up', { skip: await socketsBlocked() }, async () => {
   const requests = inflight()
-  const ctx = createHub({ log: logger('dominusd'), modules: () => [], snapshot: () => ({}) as Snapshot })
+  const ctx = createHub({ log: logger('dominusd'), apis: [], sendsChanges: () => true, modules: () => [], snapshot: () => ({}) as Snapshot })
   let opened = (): void => {}
   const streaming = new Promise<void>(r => (opened = r))
   const feed = route('GET', '/v1/feed', 'read', () => ({

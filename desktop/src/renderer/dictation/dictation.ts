@@ -1,7 +1,8 @@
 import type { RefObject } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Heard } from '../../../../backend/services/workspace/dictation/session.ts'
-import { D, type Reply, call, messageOf, useApi } from '../api.ts'
+import { type Reply, messageOf } from '../api.ts'
+import { type Got, send as sendTo, upload, useGot } from '../endpoints.ts'
 import { type Mic, openMic } from './mic.ts'
 import { clearSound, hearSound } from './wave.ts'
 import { type Spot, caretAfter, movedSpot, revealed, writeAt } from './spot.ts'
@@ -13,7 +14,6 @@ type Run = { phase: Phase; isGone: boolean; isFull: boolean; mic: Mic | null; id
 
 const SEND_MS = 100
 const REVEAL_MS = 50
-const SESSIONS = '/v1/dictation/sessions'
 const FULL = 'Dictation stopped at 15 minutes, the most it takes at once. Your words are kept. Start it again to go on.'
 let active: Run | null = null
 
@@ -37,13 +37,13 @@ const bytesOf = (parts: readonly Int16Array[]): Uint8Array => {
   return new Uint8Array(out.buffer)
 }
 
-const heardFrom = (r: Reply): Heard => {
+const heardFrom = (r: Reply<Got<'POST /v1/dictation/sessions/{dictationId}/finish'>>): Heard => {
   if (r.status !== 200) throw new Error(messageOf(r).message)
-  return r.body as Heard
+  return r.body
 }
 
 export function useDictation(box: RefObject<HTMLTextAreaElement | null>, onChange: (text: string) => void, isDisabled: boolean): Dictation {
-  const { data } = useApi<{ isOn: boolean; model: { state: string } }>('/v1/dictation')
+  const { data } = useGot('GET /v1/dictation')
   const isOn = data?.isOn === true && data.model.state === 'ready'
   const [shown, setShown] = useState({ phase: Phase.Off as Phase, problem: '', isLoud: false })
   const mine = useRef<Run | null>(null)
@@ -61,7 +61,7 @@ export function useDictation(box: RefObject<HTMLTextAreaElement | null>, onChang
   }
   const drop = (run: Run, problem = '') => {
     if (run.isGone) return
-    if (run.id) void call('DELETE', `${SESSIONS}/${run.id}`)
+    if (run.id) void sendTo('DELETE /v1/dictation/sessions/{dictationId}', { dictationId: run.id })
     end(run, problem)
   }
   const show = (run: Run, phase: Phase) => {
@@ -103,7 +103,7 @@ export function useDictation(box: RefObject<HTMLTextAreaElement | null>, onChang
   const send = async (run: Run) => {
     if (run.isGone || !run.queue.length) return
     const bytes = bytesOf(run.queue.splice(0))
-    const heard = heardFrom((await D().upload(`${SESSIONS}/${run.id}/audio`, bytes, 'audio/l16')) as Reply)
+    const heard = heardFrom(await upload('POST /v1/dictation/sessions/{dictationId}/audio', { dictationId: run.id }, bytes, 'audio/l16'))
     run.isFull ||= heard.isFull
     land(run, heard)
   }
@@ -124,7 +124,7 @@ export function useDictation(box: RefObject<HTMLTextAreaElement | null>, onChang
       await run.sent
       await send(run)
       if (run.isGone) return
-      run.heard = heardFrom(await call('POST', `${SESSIONS}/${run.id}/finish`)).text
+      run.heard = heardFrom(await sendTo('POST /v1/dictation/sessions/{dictationId}/finish', { dictationId: run.id })).text
       write(run, run.heard)
       end(run, run.isFull ? FULL : '')
     } catch (err) {
@@ -143,10 +143,10 @@ export function useDictation(box: RefObject<HTMLTextAreaElement | null>, onChang
     clearSound()
     setShown({ phase: Phase.Starting, problem: '', isLoud: false })
     try {
-      const r = await call<{ id: string }>('POST', SESSIONS)
+      const r = await sendTo('POST /v1/dictation/sessions')
       if (r.status !== 201) return end(run, messageOf(r).message)
       run.id = r.body.id
-      if (run.isGone) return void call('DELETE', `${SESSIONS}/${run.id}`)
+      if (run.isGone) return void sendTo('DELETE /v1/dictation/sessions/{dictationId}', { dictationId: run.id })
       const mic = await openMic({ audio: pcm => {
         run.queue.push(pcm)
         hearSound(pcm)

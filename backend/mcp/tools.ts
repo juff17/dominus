@@ -6,6 +6,7 @@ import { DRAFT_TOOLS } from './draft-tools.ts'
 import { ENVIRONMENT_TOOLS } from './environment-tools.ts'
 import { FLAG_TOOLS } from './flag-tools.ts'
 import { LOG_TOOLS } from './log-tools.ts'
+import { op, proposed, sent } from './ops.ts'
 import { type Args, type Op, PIPELINE_URL, PR_URL, type Schema, type Tool, type ToolContext, type ToolResult, WAIT_MOST_S, apiTool, enc, obj, pretty, problemText, prop, reply, some } from './tool-kit.ts'
 import { OPEN_IMAGES, POSTED_FILES, POSTED_IMAGES, PR_BODY, PUSH_BODY, PUSH_IMAGES } from './posted.ts'
 import { GET_PROPOSAL, waitFor } from './wait.ts'
@@ -43,24 +44,24 @@ export function argsProblem(schema: Record<string, unknown>, args: Args): string
 const OPS = {
   getSnapshot: { id: 'getSnapshot', method: 'GET', path: '/v1/snapshot' },
   listAgents: { id: 'listAgents', method: 'GET', path: '/v1/agents' },
-  listMonitors: { id: 'listMonitors', method: 'GET', path: '/v1/monitors' },
-  listPrs: { id: 'listPrs', method: 'GET', path: '/v1/prs' },
-  refreshPrs: { id: 'refreshPrs', method: 'POST', path: '/v1/prs/refresh' },
-  listPipelines: { id: 'listPipelines', method: 'GET', path: '/v1/pipelines' },
-  getTickets: { id: 'getTickets', method: 'GET', path: '/v1/tickets' },
-  listTodos: { id: 'listTodos', method: 'GET', path: '/v1/todos' },
-  addTodo: { id: 'addTodo', method: 'POST', path: '/v1/todos' },
-  changeTodo: { id: 'changeTodo', method: 'PATCH', path: '/v1/todos/{todoId}' },
-  getSettings: { id: 'getSettings', method: 'GET', path: '/v1/settings' },
-  getAutomations: { id: 'getAutomations', method: 'GET', path: '/v1/automations' },
-  listProposals: { id: 'listProposals', method: 'GET', path: '/v1/proposals' },
+  listMonitors: op('GET /v1/monitors', 'listMonitors'),
+  listPrs: op('GET /v1/prs', 'listPrs'),
+  refreshPrs: op('POST /v1/prs/refresh', 'refreshPrs'),
+  listPipelines: op('GET /v1/pipelines', 'listPipelines'),
+  getTickets: op('GET /v1/tickets', 'getTickets'),
+  listTodos: op('GET /v1/todos', 'listTodos'),
+  addTodo: op('POST /v1/todos', 'addTodo'),
+  changeTodo: op('PATCH /v1/todos/{todoId}', 'changeTodo'),
+  getSettings: op('GET /v1/settings', 'getSettings'),
+  getAutomations: op('GET /v1/automations', 'getAutomations'),
+  listProposals: op('GET /v1/proposals', 'listProposals'),
   getProposal: GET_PROPOSAL,
-  createProposal: { id: 'createProposal', method: 'POST', path: '/v1/proposals' },
-  withdrawProposal: { id: 'withdrawProposal', method: 'POST', path: '/v1/proposals/{proposalId}/withdraw' },
-  selfApproveProposal: { id: 'selfApproveProposal', method: 'POST', path: '/v1/proposals/{proposalId}/self-approve' },
-  createNote: { id: 'createNote', method: 'POST', path: '/v1/notes' },
-  dismissNote: { id: 'dismissNote', method: 'DELETE', path: '/v1/notes/{noteId}' },
-} as const satisfies Record<string, Op>
+  createProposal: op('POST /v1/proposals', 'createProposal'),
+  withdrawProposal: op('POST /v1/proposals/{proposalId}/withdraw', 'withdrawProposal'),
+  selfApproveProposal: op('POST /v1/proposals/{proposalId}/self-approve', 'selfApproveProposal'),
+  createNote: op('POST /v1/notes', 'createNote'),
+  dismissNote: op('DELETE /v1/notes/{noteId}', 'dismissNote'),
+}
 
 
 const PROPOSED = ' It waits for the user in the desktop app\'s Approvals (or runs at once if they set the kind to auto). Hear the outcome with wait_for_proposal or the watcher.'
@@ -83,7 +84,7 @@ const jobTool = (kind: JobKind, description: string): Tool =>
       ['jobId', 'jobName'],
     ),
     OPS.createProposal,
-    a => ({ body: { kind, ...some(a, ['prUrl', 'pipelineUrl']), job: { id: a.jobId, name: a.jobName, stage: a.jobStage ?? null }, ...some(a, ['reason']) } }),
+    a => ({ body: { ...proposed(kind, a, ['prUrl', 'pipelineUrl', 'reason']), job: { id: a.jobId, name: a.jobName, stage: a.jobStage ?? null } } }),
   )
 
 
@@ -149,7 +150,7 @@ async function proposeComments(args: Args, cx: ToolContext): Promise<ToolResult>
   const comments = args.comments as unknown[]
   if (!comments.length) return { text: 'comments must hold at least one comment', isError: true }
   const lines: string[] = []
-  let proposed = 0
+  let made = 0
   for (const [i, c] of comments.entries()) {
     const head = headOf(i, c)
     const bad = isObj(c) ? argsProblem(COMMENT, c) : 'a comment is an object'
@@ -159,7 +160,7 @@ async function proposeComments(args: Args, cx: ToolContext): Promise<ToolResult>
     }
     let r: ApiReply
     try {
-      r = await cx.api.call(OPS.createProposal.method, OPS.createProposal.path, { kind: 'comment', ...some(c as Args, ['prUrl', 'path', 'line', 'side', 'body', 'context', 'images', 'files']) })
+      r = await cx.api.call(OPS.createProposal.method, OPS.createProposal.path, proposed('comment', c as Args, ['prUrl', 'path', 'line', 'side', 'body', 'context', 'images', 'files']))
     } catch (err) {
       if (!(err instanceof Unreachable)) throw err
       for (const [n, rest] of comments.entries()) if (n >= i) lines.push(`${headOf(n, rest)} not proposed: ${err.message}`)
@@ -167,11 +168,11 @@ async function proposeComments(args: Args, cx: ToolContext): Promise<ToolResult>
     }
     if (r.status >= 200 && r.status < 300) {
       const p = r.body as { id?: string; policy?: string; replaced?: string | null }
-      proposed++
+      made++
       lines.push(`${head} proposed ${p.id}, policy ${p.policy}${p.replaced ? `, replacing ${p.replaced}` : ''}`)
     } else lines.push(`${head} not proposed: ${problemText(r, OPS.createProposal).replaceAll('\n', '; ')}`)
   }
-  return { text: lines.join('\n'), ...(proposed ? {} : { isError: true }) }
+  return { text: lines.join('\n'), ...(made ? {} : { isError: true }) }
 }
 
 const IDS = (description: string): Schema => ({ type: 'array', items: ID, minItems: 1, description })
@@ -241,7 +242,7 @@ export const TOOLS: readonly Tool[] = [
       ['prUrl', 'threadId', 'body'],
     ),
     OPS.createProposal,
-    a => ({ body: { kind: 'reply', ...some(a, ['prUrl', 'threadId', 'body', 'commit', 'briefing', 'images', 'files']) } }),
+    a => ({ body: proposed('reply', a, ['prUrl', 'threadId', 'body', 'commit', 'briefing', 'images', 'files']) }),
   ),
   apiTool(
     'propose_push',
@@ -262,7 +263,7 @@ export const TOOLS: readonly Tool[] = [
       ['prUrl', 'worktree'],
     ),
     OPS.createProposal,
-    a => ({ body: { kind: 'push', ...some(a, ['prUrl', 'worktree', 'body', 'checks', 'commitNotes', 'reason', 'comments', 'handoff', 'images', 'noShots']) } }),
+    a => ({ body: proposed('push', a, ['prUrl', 'worktree', 'body', 'checks', 'commitNotes', 'reason', 'comments', 'handoff', 'images', 'noShots']) }),
   ),
   apiTool(
     'propose_open',
@@ -282,7 +283,7 @@ export const TOOLS: readonly Tool[] = [
       ['worktree', 'title', 'body', 'handoff'],
     ),
     OPS.createProposal,
-    a => ({ body: { kind: 'open', ...some(a, ['worktree', 'title', 'body', 'handoff', 'remote', 'forge', 'checks', 'images', 'noShots']) } }),
+    a => ({ body: proposed('open', a, ['worktree', 'title', 'body', 'handoff', 'remote', 'forge', 'checks', 'images', 'noShots']) }),
   ),
   jobTool(JobKind.Retry, "Propose retrying a failed CI job. On a pipeline outside a PR it runs at once while Automations' rule for a flaky job in a watched pipeline is automatic, once per job: a second retry of the same job asks the user."),
   jobTool(JobKind.Manual, 'Propose running a manual CI job. On a pipeline outside a PR it always asks the user.'),
@@ -307,8 +308,7 @@ export const TOOLS: readonly Tool[] = [
     OPS.createProposal,
     a => ({
       body: {
-        kind: 'notice',
-        ...some(a, ['prUrl', 'pipelineUrl', 'category', 'cause', 'fix']),
+        ...proposed('notice', a, ['prUrl', 'pipelineUrl', 'category', 'cause', 'fix']),
         job: { name: a.jobName, ...(a.jobId !== undefined ? { id: a.jobId } : {}), ...(a.jobUrl !== undefined ? { url: a.jobUrl } : {}), ...(a.jobStage !== undefined ? { stage: a.jobStage } : {}) },
       },
     }),
@@ -318,7 +318,7 @@ export const TOOLS: readonly Tool[] = [
     `Propose rebasing the PR branch onto a commit. Once approved it is handed back: you do the rebase, then withdraw_proposal.${PROPOSED}`,
     obj({ prUrl: PR_URL, onto: prop('The commit to rebase onto', SHA) }, ['prUrl', 'onto']),
     OPS.createProposal,
-    a => ({ body: { kind: 'move', ...some(a, ['prUrl', 'onto']) } }),
+    a => ({ body: proposed('move', a, ['prUrl', 'onto']) }),
   ),
   {
     name: 'propose_comment',
@@ -342,7 +342,7 @@ export const TOOLS: readonly Tool[] = [
       ['prUrl', 'body'],
     ),
     OPS.createProposal,
-    a => ({ body: { kind: 'general', ...some(a, ['prUrl', 'body', 'context', 'images', 'files']) } }),
+    a => ({ body: proposed('general', a, ['prUrl', 'body', 'context', 'images', 'files']) }),
   ),
   ...COMMENT_TOOLS,
   apiTool(
@@ -357,7 +357,7 @@ export const TOOLS: readonly Tool[] = [
       ['ticket', 'body'],
     ),
     OPS.createProposal,
-    a => ({ body: { kind: 'jira', ...some(a, ['ticket', 'body', 'images']) } }),
+    a => ({ body: proposed('jira', a, ['ticket', 'body', 'images']) }),
   ),
 
   apiTool('list_my_proposals', 'Your own proposals: waiting, failed, and handed back to you.', obj({}), OPS.listProposals),
@@ -400,7 +400,7 @@ export const TOOLS: readonly Tool[] = [
       ['title', 'message'],
     ),
     OPS.createNote,
-    a => ({ body: some(a, ['title', 'message', 'detail', 'url']) }),
+    a => ({ body: sent('POST /v1/notes', a, ['title', 'message', 'detail', 'url']) }),
   ),
   {
     name: 'list_my_notes',

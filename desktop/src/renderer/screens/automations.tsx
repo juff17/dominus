@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks'
-import { Screen, go, pin, useApi, useNav } from '../api.ts'
+import { Screen, go, pin, useNav } from '../api.ts'
+import { useGot } from '../endpoints.ts'
 import { Row, Tabs } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Empty } from '../ui.tsx'
@@ -12,14 +13,11 @@ const topicsOf = (app: AppView): Topic[] => app.groups.flatMap(g => g.topics)
 
 export function Automations() {
   const { route } = useNav()
-  const { data: read, error, reload } = useApi<View>('/v1/automations')
+  const { data: read, error } = useGot('GET /v1/automations')
   const [put, setPut] = useState<View | null>(null)
   if (!read) return error ? <ReadError what="the rules" why={error} /> : <Empty>Reading the rules…</Empty>
   const data = newer(read, put)
-  const saved = (v: View | null) => {
-    if (v) setPut(was => (was ? newer(v, was) : v))
-    reload()
-  }
+  const saved = (v: View) => setPut(was => (was ? newer(v, was) : v))
   const app = data.apps.find(a => a.id === route.tab) ?? data.apps[0]
   const topics = topicsOf(app)
   const topic = topics.find(o => o.id === route.id) ?? topics[0]

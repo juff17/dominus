@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { D, act, ago, ask, call, currentNav, enc, opened, useApi, useOnce } from '../api.ts'
+import { D, ago, ask, currentNav, opened, useOnce } from '../api.ts'
+import { actOn, send as sendTo, urlOf, useGotIf } from '../endpoints.ts'
 import { useAdjust } from '../effects.ts'
 import { Banner, CloseButton, LineCount, RemoveButton, Badge, Tag } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
@@ -8,7 +9,7 @@ import { Glyph, ICON, Icon } from '../icons.tsx'
 import { Empty, Scrim, Seg } from '../ui.tsx'
 import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
 import { Shots } from './shots.tsx'
-import { type Draft, DraftState, type Fields, REFUSED, REFUSED_NEXT, RefusedBy, STATE, type TicketFields, titleOf } from './draft-model.ts'
+import { type Draft, DraftState, type Fields, REFUSED, REFUSED_NEXT, RefusedBy, STATE, titleOf } from './draft-model.ts'
 import { Markdown, diffClass } from './draft-markdown.tsx'
 import { Notes } from './draft-notes.tsx'
 import { DraftFields, VersionHistory, Writer } from './draft-side.tsx'
@@ -22,6 +23,7 @@ import { Button } from '../button.tsx'
 export const CardView = { Preview: 'preview', Markdown: 'markdown' } as const
 export type CardView = (typeof CardView)[keyof typeof CardView]
 export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Draft; next?: Draft; pick?: (d: Draft) => void; close: () => void }) {
+  const at = { draftId: d.id }
   const isFiled = d.state === DraftState.Filed
   const isBusy = d.state === DraftState.Filing
   const [view, setView] = useState<CardView>('preview')
@@ -62,13 +64,12 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
   }, [prev, next, pick, isDirty])
   useAdjust(() => setEdit(was => followed(was, d)), [d.version])
   useEffect(() => {
-    if (d.isUnseen) void call('POST', `/v1/tickets/drafts/${enc(d.id)}/seen`)
+    if (d.isUnseen) void sendTo('PUT /v1/tickets/drafts/{draftId}/marks', at, { isSeen: true })
   }, [d.id, d.version])
-  const { data: fields, error: fieldsErr } = useApi<TicketFields>(isFiled ? null : `/v1/tickets/fields?all=true&draftId=${enc(d.id)}`)
+  const { data: fields, error: fieldsErr } = useGotIf(!isFiled, 'GET /v1/tickets/fields', { all: true, draftId: d.id })
   const version = d.versions.find(v => v.n === shown) ?? d.versions.find(v => v.n === d.version)
   const viewing = version && version.n !== d.version ? version.n : null
-  const versionPath = (n: number) => `/v1/tickets/drafts/${enc(d.id)}/versions/${n}`
-  const { data: fetched, error: pastErr } = useApi<PastVersion>(viewing ? versionPath(viewing) : null)
+  const { data: fetched, error: pastErr } = useGotIf(viewing, 'GET /v1/tickets/drafts/{draftId}/versions/{n}', { ...at, n: String(viewing) })
   const past = fetched && fetched.n === viewing ? fetched : null
   useEffect(() => {
     const el = text.current
@@ -79,7 +80,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
   }, [isFiled, view, d.version, viewing, past?.n])
   const prior = d.versions.find(v => v.n === version?.from)
   const isDiff = !!prior && diffed === version?.n
-  const { data: before, error: beforeErr } = useApi<PastVersion>(isDiff ? versionPath(prior.n) : null)
+  const { data: before, error: beforeErr } = useGotIf(isDiff, 'GET /v1/tickets/drafts/{draftId}/versions/{n}', { ...at, n: String(prior?.n) })
   const now = viewing ? past : d
   const diff = useMemo(() => (now ? diffMarkdown(before?.body ?? now.body, now.body) : null), [before?.body, now?.body])
   const isRetitled = !!before && !!now && before.title !== now.title
@@ -116,20 +117,20 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
   const stuck = !viewing ? '' : d.notes.some(n => !n.answered) ? `The agent is still answering your note on v${d.label}` : isDirty ? `Save or revert your edit of v${d.label} first` : ''
   const whyOf = (v: Draft['versions'][number]) => (v.by === VersionBy.You ? 'your edit' : v.why || madeBy(threads, v.n)?.text || 'the agent')
   const cause = version ? madeBy(threads, version.n) : undefined
-  const setField = (f: Fields) => void once(() => act('PUT', `/v1/tickets/drafts/${enc(d.id)}`, { version: d.version, fields: f }))
-  const save = () => main(Doing.Save, () => act('PUT', `/v1/tickets/drafts/${enc(d.id)}`, { version: d.version, title, body }))
+  const setField = (f: Fields) => void once(() => actOn('PUT /v1/tickets/drafts/{draftId}', at, { version: d.version, fields: f }))
+  const save = () => main(Doing.Save, () => actOn('PUT /v1/tickets/drafts/{draftId}', at, { version: d.version, title, body }))
   const follow = () => setShown(was => (was === version?.n ? null : was))
   const send = () =>
     void once(async () => {
       if (!note.trim()) return
-      const r = await act('POST', `/v1/tickets/drafts/${enc(d.id)}/notes`, { text: note, ...(quote ? { quote } : {}), ...from })
+      const r = await actOn('POST /v1/tickets/drafts/{draftId}/notes', at, { text: note, ...(quote ? { quote } : {}), ...from })
       if (!r.isOk) return
       setNote(was => (was === note ? '' : was))
       setQuote(was => (was === quote ? '' : was))
       follow()
     })
   const reply = async (replyTo: string, text: string): Promise<boolean> => {
-    const r = await once(() => act('POST', `/v1/tickets/drafts/${enc(d.id)}/notes`, { text, replyTo, ...from }))
+    const r = await once(() => actOn('POST /v1/tickets/drafts/{draftId}/notes', at, { text, replyTo, ...from }))
     if (!r?.isOk) return false
     follow()
     return true
@@ -137,18 +138,18 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
   const restore = () =>
     main(Doing.Restore, async () => {
       if (!past) return
-      const r = await act('PUT', `/v1/tickets/drafts/${enc(d.id)}`, { version: d.version, title: past.title, body: past.body })
+      const r = await actOn('PUT /v1/tickets/drafts/{draftId}', at, { version: d.version, title: past.title, body: past.body })
       if (r.isOk) setShown(null)
     })
   const file = () =>
     main(Doing.Submit, async () => {
-      const r = await act('POST', `/v1/tickets/drafts/${enc(d.id)}/file`, { version: d.version })
+      const r = await actOn('POST /v1/tickets/drafts/{draftId}/file', at, { version: d.version })
       if (r.isOk && currentNav().route.id === d.id) close()
     })
   const discard = async () => {
     if (!(await ask(`Discard the draft “${titleOf(d)}”? This can’t be undone.`, 'Discard', true))) return
     void once(async () => {
-      const r = await act('DELETE', `/v1/tickets/drafts/${enc(d.id)}`)
+      const r = await actOn('DELETE /v1/tickets/drafts/{draftId}', at)
       if (r.isOk) close()
     })
   }
@@ -286,7 +287,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
                 </div>
               </>
             )}
-            {d.images.length > 0 && <Shots paths={d.images} src={n => `/v1/tickets/drafts/${enc(d.id)}/images/${n}`} label="Images" />}
+            {d.images.length > 0 && <Shots paths={d.images} src={n => urlOf('GET /v1/tickets/drafts/{draftId}/images/{n}', { ...at, n: String(n) })} label="Images" />}
             <Notes threads={notesThen} at={viewing ? (version?.label ?? '') : ''} isClosed={isFiled} canReply={!isFiled && !isBusy && !stuck} busy={busy} flashed={flashed} reply={reply} show={show} />
             {!isFiled && (
               <div class="draft-ask">
@@ -353,5 +354,3 @@ function Edge({ side, isDirty, onClick }: { side: 'prev' | 'next'; isDirty: bool
 }
 
 const VersionBy = { Agent: 'agent', You: 'you' } as const
-type VersionBy = (typeof VersionBy)[keyof typeof VersionBy]
-type PastVersion = { n: number; by: VersionBy; at: number; why: string; title: string; body: string }

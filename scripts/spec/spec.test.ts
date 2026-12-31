@@ -1,77 +1,59 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parse } from 'yaml'
-import { z } from 'zod'
+import * as z from 'zod'
 import { ACCEPTED, type Api, RESULT, flag } from '../../backend/server/endpoint.ts'
-import { withApis } from './spec.ts'
+import { type Head, specOf, yamlOf } from './spec.ts'
 
 const Thing = z.object({ id: z.string(), size: z.number().nullable() }).meta({ id: 'Thing' })
 const API: Api = {
-  'GET /v1/things': { id: 'listThings', scope: 'read', tag: 'Things', summary: 'All', query: z.object({ old: flag(true).describe('Old ones too') }), replies: { 200: { says: 'The things', schema: z.object({ things: z.array(Thing) }) } } },
+  'GET /v1/things': { id: 'listThings', scope: 'read', tag: 'Things', summary: 'All', dependsOn: ['todos'], query: z.object({ old: flag(true).describe('Old ones too') }), replies: { 200: { says: 'The things', schema: z.object({ things: z.array(Thing) }) } } },
   'POST /v1/things/{thingId}/run': { id: 'runThing', scope: 'spawn', tag: 'Things', summary: 'Run it', params: { thingId: 'Its id' }, body: z.object({ name: z.string() }), replies: { 200: RESULT, 202: ACCEPTED }, refuses: [404] },
 }
-const HAND = `paths:
-  /v1/kept:
-    get: { summary: By hand }
+const HEAD: Head = { openapi: '3.1.0', components: { responses: { Problem: { description: 'Why' } }, schemas: { Kept: { type: 'string' } } } }
+const written = (...apis: Api[]) => parse(yamlOf(specOf(HEAD, apis)))
+const one = (more: Partial<Api[string]>, name = 'GET /v1/things'): Api => ({ [name]: { id: 'listThings', scope: 'read', tag: 'Things', summary: 'All', replies: { 200: { says: 'Fine' } }, ...more } })
 
-  /v1/things:
-    get: { summary: Old }
-
-  /v1/things/{thingId}/run:
-components:
-  schemas:
-    Kept: { type: string }
-
-    Thing:
-      type: string
-
-    Zebra: { type: string }
-`
-
-test('the endpoints take the place of their old text, and the rest stays as it was written', () => {
-  const text = withApis(HAND, [API])
-  const spec = parse(text)
-  assert.ok(text.startsWith('paths:\n  /v1/kept:\n    get: { summary: By hand }\n\n  /v1/things:\n'))
-  assert.deepEqual([spec.components.schemas.Kept, spec.components.schemas.Zebra], [{ type: 'string' }, { type: 'string' }])
+test('the spec holds the shared head and every endpoint, with the shapes they name', () => {
+  const spec = written(API)
+  assert.deepEqual([spec.openapi, spec.components.responses, spec.components.schemas.Kept], ['3.1.0', { Problem: { description: 'Why' } }, { type: 'string' }])
   assert.deepEqual(spec.components.schemas.Thing, { type: 'object', properties: { id: { type: 'string' }, size: { type: ['number', 'null'] } }, required: ['id', 'size'], additionalProperties: false })
   const { get } = spec.paths['/v1/things']
-  assert.deepEqual([get.operationId, get['x-scope'], Object.keys(get.responses)], ['listThings', 'read', ['200', '401', '403', '422']])
+  assert.deepEqual([get.operationId, get['x-scope'], get['x-depends-on'], Object.keys(get.responses)], ['listThings', 'read', ['todos'], ['200', '401', '403', '422']])
   assert.deepEqual(get.parameters, [{ in: 'query', name: 'old', description: 'Old ones too', schema: { type: 'boolean', default: true } }])
   assert.deepEqual(get.responses['200'].content['application/json'].schema.properties.things.items, { $ref: '#/components/schemas/Thing' })
-  assert.equal(withApis(text, [API]), text, 'a second run changes nothing')
 })
 
 test('a write names its path, its body and every way it can be refused', () => {
-  const { post } = parse(withApis(HAND, [API])).paths['/v1/things/{thingId}/run']
+  const { post } = written(API).paths['/v1/things/{thingId}/run']
   assert.deepEqual(post.parameters, [{ in: 'path', name: 'thingId', required: true, description: 'Its id', schema: { type: 'string' } }, { $ref: '#/components/parameters/Wait' }])
-  assert.deepEqual(post.requestBody.content['application/json'].schema, { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] })
+  assert.deepEqual(post.requestBody, { required: true, content: { 'application/json': { schema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] } } } })
   assert.deepEqual(Object.keys(post.responses), ['200', '202', '400', '401', '403', '404', '413', '422'])
 })
 
-const one = (id: string, schema: z.ZodType, query?: z.ZodObject): Api => ({ 'GET /v1/things': { id: 'listThings', scope: 'read', tag: 'Things', summary: 'All', ...(query ? { query } : {}), replies: { 200: { says: `Those of ${id}`, schema } } } })
-
-test('a short schema sits beside its neighbors, and one named like a shared response leaves that alone', () => {
-  const hand = `paths:\n  /v1/things:\n\ncomponents:\n  responses:\n    Size: { description: Shared }\n\n  schemas:\n    Kept: { type: string }\n\n    Size:\n`
-  const { components } = parse(withApis(hand, [one('Size', z.object({ size: z.enum(['s', 'm']).meta({ id: 'Size' }) }))]))
-  assert.deepEqual(components, { responses: { Size: { description: 'Shared' } }, schemas: { Kept: { type: 'string' }, Size: { type: 'string', enum: ['s', 'm'] } } })
-})
-
-test('a query value that must be given says so', () => {
-  const { get } = parse(withApis(HAND, [one('x', z.string(), z.object({ q: z.string(), old: flag(true) }))])).paths['/v1/things']
+test('a body that may be left out says so, and a query value that must be given too', () => {
+  const { get } = written(one({ query: z.object({ q: z.string(), old: flag(true) }) })).paths['/v1/things']
   assert.deepEqual(get.parameters.map((p: { name: string; required?: boolean }) => [p.name, p.required]), [['q', true], ['old', undefined]])
+  const { put } = written(one({ body: z.object({ only: z.string().optional() }) }, 'PUT /v1/things')).paths['/v1/things']
+  assert.equal(put.requestBody.required, false)
 })
 
-test('a description of several paragraphs is still replaced whole the next time', () => {
-  const api = one('x', z.string().describe('First.\n\nSecond: # {more} \\ $&'))
-  const text = withApis(HAND, [api])
-  assert.equal(withApis(text, [api]), text)
-  assert.equal(parse(text).paths['/v1/things'].get.responses['200'].content['application/json'].schema.description, 'First.\n\nSecond: # {more} \\ $&')
+test('an old address is marked, and names the one to use', () => {
+  const { get } = written(one({ useInstead: 'GET /v1/others' })).paths['/v1/things']
+  assert.equal(get.deprecated, true)
+  assert.match(get.description, /`GET \/v1\/others`/)
 })
 
-test('a method still written by hand on the same path is never dropped', () => {
-  assert.throws(() => withApis('paths:\n  /v1/things:\n    get: { summary: Old }\n    delete:\n      summary: By hand\n', [one('x', z.string())]), /\/v1\/things still has delete written by hand/)
+test('an open endpoint needs no token, and a picture is bytes of the types it names', () => {
+  const { get } = written(one({ scope: 'public', replies: { 200: { says: 'The picture', types: ['image/png'] } } })).paths['/v1/things']
+  assert.deepEqual([get.security, Object.keys(get.responses), get.responses['200'].content], [[], ['200'], { 'image/png': { schema: { type: 'string', format: 'binary' } } }])
 })
 
-test('an endpoint with no place in the spec says what to add', () => {
-  assert.throws(() => withApis('paths:\n  /v1/things:\n', [API]), /has no \/v1\/things\/\{thingId\}\/run\. Add an empty/)
+test('an address the MCP server may call takes the agent it calls for', () => {
+  const { get } = written(one({}, 'GET /v1/todos')).paths['/v1/todos']
+  assert.deepEqual(get.parameters, [{ $ref: '#/components/parameters/Caller' }])
+})
+
+test('one address described twice is an error', () => {
+  assert.throws(() => specOf(HEAD, [one({}), one({})]), /Two api\.ts files describe GET \/v1\/things/)
 })

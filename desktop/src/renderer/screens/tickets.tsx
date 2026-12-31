@@ -1,12 +1,14 @@
 import type { ComponentChildren } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useRef, useState } from 'preact/hooks'
 import { BoardPicker } from './boardpicker.tsx'
 import { useBoardRefresh } from './board-refresh.ts'
 import { CreateTicket, Drafts, useDrafts } from './drafts.tsx'
 import { TICKET_ROLE } from './role-model.ts'
 import { RoleTag } from './roles.tsx'
 import { type Column, Phase, ROLE_NAME, type Role } from './ticket-model.ts'
-import { type Agent, Screen, State, act, ago, go, useApi, useLive, useNav } from '../api.ts'
+import { type Agent, Screen, State, ago, go, useLive, useNav } from '../api.ts'
+import type { Ticket, Tickets as Board } from '../../../../backend/services/tickets/api.ts'
+import { actOn, useGot } from '../endpoints.ts'
 import { Badge, Banner, Ink, Pill, Tabs } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { type Look, STATE, Tone, lookOf } from '../states.ts'
@@ -18,7 +20,6 @@ import type { Line } from './ticket-trail.ts'
 import { type EpicColors, epicColors } from './epic-colors.ts'
 import { Epic, JiraIcon, TicketKey, TypeIcon } from './ticket-marks.tsx'
 import { TicketSheet, failedWhy } from './ticket-sheet.tsx'
-import type { Ended, TicketPr } from './ticket-trail.ts'
 import { DraftState } from './draft-model.ts'
 import { PopPageButton } from './popout.tsx'
 import { useTicketMoves } from './ticket-moves.ts'
@@ -28,22 +29,9 @@ import { PageTools } from '../pagetools.tsx'
 
 export const Lane = { Unassigned: 'unassigned', Mine: 'mine' } as const
 export type Lane = (typeof Lane)[keyof typeof Lane]
-export type Ticket = { key: string; title: string; url: string; column: string; type: string; typeIcon?: string; priority?: string; priorityIcon?: string; points?: number; parent?: string; updated?: string; assignee?: { id?: string; name?: string }; lane: Lane; isMoving: boolean; startFailed: { role: Role; message: string; at: number } | null; agents: Record<Role, string | null>; pr?: TicketPr | null; ended?: Partial<Record<Role, Ended>> }
 const CheckState = { Idle: 'idle', Running: 'running', Ok: 'ok', Failed: 'failed' } as const
-type CheckState = (typeof CheckState)[keyof typeof CheckState]
-type Check = { state: CheckState; name?: string; why?: string; err?: string }
 export const FetchState = { Idle: 'idle', Loading: 'loading', Failed: 'failed' } as const
-type FetchState = (typeof FetchState)[keyof typeof FetchState]
-export type View = {
-  showDone: boolean
-  missing: string[]
-  setup: { env: Record<string, boolean>; envFile: string; board: string; boardName: string; mcp: boolean | null; check: Check }
-  fetch: { state: FetchState; why?: string; err?: string }
-  fetchedAt: number
-  board: { id: string; name: string; sprint: { name: string; ends?: string } | null; columns: Column[] } | null
-  tickets: Ticket[]
-}
-export const columnName = (v: View, t: Ticket): string => v.board?.columns.find(c => c.id === t.column)?.name ?? ''
+export const columnName = (v: Board, t: Ticket): string => v.board?.columns.find(c => c.id === t.column)?.name ?? ''
 type Lead = readonly [Role, Agent | undefined]
 type CardDrag = ReturnType<ReturnType<typeof useTicketMoves>['cardProps']>
 export function leadOf(t: Ticket, agentOf: (id: string | null) => Agent | undefined): Lead | undefined {
@@ -55,19 +43,13 @@ export const inColumn = (column: string, c: Column): boolean => column === c.id 
 export function Tickets() {
   const { route } = useNav()
   const { snapshot } = useLive()
-  const { data, error, reload } = useApi<View>('/v1/tickets')
+  const { data, error } = useGot('GET /v1/tickets')
   const [picking, setPicking] = useState(false)
-  const { columnOf, isMoving, isOver, cardProps, columnProps } = useTicketMoves<Lane>(reload)
+  const { columnOf, isMoving, isOver, cardProps, columnProps } = useTicketMoves<Lane>()
   const [creating, setCreating] = useState(false)
   const [q, setQ] = useState('')
   const drafts = useDrafts().data
   const openDrafts = drafts?.drafts.filter(d => d.state !== DraftState.Filed).length ?? 0
-  const pending = !!data && (data.fetch.state === FetchState.Loading || data.setup.check.state === CheckState.Running || (!data.board && data.setup.mcp === null) || (!data.board && !data.missing.length && data.fetch.state === FetchState.Idle))
-  useEffect(() => {
-    if (!pending) return
-    const id = setTimeout(reload, 1000)
-    return () => clearTimeout(id)
-  }, [pending, data])
   const tab = route.tab === 'drafts' || route.tab === 'history' ? route.tab : 'board'
   useBoardRefresh(!!data?.board && tab === 'board', data?.fetchedAt ?? 0)
   if (!data) return error ? <ReadError what="the board" why={error} /> : <Empty>Reading the board…</Empty>
@@ -94,7 +76,7 @@ export function Tickets() {
           <span class="grow" />
           <span class="said ticket-read">
             {isReading ? 'reading…' : data.fetchedAt ? `read ${ago(data.fetchedAt)} ago` : ''}
-            <IconButton icon={ICON.refresh} label="Refresh" disabled={isReading} onClick={() => void act('POST', '/v1/tickets/refresh')} />
+            <IconButton icon={ICON.refresh} label="Refresh" disabled={isReading} onClick={() => void actOn('POST /v1/tickets/refresh')} />
           </span>
           {data.board && !inDrafts && <Search label="Filter tickets" value={q} onInput={setQ} width={210} />}
           <MoreActions isFolded links={isSetup ? [] : menu} />
@@ -237,7 +219,7 @@ const MARK: Record<Mark, Look> = {
   wait: lookOf('◌', Tone.Quiet, 'Waiting'),
 }
 
-function Setup({ v, pick }: { v: View; pick: () => void }) {
+function Setup({ v, pick }: { v: Board; pick: () => void }) {
   const u = v.setup
   const keysMissing = JIRA_KEYS.filter(k => !u.env[k])
   const c = u.check
@@ -280,7 +262,7 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
         ))}
       </div>
       <div class="ticket-chips">
-        <Button onClick={() => void act('POST', '/v1/tickets/refresh')}>
+        <Button onClick={() => void actOn('POST /v1/tickets/refresh')}>
           Check again
         </Button>
         {isReady ? [jira, choose] : [choose, jira]}

@@ -16,16 +16,20 @@ export function fileVersion(path: string): string {
   }
 }
 
-export function filesVersion(dir: string, keep: (name: string) => boolean = () => true): string[] {
+export const filesVersion = (dir: string, keep?: (name: string) => boolean): string[] => [...versionsIn(dir, keep)].map(([name, version]) => `${name}@${version}`)
+
+export function versionsIn(dir: string, keep: (name: string) => boolean = () => true): Map<string, string> {
   let names: string[]
   try {
     names = readdirSync(dir)
   } catch (err) {
-    if (errCode(err) === 'ENOENT') return []
+    if (errCode(err) === 'ENOENT') return new Map()
     throw err
   }
-  return names
-    .filter(keep)
-    .sort()
-    .map(name => `${name}@${fileVersion(join(dir, name))}`)
+  return new Map(
+    names
+      .filter(keep)
+      .sort()
+      .map(name => [name, fileVersion(join(dir, name))]),
+  )
 }

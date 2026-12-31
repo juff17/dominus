@@ -15,10 +15,10 @@ import { SCOPES, Scope } from '../core/scope.ts'
 
 export const ModelChoice = { Default: 'default', ...ModelId } as const
 export type ModelChoice = (typeof ModelChoice)[keyof typeof ModelChoice]
-export const MODEL: readonly ModelChoice[] = Object.values(ModelChoice)
+const MODEL: readonly ModelChoice[] = Object.values(ModelChoice)
 export const Mode = { Default: 'default', Auto: 'auto', AcceptEdits: 'acceptEdits', Plan: 'plan' } as const
 type Mode = (typeof Mode)[keyof typeof Mode]
-export const MODE: readonly Mode[] = Object.values(Mode)
+const MODE: readonly Mode[] = Object.values(Mode)
 export const EffortChoice = { Default: 'default', ...Effort } as const
 export type EffortChoice = (typeof EffortChoice)[keyof typeof EffortChoice]
 export const EFFORT: readonly EffortChoice[] = Object.values(EffortChoice)
@@ -234,7 +234,8 @@ const DEFINED = [
   ]),
 ]
 
-const DATA = [data<'automations', readonly Rule[]>('automations', SEEDS, isRules, rulesOf), data<'automations.people', readonly Person[]>('automations.people', [], isPeople, peopleOf)]
+const isBool = (v: unknown): v is boolean => typeof v === 'boolean'
+const DATA = [data<'api.sendChanges', boolean>('api.sendChanges', true, isBool, v => v !== false), data<'automations', readonly Rule[]>('automations', SEEDS, isRules, rulesOf), data<'automations.people', readonly Person[]>('automations.people', [], isPeople, peopleOf)]
 
 type Defined = (typeof DEFINED)[number]['rows'][number]
 type Shown = Extract<Defined, { key: string }>

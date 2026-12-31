@@ -3,12 +3,9 @@ import { num, records, str } from '../../core/json.ts'
 import type { Logger } from '../../core/log.ts'
 import type { LogLine } from '../../core/logline.ts'
 import { type Collection, DAY, centerDir, collection, linesOf } from './store.ts'
+import { REPORT_LIMITS as LIMITS, ReportKind, ReportState } from './words.ts'
 
-export const ReportKind = { NeedsYou: 'needs_you', WorthKnowing: 'worth_knowing', AllFine: 'all_fine' } as const
-type ReportKind = (typeof ReportKind)[keyof typeof ReportKind]
-export const KINDS: readonly ReportKind[] = Object.values(ReportKind)
-export const ReportState = { Open: 'open', Done: 'done', Replaced: 'replaced' } as const
-export type ReportState = (typeof ReportState)[keyof typeof ReportState]
+const KINDS: readonly ReportKind[] = Object.values(ReportKind)
 type ReportUpdate = { at: number; text: string }
 export type Report = {
   id: string
@@ -28,7 +25,6 @@ export type Report = {
   isDismissed: boolean
   at: number
 }
-export const LIMITS = { title: 80, why: 400, next: 160, news: 200, lines: 10, services: 10, updates: 20 } as const
 const KEPT_MS = 30 * DAY
 const STATES: readonly ReportState[] = [ReportState.Open, ReportState.Done, ReportState.Replaced]
 

@@ -5,9 +5,6 @@ import { type Found, type SearchAsk, groupLines } from './search.ts'
 import { LogProblem } from './world.ts'
 import { Problem, invalid } from '../../server/http.ts'
 
-export const LIMIT_MOST = 5000
-export const QUERY_MOST = 500
-
 export function placeOf(text: string, field = 'place'): Place {
   try {
     return parsePlace(text)
@@ -18,7 +15,6 @@ export function placeOf(text: string, field = 'place'): Place {
 }
 
 export function queryOf(text: string, field = 'q'): Query {
-  if (text.length > QUERY_MOST) throw invalid(field, `A filter is at most ${QUERY_MOST} characters`)
   try {
     return parseQuery(text)
   } catch (err) {
@@ -29,21 +25,15 @@ export function queryOf(text: string, field = 'q'): Query {
 
 const isLevel = (s: string): s is Level => (LEVELS as readonly string[]).includes(s)
 
-export function levelsOf(q: URLSearchParams): Level[] | null {
-  const worst = q.get('level')
-  if (worst) {
-    if (!isLevel(worst)) throw invalid('level', `level is one of ${LEVELS.join(', ')}`)
-    return LEVELS.slice(0, LEVELS.indexOf(worst) + 1)
-  }
-  const list = q.get('levels')
-  if (list === null) return null
+export function levelsOf(worst: Level | undefined, list: string | undefined): Level[] | null {
+  if (worst) return LEVELS.slice(0, LEVELS.indexOf(worst) + 1)
+  if (list === undefined) return null
   const levels = list.split(',').filter(Boolean)
   if (!levels.every(isLevel)) throw invalid('levels', `levels are ${LEVELS.join(', ')}`)
   return levels
 }
 
-export function whenOf(q: URLSearchParams, field: string): number | null {
-  const text = q.get(field)
+export function whenOf(text: string | undefined, field: string): number | null {
   if (!text) return null
   const at = readWhen(text)
   if (at === null) throw invalid(field, `${field} is a time such as 14:40, 2026-12-16T14:40:00Z, or 15m for 15 minutes ago`)

@@ -1,3 +1,5 @@
+import type { HostResult } from '../../clients/forge/prs.ts'
+import type { Why } from '../../core/forge.ts'
 import { ProposalStatus, readProposals } from '../../agents/proposals.ts'
 import type { Monitors } from './model.ts'
 import { attachDefaults, effortChoices } from './options.ts'
@@ -12,7 +14,8 @@ import { MonitorState } from '../../agents/classify.ts'
 import { sameUrl } from '../../core/pr-label.ts'
 import { inUse } from '../../clients/forge/hosts.ts'
 
-const hostView = (h: { forge: string; host: string; at: number; ms?: number; ok: boolean; me?: string; missed?: string[]; isPartial?: true; why?: unknown; err?: unknown; until?: number }) => ({
+type Host = Pick<HostResult, 'forge' | 'host' | 'at'> & { ms?: number; me?: string; missed?: string[]; isPartial?: true } & ({ ok: true } | { ok: false; why: Why; err: string; until?: number })
+const hostView = (h: Host) => ({
   forge: h.forge,
   host: h.host,
   at: h.at,

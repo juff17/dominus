@@ -1,7 +1,8 @@
 import { TicketBoardShow } from '../../../../../backend/services/workspace/hub/layout.ts'
 import { Ink, Pill } from '../../parts.tsx'
 import { STATE, Tone } from '../../states.ts'
-import { Screen, State, act, go, useApi, useLive } from '../../api.ts'
+import { Screen, State, go, useLive } from '../../api.ts'
+import { actOn, useGot } from '../../endpoints.ts'
 import { couldntRead } from '../../read-names.ts'
 import { useBoardRefresh } from '../board-refresh.ts'
 import { Phase, ROLE_NAME } from '../ticket-model.ts'
@@ -10,7 +11,8 @@ import { epicColors } from '../epic-colors.ts'
 import { Epic, TicketKey, TypeIcon } from '../ticket-marks.tsx'
 import { statusLine } from '../ticket-pr.tsx'
 import { failedWhy } from '../ticket-sheet.tsx'
-import { FetchState, Lane, type Ticket, type View as TicketView, inColumn, leadOf } from '../tickets.tsx'
+import type { Ticket, Tickets as TicketView } from '../../../../../backend/services/tickets/api.ts'
+import { FetchState, Lane, inColumn, leadOf } from '../tickets.tsx'
 import { Frame, type Hot, type MenuAct, type Shown, ShownKind, readShown, staleHot, useRead } from './frame.tsx'
 import { PeekKind, type WidgetProps, isOn, optionOf } from './peek.ts'
 import { Marked } from '../../icons.tsx'
@@ -18,7 +20,7 @@ import { Marked } from '../../icons.tsx'
 export const needsJira = (v: TicketView | null): Shown | null => (v && !v.board && v.missing.length ? { kind: ShownKind.Setup, text: 'Connect Jira to see your board.', act: { name: 'Open Settings › Jira', run: () => void go({ screen: Screen.Settings, id: 'jira' }) } } : null)
 
 export function useCreateTicket({ chrome, peek }: WidgetProps): MenuAct | undefined {
-  const { data } = useApi<TicketView>('/v1/tickets')
+  const { data } = useGot('GET /v1/tickets')
   return data?.board && !chrome.editing ? { name: 'Create ticket', run: () => peek({ kind: PeekKind.NewTicket, id: '' }) } : undefined
 }
 
@@ -30,15 +32,15 @@ const LANES: readonly [Lane, string][] = [
 function boardShown(v: TicketView | null): Shown | null {
   if (!v || v.board) return null
   if (v.fetch.state !== FetchState.Failed) return { kind: ShownKind.Loading }
-  return { kind: ShownKind.Error, text: couldntRead('the board', v.fetch.err ?? v.fetch.why ?? 'Jira didn’t answer'), act: { name: 'Try again', run: () => void act('POST', '/v1/tickets/refresh') } }
+  return { kind: ShownKind.Error, text: couldntRead('the board', v.fetch.err ?? v.fetch.why ?? 'Jira didn’t answer'), act: { name: 'Try again', run: () => void actOn('POST /v1/tickets/refresh') } }
 }
 
 export function TicketBoard({ chrome, peek, peeked }: WidgetProps) {
   const create = useCreateTicket({ chrome, peek, peeked })
   const { snapshot } = useLive()
-  const r = useRead<TicketView>('/v1/tickets')
+  const r = useRead(useGot('GET /v1/tickets'))
   useBoardRefresh(!!r.data?.board, r.data?.fetchedAt ?? 0)
-  const { columnOf, isMoving, isOver, cardProps, columnProps } = useTicketMoves<Lane>(r.reload)
+  const { columnOf, isMoving, isOver, cardProps, columnProps } = useTicketMoves<Lane>()
   const show = optionOf(chrome)
   const lanes = LANES.filter(([lane]) => show === TicketBoardShow.All || show === lane)
   const tickets = (r.data?.tickets ?? []).filter(t => lanes.some(([lane]) => lane === t.lane))

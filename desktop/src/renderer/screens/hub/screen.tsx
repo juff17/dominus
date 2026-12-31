@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { COLS, type Cell, type Change, Drag, GAP_PX, type Grid, type Layout, MAX_UNDO, MAX_WIDGETS, Pick, START, WIDGETS, WidgetGroup, type WidgetType, addWidget, cellsOf, defaultOption, defaultSpan, editLayout, gridOf, isArrow, kindOf, nudge, pitchPx, placeAll, removeWidget, sameLayout, setOption, setSpan, sizeFor } from '../../../../../backend/services/workspace/hub/layout.ts'
-import { State, call, go, messageOf, say, useApi, useLive } from '../../api.ts'
+import { State, go, messageOf, say, useLive } from '../../api.ts'
+import { type Got, send as sendHub, useGot } from '../../endpoints.ts'
 import { useAdjust } from '../../effects.ts'
 import { Badge, Banner } from '../../parts.tsx'
 import { type Look, STATE, Tone, needsYou } from '../../states.ts'
@@ -15,7 +16,6 @@ import { OPENS, VIEWS, useNeedsCount } from './widgets.tsx'
 import { Button, IconButton } from '../../button.tsx'
 import { PageTools } from '../../pagetools.tsx'
 
-type HubView = Layout & { isDefault: boolean; isUnreadable: boolean }
 type Failed = { message: string; retry: () => void }
 type Hold = { id: string; how: Drag }
 type Sent = { ok: boolean; message: string; saved?: Layout }
@@ -23,7 +23,7 @@ type Sent = { ok: boolean; message: string; saved?: Layout }
 const EDIT_ROOM_ROWS = 6
 const EDGE_PX = 10
 
-const stripped = (v: HubView): Layout => ({ version: v.version, widgets: v.widgets })
+const stripped = (v: Got<'GET /v1/hub'>): Layout => ({ version: v.version, widgets: v.widgets })
 const reasonOf = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
 function useSize(): [(el: HTMLElement | null) => void, { width: number; height: number }] {
@@ -47,7 +47,7 @@ function useSize(): [(el: HTMLElement | null) => void, { width: number; height: 
 }
 
 export function Hub() {
-  const read = useApi<HubView>('/v1/hub')
+  const read = useGot('GET /v1/hub')
   const { snapshot } = useLive()
   const [layout, setLayout] = useState<Layout | null>(null)
   const [editing, setEditing] = useState(false)
@@ -137,7 +137,7 @@ export function Hub() {
     setLayout(next)
     seen.current = JSON.stringify(next)
     const put = async (): Promise<Sent> => {
-      const r = await call<HubView>('PUT', '/v1/hub', next)
+      const r = await sendHub('PUT /v1/hub', {}, next)
       return r.status === 200 ? { ok: true, message: '', saved: stripped(r.body) } : { ok: false, message: messageOf(r).message }
     }
     send(put, () => save(next))
@@ -147,7 +147,7 @@ export function Hub() {
     setLayout(filled(START))
     seen.current = JSON.stringify(START)
     const del = async (): Promise<Sent> => {
-      const r = await call('DELETE', '/v1/hub')
+      const r = await sendHub('DELETE /v1/hub')
       return r.status === 204 ? { ok: true, message: '' } : { ok: false, message: messageOf(r).message }
     }
     send(del, clear)

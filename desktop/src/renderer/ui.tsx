@@ -1,7 +1,8 @@
 import type { ComponentChildren, RefObject } from 'preact'
 import { createPortal } from 'preact/compat'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { type Question, type Reply, messageOf, say } from './api.ts'
+import { type Question, messageOf, say } from './api.ts'
+import { upload } from './endpoints.ts'
 import { Button, IconButton } from './button.tsx'
 import { ICON, Icon } from './icons.tsx'
 import { Tone, colorOf } from './states.ts'
@@ -172,9 +173,9 @@ async function savedImages(files: readonly { f: File; type: string }[], forWhat:
   const out: { path: string; url: string }[] = []
   for (const { f, type } of files) {
     const bytes = new Uint8Array(await f.arrayBuffer())
-    const r = await window.dominus.upload(`/v1/images?for=${forWhat}`, bytes, type)
-    if (r.status === 201) out.push({ path: (r.body as { path: string }).path, url: URL.createObjectURL(f) })
-    else say({ isOk: false, message: `The image wasn’t added: ${messageOf(r as Reply).message}` })
+    const r = await upload('POST /v1/images', { for: forWhat }, bytes, type)
+    if (r.status === 201) out.push({ path: r.body.path, url: URL.createObjectURL(f) })
+    else say({ isOk: false, message: `The image wasn’t added: ${messageOf(r).message}` })
   }
   return out
 }

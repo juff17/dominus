@@ -2,7 +2,8 @@ import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import { ShownKind, type TicketField } from '../../../../backend/clients/jira/ticket-field.ts'
 import { PromptBox } from '../dictation/promptbox.tsx'
-import { type Agent, D, State, act, ago, enc, openAgent, opened, useApi, useOnce, useSetting } from '../api.ts'
+import { type Agent, D, State, ago, openAgent, opened, useOnce, useSetting } from '../api.ts'
+import { type Got, actOn, useGot, useGotOn } from '../endpoints.ts'
 import { Badge, Banner, Check, CloseButton, Ink, Pill, Tag } from '../parts.tsx'
 import { STATE, Tone } from '../states.ts'
 import { Glyph, ICON, Icon } from '../icons.tsx'
@@ -15,14 +16,14 @@ import type { EpicColors } from './epic-colors.ts'
 import { Epic, JiraIcon, TicketKey, TypeIcon } from './ticket-marks.tsx'
 import { ROLE_NAME, Role } from './ticket-model.ts'
 import { PrSection, endedText, reopenAgent } from './ticket-pr.tsx'
-import { type TicketDetails, fieldDate, howOf, nextRole, saidBy } from './ticket-trail.ts'
-import type { Ticket } from './tickets.tsx'
+import { fieldDate, howOf, nextRole, saidBy } from './ticket-trail.ts'
+import type { Ticket, TicketDetails } from '../../../../backend/services/tickets/api.ts'
 import { Button } from '../button.tsx'
 
 type AgentOf = (id: string | null) => Agent | undefined
 
 export function TicketSheet({ t, column, agentOf, colors, close }: { t: Ticket; colors: EpicColors; column: string; agentOf: AgentOf; close: () => void }) {
-  const { data, error, reload } = useApi<{ details: TicketDetails | null; err: string | null }>(`/v1/tickets/${enc(t.key)}/details`, [t.updated])
+  const { data, error, reload } = useGotOn([t.updated], true, 'GET /v1/tickets/{ticketKey}/details', { ticketKey: t.key })
   const why = data?.err ?? (data ? null : error)
   return (
     <aside aria-label={t.key} class="ticket-sheet">
@@ -208,7 +209,7 @@ function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ti
       const context = detail?.trim() ? detail : ''
       const review = role === Role.Review && scope ? { isFix, scope } : {}
       const on = takesEnvironment && environment ? { environmentId: environment.id } : {}
-      const r = await act('POST', `/v1/tickets/${enc(t.key)}/agents`, { role, ...review, ...on, ...(context ? { context } : {}) })
+      const r = await actOn('POST /v1/tickets/{ticketKey}/agents', { ticketKey: t.key }, { role, ...review, ...on, ...(context ? { context } : {}) })
       if (r.isOk) setDetail(undefined)
     })
   return (
@@ -280,10 +281,10 @@ type Half = 'review' | 'test'
 
 const scopeOf = (isReviewing: boolean, isTesting: boolean): Scope | null => (isReviewing && isTesting ? Scope.Both : isReviewing ? Scope.Review : isTesting ? Scope.Test : null)
 
-type Chip = { id: string; label: string; text: string }
+type Chip = Got<'GET /v1/tickets/{ticketKey}/context'>['chips'][number]
 
 function DetailsField({ ticket, role, text, set }: { ticket: string; role: Role; text: string; set: (text: string) => void }) {
-  const { data } = useApi<{ max: number; chips: Chip[] }>(`/v1/tickets/${enc(ticket)}/context?role=${role}`)
+  const { data } = useGot('GET /v1/tickets/{ticketKey}/context', { ticketKey: ticket, role })
   const max = data?.max ?? 2000
   const name = ROLE_NAME[role].toLowerCase()
   const add = (c: Chip) => set((text.trim() ? `${text.trimEnd()}\n\n${c.text}` : c.text).slice(0, max))

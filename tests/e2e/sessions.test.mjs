@@ -16,7 +16,6 @@ async function call(method, path, body, headers) {
 }
 const post = (path, body = {}) => call('POST', path, body)
 const patch = (path, body) => call('PATCH', path, body)
-const del = path => call('DELETE', path)
 const snapshot = async () => (await call('GET', '/v1/snapshot')).body
 async function until(what, fn, ms = 15000) {
   const end = Date.now() + ms
@@ -55,8 +54,8 @@ test('start a session: claude --bg with no prompt in the Default folder, on its 
     assert.equal(nowhere.status, 422)
     assert.equal(nowhere.body.errors[0].field, 'folder')
   } finally {
-    await del('/v1/settings/general.folder')
-    await del('/v1/settings/newAgent.task.model')
-    await del('/v1/settings/newAgent.task.branch')
+    await d.resetSetting('general.folder')
+    await d.resetSetting('newAgent.task.model')
+    await d.resetSetting('newAgent.task.branch')
   }
 })

@@ -1,9 +1,11 @@
 import { prRef, refWord } from '../../../../backend/core/pr-label.ts'
-import { D, opened, useApi } from '../api.ts'
+import { D, opened } from '../api.ts'
+import type { Tickets } from '../../../../backend/services/tickets/api.ts'
+import { useGot, useGotIf } from '../endpoints.ts'
 import { ICON } from '../icons.tsx'
 import type { MoreAction } from './moreactions.tsx'
 
-export type TicketOf = { key: string; url: string | null }
+export type TicketOf = Tickets['opened'][string][number]
 
 export const openLink = (url: string) => void D().open.url(url).then(opened)
 
@@ -39,12 +41,12 @@ export function proposalLinks(pr: LinkedPr | null): MoreAction[] {
 }
 
 export function useTicketOf(): (key: string) => TicketOf[] {
-  const site = useApi<{ site: string }>('/v1/jira').data?.site.replace(/\/+$/, '')
+  const site = useGot('GET /v1/jira').data?.site.replace(/\/+$/, '')
   return key => (key && site ? [{ key, url: `${site}/browse/${encodeURIComponent(key)}` }] : [])
 }
 
 export function useTicketsOf(agentId: string | undefined): TicketOf[] {
-  const view = useApi<{ sessions: Record<string, TicketOf>; opened: Record<string, TicketOf[]> }>(agentId ? '/v1/tickets' : null)
+  const view = useGotIf(agentId, 'GET /v1/tickets')
   if (!agentId) return []
   const started = view.data?.sessions?.[agentId]
   return [...(started ? [started] : []), ...(view.data?.opened?.[agentId] ?? [])]

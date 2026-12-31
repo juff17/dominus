@@ -49,8 +49,8 @@ async function closeTab(w: Pick<AgentWorld, 'tabs' | 'log'>, window: string): Pr
   return w.tabs('kill-window', '-t', window)
 }
 
-export const CloseHow = { TabJob: 'tab+job', Tab: 'tab', Job: 'job' } as const
-export type CloseHow = (typeof CloseHow)[keyof typeof CloseHow]
+const CloseHow = { TabJob: 'tab+job', Tab: 'tab', Job: 'job' } as const
+type CloseHow = (typeof CloseHow)[keyof typeof CloseHow]
 export type CloseQuestion = { refuse: string; how?: undefined; text?: undefined } | { how: CloseHow; text: string; refuse?: undefined }
 
 type CloseOptions = { before?: () => unknown; whileBusy?: boolean; isAsked?: boolean }

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { isGitLab, prWord } from '../../../../backend/core/pr-label.ts'
-import { ContextLineKind, D, type ProposalSummary, Screen, act, ago, ask, call, currentNav, enc, go, messageOf, openAgent, opened, say, useApi, useLive, useSetting } from '../api.ts'
+import { ContextLineKind, D, type ProposalSummary, Screen, ago, ask, currentNav, go, messageOf, openAgent, opened, say, useLive, useSetting } from '../api.ts'
+import type { Proposal } from '../../../../backend/services/approvals/api.ts'
+import { actOn, send as sendTo, urlOf, useGot, useGotIf } from '../endpoints.ts'
 import { type DiffSource, DiffTools, FileList, FileTree, useChangesViewer } from '../changesviewer.tsx'
 import { splitPath, useBarHeight } from '../diffview.tsx'
 import { useAdjust, useSync } from '../effects.ts'
-import type { FileReview, Review } from '../flags.ts'
 import { Banner, Check, GlyphBox, Stepper } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Tone, counted } from '../states.ts'
@@ -14,7 +15,7 @@ import { codeUrl } from '../refs.ts'
 import { LineCommentBody, ProposalBody } from './approval-body.tsx'
 import { type Paste, usePaste } from './approval-paste.tsx'
 import { DOING, VERB, aboutOf, actionOf, drafts, forgetTyped, lookOfApproval, maySkipShots, shotsLabel, takesPaste, typedInto } from './approval-look.ts'
-import { type Commit, CommitRow, DetailHead, Thread } from './approval-parts.tsx'
+import { CommitRow, DetailHead, Thread } from './approval-parts.tsx'
 import { Prose } from './draft-markdown.tsx'
 import { Files } from './files.tsx'
 import { Shots } from './shots.tsx'
@@ -22,29 +23,6 @@ import { groupWork, orderOf } from '../worknames.ts'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { proposalLinks, sessionLink, ticketLinks, useTicketOf } from './worklinks.ts'
 import { Button } from '../button.tsx'
-
-type Proposal = ProposalSummary & {
-  pr: { url?: string; repo?: string; project?: string; forge?: string; number?: string | number; ref?: string; isPipeline?: boolean } | null
-  body: string | null
-  bodyWas: string | null
-  briefing: string | null
-  thread: { author?: string; body?: string; where?: string; url?: string } | null
-  comment: Comment | null
-  context: string | null
-  alwaysPlaces: string[]
-  push: { local?: string; branch: string; remote?: string; worktree?: string; lease: string; head: string; commits: Commit[]; removes: Commit[] } | null
-  open: { title: string; base: string; from: string } | null
-  job: { name?: string; stage?: string; reason?: string; url?: string } | null
-  notice: { category: string; cause: string; fix: string } | null
-  onto: string | null
-  images: string[]
-  files: string[]
-  isShownOnly: boolean
-  isSkippingImages: boolean
-  noShots: string | null
-}
-type DiffFile = { path: string; old?: string; status: string; add?: number; del?: number; binary?: boolean; viewed?: boolean; review?: FileReview }
-type Diff = { from: string; to: string; files: DiffFile[]; diff: string; isCut: boolean; review?: Review }
 
 const forgeOf = (pr: { forge?: string }) => (pr.forge ? (isGitLab(pr.forge) ? 'GitLab' : 'GitHub') : '')
 
@@ -59,11 +37,12 @@ const isOpenHere = (id: string): boolean => currentNav().route.screen === Screen
 
 type DetailProps = { id: string; list: ProposalSummary[]; step?: (id: string | undefined) => void; isShown?: (id: string) => boolean }
 export function Detail({ id, list, step = to => void go({ screen: Screen.Approvals, id: to }), isShown = isOpenHere }: DetailProps) {
+  const at = { proposalId: id }
   const { snapshot } = useLive()
   const ticketOf = useTicketOf()
   const nameOrder = orderOf(useSetting('approvals.groupBy'))
   const mustView = useSetting('approvals.requireViewed') !== false
-  const { data: fetched, error, reload } = useApi<Proposal>(`/v1/proposals/${enc(id)}`)
+  const { data: fetched, error, reload } = useGot('GET /v1/proposals/{proposalId}', at)
   const [body, setBodyState] = useState<string | null>(drafts.get(id) ?? null)
   const setBody = (text: string) => {
     drafts.set(id, text)
@@ -77,7 +56,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
   const [viewed, setViewed] = useState<Set<string>>(new Set())
   const [settling, setSettling] = useState<Settling | null>(null)
   const sending = useRef(false)
-  const diff = useApi<Diff>(fetched?.push ? `/v1/proposals/${enc(id)}/diff` : null, [fetched?.push?.head])
+  const diff = useGotIf(fetched?.push, 'GET /v1/proposals/{proposalId}/diff', at)
   const files = useMemo(() => diff.data?.files ?? [], [diff.data])
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   const head = fetched?.push?.head ?? ''
@@ -99,14 +78,14 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
   useAdjust(() => setDrop(new Set()), [fetched?.status])
   const setViewedPaths = (paths: string[], on: boolean) => {
     setViewed(v => (on ? new Set([...v, ...paths]) : new Set([...v].filter(x => !paths.includes(x)))))
-    void call('PUT', `/v1/proposals/${enc(id)}/viewed`, { ...(paths.length === 1 ? { path: paths[0] } : { paths }), viewed: on }).then(r => {
+    void sendTo('PUT /v1/proposals/{proposalId}/marks', at, { viewed: { paths, isOn: on } }).then(r => {
       const m = messageOf(r)
       if (!m.isOk) say({ isOk: false, message: `${paths.length === 1 ? splitPath(paths[0])[1] : 'The files'} ${paths.length === 1 ? 'is' : 'are'} ${on ? 'viewed' : 'unticked'} here only: ${m.message}` })
     })
   }
-  const source = useMemo<DiffSource>(() => ({ key: `${id}:${head}:${diff.data?.from ?? ''}`, url: ({ path }, full) => `/v1/proposals/${enc(id)}/diff?path=${encodeURIComponent(path)}${full ? '&full=true' : ''}` }), [id, head, diff.data?.from])
+  const source = useMemo<DiffSource>(() => ({ key: `${id}:${head}:${diff.data?.from ?? ''}`, url: ({ path }, full) => urlOf('GET /v1/proposals/{proposalId}/diff', { proposalId: id, path, full: full || undefined }) }), [id, head, diff.data?.from])
   const [setDiffBar, barH] = useBarHeight()
-  const v = useChangesViewer({ files, source, isViewed: f => viewed.has(f.path), setViewed: setViewedPaths, marks: { of: `/v1/proposals/${enc(id)}`, reload: diff.reload }, scroller, review: diff.data?.review, isActive: true, barH })
+  const v = useChangesViewer({ files, source, isViewed: f => viewed.has(f.path), setViewed: setViewedPaths, marks: { of: id, mark: (flagId, isOn) => sendTo('PUT /v1/proposals/{proposalId}/marks', at, { reviewed: { flagId, isOn } }), reload: diff.reload }, scroller, review: diff.data?.review, isActive: true, barH })
   const readAgain = useRef(() => {})
   readAgain.current = () => {
     reload()
@@ -144,9 +123,10 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
   }
   const approve = async (always: boolean) => {
     if (always && !(await ask(`Approve this and every ${p.kind} like it from now on?${p.alwaysPlaces.length ? ` This sets ${p.alwaysPlaces.join(' and ')} to automatically.` : ''}`, 'Approve always'))) return
-    await settle(Settling.Approve, () => act('POST', `/v1/proposals/${enc(id)}/approve`, { ...typedInto(id), ...(drop.size && p.status === 'pending' ? { drop: [...drop] } : {}), ...(maySkipShots(p) ? { skipImages: isSkipping } : {}), always }))
+    await settle(Settling.Approve, () => actOn('POST /v1/proposals/{proposalId}/approve', at, { ...typedInto(id), ...(drop.size && p.status === 'pending' ? { drop: [...drop] } : {}), ...(maySkipShots(p) ? { skipImages: isSkipping } : {}), always }))
   }
-  const decide = (method: string, path: string) => settle(Settling.Decide, () => act(method, path))
+  const dismiss = () => settle(Settling.Decide, () => actOn('DELETE /v1/proposals/{proposalId}', at))
+  const reject = () => settle(Settling.Decide, () => actOn('POST /v1/proposals/{proposalId}/reject', at))
   const next = () => {
     forgetTyped(id)
     marks.delete(id)
@@ -196,15 +176,15 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
         </span>
         <MoreActions links={links} last={always} />
         {p.notice ? (
-          <Button kind="main" disabled={busy} onClick={() => void decide('DELETE', `/v1/proposals/${enc(id)}`)}>
+          <Button kind="main" disabled={busy} onClick={() => void dismiss()}>
             {busy ? 'Dismissing…' : 'Dismiss'}
           </Button>
         ) : failed ? (
-          <Button disabled={busy} onClick={() => void decide('DELETE', `/v1/proposals/${enc(id)}`)}>
+          <Button disabled={busy} onClick={() => void dismiss()}>
             Dismiss
           </Button>
         ) : (
-          <Button disabled={busy || p.isRunning} onClick={() => void decide('POST', `/v1/proposals/${enc(id)}/reject`)}>
+          <Button disabled={busy || p.isRunning} onClick={() => void reject()}>
             {p.kind === 'worktree' ? 'Keep' : 'Reject'}
           </Button>
         )}
@@ -221,7 +201,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
           {p.briefing && (
             <div class="panel">
               <span class="lbl">Why it asks</span>
-              <Prose body={typeof p.briefing === 'string' ? p.briefing : JSON.stringify(p.briefing)} label="Why it asks" />
+              <Prose body={p.briefing} label="Why it asks" />
             </div>
           )}
           {p.thread?.body && <Thread thread={p.thread} testId="thread-body" />}
@@ -233,13 +213,13 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
             </div>
           )}
           {p.body !== null && !p.comment && <ProposalBody isDescription={!!p.push} isJira={p.pr?.forge === 'jira'} was={p.bodyWas} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} paste={takesPaste(p) ? pasting : undefined} />}
-          {p.images.length > 0 && <Shots paths={p.images} src={n => `/v1/proposals/${enc(id)}/images/${n}`} label={shotsLabel(p, isSkipping)} />}
+          {p.images.length > 0 && <Shots paths={p.images} src={n => urlOf('GET /v1/proposals/{proposalId}/images/{n}', { ...at, n: String(n) })} label={shotsLabel(p, isSkipping)} />}
           {maySkipShots(p) && (
             <Check on={!isSkipping} disabled={busy || p.isRunning} onChange={on => setSkipping(!on)}>
               Post them on the {prWord(p.pr?.forge)}
             </Check>
           )}
-          {p.files.length > 0 && <Files paths={p.files} src={n => `/v1/proposals/${enc(id)}/files/${n}`} />}
+          {p.files.length > 0 && <Files paths={p.files} src={n => urlOf('GET /v1/proposals/{proposalId}/files/{n}', { ...at, n: String(n) })} />}
           {p.noShots && (
             <div class="ap-part">
               <span class="lbl">No screenshots</span>
@@ -329,8 +309,8 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
   )
 }
 
-type ContextLine = { old: number | null; new: number | null; kind: ContextLineKind; text: string; at?: boolean }
-type Comment = { path: string; line: number; side?: string; sha?: string; url?: string | null; around?: ContextLine[] }
+type Comment = NonNullable<Proposal['comment']>
+type ContextLine = NonNullable<Comment['around']>[number]
 
 function Place({ comment: c, cwd, forge, body, isEditable, setBody, paste }: { comment: Comment; cwd?: string; forge?: string; body: string; isEditable: boolean; setBody: (text: string) => void; paste?: Paste }) {
   const lines = c.around ?? []

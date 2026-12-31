@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import type { Agent } from '../agents/classify.ts'
+import type { Api } from '../server/endpoint.ts'
 import type { Module } from '../server/module.ts'
 import type { Snapshot } from './snapshot.ts'
 
@@ -17,29 +18,84 @@ const { logger } = await import('../core/log.ts')
 const { createHub } = await import('./context.ts')
 const { joined, resource } = await import('../server/module.ts')
 
-const hubWith = (...parts: Partial<Module>[]) =>
-  createHub({ log: logger('dominusd'), modules: () => [joined(...parts)], snapshot: ({ revs }) => ({ agents: [], revs: revs() }) as unknown as Snapshot })
-const todos = { resources: [resource('/v1/todos', () => ({ items: [] }))] }
+const READS: Api = {
+  'GET /v1/todos': { id: 'listTodos', scope: 'read', tag: 'Todos', summary: 'All', replies: {}, dependsOn: ['todos'] },
+  'GET /v1/hub': { id: 'getHub', scope: 'read', tag: 'Hub', summary: 'The Hub', replies: {}, dependsOn: ['hub'] },
+}
+type World = { agents?: object[]; sendsChanges?: boolean }
+const hubWith = (parts: Partial<Module>[], world: World = {}) =>
+  createHub({ log: logger('dominusd'), apis: [READS], sendsChanges: () => world.sendsChanges ?? true, modules: () => [joined(...parts)], snapshot: () => ({ at: 1, agents: world.agents ?? [] }) as unknown as Snapshot })
+type Heard = { event: string; data: { run: string; seq: number; reads?: string[]; agents?: unknown; lists?: unknown; revs?: Record<string, string> } }
+const listen = (hub: ReturnType<typeof hubWith>, takesChanges = true): Heard[] => {
+  const heard: Heard[] = []
+  hub.subscribe({ send: (event, data) => void heard.push({ event, data: data as Heard['data'] }), close: () => {} }, { takesChanges })
+  return heard
+}
+let todosAt = 0
+const todos = { resources: [resource('todos', () => todosAt)] }
 
-test('each dominusd run gives the same resource its own rev, so a client never keeps the last run’s data under a rev that matches', () => {
-  const revOf = () => hubWith(todos).snapshot().revs['/v1/todos']
-  assert.notEqual(revOf(), revOf(), 'Each dominusd run must start its resource revs with its own run id, so a client never keeps the last run’s data under a rev that matches.')
+test('the first message is the whole state, and each later one has the next number and only what changed', () => {
+  const world: World = { agents: [{ id: 'a', title: 'one' }, { id: 'b', title: 'two' }] }
+  const hub = hubWith([todos], world)
+  const heard = listen(hub)
+  hub.publish()
+  assert.deepEqual(heard.map(h => h.event), ['snapshot'], 'nothing changed, so nothing is sent')
+  world.agents = [{ id: 'a', title: 'one' }, { id: 'b', title: 'renamed' }]
+  hub.publish()
+  todosAt++
+  hub.publish()
+  const [first, second, third] = heard
+  assert.deepEqual(second.data, { run: first.data.run, seq: first.data.seq + 1, lists: { agents: { set: [{ id: 'b', title: 'renamed' }], n: 2 } }, rest: {}, reads: [] })
+  assert.deepEqual(third.data, { run: first.data.run, seq: first.data.seq + 2, lists: {}, rest: {}, reads: ['/v1/todos'] })
+})
+
+test('a second window joins at the number the first one is at, and both hear the next change', () => {
+  const world: World = { agents: [{ id: 'a' }] }
+  const hub = hubWith([], world)
+  const one = listen(hub)
+  world.agents = [{ id: 'a' }, { id: 'b' }]
+  const two = listen(hub)
+  assert.deepEqual(one.map(h => h.data.seq), [1, 2])
+  assert.deepEqual(two.map(h => [h.event, h.data.seq]), [['snapshot', 2]])
+  assert.equal(hub.whole().seq, 2)
+})
+
+test('with changes switched off, each message is the whole state with its number and the reads that are out of date', () => {
+  const world: World = { agents: [{ id: 'a' }], sendsChanges: false }
+  const hub = hubWith([todos], world)
+  const heard = listen(hub)
+  todosAt++
+  hub.publish()
+  assert.deepEqual(heard.map(h => [h.event, h.data.agents, h.data.reads]), [['snapshot', [{ id: 'a' }], undefined], ['snapshot', [{ id: 'a' }], ['/v1/todos']]])
+})
+
+test('an app from before the numbers gets whole states with a version for each read, which another run never repeats', () => {
+  const older = () => {
+    const hub = hubWith([todos])
+    const heard = listen(hub, false)
+    todosAt++
+    hub.publish()
+    return heard
+  }
+  const [one, two] = [older(), older()]
+  assert.deepEqual(one.map(h => h.event), ['snapshot', 'snapshot'])
+  const revs = [...one, ...two].map(h => h.data.revs?.['/v1/todos'])
+  assert.equal(new Set(revs).size, 4, 'each change and each run gives it another version')
+  assert.equal(one[0].data.revs?.['/v1/hub'], one[1].data.revs?.['/v1/hub'], 'a read whose data did not change keeps its version')
 })
 
 test('publish survives a resource whose version throws, because a throw from its timer ends dominusd', () => {
-  const broken = resource('/v1/broken', () => {
+  const broken = resource('hub', () => {
     throw new Error('unreadable')
   })
-  const ctx = hubWith({ resources: [broken] }, todos)
-  const sent: string[] = []
-  ctx.subscribe({ send: event => void sent.push(event), close: () => {} })
-  sent.length = 0
+  const hub = hubWith([{ resources: [broken] }, todos])
+  const heard = listen(hub)
   const why = 'publish must never throw, because a throw from its timer ends dominusd.'
-  assert.doesNotThrow(() => ctx.publish(), why)
-  ctx.setState(null)
-  assert.doesNotThrow(() => ctx.publish(), why)
-  assert.ok(sent.includes('snapshot'), 'the snapshot still goes out')
-  assert.ok(ctx.snapshot().revs['/v1/todos'], 'the other resources keep their revs')
+  assert.doesNotThrow(() => hub.publish(), why)
+  hub.setState(null)
+  todosAt++
+  assert.doesNotThrow(() => hub.publish(), why)
+  assert.deepEqual(heard.at(-1)?.data.reads, ['/v1/todos'], 'the other reads are still told')
 })
 
 test('an event reaches every module that listens for it, also when one of them fails', () => {
@@ -49,7 +105,7 @@ test('an event reaches every module that listens for it, also when one of them f
       throw new Error('no disk')
     },
   }
-  const ctx = hubWith({ on: [failing] }, { on: [{ 'agent closed': a => heard.push(`one ${a.id}`) }, { 'pr opened': () => heard.push('not this') }] }, { on: [{ 'agent closed': a => heard.push(`two ${a.id}`) }] })
+  const ctx = hubWith([{ on: [failing] }, { on: [{ 'agent closed': a => heard.push(`one ${a.id}`) }, { 'pr opened': () => heard.push('not this') }] }, { on: [{ 'agent closed': a => heard.push(`two ${a.id}`) }] }])
   ctx.tell('agent closed', { id: 'a1' } as Agent)
   assert.deepEqual(heard, ['one a1', 'two a1'])
 })

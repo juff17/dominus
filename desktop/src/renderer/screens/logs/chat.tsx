@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Agent, act, call, messageOf, say, useApi, useLive, useSetting } from '../../api.ts'
+import { type Agent, messageOf, say, useLive, useSetting } from '../../api.ts'
+import type { LogChat } from '../../../../../backend/services/logs/api.ts'
+import { actOn, sendWaiting, useGot } from '../../endpoints.ts'
 import { changes, useAdjust } from '../../effects.ts'
 import { STATE, type Tone } from '../../states.ts'
 import { Dot } from '../../parts.tsx'
@@ -10,10 +12,8 @@ import type { Typer } from '../terminal.tsx'
 import { Button, IconButton } from '../../button.tsx'
 
 const ChatState = { None: 'none', Running: 'running', Stopped: 'stopped' } as const
-type ChatState = (typeof ChatState)[keyof typeof ChatState]
-type Chat = { id: string; agentId: string | null; jobId: string; state: ChatState }
 type Waiting = { text: string; isSent: boolean }
-export type ChatHandle = { name: string; state: Chat['state']; agent: Agent | undefined; isStarting: boolean; queued: ReadonlySet<string>; open: () => Promise<boolean>; type: (text: string, isSent: boolean) => void; onTyper: (t: Typer | null) => void }
+export type ChatHandle = { name: string; state: LogChat['state']; agent: Agent | undefined; isStarting: boolean; queued: ReadonlySet<string>; open: () => Promise<boolean>; type: (text: string, isSent: boolean) => void; onTyper: (t: Typer | null) => void }
 
 const LIST_MS = 60_000
 
@@ -28,7 +28,7 @@ function setQueue(env: string, change: (q: readonly Waiting[]) => readonly Waiti
 export const sendTo = (env: string, text: string, isSent: boolean): void => setQueue(env, q => (q.some(x => x.text === text) ? q : [...q, { text, isSent }]))
 
 export function useChat(env: string): ChatHandle {
-  const { data, reload } = useApi<{ chats: Chat[] }>('/v1/logs/chats')
+  const { data } = useGot('GET /v1/logs/chats')
   const { snapshot } = useLive()
   const [startingEnv, setStarting] = useState('')
   const typer = useRef<{ env: string; type: Typer } | null>(null)
@@ -52,14 +52,12 @@ export function useChat(env: string): ChatHandle {
   const open = async (): Promise<boolean> => {
     if (state === ChatState.Running || isStarting) return true
     setStarting(env)
-    const r = await call('POST', '/v1/logs/chats?wait=true', { chatId: env })
-    const res = messageOf(r)
+    const res = messageOf(await sendWaiting('POST /v1/logs/chats', {}, { chatId: env }))
     if (!res.isOk) {
       setStarting(was => (was === env ? '' : was))
       say(res)
       return false
     }
-    reload()
     return true
   }
 
@@ -224,7 +222,7 @@ function WatcherBody({ agent, missing }: { agent: Agent | undefined; missing: st
     return (
       <div class="log-chat-empty">
         <span>This agent is stopped.</span>
-        <Button onClick={() => void act('POST', `/v1/agents/${encodeURIComponent(agent.id)}/restart`)}>
+        <Button onClick={() => void actOn('POST /v1/agents/{agentId}/restart', { agentId: agent.id })}>
           Restart
         </Button>
       </div>

@@ -1,3 +1,5 @@
+import type { PipelineJob } from '../../../../backend/services/monitors/api.ts'
+
 const GITHUB = 'gh'
 
 export const JobState = { Running: 'running', Success: 'success', Failed: 'failed', Canceled: 'canceled', Skipped: 'skipped', Manual: 'manual', Pending: 'pending', Waiting: 'waiting' } as const
@@ -5,23 +7,7 @@ export type JobState = (typeof JobState)[keyof typeof JobState]
 export const JobCan = { Run: 'run', Retry: 'retry', Later: 'later', Again: 'again', Cancel: 'cancel' } as const
 export type JobCan = (typeof JobCan)[keyof typeof JobCan]
 
-export type Job = {
-  id: string
-  name: string
-  stage: string
-  state: JobState
-  isOptional: boolean
-  env: string
-  startedAt: number
-  seconds: number
-  url: string
-  gateKey: string
-  isProduction: boolean
-  steps: { name: string; state: JobState }[]
-  can: JobCan | null
-  scheduled: string | null
-}
-export type JobList = { key: string; isLive: boolean; canCancel: boolean; canRetryAll: boolean; jobs: Job[] }
+export type Job = PipelineJob
 export type Group = { name: string; jobs: Job[]; passed: number }
 export type Ask = { gate?: string; job?: string }
 

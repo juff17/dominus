@@ -3,8 +3,9 @@ import type { Job } from '../core/jobs.ts'
 import type { PrRef } from '../core/pr-url.ts'
 import type { Handoff } from '../core/prompts/monitor.ts'
 import type { Route } from './http.ts'
+import type { Topic } from './topics.ts'
 
-export type Resource = { path: string; version: () => unknown }
+export type Resource = { topic: Topic; version: () => unknown }
 
 export type SavedHandoff = Handoff & { session: string }
 
@@ -32,4 +33,4 @@ export const joined = (...parts: Partial<Module>[]): Module => ({
   on: parts.flatMap(p => p.on ?? []),
 })
 
-export const resource = (path: string, version: () => unknown): Resource => ({ path, version })
+export const resource = (topic: Topic, version: () => unknown): Resource => ({ topic, version })

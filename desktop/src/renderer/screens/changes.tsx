@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { type Agent, D, ago, call, enc, home, messageOf, opened, say } from '../api.ts'
+import { type Agent, D, ago, home, messageOf, opened, say } from '../api.ts'
+import { send, urlOf } from '../endpoints.ts'
+import type { Changes } from '../../../../backend/services/approvals/diffs/api.ts'
 import { type DiffSource, DiffTools, FileList, FileTree, type ViewerFile, useChangesViewer } from '../changesviewer.tsx'
 import { type InlineRow, type Line, type SplitRow, noteLine, noteText } from '../diffrows.ts'
 import { splitPath as split } from '../diffview.tsx'
 import { useAdjust } from '../effects.ts'
-import type { FileReview, Review } from '../flags.ts'
 import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
 import { Banner, Check } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
@@ -14,22 +15,12 @@ import { Empty } from '../ui.tsx'
 import { nameOf } from './board.tsx'
 import { Button } from '../button.tsx'
 
-export type ChangeFile = { path: string; old?: string; status: string; untracked?: boolean; add?: number; del?: number; binary?: boolean; viewed?: boolean; rev?: string; review?: FileReview }
-export type Changes = {
-  root: string
-  branch: string | null
-  main: string | null
-  base: string
-  files: ChangeFile[]
-  counts: { work: number; branch: number | null }
-  commits: { sha: string; subject: string; at: number }[]
-  review?: Review
-}
+type ChangeFile = Changes['files'][number]
 export type ChangeView = { base?: string; space: boolean }
 
 const NO_FILES: readonly ChangeFile[] = []
 
-export const changesPath = (id: string, v: ChangeView): string => `/v1/agents/${enc(id)}/changes?${new URLSearchParams({ ...(v.base ? { base: v.base } : {}), ...(v.space ? { space: 'true' } : {}) })}`
+export const seenAs = (v: ChangeView) => ({ base: v.base || undefined, space: v.space || undefined })
 
 export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type, noteBlock }: { a: Agent; list: { data: Changes | null; error: string | null; notApplicable: string | null }; view: ChangeView; setView: (v: ChangeView) => void; tick: number; reload: () => void; isShown: boolean; type: (text: string) => Promise<void>; noteBlock: string }) {
   const c = list.data
@@ -49,19 +40,18 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
     }
     count(1)
     setTicked(t => ({ ...t, ...Object.fromEntries(paths.map(p => [p, on])) }))
-    void call('PUT', `/v1/agents/${enc(a.id)}/changes/viewed`, { ...(paths.length === 1 ? { path: paths[0] } : { paths }), viewed: on, ...(view.base ? { base: view.base } : {}) }).then(r => {
+    void send('PUT /v1/agents/{agentId}/marks', { agentId: a.id }, { viewed: { paths, isOn: on, base: view.base || undefined } }).then(r => {
       count(-1)
       const m = messageOf(r)
-      if (!m.isOk) {
-        say({ isOk: false, message: paths.length === 1 ? `Couldn’t mark ${split(paths[0])[1]} viewed: ${m.message}` : `Couldn’t ${on ? 'mark every file viewed' : 'untick every file'}: ${m.message}` })
-        dropTicks(p => paths.includes(p))
-      }
+      if (m.isOk) return
+      say({ isOk: false, message: paths.length === 1 ? `Couldn’t mark ${split(paths[0])[1]} viewed: ${m.message}` : `Couldn’t ${on ? 'mark every file viewed' : 'untick every file'}: ${m.message}` })
+      dropTicks(p => paths.includes(p))
       reload()
     })
   }
-  const query = ({ path, rev }: ViewerFile, full: boolean) => new URLSearchParams({ path, ...(view.base ? { base: view.base } : {}), ...(view.space ? { space: 'true' } : {}), ...(full ? { full: 'true' } : {}), ...(rev ? { rev } : {}) })
-  const source = useMemo<DiffSource>(() => ({ key: `${a.id}\0${view.base ?? ''}\0${c?.base ?? ''}\0${view.space}`, url: (f, full) => `/v1/agents/${enc(a.id)}/changes/diff?${query(f, full)}`, beat: tick }), [a.id, c?.base, view.base, view.space, tick])
-  const v = useChangesViewer({ files: c?.files ?? NO_FILES, source, isViewed, setViewed, marks: { of: `/v1/agents/${enc(a.id)}`, reload }, scroller, review: c?.review, isActive: isShown })
+  const urlFor = ({ path, rev }: ViewerFile, full: boolean) => urlOf('GET /v1/agents/{agentId}/changes/diff', { agentId: a.id, path, ...seenAs(view), full: full || undefined, rev: rev || undefined })
+  const source = useMemo<DiffSource>(() => ({ key: `${a.id}\0${view.base ?? ''}\0${c?.base ?? ''}\0${view.space}`, url: urlFor, beat: tick }), [a.id, c?.base, view.base, view.space, tick])
+  const v = useChangesViewer({ files: c?.files ?? NO_FILES, source, isViewed, setViewed, marks: { of: a.id, mark: (flagId, isOn) => send('PUT /v1/agents/{agentId}/marks', { agentId: a.id }, { reviewed: { flagId, isOn } }), reload }, scroller, review: c?.review, isActive: isShown })
 
   const menu = useRef<HTMLDivElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)

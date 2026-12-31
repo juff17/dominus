@@ -3,9 +3,10 @@ import { num, rec, records, str } from '../core/json.ts'
 import { errCode, errorMessage, logger, warnOnce } from '../core/log.ts'
 import { procStart, readStat, statFields } from '../core/procfs.ts'
 import { readStateFile, writeStateFile } from '../core/state-file.ts'
-import { RouteScope } from '../server/auth.ts'
 import { CALLER_HEADER, callerPidOf, unknownCaller } from '../server/caller.ts'
-import { Problem, type Route, ok, route } from '../server/http.ts'
+import { Problem, type Route } from '../server/http.ts'
+import { servingRaw } from '../server/serve.ts'
+import { OWN_API } from './api.ts'
 
 const log = logger('mcp')
 const DEAD = new Set(['Z', 'X'])
@@ -68,13 +69,13 @@ export function mcpSessions(startOf: (pid: number) => string | null = processSta
 export type McpAccess = { sessions: McpSessions; port: () => number | null }
 
 export const mcpSessionRoutes = ({ sessions, port }: McpAccess): Route[] => [
-  route('POST', '/v1/mcp/sessions', RouteScope.Read, req => {
+  servingRaw(OWN_API)('POST /v1/mcp/sessions', ({ answer }, req) => {
     const pid = callerPidOf(req.headers[CALLER_HEADER])
     const open = port()
     if (open === null) throw new Problem(503, 'mcp-port', 'The MCP server’s port is not open', 'Another program may hold it. Dominus keeps trying')
     const token = sessions.tokenFor(pid)
     if (!token) throw unknownCaller(`No process has pid ${pid}`)
     log.info('session connected', { pid })
-    return ok({ token, port: open }, 201)
+    return answer(201, { token, port: open })
   }),
 ]

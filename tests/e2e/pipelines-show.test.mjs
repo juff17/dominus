@@ -31,8 +31,8 @@ const until = async (what, fn) => {
 }
 
 test('pipelines: yours and those you review by default, on both forges, and a kind turned on is read without a refresh', async () => {
-  assert.equal((await d.call('GET', '/v1/prs?refresh=true')).status, 200)
-  const first = await list('?refresh=true')
+  assert.equal((await d.call('POST', '/v1/prs/refresh?wait=true')).status, 200)
+  const first = await list()
   assert.deepEqual(kindsOf(first), ['mine', 'started'])
   assert.deepEqual([...new Set(first.pipelines.filter(p => p.from.includes('mine')).map(p => p.forge))].sort(), ['gh', 'gl'])
   await show(['mine'])

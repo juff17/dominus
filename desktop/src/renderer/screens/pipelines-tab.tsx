@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { noTally } from '../../../../backend/clients/forge/tally.ts'
-import { act, enc, useOnce } from '../api.ts'
+import { useOnce } from '../api.ts'
+import { actOn } from '../endpoints.ts'
 import { useAdjust } from '../effects.ts'
 import { Check } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Empty, Search } from '../ui.tsx'
 import { PipeWatch } from './monitor-attach.tsx'
-import type { PipeList, Pipeline } from './monitors.tsx'
+import type { Pipeline, PipelineList } from '../../../../backend/services/monitors/api.ts'
 import { type Act, isLive } from './pipe-act-model.ts'
 import type { Ask } from './pipeline-jobs-model.ts'
 import { numberOf, refOf, repoOf } from './pipeline-jobs-model.ts'
@@ -30,7 +31,7 @@ function PipeCard({ p, title, isOpen, toggle, hide }: { p: Pipeline; title: stri
     if (to) setAsk(to)
     return to !== undefined
   }
-  const cancel = () => void once(() => act('POST', `/v1/pipelines/${enc(p.key)}/cancel`)).then(after)
+  const cancel = () => void once(() => actOn('POST /v1/pipelines/{pipelineKey}/actions', { pipelineKey: p.key }, { action: 'cancel' })).then(after)
   return (
     <PipelineRow
       data={{ 'data-pipeline': p.key }}
@@ -68,7 +69,7 @@ const textOf = (p: Pipeline): string => [p.project, p.ref, p.prRef ?? '', number
 
 const SETTLE_MS = 3000
 
-export function PipelinesTab({ data, error, sel, titleOf }: { data: PipeList | null; error: string | null; sel?: string; titleOf: (url: string) => string }) {
+export function PipelinesTab({ data, error, sel, titleOf }: { data: PipelineList | null; error: string | null; sel?: string; titleOf: (url: string) => string }) {
   const [q, setQ] = useState('')
   const { row, data: settings } = useSettingRow(SHOW_KEY)
   const kinds = row?.choices ?? []
@@ -90,7 +91,7 @@ export function PipelinesTab({ data, error, sel, titleOf }: { data: PipeList | n
     const next = kinds.map(k => k.value).filter(k => (k === kind ? on : show.includes(k)))
     setTicked(next)
     saving.current += 1
-    const saved = await act('PATCH', '/v1/settings', { [SHOW_KEY]: next })
+    const saved = await actOn('PATCH /v1/settings', {}, { [SHOW_KEY]: next })
     saving.current -= 1
     if (saved.isOk) setSaves(n => n + 1)
     else drop()
@@ -109,13 +110,13 @@ export function PipelinesTab({ data, error, sel, titleOf }: { data: PipeList | n
   if (!data) return error ? <ReadError what="the pipelines" why={error} /> : <Empty>Reading the pipelines…</Empty>
   const hide = (key: string) => {
     setHidden(h => [...h, key])
-    void act('POST', `/v1/pipelines/${enc(key)}/dismiss`)
+    void actOn('PUT /v1/pipelines/{pipelineKey}/marks', { pipelineKey: key }, { isDismissed: true })
   }
   const undo = () => {
     const key = hidden.at(-1)
     if (!key) return
     setHidden(h => h.slice(0, -1))
-    void act('DELETE', `/v1/pipelines/${enc(key)}/dismiss`)
+    void actOn('PUT /v1/pipelines/{pipelineKey}/marks', { pipelineKey: key }, { isDismissed: false })
   }
   const shown = data.pipelines.filter(p => !p.isAged && textOf(p).includes(q.toLowerCase()))
   const groups = kinds.map(k => [k.label, shown.filter(p => p.from[0] === k.value)] as const).filter(([, rows]) => rows.length)

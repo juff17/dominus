@@ -1,6 +1,6 @@
 import { STATE, Tone, needsYou } from '../../states.ts'
 import { Dialog, Screen, go, openDialog } from '../../api.ts'
-import { Mood, type WatchRow, type WatcherList, handoff, watchRows } from '../logs/reports.ts'
+import { Mood, type WatchRow, handoff, useWatchers, watchRows } from '../logs/reports.ts'
 import { LogsTab } from '../logs/tabs.tsx'
 import { MOOD } from '../logs/watchers.tsx'
 import { Frame, type MenuAct, type Shown, ShownKind, readShown, short, staleHot, useRead } from './frame.tsx'
@@ -14,7 +14,7 @@ const SERVICE_FROM_PX = 500
 const openWatchers = (id?: string) => void go({ screen: Screen.Logs, tab: LogsTab.Watchers, id })
 
 export function LogWatchers({ chrome, peek, peeked }: WidgetProps) {
-  const r = useRead<WatcherList>('/v1/watchers')
+  const r = useRead(useWatchers())
   const rows = r.data ? watchRows(r.data) : []
   const needs = rows.filter(x => x.mood === Mood.Needs).length
   const on = isOn(peeked, PeekKind.Watcher)

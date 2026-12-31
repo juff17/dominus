@@ -1,10 +1,11 @@
-import { type Tool, apiTool, enc, obj, prop, some } from './tool-kit.ts'
+import { op, sent } from './ops.ts'
+import { type Tool, apiTool, enc, obj, prop } from './tool-kit.ts'
 
 const OPS = {
-  getTicketFields: { id: 'getTicketFields', method: 'GET', path: '/v1/tickets/fields' },
-  getTicketDraft: { id: 'getTicketDraft', method: 'GET', path: '/v1/tickets/drafts/{draftId}' },
-  createSessionTicketDraft: { id: 'createSessionTicketDraft', method: 'POST', path: '/v1/tickets/session-drafts' },
-  saveTicketDraft: { id: 'saveTicketDraft', method: 'POST', path: '/v1/tickets/drafts/{draftId}/versions' },
+  getTicketFields: op('GET /v1/tickets/fields', 'getTicketFields'),
+  getTicketDraft: op('GET /v1/tickets/drafts/{draftId}', 'getTicketDraft'),
+  createSessionTicketDraft: op('POST /v1/tickets/session-drafts', 'createSessionTicketDraft'),
+  saveTicketDraft: op('POST /v1/tickets/drafts/{draftId}/versions', 'saveTicketDraft'),
 }
 
 const DRAFT = prop('The draft id, as your prompt or create_ticket_draft gives it', { pattern: '^d[a-z0-9]{6,24}$' })
@@ -43,7 +44,7 @@ export const DRAFT_TOOLS: readonly Tool[] = [
       ['title', 'body'],
     ),
     OPS.createSessionTicketDraft,
-    a => ({ body: some(a, ['title', 'body', 'fields', 'repo', 'why']) }),
+    a => ({ body: sent('POST /v1/tickets/session-drafts', a, ['title', 'body', 'fields', 'repo', 'why']) }),
   ),
   apiTool(
     'get_ticket_draft',
@@ -69,7 +70,7 @@ export const DRAFT_TOOLS: readonly Tool[] = [
       ['id', 'version', 'title', 'body'],
     ),
     OPS.saveTicketDraft,
-    a => ({ path: `/v1/tickets/drafts/${enc(String(a.id))}/versions`, body: some(a, ['version', 'title', 'body', 'fields', 'answering', 'reply', 'why']) }),
+    a => ({ path: `/v1/tickets/drafts/${enc(String(a.id))}/versions`, body: sent('POST /v1/tickets/drafts/{draftId}/versions', a, ['version', 'title', 'body', 'fields', 'answering', 'reply', 'why']) }),
   ),
   apiTool(
     'ticket_fields',

@@ -1,6 +1,7 @@
-import { type Args, type Op, POLL_MS, type ToolContext, type ToolResult, WAIT_MOST_S, enc, pretty, reply } from './tool-kit.ts'
+import { op } from './ops.ts'
+import { type Args, POLL_MS, type ToolContext, type ToolResult, WAIT_MOST_S, enc, pretty, reply } from './tool-kit.ts'
 
-export const GET_PROPOSAL = { id: 'getProposal', method: 'GET', path: '/v1/proposals/{proposalId}' } as const satisfies Op
+export const GET_PROPOSAL = op('GET /v1/proposals/{proposalId}', 'getProposal')
 
 type Settled = { id: string; outcome: string; message: string; url: string }
 

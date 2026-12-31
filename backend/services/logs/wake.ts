@@ -5,13 +5,12 @@ import { SlowRegex, filterLines } from './search.ts'
 import { when } from './say.ts'
 import type { StreamEvent } from './stream.ts'
 import { RolloutState, type Status, Tone } from './types.ts'
+import { RULE_LIMITS, WATCHER_LIMITS } from './words.ts'
 
 export type WakeRule = { on: 'lines'; level?: Level; query?: string } | { on: 'pods' } | { on: 'digest'; everyMins: number; fields?: string[] } | { on: 'daily'; at: string }
 const RuleKind = { Lines: 'lines', Pods: 'pods', Digest: 'digest', Daily: 'daily' } as const
 type RuleKind = (typeof RuleKind)[keyof typeof RuleKind]
 const RULE_KINDS: readonly RuleKind[] = Object.values(RuleKind)
-const MOST_RULES = 10
-export const MOST_READS = 12
 
 export const WakeEventKind = { Line: 'line', Repeat: 'repeat', Pods: 'pods', Digest: 'digest', Daily: 'daily', Note: 'note' } as const
 export type WakeEventKind = (typeof WakeEventKind)[keyof typeof WakeEventKind]
@@ -23,7 +22,6 @@ const MOST_KEYS = 5000
 const LONGEST_HUSH = 60 * MIN
 const FORGET = 2 * 60 * MIN
 const MOST_SAMPLES = 5000
-const MOST_FIELDS = 3
 
 export const sayRule = (r: WakeRule): string => {
   if (r.on === RuleKind.Lines) return [r.level ? (r.level === Level.Error ? 'errors' : r.level === Level.Debug ? 'every line' : `${r.level} lines and worse`) : 'lines', r.query ? `matching ${r.query}` : ''].filter(Boolean).join(' ')
@@ -193,7 +191,7 @@ export class Watch {
       const first = gapEnd(all, entry.from, entry.tailOf())
       if (first) this.add({ kind: WakeEventKind.Note, at: this.now(), place, text: `Lines of ${place} between ${when(entry.from, this.now())} and ${when(first, this.now())} came while Dominus was not running and were not checked: search_logs finds them.`, line: null, count: 1, isSoft: true })
     }
-    const fields = this.rules.flatMap(r => (r.on === RuleKind.Digest ? (r.fields ?? []) : [])).slice(0, MOST_FIELDS)
+    const fields = this.rules.flatMap(r => (r.on === RuleKind.Digest ? (r.fields ?? []) : [])).slice(0, RULE_LIMITS.fields)
     const hasDigest = this.digestAt.size > 0
     for (const l of lines) {
       if (l.kind === LogLineKind.Event) {
@@ -364,20 +362,20 @@ export class RuleError extends Error {
 
 export function readRules(v: unknown): WakeRule[] {
   if (!Array.isArray(v)) throw new RuleError('wakeOn', 'wakeOn is a list of rules')
-  if (!v.length || v.length > MOST_RULES) throw new RuleError('wakeOn', `Give 1 to ${MOST_RULES} rules`)
+  if (!v.length || v.length > WATCHER_LIMITS.rules) throw new RuleError('wakeOn', `Give 1 to ${WATCHER_LIMITS.rules} rules`)
   return v.map((raw, i): WakeRule => {
     const at = `wakeOn[${i}]`
     const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>
     const every = r.everyMins ?? 15
-    if (typeof every !== 'number' || !Number.isInteger(every) || every < 5 || every > 1440) throw new RuleError(`${at}.everyMins`, 'everyMins is 5 to 1440')
+    if (typeof every !== 'number' || !Number.isInteger(every) || every < RULE_LIMITS.minMins || every > RULE_LIMITS.maxMins) throw new RuleError(`${at}.everyMins`, `everyMins is ${RULE_LIMITS.minMins} to ${RULE_LIMITS.maxMins}`)
     const fields = r.fields ?? []
-    if (!Array.isArray(fields) || fields.length > MOST_FIELDS || fields.some(f => typeof f !== 'string' || !f || f.length > 80)) throw new RuleError(`${at}.fields`, `fields names up to ${MOST_FIELDS} number fields, such as duration_ms`)
+    if (!Array.isArray(fields) || fields.length > RULE_LIMITS.fields || fields.some(f => typeof f !== 'string' || !f || f.length > RULE_LIMITS.field)) throw new RuleError(`${at}.fields`, `fields names up to ${RULE_LIMITS.fields} number fields, such as duration_ms`)
     const time = r.at ?? ''
     if (typeof time !== 'string') throw new RuleError(`${at}.at`, 'at is a local time such as 02:05')
     const level = LEVELS.find(l => l === r.level)
     if (r.level !== undefined && r.level !== null && !level) throw new RuleError(`${at}.level`, `level is one of ${LEVELS.join(', ')}`)
     const asked = r.query ?? ''
-    if (typeof asked !== 'string' || asked.length > 300) throw new RuleError(`${at}.query`, 'query is text of at most 300 characters')
+    if (typeof asked !== 'string' || asked.length > RULE_LIMITS.query) throw new RuleError(`${at}.query`, `query is text of at most ${RULE_LIMITS.query} characters`)
     const query = asked.trim()
     if (r.on === 'pods') return { on: 'pods' }
     if (r.on === 'daily') {

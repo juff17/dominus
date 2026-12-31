@@ -1,6 +1,6 @@
 import { optionFor } from '../../../../backend/clients/jira/options.ts'
 import { useState } from 'preact/hooks'
-import { act, useApi } from '../api.ts'
+import { actOn, useGot } from '../endpoints.ts'
 import { useAdjust } from '../effects.ts'
 import { type Option, defaultFor, defaultRows, draftOptions, settingOptions, teamsNote, withDefault } from './choices.ts'
 import { FieldKind, type FieldSpec, type TicketFields } from './draft-model.ts'
@@ -86,15 +86,15 @@ function SettingSelect({ label, value, list, note, pick }: { label: string; valu
 }
 
 export function TeamSetting({ label, none, value, change }: SettingProps) {
-  const { data, error, notApplicable, isLoading } = useApi<TicketFields>('/v1/tickets/fields')
+  const { data, error, notApplicable, isLoading } = useGot('GET /v1/tickets/fields')
   const pick = async (v: string) => {
-    if (await change(v)) void act('POST', '/v1/tickets/refresh')
+    if (await change(v)) void actOn('POST /v1/tickets/refresh')
   }
   return <SettingSelect label={label} value={value} list={settingOptions(data?.teams ?? null, isLoading, none, value)} note={notApplicable ? NOT_SET_UP : teamsNote(data, error ?? '')} pick={v => void pick(v)} />
 }
 
 export function FieldDefaultsSetting({ none, value, change }: { none: string; value: string[]; change: (v: unknown) => Promise<boolean> }) {
-  const { data, error, notApplicable, isLoading } = useApi<TicketFields>('/v1/tickets/fields?all=true')
+  const { data, error, notApplicable, isLoading } = useGot('GET /v1/tickets/fields', { all: true })
   const [added, setAdded] = useState<string[]>([])
   if (!data) return <span class="said">{notApplicable ? NOT_SET_UP : error ? `Couldn’t read the fields: ${error}` : isLoading ? 'Reading the fields…' : ''}</span>
   const { rows, rest } = defaultRows(data.types, value, added)

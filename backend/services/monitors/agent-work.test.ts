@@ -43,7 +43,7 @@ function linked({ ticketsOf = () => ({}), ...o }: Linked) {
   const w = { hosts: () => hosts, openedBy: () => [], reviewedBy: () => [], proposals: () => [], ...o }
   const prs = agentPrs(w)
   const links = { prsOf: prs.prsOf, listedPrsOf: prs.listedPrsOf, prOf: prs.prOf, openersOf: () => [], ticketsOf, linksOf: () => NO_LINKS, closesOf: () => null }
-  const snapshot = (...agents: Agent[]) => buildSnapshot({ state: { at: 1, agents } as AgentdState, proposals: w.proposals(), steppedAt: 0, revs: () => ({}) }, links)
+  const snapshot = (...agents: Agent[]) => buildSnapshot({ state: { at: 1, agents } as AgentdState, proposals: w.proposals(), steppedAt: 0 }, links)
   return { ...prs, snapshot }
 }
 

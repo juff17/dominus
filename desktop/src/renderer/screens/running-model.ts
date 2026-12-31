@@ -1,13 +1,13 @@
-import type { PrFamily } from '../../../../backend/services/monitors/families.ts'
 import { sameUrl } from '../../../../backend/core/pr-label.ts'
-import type { Agent, RunGroup, StandIn } from '../api.ts'
+import type { Agent, PrFamily, RunGroup } from '../api.ts'
+import type { RunningMonitor } from '../../../../backend/services/monitors/api.ts'
 import { STATE } from '../states.ts'
 import type { Member } from './family-model.ts'
 
 export const RUN_LOOK = { action: STATE.needs, watching: STATE.watching, stale: STATE.stale, ended: STATE.ended } as const
 export const KIND = { pr: 'PR', pipe: 'Pipeline', logs: 'Logs', other: 'Other' } as const
 
-export type Running = { key: string; agentId: string; kind: keyof typeof KIND; group: RunGroup; state: keyof typeof RUN_LOOK; title: string; target: string; url?: string; forge: string | null; startedAt: number; lastEvent: { line: string; tag: string; at: number } | null; ended: { reason: string; at: number } | null; waits: string[]; handed?: string[]; standIn?: StandIn | null }
+export type Running = RunningMonitor
 
 export type RunKid = { id: string; member: Member; row: Running | null }
 export type RunWork = { id: string; group: RunGroup; family: PrFamily | null; kids: RunKid[]; row: Running }

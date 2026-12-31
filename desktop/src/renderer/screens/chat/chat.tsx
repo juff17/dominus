@@ -1,5 +1,6 @@
 import { useMemo, useRef } from 'preact/hooks'
-import { type Agent, State, act, ago, enc, openAgent, useOnce } from '../../api.ts'
+import { type Agent, State, ago, openAgent, useOnce } from '../../api.ts'
+import { actOn } from '../../endpoints.ts'
 import { Button } from '../../button.tsx'
 import { useDom, useSync } from '../../effects.ts'
 import { Glyph } from '../../icons.tsx'
@@ -111,7 +112,7 @@ export function Chat({ a, isShown = true, ended = false, onTyper, onTerminal }: 
           {a.isStopped ? (
             <div class="chat-says">
               <span class="grow">This agent is stopped. Restart it to carry on.</span>
-              <Button kind="main" disabled={isRestarting} onClick={() => void once(() => act('POST', `/v1/agents/${enc(a.id)}/restart`))}>
+              <Button kind="main" disabled={isRestarting} onClick={() => void once(() => actOn('POST /v1/agents/{agentId}/restart', { agentId: a.id }))}>
                 {isRestarting ? 'Restarting…' : 'Restart'}
               </Button>
             </div>

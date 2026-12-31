@@ -21,6 +21,7 @@ export type Sources = {
 }
 
 export const FORGE_APPS: readonly ForgeApp[] = [ForgeApp.Github, ForgeApp.Gitlab]
+const forEach = <T>(make: (app: ForgeApp) => T): Record<ForgeApp, T> => ({ github: make(ForgeApp.Github), gitlab: make(ForgeApp.Gitlab) })
 const isForge = (app: string): app is ForgeApp => app === 'github' || app === 'gitlab'
 
 export function reposOf(app: ForgeApp, src: Sources): string[] {
@@ -60,8 +61,8 @@ export function automationsView(src: Sources) {
     rules: v.automations,
     savedAt: statSync(settingsFile(), { throwIfNoEntry: false })?.mtimeMs ?? 0,
     board: board ? { id: board.id, name: board.name, columns: board.columns.map(c => ({ id: c.id, name: c.name })) } : null,
-    people: Object.fromEntries(FORGE_APPS.map(app => [app, people.filter(p => p.app === app).map(({ name, isBot }) => ({ name, isBot }))])),
-    repos: Object.fromEntries(FORGE_APPS.map(app => [app, reposOf(app, src)])),
+    people: forEach(app => people.filter(p => p.app === app).map(({ name, isBot }) => ({ name, isBot }))),
+    repos: forEach(app => reposOf(app, src)),
   }
 }
 

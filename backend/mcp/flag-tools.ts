@@ -1,7 +1,8 @@
-import { type Tool, apiTool, obj, prop, some } from './tool-kit.ts'
+import { op, sent } from './ops.ts'
+import { type Tool, apiTool, obj, prop } from './tool-kit.ts'
 
 const OPS = {
-  flagReview: { id: 'flagReview', method: 'PUT', path: '/v1/flags' },
+  flagReview: op('PUT /v1/flags', 'flagReview'),
 }
 
 export const FLAG_TOOLS: readonly Tool[] = [
@@ -30,6 +31,6 @@ export const FLAG_TOOLS: readonly Tool[] = [
       [],
     ),
     OPS.flagReview,
-    a => ({ body: some(a, ['worktree', 'flags']) }),
+    a => ({ body: sent('PUT /v1/flags', a, ['worktree', 'flags']) }),
   ),
 ]

@@ -19,7 +19,8 @@ const { automationRoutes } = await import('./routes.ts')
 const { automationsView } = await import('./rules.ts')
 const { settingsRoutes } = await import('../settings/routes.ts')
 const { aRule } = await import('../../settings/rule-fixtures.test.ts')
-const { load, reset, set } = await import('../../settings/settings.ts')
+const { load, set } = await import('../../settings/settings.ts')
+const { row } = await import('../../settings/catalog.ts')
 type View = ReturnType<typeof automationsView>
 
 const BOARD = { id: '42', name: 'Payments', sprint: null, others: 0, mine: [], unassigned: [], columns: [{ id: '2', name: 'In Review', phase: 'doing' }] } as unknown as Board
@@ -57,8 +58,8 @@ const rest = () => load().automations.find(r => r.id === 'github-comment-rest-fi
 beforeEach(() => {
   board = BOARD
   asked.length = 0
-  reset('automations')
-  reset('automations.people')
+  set('automations', row('automations').default)
+  set('automations.people', row('automations.people').default)
 })
 
 test('the view lists every app’s events with the starting rules, who was seen, the repos here and the board', async () => {
@@ -102,7 +103,7 @@ test('a person in a rule stays usable there even when the checked list is gone',
   await call('POST', '/v1/automations/people', { app: 'github', name: 'kim' })
   const kim = aRule('github', 'comment', '@kim', 'ignore')
   await put('github', 'comment', [kim, rest()])
-  reset('automations.people')
+  set('automations.people', row('automations.people').default)
   await put('github', 'comment', [{ ...kim, act: 'reply', gate: 'ask' }, rest()])
   assert.equal(load().automations.find(r => r.id === kim.id)?.act, 'reply')
 })
@@ -117,7 +118,9 @@ test('a made-up name says so, and a forge that’s off isn’t asked', async () 
 test('rules that don’t fit their event are refused whole, and nothing is saved', async () => {
   const was = load().automations
   const monitor = aRule('github', 'opened', 'me', 'monitor')
-  const bad: unknown[] = [undefined, 'all', [{ ...monitor, act: 'merge' }], [aRule('gitlab', 'opened', 'me', 'monitor')], [aRule('github', 'run', 'me', 'watch')], [monitor, { ...monitor, id: 'twice' }], [null]]
+  const misshaped: unknown[] = [undefined, 'all', [null], [{ ...monitor, isOn: 'yes' }]]
+  for (const rules of misshaped) await assert.rejects(put('github', 'opened', rules), refused(422, /^rules/), JSON.stringify(rules))
+  const bad: unknown[] = [[{ ...monitor, act: 'merge' }], [aRule('gitlab', 'opened', 'me', 'monitor')], [aRule('github', 'run', 'me', 'watch')], [monitor, { ...monitor, id: 'twice' }]]
   for (const rules of bad) await assert.rejects(put('github', 'opened', rules), refused(422, /Not rules for Automations › GitHub › New PRs/), JSON.stringify(rules))
   await assert.rejects(put('github', 'starred', []), refused(404, /No automation called github\/starred/))
   assert.deepEqual(load().automations, was)
@@ -152,8 +155,8 @@ test('another board’s rules are kept when this board’s change', async () => 
 test('the settings API neither shows the rules nor changes or resets them', async () => {
   const { json } = await call('GET', '/v1/settings')
   assert.doesNotMatch(JSON.stringify(json), /"key":"automations/)
-  for (const key of ['automations', 'automations.people']) {
-    await assert.rejects(call('PATCH', '/v1/settings', { [key]: [] }), refused(422, /No setting/))
-    await assert.rejects(call('DELETE', `/v1/settings/${key}`), refused(404, /No setting/))
-  }
+  const was = load().automations
+  for (const key of ['automations', 'automations.people']) await assert.rejects(call('PATCH', '/v1/settings', { [key]: [] }), refused(422, /No setting/))
+  await call('DELETE', '/v1/settings')
+  assert.deepEqual(load().automations, was)
 })

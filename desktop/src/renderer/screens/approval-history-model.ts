@@ -1,29 +1,12 @@
+import type { SettledApproval, Work } from '../../../../backend/services/approvals/api.ts'
 import { timeOf } from '../clock.ts'
-import { type NameField, type Work, groupWork } from '../worknames.ts'
+import { type NameField, groupWork } from '../worknames.ts'
 
 export const Outcome = { Done: 'done', Rejected: 'rejected', Failed: 'failed', Handed: 'handed' } as const
 export type Outcome = (typeof Outcome)[keyof typeof Outcome]
 export const By = { User: 'user', Auto: 'auto', Agent: 'agent' } as const
 export type By = (typeof By)[keyof typeof By]
-export type SettledApproval = {
-  id: string
-  kind: string
-  outcome: Outcome
-  by: By
-  proposedAt: number
-  settledAt: number
-  title: string
-  message: string
-  url: string
-  body: string
-  isEdited: boolean
-  thread: { author: string; where: string; body: string } | null
-  commits: { sha: string; subject: string; added: number; removed: number; isDropped: boolean }[]
-  agentId: string | null
-  work: Work
-}
-export type ApprovalPage = { approvals: SettledApproval[]; total: number }
-
+export type { SettledApproval }
 export type Timeline = { key: string; repo: string; name: string; work: Work; events: SettledApproval[]; counts: { outcome: Outcome; n: number }[] }
 
 const ORDER: Outcome[] = [Outcome.Done, Outcome.Rejected, Outcome.Failed, Outcome.Handed]

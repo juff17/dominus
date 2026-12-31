@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import type { PrFamily } from '../../../../backend/services/monitors/families.ts'
 import { type RunWork, type Running, agentKey, agentOfKey, firstOf, runningOf, worksOf } from './running-model.ts'
+import type { PrFamily } from '../api.ts'
 import { APP_PROJECT, pullUrl } from '../../../../tests/fixtures/names.ts'
 
 const row = (key: string, agentId: string, o: Partial<Running> = {}): Running => ({ key, agentId, kind: 'pr', group: 'watching', state: 'watching', title: key, target: key, url: 'https://github.com/jd/app/pull/9/', forge: 'gh', startedAt: 1, lastEvent: null, ended: null, waits: [], ...o })

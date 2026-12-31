@@ -7,7 +7,8 @@ import { readStateFile, writeStateFile } from '../core/state-file.ts'
 export const Scope = { Read: 'read', Act: 'act', Propose: 'propose', Spawn: 'spawn', Approve: 'approve', Admin: 'admin', Local: 'local', Terminal: 'terminal' } as const
 export type Scope = (typeof Scope)[keyof typeof Scope]
 const SCOPES: readonly Scope[] = Object.values(Scope)
-export const MINTABLE: readonly Scope[] = [Scope.Read, Scope.Act]
+type Mintable = typeof Scope.Read | typeof Scope.Act
+const MINTABLE: readonly Mintable[] = [Scope.Read, Scope.Act]
 export const BOUND_SCOPES: readonly Scope[] = [Scope.Read, Scope.Act, Scope.Propose]
 export const RouteScope = { ...Scope, Public: 'public' } as const
 export type RouteScope = (typeof RouteScope)[keyof typeof RouteScope]
@@ -61,12 +62,12 @@ type Grant = { scopes: ReadonlySet<Scope>; isCallerBound: boolean }
 export type Tokens = {
   grantOf: (header: string | undefined) => Grant | null
   scopesOf: (header: string | undefined) => ReadonlySet<Scope> | null
-  mint: (scopes: readonly Scope[], name: string) => string
-  list: () => { name: string; scopes: Scope[]; createdAt: number }[]
+  mint: (scopes: readonly Mintable[], name: string) => string
+  list: () => { name: string; scopes: Mintable[]; createdAt: number }[]
   revoke: (name: string) => boolean
 }
 
-export type Minted = { hash: string; scopes: Scope[]; name: string; at: number }
+export type Minted = { hash: string; scopes: Mintable[]; name: string; at: number }
 export type MintedStore = { load: () => Minted[]; save: (list: readonly Minted[]) => void }
 
 const hash = (token: string): string => createHash('sha256').update(token).digest('hex')
@@ -79,7 +80,7 @@ export function readMinted(v: unknown): Minted[] {
   if (!isRecord(v) || !Array.isArray(v.tokens)) return []
   return v.tokens.flatMap((t): Minted[] => {
     if (!isRecord(t) || typeof t.hash !== 'string' || !/^[0-9a-f]{64}$/.test(t.hash) || typeof t.name !== 'string' || !Array.isArray(t.scopes)) return []
-    const scopes = t.scopes.filter((s): s is Scope => typeof s === 'string' && isScope(s) && MINTABLE.includes(s))
+    const scopes = t.scopes.filter((s): s is Mintable => MINTABLE.includes(s as Mintable))
     return scopes.length ? [{ hash: t.hash, name: t.name.slice(0, 80), scopes, at: typeof t.at === 'number' ? t.at : 0 }] : []
   })
 }
@@ -139,5 +140,3 @@ export function tokens(save: (token: string) => void = saveTo(file('apiToken')),
     },
   }
 }
-
-export const isScope = (s: string): s is Scope => (SCOPES as readonly string[]).includes(s)

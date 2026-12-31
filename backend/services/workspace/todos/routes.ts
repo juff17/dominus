@@ -9,12 +9,11 @@ import { fileVersion } from '../../../core/versions.ts'
 import { handedAgent } from './agent.ts'
 import { type HandoffHow, type TodoServices, todoServices } from './work.ts'
 import { type ActionResult, type Context, actionBody as body } from '../../../server/context.ts'
-import { conflict, invalid, none, notFound, ok, route } from '../../../server/http.ts'
+import { conflict, invalid, none, notFound } from '../../../server/http.ts'
 import type { Body } from '../../../server/endpoint.ts'
 import { TODO_API } from './api.ts'
 import { CATEGORIES, ItemBy, TYPES } from './words.ts'
 import { serving } from '../../../server/serve.ts'
-import { RouteScope } from '../../../server/auth.ts'
 import { type Part, resource } from '../../../server/module.ts'
 
 const log = logger('todo')
@@ -97,23 +96,22 @@ function todosVersion(ctx: Context): () => unknown {
 export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): Part {
   moveOldStoreOnce()
   const resources = [
-    resource('/v1/todos', todosVersion(ctx)),
-    resource('/v1/repos', () => fileVersion(STORE)),
+    resource('todos', todosVersion(ctx)),
   ]
   const handing = new Set<string>()
   const routes = [
+    serve('GET /v1/repos', ({ answer }) => answer(200, { repos: knownRepos(load()) })),
+
     serve('GET /v1/todos', ({ query, answer }) => {
       const items = load().filter(i => query.done || !i.done)
       const agentOf = handedIds(ctx)
       return answer(200, { todos: items.map(i => todoView(i, Date.now(), agentOf(i))), categories: CATEGORIES.map(c => c.name), types: TYPES.map(x => x.name) })
     }),
 
-    route('GET', '/v1/repos', RouteScope.Read, () => ok({ repos: knownRepos(load()) })),
-
-    serve('POST /v1/todos', async ({ req, body: b, answer }) => {
+    serve('POST /v1/todos', async ({ caller, body: b, answer }) => {
       const old = b.replaces ? load().find(x => x.id === b.replaces) : undefined
       if (old) todoSvc.stopFiler(old)
-      const from = req.caller ? { session: req.caller.id, ...(req.caller.pane ? { pane: req.caller.pane.pane, paneServer: ctx.state()?.tabServer ?? '' } : {}) } : {}
+      const from = caller ? { session: caller.id, ...(caller.pane ? { pane: caller.pane.pane, paneServer: ctx.state()?.tabServer ?? '' } : {}) } : {}
       const mine = { ...(b.replaces ? { images: [] } : {}), ...itemOf(b), ...from, title: b.title, by: ItemBy.You }
       let item = b.replaces ? replaceFiling(b.replaces, mine) : undefined
       if (!item) {
@@ -125,11 +123,11 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): P
       return answer(201, todoView(item))
     }),
 
-    serve('PATCH /v1/todos/{todoId}', ({ req, body: b, answer }) => {
-      need(req.params.todoId)
+    serve('PATCH /v1/todos/{todoId}', ({ params, body: b, answer }) => {
+      need(params.todoId)
       if (b.repo && b.root === undefined) throw invalid('root', 'root is required')
       const root = expandHome(b.root ?? '')
-      const item = change(req.params.todoId, {
+      const item = change(params.todoId, {
         ...itemOf(b),
         ...(b.pane === undefined ? {} : { pane: b.pane, paneServer: b.paneServer ?? '' }),
         ...(b.repo ? { repo: b.repo, root, cwd: root, worktree: '', branch: '', session: '' } : {}),
@@ -138,8 +136,8 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): P
       return answer(200, todoView(item, Date.now(), handedIds(ctx)(item)))
     }),
 
-    serve('DELETE /v1/todos/{todoId}', ({ req, query: { ifFiling } }) => {
-      const id = req.params.todoId
+    serve('DELETE /v1/todos/{todoId}', ({ params, query: { ifFiling } }) => {
+      const id = params.todoId
       need(id)
       const gone = removeIf(id, i => !ifFiling || !!i.filing)
       if (!gone) throw ifFiling ? conflict('filed', t('desktop.api.todoFiled')) : notFound(t('desktop.api.todoGone'))
@@ -149,9 +147,9 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): P
 
     serve('POST /v1/todos/file', ({ body: b, answer }) => answer(200, body(todoSvc.file(folderOf(b.folder), b.text, b.images ?? [])))),
 
-    serve('POST /v1/todos/{todoId}/retry', ({ req, answer }) => answer(200, body(todoSvc.retry(need(req.params.todoId))))),
+    serve('POST /v1/todos/{todoId}/retry', ({ params, answer }) => answer(200, body(todoSvc.retry(need(params.todoId))))),
 
-    serve('POST /v1/todos/handoff', ({ req, body: b }) => {
+    serve('POST /v1/todos/handoff', ({ isWaiting, body: b }) => {
       const ids = [...new Set(b.todoIds)]
       for (const id of ids) need(id)
       const busy = ids.filter(id => handing.has(id))
@@ -160,7 +158,7 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): P
       const v = settings()
       const how = { worktree: b.inWorktree ?? v['todo.handoff.branch'] === 'worktree', model: b.model ?? v['todo.handoff.model'] }
       for (const id of ids) handing.add(id)
-      return ctx.act(req, 'hand off todos', { n: ids.length }, async () => {
+      return ctx.act({ isWaiting }, 'hand off todos', { n: ids.length }, async () => {
         try {
           return await handOff(todoSvc, ids.map(need), folder, how)
         } finally {

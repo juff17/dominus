@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { enc, useApi } from './api.ts'
+import { useApi } from './api.ts'
 import { useSync } from './effects.ts'
 import { PAGE, canPage } from './fold.ts'
 
@@ -18,10 +18,11 @@ export function useDebounced(value: string): string {
 type Older = { loaded: number; isLoading: boolean; hasFailed: boolean; load: () => void }
 type Paged<T> = { page: T | null; q: string; error: string | null; isLoading: boolean; older: Older | null }
 
-export function usePaged<T extends { total: number }>(path: string, q: string, rowsOf: (page: T) => readonly unknown[]): Paged<T> {
+type Page = { limit: number; q?: string }
+export function usePaged<T extends { total: number }>(urlOf: (page: Page) => string, q: string, rowsOf: (page: T) => readonly unknown[]): Paged<T> {
   const [grown, setGrown] = useState({ q, limit: PAGE })
   const limit = grown.q === q ? grown.limit : PAGE
-  const { data, error, isLoading, reload } = useApi<T>(`${path}${path.includes('?') ? '&' : '?'}limit=${limit}${q ? `&q=${enc(q)}` : ''}`)
+  const { data, error, isLoading, reload } = useApi<T>(urlOf({ limit, q: q || undefined }))
   const last = useRef<{ page: T; q: string } | null>(null)
   if (data) last.current = { page: data, q }
   const held = last.current

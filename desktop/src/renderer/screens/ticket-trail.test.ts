@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { type Ended, type TicketPr, branchText, endedLine, fieldDate, lastEnded, nextRole, prLine, saidBy } from './ticket-trail.ts'
+import type { TicketPr } from '../../../../backend/services/tickets/api.ts'
+import { type Ended, branchText, endedLine, fieldDate, lastEnded, nextRole, prLine, saidBy } from './ticket-trail.ts'
 
 const open = (o: Partial<TicketPr> = {}): TicketPr => ({
   url: 'u',

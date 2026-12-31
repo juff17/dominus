@@ -46,10 +46,10 @@ function world(removes = false) {
     state = { at: 0, agents: w.agents, tabServer: null }
   }
   const table = diagramRoutes(ctx as unknown as Context, diagrams)
-  const call = async (method: string, path: string, params: Record<string, string> = {}) => {
+  const call = async (method: string, path: string, params: Record<string, string> = {}, query = '') => {
     const r = table.routes.find(x => x.method === method && x.path === path)
     assert.ok(r, `${method} ${path}`)
-    return (await r.handler({ params } as unknown as Request)) as unknown as { status: number; json: { sessions: { id: string; isOpen: boolean; diagrams: { id: string; path: string }[] }[] } }
+    return (await r.handler({ params, query: new URLSearchParams(query) } as unknown as Request)) as unknown as { status: number; json: { sessions: { id: string; isOpen: boolean; diagrams: { id: string; path: string }[] }[] } }
   }
   const listed = async () => (await call('GET', '/v1/diagrams')).json.sessions.map(x => [x.id, x.isOpen, x.diagrams.map(d => d.id)])
   const kept = (id: string) => store.session(id)?.diagrams.map(d => d.id) ?? []
@@ -140,6 +140,16 @@ test('open sessions are listed first, then closed ones, the last drawn first', a
   assert.deepEqual(await listed(), [['s3', true, ['1600000000000-c']], ['s2', false, ['1800000000000-b']], ['s1', false, ['1700000000000-a']]])
   w.removes = true
   assert.deepEqual(await listed(), [['s3', true, ['1600000000000-c']]])
+})
+
+test('one session’s diagrams can be asked for alone, open or closed, and one with none lists nothing', async () => {
+  const { diagrams, board, call } = world()
+  board({ id: 's3', jobId: 'j3', title: 'Open', pane: null })
+  draw('ended-s1.json', 's1', 'a')
+  draw('job-j3.json', 's3', 'c')
+  diagrams.sync()
+  const of = async (id: string) => (await call('GET', '/v1/diagrams', {}, `agentId=${id}`)).json.sessions.map(x => [x.id, x.diagrams.map(d => d.id)])
+  assert.deepEqual([await of('s3'), await of('s1'), await of('nobody')], [[['s3', ['c']]], [['s1', ['a']]], []])
 })
 
 test('a diagram shows before it is kept, once, and one removed stays out though the mod lists it again', async () => {

@@ -22,7 +22,7 @@ export async function open() {
   const { fenced, lineText, pickedLabel, readWhen, unfenced } = await import('../../../backend/services/logs/say.ts')
   const { filterLines, groupLines, SlowRegex } = await import('../../../backend/services/logs/search.ts')
   const { parsePlace, PlaceError, textOf } = await import('../../../backend/core/log-place.ts')
-  const { QUERY_MOST } = await import('../../../backend/services/logs/ask.ts')
+  const { QUERY_MOST } = await import('../../../backend/services/logs/words.ts')
   const kube = await import('../../../backend/services/logs/kube.ts')
   const docker = await import('../../../backend/services/logs/docker.ts')
   const { LogProblem } = await import('../../../backend/services/logs/world.ts')

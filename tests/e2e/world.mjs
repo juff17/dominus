@@ -657,6 +657,10 @@ export function client(socketPath) {
     })
   return {
     call,
+    resetSetting: async key => {
+      const row = (await call('GET', '/v1/settings')).body.sections.flatMap(x => x.rows).find(r => r.key === key)
+      return call('PATCH', '/v1/settings', { [key]: row.default })
+    },
     get: path => call('GET', path),
     post: (path, body = {}, headers) => call('POST', path, body, headers),
     /** @param {string} path */

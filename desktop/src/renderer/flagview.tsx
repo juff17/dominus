@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'preact/hooks'
-import { ago, call, messageOf, say } from './api.ts'
+import { type Reply, ago, messageOf, say } from './api.ts'
 import { useAdjust } from './effects.ts'
 import { type FileReview, type FlagMarks, type FlagStop, KIND_NAME, type Review, type ShownFlag, pendingMarks, reviewState, withMarks } from './flags.ts'
 import { Badge, Stepper, Tag } from './parts.tsx'
@@ -15,18 +15,18 @@ function FlagIcon() {
   )
 }
 
-export function useFlagMarks<F extends { review?: FileReview }>(files: readonly F[], of: string, reload: () => void): { files: readonly F[]; markFlag: (id: string, on: boolean) => void } {
+export type FlagMarking = { of: string; mark: (flagId: string, isOn: boolean) => Promise<Reply>; reload: () => void }
+export function useFlagMarks<F extends { review?: FileReview }>(files: readonly F[], { of, mark, reload }: FlagMarking): { files: readonly F[]; markFlag: (id: string, on: boolean) => void } {
   const [marks, setMarks] = useState<FlagMarks>({})
   useAdjust(() => setMarks({}), [of])
   useAdjust(() => setMarks(m => pendingMarks(files, m)), [files])
   const markFlag = (id: string, on: boolean) => {
     setMarks(m => ({ ...m, [id]: on }))
-    void call('PUT', `${of}/flags/reviewed`, { id, reviewed: on }).then(r => {
+    void mark(id, on).then(r => {
       const m = messageOf(r)
-      if (!m.isOk) {
-        say({ isOk: false, message: `Couldn’t mark the flag ${on ? 'reviewed' : 'not reviewed'}: ${m.message}` })
-        setMarks(had => Object.fromEntries(Object.entries(had).filter(([k]) => k !== id)))
-      }
+      if (m.isOk) return
+      say({ isOk: false, message: `Couldn’t mark the flag ${on ? 'reviewed' : 'not reviewed'}: ${m.message}` })
+      setMarks(had => Object.fromEntries(Object.entries(had).filter(([k]) => k !== id)))
       reload()
     })
   }

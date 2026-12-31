@@ -1,6 +1,7 @@
 import { Fragment, createContext } from 'preact'
 import { useContext, useEffect, useState } from 'preact/hooks'
-import { type Agent, Dialog, Screen, act, ago, call, go, openDialog, useLive, useSetting } from '../../api.ts'
+import { type Agent, Dialog, Screen, ago, go, openDialog, useLive, useSetting } from '../../api.ts'
+import { actOn, send } from '../../endpoints.ts'
 import { SplitPanes, WholeRows } from '../../split.tsx'
 import { Fold } from '../../split-model.ts'
 import { Banner, Dot, Ink, Pill, Row } from '../../parts.tsx'
@@ -201,7 +202,7 @@ function Actions({ r, others, isOwn }: { r: Report; others: readonly Report[]; i
         </Button>
       )}
       {r.state === ReportState.Open && (
-        <Button kind="quiet" onClick={() => void act('PATCH', `/v1/reports/${r.id}`, { state: 'done' })}>
+        <Button kind="quiet" onClick={() => void actOn('PATCH /v1/reports/{reportId}', { reportId: r.id }, { state: 'done' })}>
           Done
         </Button>
       )}
@@ -215,7 +216,7 @@ function Actions({ r, others, isOwn }: { r: Report; others: readonly Report[]; i
 }
 
 const seen = (r: Report) => {
-  if (!r.isSeen) void call('PATCH', `/v1/reports/${r.id}`, { isSeen: true })
+  if (!r.isSeen) void send('PATCH /v1/reports/{reportId}', { reportId: r.id }, { isSeen: true })
 }
 
 function Overview({ cards, list, focus, running }: { cards: Card[]; list: Watcher[]; focus: number; running: number }) {

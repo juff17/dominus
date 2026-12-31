@@ -57,7 +57,7 @@ test('Settings: a typed number outlives a reload, follows its own saved value, a
   await until('the size saved', async () => (await setting('general.terminalTextSize')) === 16)
   await d.call('PATCH', '/v1/settings', { 'general.terminalTextSize': 15 })
   await until('the field to follow', async () => (await size.inputValue()) === '15')
-  await d.call('DELETE', '/v1/settings/general.terminalTextSize')
+  await d.resetSetting('general.terminalTextSize')
   await d.call('PATCH', '/v1/settings', { 'hub.askStopAgent': asked })
 })
 

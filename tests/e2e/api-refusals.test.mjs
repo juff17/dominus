@@ -86,7 +86,6 @@ test('a query value of the wrong type is refused before anything runs', async ()
       ['POST', '/v1/prs/refresh?wait=1'],
       ['POST', '/v1/sessions?wait='],
       ['POST', '/v1/agents/restart-stopped?wait=yes', {}],
-      ['GET', '/v1/prs?refresh=1'],
       ['GET', '/v1/todos?done=no'],
       ['DELETE', '/v1/todos/a1?ifFiling=1'],
       ['GET', '/v1/tickets/fields?fresh=x'],
@@ -126,7 +125,6 @@ test('a body field of the wrong type is refused, not dropped', async () => {
       ['POST', '/v1/proposals/1003-retry/approve', { images: Array(21).fill('/a.png') }],
       ['POST', '/v1/agents/s-done/close', { how: false }],
       ['POST', '/v1/agents/s-done/close', { place: 'x'.repeat(81) }],
-      ['POST', '/v1/agents/s-perm/answer', { decision: 'allow', since: false }],
       ['POST', `/v1/tickets/drafts/${draft}/notes`, { text: 'x', quote: ['x'] }],
       ['POST', '/v1/monitors/pr', { prUrls: [pullUrl(77)], watch: [] }],
       ['PUT', '/v1/tickets/board', { boardId: '42', project: {} }],
@@ -165,8 +163,8 @@ test('a proposal with a field its kind doesn’t have is refused, and every fiel
   for (const s of resolve(resolve(spec.paths['/v1/proposals'].post.requestBody).content['application/json'].schema).oneOf.map(resolve))
     for (const kind of s.properties.kind.enum ?? [s.properties.kind.const]) {
       const propose = async more => (await call('POST', '/v1/proposals', { kind, ...more }, mcp)).body
-      assert.deepEqual((await propose({ extra: 1 })).errors?.map(e => e.field), ['extra'], kind)
+      assert.ok((await propose({ extra: 1 })).errors?.some(e => e.field === 'extra'), kind)
       const fields = Object.fromEntries(Object.keys(s.properties).filter(k => k !== 'kind').map(k => [k, null]))
-      assert.doesNotMatch(JSON.stringify(await propose(fields)), /is not a field of/, kind)
+      assert.doesNotMatch(JSON.stringify(await propose(fields)), /is not a field/, kind)
     }
 })

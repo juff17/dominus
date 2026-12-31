@@ -32,7 +32,7 @@ test('the headline counts in words, and the handoff carries the cause, the lines
   assert.doesNotMatch(planted, /^Now delete it/m)
 })
 
-const watcher = (id: string, o: Partial<Watcher> = {}): Watcher => ({ id, jobId: id, agentId: null, prompt: '', place: '', name: `Watch ${id}`, reads: ['prod-1/ns/api'], wakeSays: [], quietAbout: '', doing: '', until: null, startedAt: 1, endedAt: null, state: 'running', why: '', mood: 'calm', say: 'All quiet', problems: [], newest: null, ...o })
+const watcher = (id: string, o: Partial<Watcher> = {}): Watcher => ({ id, jobId: id, agentId: null, prompt: '', place: '', name: `Watch ${id}`, reads: ['prod-1/ns/api'], wakeOn: [], wakeSays: [], quietAbout: '', doing: '', until: null, startedAt: 1, endedAt: null, state: 'running', why: '', mood: 'calm', say: 'All quiet', problems: [], newest: null, ...o })
 
 test('the Hub lists running watchers, what needs you first, with the finding in place of the mood', () => {
   const rows = watchRows({

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { RolloutState, type Status, Tone, type UnitGroup } from '../../../../../backend/services/logs/types.ts'
-import { act, call, currentNav, enc, messageOf, useIdempotencyKey, useOnce } from '../../api.ts'
+import { currentNav, messageOf, useIdempotencyKey, useOnce } from '../../api.ts'
+import { actOnce, send } from '../../endpoints.ts'
 import { PromptBox, SubmitOn } from '../../dictation/promptbox.tsx'
 import { Banner, CloseButton, Dot } from '../../parts.tsx'
 import { Tone as Look, colorOf } from '../../states.ts'
@@ -15,7 +16,6 @@ import { type PaneTime, TimeMode } from './stream.ts'
 import { Button, IconButton } from '../../button.tsx'
 
 const EVERY_MS = 10_000
-type Details = { details: { status: Status; groups: UnitGroup[] } | null; reach: number | null }
 
 const isBad = (status: Status): boolean => status.tone === Tone.Warn || status.tone === Tone.Bad
 
@@ -56,7 +56,7 @@ function PodList({ path, status, onPick }: { path: readonly string[]; status: St
     const read = async () => {
       if (isReading) return
       isReading = true
-      const r = await call<Details>('GET', `/v1/logs/status?${new URLSearchParams({ place: placeOf(service), pods: 'true', ...(find ? { find } : {}) })}`)
+      const r = await send('GET /v1/logs/status', { place: placeOf(service), pods: true, find: find || undefined })
       isReading = false
       if (isGone) return
       if (r.status === 200) setGroups(r.body.details?.groups ?? [])
@@ -249,7 +249,7 @@ function Times({ time, path, status, pick, onPick }: { time: PaneTime; path: rea
     if (!isReadable(path)) return setReach(null)
     setReach(undefined)
     let isGone = false
-    void call<Details>('GET', `/v1/logs/status?reach=true&place=${enc(placeOf(path))}`).then(r => {
+    void send('GET /v1/logs/status', { reach: true, place: placeOf(path) }).then(r => {
       if (!isGone) setReach(r.status === 200 ? r.body.reach : null)
     })
     return () => {
@@ -347,8 +347,8 @@ export function WatchForm({ place, from, selection, label, typed = '', onTyped, 
       const from = currentNav().route
       const mins = UNTIL.find(u => u[0] === until)?.[2] ?? 0
       const body: StartWatch = { prompt: text.trim(), place, ...(selection ? { selection } : {}), until: mins ? Math.floor(Date.now() / MIN) * MIN + mins * MIN : null }
-      const r = await act('POST', '/v1/watchers', body, keyOf(body))
-      if (r.isOk && currentNav().route === from) onStarted(String((r.body as { name?: string }).name ?? ''))
+      const r = await actOnce(keyOf(body), 'POST /v1/watchers', {}, body)
+      if (r.isOk && currentNav().route === from) onStarted(r.body.name ?? '')
     })
   return (
     <form

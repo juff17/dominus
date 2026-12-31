@@ -28,7 +28,7 @@ import { forbidden } from './own-routes.ts'
 import { BOUND_ROUTES, RouteScope, type Tokens, UNWATCHED_ROUTE, tokens } from '../server/auth.ts'
 import { CALLER_HEADER, callerOf } from '../server/caller.ts'
 import { type Once, idempotency } from './idempotency.ts'
-import { Problem, type Reply, type Route, eventStream, paramsAt, problemReply, requestOf, routeAt, send } from '../server/http.ts'
+import { ACTION_FAILED, Problem, type Reply, type Route, eventStream, paramsAt, problemReply, requestOf, routeAt, send } from '../server/http.ts'
 import { mcpSessions, processStart } from './mcp-sessions.ts'
 import { Wake, ownJobs } from './own-jobs.ts'
 import { type Capped, SOONEST_MS, atMostEvery, retireAgentd, watchFolder } from './watch.ts'
@@ -98,10 +98,8 @@ export function handler(ctx: Pick<Hub, 'agents' | 'subscribe' | 'streams'>, tabl
         log.debug('stream closed', { streams: ctx.streams() })
       })
       const header = req.headers.authorization
-      const drop = ctx.subscribe({
-        send: (event, data) => (tok.scopesOf(header)?.has('read') ? stream.send(event, data) : stream.close()),
-        close: stream.close,
-      })
+      const reader = { send: (event: string, data: unknown) => (tok.scopesOf(header)?.has('read') ? stream.send(event, data) : stream.close()), close: stream.close }
+      const drop = ctx.subscribe(reader, { takesChanges: url.searchParams.get('changes') === 'true' })
       log.debug('stream opened', { streams: ctx.streams() })
       return
     }
@@ -136,6 +134,7 @@ export function handler(ctx: Pick<Hub, 'agents' | 'subscribe' | 'streams'>, tabl
       if ('outcome' in reply) void reply.outcome?.then(changed)
     } catch (err) {
       const p = err instanceof Problem ? err : null
+      if (p?.type === ACTION_FAILED) changed()
       if (!p) log.error('request failed', { method, path: url.pathname, err })
       const reply = problemReply(p ?? new Problem(500, 'internal', 'Something went wrong', err instanceof Error ? err.message : String(err)))
       status = reply.status

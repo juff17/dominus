@@ -146,10 +146,9 @@ export function openLogs(ctx: Context, { agents: svc, isCut }: LogsNeeds): Parti
     },
   ]
   const resources = [
-    resource('/v1/logs/chats', () => chats.version()),
-    resource('/v1/logs/comments', () => chats.version()),
-    resource('/v1/watchers', () => [watchers.version(), reports.version(), settings()['logs.maxWatchers']]),
-    resource('/v1/reports', () => reports.version()),
+    resource('logs chats', () => chats.version()),
+    resource('watchers', () => watchers.version()),
+    resource('reports', () => reports.version()),
   ]
   return { logs: { hub, chats, watchers, reports }, jobs, resources, on: [{ 'agent closed': a => watchers.closed(a.id, a.jobId) }] }
 }

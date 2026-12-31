@@ -2,7 +2,8 @@ import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import { useEffect, useRef } from 'preact/hooks'
 import { P } from '../../palette.ts'
-import { D, call, messageOf, opened, say, useSetting } from '../api.ts'
+import { D, messageOf, opened, say, useSetting } from '../api.ts'
+import { send } from '../endpoints.ts'
 import { copyAsked } from '../copyasked.ts'
 import { mouseSteadier } from '../mouse.ts'
 import { termSize, zoomOf } from '../termsize.ts'
@@ -34,7 +35,7 @@ const THEME = {
 const SIZE = 'general.terminalTextSize'
 const textSize = termSize(
   async size => {
-    const r = messageOf(await call('PATCH', '/v1/settings', { [SIZE]: size }))
+    const r = messageOf(await send('PATCH /v1/settings', {}, { [SIZE]: size }))
     return r.isOk ? '' : r.message
   },
   why => say({ isOk: false, message: `Couldn’t save the terminal text size: ${why}` }),

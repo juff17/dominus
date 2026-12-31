@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact'
-import { call, enc } from '../api.ts'
+import { send } from '../endpoints.ts'
 import { changes, useSync } from '../effects.ts'
 import { Chip, Ink } from '../parts.tsx'
 import { Tone } from '../states.ts'
@@ -12,7 +12,7 @@ const { tell, useChanges } = changes()
 function read(path: string): void {
   if (shown.get(path) || asking.has(path)) return
   asking.add(path)
-  void call<Uint8Array>('GET', `/v1/tickets/icons?path=${enc(path)}`).then(r => {
+  void send('GET /v1/tickets/icons', { path }).then(r => {
     asking.delete(path)
     shown.set(path, r.status === 200 && r.body instanceof Uint8Array ? URL.createObjectURL(new Blob([r.body as Uint8Array<ArrayBuffer>], { type: r.type || 'image/svg+xml' })) : null)
     tell()

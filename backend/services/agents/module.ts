@@ -38,7 +38,7 @@ export function openAgentsModule(ctx: Context, needs: AgentNeeds): AgentsModule 
   const links = openSessionLinks(ctx, needs)
   const reopening = { ...reopenWorld(ctx), onReopen: links.carry }
   return {
-    ...joined(agentRoutes(ctx, control, needs.lastSaid), carrying, links, recordUsage(ctx), historyRoutes(ctx, past, { of: links.of, version: links.version, ticketUrl: needs.ticketUrl }, reopening)),
+    ...joined(agentRoutes(ctx, control, past, needs.lastSaid), carrying, links, recordUsage(ctx), historyRoutes(ctx, past, { of: links.of, version: links.version, ticketUrl: needs.ticketUrl }, reopening)),
     control,
     past,
     carryOn,
