@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { type ChildProcess, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { refresher, retireAgentd, watchFolder } from './watch.ts'
+import { refresher, retireAgentd } from './watch.ts'
 
 async function sleeper(arg: string): Promise<ChildProcess> {
   const child = spawn(process.execPath, ['-e', "process.stdin.pipe(process.stdout); console.log('up')", arg], { stdio: ['pipe', 'pipe', 'ignore'] })
@@ -34,13 +34,6 @@ test('an agentd from before the merge is stopped; a pid that is something else n
     rmSync(run, { recursive: true, force: true })
   }
 })
-
-const soon = async (isSo: () => boolean) => {
-  const end = Date.now() + 5000
-  // ast-grep-ignore: await-in-loop
-  while (!isSo() && Date.now() < end) await new Promise(r => setTimeout(r, 5))
-  assert.ok(isSo())
-}
 
 test('what a folder says is told at once, then at most five times a second, and what a request wrote never waits for that', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
@@ -72,41 +65,4 @@ test('what a folder says is told at once, then at most five times a second, and 
   refresh.noticed()
   pass(1000)
   assert.deepEqual([told, woken], [4, 2])
-})
-
-test('a folder is watched once it is there, again after it is replaced, and not after a stop', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'watch-folder-'))
-  const dir = join(root, 'sessions')
-  let n = 0
-  const w = watchFolder(dir, () => void n++)
-  try {
-    assert.equal(n, 0, 'nothing there yet')
-    const replaced = async () => {
-      rmSync(dir, { recursive: true, force: true })
-      w.look()
-      mkdirSync(dir)
-      n = 0
-      w.look()
-      assert.equal(n, 1, 'what was written before the watch began counts as a change')
-      writeFileSync(join(dir, 'one.json'), '{}')
-      await soon(() => n > 1)
-    }
-    await replaced()
-    await replaced()
-    w.stop()
-    n = 0
-    let heard = 0
-    const other = watchFolder(dir, () => void heard++)
-    heard = 0
-    try {
-      writeFileSync(join(dir, 'late.json'), '{}')
-      await soon(() => heard > 0)
-    } finally {
-      other.stop()
-    }
-    assert.equal(n, 0, 'nothing is told after a stop')
-  } finally {
-    w.stop()
-    rmSync(root, { recursive: true, force: true })
-  }
 })

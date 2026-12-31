@@ -1060,6 +1060,7 @@
     "compacted": "The conversation was shortened to free up context",
     "image": "[image]",
     "lines": "{n} lines",
+    "olderUnread": "They aren’t all read yet",
     "stopped": "{title} is stopped. Restart it to send it a message.",
     "noTerminal": "Dominus can’t reach this agent’s terminal.",
     "menuOpen": "Its terminal shows a menu. Finish there first.",

@@ -53,7 +53,7 @@ export function historyRoutes(ctx: Context, past: History, src: LinkSources, w: 
       return answer(200, pastPage(found, { hasHelpers: ids !== undefined || helpers === '1', limit }))
     }),
 
-    serve('GET /v1/history/{agentId}/links', ({ params, answer }) => answer(200, pastLinks(src.of(need(params.agentId)), src.ticketUrl))),
+    serve('GET /v1/history/{agentId}/links', async ({ params, answer }) => answer(200, pastLinks(await src.of(need(params.agentId)), src.ticketUrl))),
 
     serve('POST /v1/history/{agentId}/reopen', ({ params, body: { where }, isWaiting }) => {
       const p = need(params.agentId)

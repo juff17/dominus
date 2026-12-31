@@ -21,6 +21,7 @@ import { LockHeld, lock } from '../core/lock.ts'
 import { t } from '../core/text.ts'
 import { CLAUDE_DIR, CONF, REVIEWED, RUN, STOPPED, VIEWED } from '../core/paths.ts'
 import { alivePid } from '../core/procfs.ts'
+import { watchPath } from '../core/watching.ts'
 import { mcpApi } from '../mcp/client.ts'
 import { type HttpMcp, httpMcp } from '../mcp/http.ts'
 import { type Connected, connect } from './connect.ts'
@@ -35,7 +36,7 @@ import { StopReason, type Stopping, stopping } from './stopping.ts'
 import { ACTION_FAILED, Problem, type Reply, type Route, eventStream, invalid, paramsAt, problemReply, requestOf, routeAt, send } from '../server/http.ts'
 import { mcpSessions, processStart } from './mcp-sessions.ts'
 import { Wake, ownJobs } from './own-jobs.ts'
-import { type Refresh, refresher, retireAgentd, watchFolder } from './watch.ts'
+import { type Refresh, refresher, retireAgentd } from './watch.ts'
 import { moveCheckoutEnv } from '../settings/checkout-env.ts'
 import { moveOldStoreOnce, writeNote } from '../services/workspace/public.ts'
 import { type Data, startData } from '../services/data/public.ts'
@@ -278,7 +279,7 @@ async function main(): Promise<void> {
     }
     data = started.data
     process.on('exit', data.close)
-    data.watch(watchFolder)
+    data.watch(watchPath)
     forgetOldPanes(loginId(join(RUN, 'login')))
     moveCheckoutEnv(dirname(CONF))
     noteLostStarts({
@@ -316,7 +317,7 @@ async function main(): Promise<void> {
     },
   })
   agentd = watching
-  const claudeSessions = watchFolder(join(CLAUDE_DIR, 'sessions'), refresh.noticed)
+  const claudeSessions = watchPath(join(CLAUDE_DIR, 'sessions'), refresh.noticed)
   log.info('started', { pid: process.pid, path: sock, stay })
 
   const keepMark = () => {

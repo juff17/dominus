@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 import { images as imagesPrompt } from '../../core/prompts/shared.ts'
-import { chatPage, feedOf, runningTools } from './feed.ts'
+import { openFeeds } from './feed.ts'
+import { hearLines, newFeed } from './hear.ts'
+import type { ChatItem } from './items.ts'
 
 const CWD = '/work/api'
 const at = '2026-12-30T10:00:00.000Z'
@@ -23,12 +25,16 @@ function talk(t: TestContext, ...first: object[]) {
   mkdirSync(join(file, '..'), { recursive: true })
   const lines = (entries: object[]) => entries.map(e => `${JSON.stringify(e)}\n`).join('')
   writeFileSync(file, lines(first))
-  return { a, file, add: (...more: object[]) => appendFileSync(file, lines(more)), page: (since?: string) => chatPage(a, { since }, dir), older: (before: number) => chatPage(a, { before }, dir), running: () => runningTools(feedOf(a, dir)) }
+  let settled = () => {}
+  const isSettled = new Promise<void>(done => (settled = done))
+  const feeds = openFeeds({ claudeDir: dir, settled: id => void (id === a.id && settled()) })
+  return { a, dir, file, isSettled, add: (...more: object[]) => appendFileSync(file, lines(more)), page: (since?: string) => feeds.page(a, { since }), older: (before: number) => feeds.page(a, { before }), running: () => feeds.running(a) }
 }
 
-const brief = (items: ReturnType<typeof chatPage>['items']) => items.map(i => (i.kind === 'tool' ? [i.kind, i.name, i.what, i.state, i.note] : [i.kind, i.text]))
+const words = (items: readonly ChatItem[]) => items.map(i => (i.kind === 'tool' ? i.what : i.text))
+const brief = (items: readonly ChatItem[]) => items.map(i => (i.kind === 'tool' ? [i.kind, i.name, i.what, i.state, i.note] : [i.kind, i.text]))
 
-test('messages, replies and tool calls in order, hidden entries left out', t => {
+test('messages, replies and tool calls in order, hidden entries left out', async t => {
   const c = talk(t,
     user('Fix the parser'),
     user('a reminder', { isMeta: true }),
@@ -37,122 +43,326 @@ test('messages, replies and tool calls in order, hidden entries left out', t => 
     { ...agent(text('from a subagent')), isSidechain: true },
     user('<system-reminder>quiet</system-reminder>'),
   )
-  assert.deepEqual(brief(c.page().items), [['you', 'Fix the parser'], ['agent', 'Looking.'], ['tool', 'Read', 'src/parse.js', 'done', '96 lines']])
+  assert.deepEqual(brief((await c.page()).items), [['you', 'Fix the parser'], ['agent', 'Looking.'], ['tool', 'Read', 'src/parse.js', 'done', '96 lines']])
 })
 
-test('a skill shows as its command and what follows it', t => {
+test('a skill shows as its command and what follows it', async t => {
   const c = talk(t, user('<command-message>dominus:check</command-message>\n<command-name>/dominus:check</command-name>\n<command-args>ENG-1</command-args>'))
-  const [item] = c.page().items
+  const [item] = (await c.page()).items
   assert.ok(item.kind === 'you')
   assert.deepEqual([item.command, item.text], ['/dominus:check', 'ENG-1'])
 })
 
-test('pasted images are counted, and the line that tells the agent about them is hidden', t => {
+test('pasted images are counted, and the line that tells the agent about them is hidden', async t => {
   const c = talk(t, user(`Look at this\n\n${imagesPrompt('[Image #1] is /tmp/a.png, [Image #2] is /tmp/b.png')}`))
-  const [item] = c.page().items
+  const [item] = (await c.page()).items
   assert.ok(item.kind === 'you')
   assert.deepEqual([item.text, item.images], ['Look at this', 2])
 })
 
-test('an edit carries its patch, a command its last line, and a failed or denied one says so', t => {
+test('an edit carries its patch, a command its last line, and a failed or denied one says so', async t => {
   const c = talk(t,
     agent(use('e1', 'Edit', { file_path: 'a.js' }), use('b1', 'Bash', { command: 'npm test', description: 'Run the tests' }), use('b2', 'Bash', { command: 'rm x' })),
     result('e1', 'ok', { structuredPatch: [{ lines: [' a', '-b', '+c', '+d'] }] }),
     result('b1', 'one\n12 passed\n', {}, true),
     result('b2', 'The user doesn\'t want to proceed with this tool use.', 'User rejected tool use', true),
   )
-  const [edit, bash, denied] = c.page().items
+  const [edit, bash, denied] = (await c.page()).items
   assert.ok(edit.kind === 'tool' && bash.kind === 'tool' && denied.kind === 'tool')
   assert.deepEqual([edit.add, edit.del, edit.out], [2, 1, ' a\n-b\n+c\n+d'])
   assert.deepEqual([bash.state, bash.note, bash.about], ['failed', '12 passed', 'Run the tests'])
   assert.deepEqual([denied.state, denied.note, denied.out], ['failed', 'Denied', ''])
 })
 
-test('only what changed since comes back, a finished tool in its old place', t => {
+test('only what changed since comes back, a finished tool in its old place', async t => {
   const c = talk(t, user('Go'), agent(use('b1', 'Bash', { command: 'ls' })))
-  const first = c.page()
+  const first = await c.page()
   assert.equal(first.isWhole, true)
-  assert.deepEqual(c.page(first.version).items, [])
+  assert.deepEqual((await c.page(first.version)).items, [])
   c.add(result('b1', 'a.js'), agent(text('Done.')))
-  const next = c.page(first.version)
+  const next = await c.page(first.version)
   assert.equal(next.isWhole, false)
-  assert.deepEqual(next.items.map(i => [i.n, i.kind]), [[1, 'tool'], [2, 'agent']])
+  assert.deepEqual(next.items.map(i => i.kind), ['tool', 'agent'])
+  assert.equal(next.items[0].n, first.items[1].n)
+  assert.ok(next.items[1].n > next.items[0].n)
 })
 
-test('a transcript that starts over is sent whole', t => {
+test('a transcript that starts over is sent whole', async t => {
   const c = talk(t, user('One'), agent(text('Two')))
-  const { version } = c.page()
+  const { version } = await c.page()
   writeFileSync(c.file, `${JSON.stringify(user('New'))}\n`)
-  const now = c.page(version)
+  const now = await c.page(version)
   assert.deepEqual([now.isWhole, brief(now.items)], [true, [['you', 'New']]])
 })
 
-test('a half-written line waits for its end', t => {
+test('a half-written line waits for its end', async t => {
   const c = talk(t, user('One'))
-  const { version } = c.page()
+  const { version } = await c.page()
   const line = JSON.stringify(agent(text('Two')))
   appendFileSync(c.file, line.slice(0, 40))
-  assert.deepEqual(c.page(version).items, [])
+  assert.deepEqual((await c.page(version)).items, [])
   appendFileSync(c.file, `${line.slice(40)}\n`)
-  assert.deepEqual(brief(c.page(version).items), [['agent', 'Two']])
+  assert.deepEqual(brief((await c.page(version)).items), [['agent', 'Two']])
 })
 
-test('a long talk comes in pages', t => {
+test('a long talk comes in pages', async t => {
   const c = talk(t, ...Array.from({ length: 200 }, (_, i) => user(`m${i}`)))
-  const last = c.page()
-  assert.deepEqual([last.items.length, last.items[0].n, last.hasOlder], [80, 120, true])
-  const older = c.older(40)
-  assert.deepEqual([older.items.length, older.items[0].n, older.hasOlder], [40, 0, false])
+  const last = await c.page()
+  assert.deepEqual([last.items.length, words(last.items)[0], last.hasOlder], [80, 'm120', true])
+  const older = await c.older(last.items[0].n)
+  assert.deepEqual([older.items.length, words(older.items)[0], words(older.items)[79], older.hasOlder], [80, 'm40', 'm119', true])
+  const first = await c.older(older.items[0].n)
+  assert.deepEqual([first.items.length, words(first.items)[0], first.hasOlder], [40, 'm0', false])
 })
 
-test('a queued message waits, then joins the talk once', t => {
+test('a queued message waits, then joins the talk once', async t => {
   const c = talk(t, user('Go'), { type: 'queue-operation', operation: 'enqueue', timestamp: at, content: 'Also this' }, { type: 'queue-operation', operation: 'enqueue', timestamp: at, content: '<task-notification><task-id>x</task-id></task-notification>' })
-  assert.deepEqual(c.page().queued, [{ text: 'Also this', images: 0 }])
+  assert.deepEqual((await c.page()).queued, [{ text: 'Also this', images: 0 }])
   c.add({ type: 'queue-operation', operation: 'remove', timestamp: at, content: 'Also this' }, { type: 'attachment', timestamp: at, attachment: { type: 'queued_command', prompt: 'Also this' } })
-  const now = c.page()
+  const now = await c.page()
   assert.deepEqual([now.queued, brief(now.items)], [[], [['you', 'Go'], ['you', 'Also this']]])
 })
 
-test('images sent with no text are counted, both in the queue and in the talk', t => {
+test('images sent with no text are counted, both in the queue and in the talk', async t => {
   const content = imagesPrompt('[Image #1] is /tmp/a.png, [Image #2] is /tmp/b.png')
   const c = talk(t, user(content), { type: 'queue-operation', operation: 'enqueue', timestamp: at, content })
-  const { items: [item], queued } = c.page()
+  const { items: [item], queued } = await c.page()
   assert.ok(item.kind === 'you')
   assert.deepEqual([item.text, item.images, queued], ['', 2, [{ text: '', images: 2 }]])
 })
 
-test('a queued skill leaves the queue in its turn, though its row reads otherwise', t => {
+test('a queued skill leaves the queue in its turn, though its row reads otherwise', async t => {
   const c = talk(t, { type: 'queue-operation', operation: 'enqueue', timestamp: at, content: '<task-notification><task-id>x</task-id></task-notification>' }, { type: 'queue-operation', operation: 'enqueue', timestamp: at, content: '/dominus:check ENG-1' }, { type: 'queue-operation', operation: 'dequeue', timestamp: at })
-  assert.deepEqual(c.page().queued, [{ text: '/dominus:check ENG-1', images: 0 }])
+  assert.deepEqual((await c.page()).queued, [{ text: '/dominus:check ENG-1', images: 0 }])
   c.add({ type: 'queue-operation', operation: 'dequeue', timestamp: at }, user('<command-name>/dominus:check</command-name><command-args>ENG-1</command-args>'))
-  assert.deepEqual(c.page().queued, [])
+  assert.deepEqual((await c.page()).queued, [])
 })
 
-test('a call that began runs before its row is written, and shows once', t => {
+test('a call that began runs before its row is written, and shows once', async t => {
   const c = talk(t, user('Go'), { type: 'call-started', timestamp: at, toolUseId: 'b1', name: 'Bash', input: { command: 'sleep 60' } })
-  assert.deepEqual([brief(c.page().running), c.running().map(x => x.id)], [[['tool', 'Bash', 'sleep 60', 'running', '']], ['b1']])
+  assert.deepEqual([brief((await c.page()).running), (await c.running()).map(x => x.id)], [[['tool', 'Bash', 'sleep 60', 'running', '']], ['b1']])
   c.add(agent(use('b1', 'Bash', { command: 'sleep 60' })))
-  assert.deepEqual([c.page().running, c.page().items.length, c.running().length], [[], 2, 1])
+  assert.deepEqual([(await c.page()).running, (await c.page()).items.length, (await c.running()).length], [[], 2, 1])
   c.add(result('b1', 'ok'))
-  assert.deepEqual(c.running(), [])
+  assert.deepEqual(await c.running(), [])
 })
 
-test('questions keep their options, and their answers once given', t => {
+test('questions keep their options, and their answers once given', async t => {
   const questions = [{ question: 'Which?', header: 'Pick', multiSelect: true, options: [{ label: 'A', description: 'a' }, { label: 'B', description: 'b' }] }]
   const c = talk(t, agent(use('q1', 'AskUserQuestion', { questions })))
-  assert.deepEqual(c.running()[0].questions, [{ question: 'Which?', header: 'Pick', isMany: true, options: [{ label: 'A', description: 'a' }, { label: 'B', description: 'b' }] }])
+  assert.deepEqual((await c.running())[0].questions, [{ question: 'Which?', header: 'Pick', isMany: true, options: [{ label: 'A', description: 'a' }, { label: 'B', description: 'b' }] }])
   c.add(result('q1', 'Answered', { answers: { 'Which?': 'A, B' } }))
-  const [item] = c.page().items
+  const [item] = (await c.page()).items
   assert.ok(item.kind === 'tool')
   assert.deepEqual(item.answers, ['A, B'])
 })
 
-test('Esc ends what ran, and is said', t => {
+test('Esc ends what ran, and is said', async t => {
   const c = talk(t, agent(use('b1', 'Bash', { command: 'ls' })), user([text('[Request interrupted by user]')]))
-  assert.deepEqual(brief(c.page().items), [['tool', 'Bash', 'ls', 'failed', ''], ['notice', 'Interrupted']])
-  assert.deepEqual(c.running(), [])
+  assert.deepEqual(brief((await c.page()).items), [['tool', 'Bash', 'ls', 'failed', ''], ['notice', 'Interrupted']])
+  assert.deepEqual(await c.running(), [])
 })
 
-test('no transcript yet is an empty talk', () => {
-  assert.deepEqual(chatPage({ id: 's-none', cwd: CWD }, {}, '/nowhere').items, [])
+test('no transcript yet is an empty talk', async () => {
+  assert.deepEqual((await openFeeds({ claudeDir: '/nowhere' }).page({ id: 's-none', cwd: CWD }, {})).items, [])
+})
+
+const IS_ROOT = process.getuid?.() === 0 && 'root reads every file'
+const OUT = 'a line of output like any other\n'.repeat(300)
+const step = (i: number): object[] => [
+  user(`Step ${i}`),
+  agent(text(`Doing ${i}`), use(`a${i}`, 'Bash', { command: `run ${i}` }), use(`b${i}`, 'Read', { file_path: `f${i}.js` })),
+  ...(i > 0 ? [result(`b${i - 1}`, OUT, { file: { numLines: i } })] : []),
+  result(`a${i}`, `${OUT}passed ${i}`, {}, i % 7 === 0),
+  ...(i % 50 === 49 ? [user([text('[Request interrupted by user]')])] : []),
+]
+const steps = (from: number, to: number): object[] => Array.from({ length: to - from }, (_, i) => step(from + i)).flat()
+
+function readAtOnce(file: string): ChatItem[] {
+  const all = newFeed({ path: file, cwd: CWD })
+  let next = 0
+  hearLines(all, readFileSync(file).toString('latin1').split('\n').map(line => {
+    const at = next
+    next += line.length + 1
+    return { at, text: Buffer.from(line, 'latin1').toString('utf8') }
+  }))
+  return all.entries.flatMap(e => e.item ?? [])
+}
+
+type Talk = ReturnType<typeof talk>
+async function backFrom(c: Talk, items: ChatItem[]): Promise<ChatItem[]> {
+  const { items: more, hasOlder } = await c.older(items[0].n)
+  const all = [...more, ...items]
+  return hasOlder ? backFrom(c, all) : all
+}
+
+test('a long chat goes back to its start, nothing missing, doubled or out of order, results from another page included', async t => {
+  const c = talk(t, ...steps(0, 400))
+  assert.ok(statSync(c.file).size > 6 << 20, 'long enough that only its end is read first')
+  const last = await c.page()
+  assert.deepEqual([last.items.length, last.hasOlder], [80, true])
+  const all = await backFrom(c, last.items)
+  assert.deepEqual(all, readAtOnce(c.file))
+  assert.equal(new Set(all.map(i => i.n)).size, all.length)
+  assert.deepEqual(await backFrom(c, (await c.page()).items), all, 'and again, once only its end is kept in memory')
+})
+
+test('a long chat that grows while it is read keeps its numbers and version, and each new line comes once', async t => {
+  const c = talk(t, ...steps(0, 400))
+  const first = await c.page()
+  let known = first
+  let items = first.items
+  const older = backFrom(c, first.items)
+  for (let i = 400; i < 430; i++) {
+    c.add(...step(i))
+    // ast-grep-ignore: await-in-loop
+    known = await c.page(known.version)
+    assert.equal(known.isWhole, false)
+    const changed = new Map(known.items.map(x => [x.n, x]))
+    const had = new Set(items.map(x => x.n))
+    items = [...items.map(x => changed.get(x.n) ?? x), ...known.items.filter(x => !had.has(x.n))]
+  }
+  const back = await older
+  const now = await c.page(known.version)
+  assert.deepEqual([now.isWhole, now.items], [false, []], 'reading the rest makes nothing new of what the app has')
+  const all = readAtOnce(c.file)
+  assert.deepEqual(items, all.slice(-items.length))
+  assert.deepEqual(back.slice(0, -80), all.slice(0, back.length - 80))
+})
+
+test('what waits, runs and holds from before the end of a long chat is known once the rest is read, and told', async t => {
+  const c = talk(t,
+    { type: 'permission-mode', timestamp: at, permissionMode: 'plan' },
+    { type: 'queue-operation', operation: 'enqueue', timestamp: at, content: 'Also this' },
+    agent(use('long', 'Agent', { prompt: 'Look around' })),
+    ...steps(0, 49),
+    ...steps(50, 98),
+    ...steps(100, 148),
+    ...steps(150, 198),
+  )
+  const first = await c.page()
+  await c.isSettled
+  const now = await c.page(first.version)
+  assert.deepEqual([now.isWhole, now.items, now.mode, now.queued], [false, [], 'plan', [{ text: 'Also this', images: 0 }]])
+  assert.notEqual(now.version, first.version)
+  assert.ok((await c.running()).some(x => x.id === 'long'))
+})
+
+test('a long chat replaced while its rest is read starts over, with nothing of the old one', async t => {
+  const c = talk(t, ...steps(0, 400))
+  const first = await c.page()
+  const older = c.older(first.items[0].n)
+  writeFileSync(`${c.file}.new`, `${JSON.stringify(user('New'))}\n`)
+  renameSync(`${c.file}.new`, c.file)
+  const now = await c.page(first.version)
+  assert.deepEqual([now.isWhole, now.hasOlder, brief(now.items)], [true, false, [['you', 'New']]])
+  await older
+  assert.deepEqual(brief((await c.page()).items), [['you', 'New']])
+})
+
+test('older messages that can’t be read are an error, never an empty page that asks for more', { skip: IS_ROOT }, async t => {
+  const c = talk(t, ...steps(0, 400))
+  const all = await backFrom(c, (await c.page()).items)
+  chmodSync(c.file, 0)
+  await assert.rejects(c.older(all[200].n), /EACCES/)
+  chmodSync(c.file, 0o600)
+  assert.deepEqual((await c.older(all[200].n)).items, all.slice(120, 200))
+})
+
+test('older messages of a chat rewritten in place are an error, and the chat then starts over', async t => {
+  const c = talk(t, ...steps(0, 400))
+  const first = await c.page()
+  const all = await backFrom(c, first.items)
+  writeFileSync(c.file, `${' '.repeat(statSync(c.file).size - 1)}\n`)
+  const isHalfInMemory = all.at(-200)!.n
+  await assert.rejects(c.older(isHalfInMemory), /read/)
+  assert.equal((await c.page(first.version)).isWhole, true)
+})
+
+test('a rest that can’t be read is read when it is asked for again', { skip: IS_ROOT }, async t => {
+  const [a, b] = [talk(t, ...steps(0, 400)), talk(t, ...steps(0, 400))]
+  const feeds = openFeeds({ claudeDir: a.dir })
+  const file = join(a.dir, 'projects', '-work-api', `${b.a.id}.jsonl`)
+  renameSync(b.file, file)
+  await feeds.page(a.a, {})
+  const { items } = await feeds.page(b.a, {})
+  chmodSync(file, 0)
+  const onAndOn = async (n: number): Promise<void> => onAndOn((await feeds.page(b.a, { before: n })).items[0].n)
+  await assert.rejects(onAndOn(items[0].n), /EACCES/)
+  chmodSync(file, 0o600)
+  const back = async (had: ChatItem[]): Promise<ChatItem[]> => {
+    const more = await feeds.page(b.a, { before: had[0].n })
+    const all = [...more.items, ...had]
+    return more.hasOlder ? back(all) : all
+  }
+  assert.deepEqual(await back(items), readAtOnce(file))
+})
+
+test('letters cut where one piece of a long chat ends and the next begins come whole', async t => {
+  const c = talk(t, ...Array.from({ length: 300 }, (_, i) => agent(text(`${i} ${'€'.repeat(5000 + i)}`))))
+  const all = await backFrom(c, (await c.page()).items)
+  assert.deepEqual(words(all), Array.from({ length: 300 }, (_, i) => `${i} ${'€'.repeat(5000 + i)}`))
+})
+
+test('a chat over the limit goes back as far as the limit, and no further', async t => {
+  const c = talk(t, user('Too long ago'))
+  truncateSync(c.file, 70 << 20)
+  c.add(user('Cut by the limit'), ...steps(0, 250))
+  const all = await backFrom(c, (await c.page()).items)
+  assert.deepEqual(words(all).slice(0, 3), ['Step 0', 'Doing 0', 'run 0'])
+  assert.equal(all.length, 250 * 4 + 5)
+  assert.equal(new Set(all.map(i => i.n)).size, all.length)
+})
+
+const shot = (i: number, size: number) => [agent(use(`s${i}`, 'Read', { file_path: `${i}.png` })), result(`s${i}`, [{ type: 'image', source: { type: 'base64', data: 'iVBORw0K'.repeat(size / 8) } }])]
+
+test('a chat full of screenshots is read about once to open it, not again and again', { skip: !existsSync('/proc/self/io') && 'needs /proc' }, async t => {
+  const c = talk(t, ...Array.from({ length: 100 }, (_, i) => shot(i, 1 << 17)).flat())
+  const read = () => Number(/^rchar: (\d+)/m.exec(readFileSync('/proc/self/io', 'utf8'))?.[1])
+  const { size } = statSync(c.file)
+  const was = read()
+  assert.equal((await c.page()).items.length, 80)
+  const times = (read() - was) / size
+  assert.ok(times < 1.5, `read ${times.toFixed(1)} times`)
+})
+
+test('going back over many screenshots never holds other work up for all of them', async t => {
+  const shots = Array.from({ length: 80 }, (_, i) => shot(i, 1 << 19)).flat()
+  const c = talk(t, ...shots, ...Array.from({ length: 250 }, (_, i) => agent(text(`m${i}`))))
+  const all = await backFrom(c, (await c.page()).items)
+  const lines = shots.map(e => ({ at: 0, text: JSON.stringify(e) }))
+  const started = performance.now()
+  hearLines(newFeed({ path: c.file, cwd: CWD }), lines)
+  const atOnce = performance.now() - started
+  const longest = async (): Promise<number> => {
+    let [last, most, isDone] = [performance.now(), 0, false]
+    const turn = () => {
+      const now = performance.now()
+      most = Math.max(most, now - last)
+      last = now
+      if (!isDone) setImmediate(turn)
+    }
+    setImmediate(turn)
+    assert.equal((await c.older(all[80].n)).items.length, 80)
+    isDone = true
+    return most
+  }
+  const best = Math.min(await longest(), await longest(), await longest())
+  assert.ok(best < atOnce / 3, `held up for ${Math.round(best)} ms, and all at once takes ${Math.round(atOnce)}`)
+})
+
+test('other work gets its turn many times while a long chat is opened and read', async t => {
+  const c = talk(t, ...steps(0, 1200))
+  const most = statSync(c.file).size / (4 << 20)
+  let turns = 0
+  let isDone = false
+  const turn = () => {
+    turns++
+    if (!isDone) setImmediate(turn)
+  }
+  setImmediate(turn)
+  const { items } = await c.page()
+  await c.older(items[0].n)
+  isDone = true
+  assert.ok(turns > most, `${turns} turns for ${most * 4} MB`)
 })

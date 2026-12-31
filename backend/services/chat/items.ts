@@ -3,7 +3,7 @@ import * as z from 'zod'
 export const ItemKind = { You: 'you', Agent: 'agent', Tool: 'tool', Notice: 'notice' } as const
 export const ToolState = { Running: 'running', Done: 'done', Failed: 'failed' } as const
 
-const n = z.int().describe('Its place in the conversation, from 0. A tool call keeps its place when its result comes')
+const n = z.int().describe('Its place in the conversation. A later item has a higher one, not always by 1, and a tool call keeps its place when its result comes')
 const at = z.number()
 
 export const Question = z

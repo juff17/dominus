@@ -1,3 +1,4 @@
+import { memo } from 'preact/compat'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { holds } from '../../../../backend/core/find.ts'
 import { type PastAgent, Screen, ago, ask, currentNav, go, home, messageOf, pin, useLive } from '../api.ts'
@@ -178,6 +179,13 @@ type Turn = Got<'GET /v1/agents/{agentId}/transcript'>['turns'][number]
 
 const PAGE = 200
 
+const OneTurn = memo(({ t }: { t: Turn }) => (
+  <div class={`turn turn-${t.role}`}>
+    <span aria-hidden="true">{t.role === TurnRole.User ? '>' : '●'}</span>
+    <span>{t.text}</span>
+  </div>
+))
+
 export function Transcript({ id }: { id: string }) {
   const { isUp } = useLive()
   const [turns, setTurns] = useState<Turn[]>([])
@@ -222,10 +230,7 @@ export function Transcript({ id }: { id: string }) {
         {!isRead && <Empty>Reading the transcript…</Empty>}
         {isRead && !why && !turns.length && <Empty>This transcript is empty.</Empty>}
         {turns.map((t, i) => (
-          <div key={`${t.at}-${turns.length - i}`} class={`turn turn-${t.role}`}>
-            <span aria-hidden="true">{t.role === TurnRole.User ? '>' : '●'}</span>
-            <span>{t.text}</span>
-          </div>
+          <OneTurn key={turns.length - i} t={t} />
         ))}
       </div>
     </div>

@@ -1,8 +1,9 @@
-import { closeSync, openSync, readSync, statSync } from 'node:fs'
+import { type FileHandle, open } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Agent } from './classify.ts'
 import { describeTool } from './classify.ts'
 import type { HookedId } from './coders/coder.ts'
+import { IN_BACKGROUND, type Line, lineAt, linesBefore, linesFrom } from './lines.ts'
 import { entriesOf, findTranscript } from './tail.ts'
 import { typedText } from './transcript.ts'
 import { errorMessage, logger, warnOnce } from '../core/log.ts'
@@ -64,59 +65,75 @@ function saidIn(e: unknown): string[] {
 export const saidOn = (line: string, path: string, coder?: HookedId): string[] =>
   coder || mayHoldText(line) ? readLine(line, path, coder).flatMap(saidIn).map(text => text.trim()).filter(Boolean) : []
 
-type Read = { offset: number; rest: string; turns: Turn[] }
-const reads = new Map<string, Read>()
-const MOST_KEPT = 4
-const MAX_READ = 256 * 1024 * 1024
-const CHUNK = 4 * 1024 * 1024
+type Placed = { turn: Turn; line: number; k: number }
+const CURSOR = /^(\d{1,15})\.(\d{1,15})$/
+const OLD_CURSOR = /^\d{1,15}$/
 
-export function readTurns(path: string, cwd = '', coder?: HookedId): Turn[] {
-  let size: number
+const cursorOf = (x: Placed): string => `${x.line}.${x.k}`
+
+async function reading<T>(path: string, none: T | null, read: (file: FileHandle, size: number) => Promise<T>): Promise<T> {
+  let file: FileHandle | undefined
   try {
-    size = statSync(path).size
+    file = await open(path, 'r')
+    return await read(file, (await file.stat()).size)
   } catch (err) {
     log.warn('transcript unreadable', { path, err: errorMessage(err) })
-    return []
-  }
-  let r = reads.get(path)
-  if (!r || size < r.offset) r = { offset: Math.max(0, size - MAX_READ), rest: '', turns: [] }
-  reads.delete(path)
-  reads.set(path, r)
-  for (const old of [...reads.keys()].slice(0, Math.max(0, reads.size - MOST_KEPT))) reads.delete(old)
-  if (size === r.offset) return r.turns
-  let fd: number
-  try {
-    fd = openSync(path, 'r')
-  } catch (err) {
-    log.warn('transcript unreadable', { path, err: errorMessage(err) })
-    return r.turns
-  }
-  try {
-    const buf = Buffer.alloc(Math.min(CHUNK, size - r.offset))
-    while (r.offset < size) {
-      const n = readSync(fd, buf, 0, Math.min(buf.length, size - r.offset), r.offset)
-      if (n <= 0) break
-      r.offset += n
-      const text = r.rest + buf.subarray(0, n).toString('latin1')
-      const end = text.lastIndexOf('\n')
-      r.rest = end < 0 ? text : text.slice(end + 1)
-      if (end >= 0) for (const line of text.slice(0, end).split('\n')) r.turns.push(...turnsOf(Buffer.from(line, 'latin1').toString('utf8'), path, cwd, coder))
-    }
-  } catch (err) {
-    log.warn('transcript unreadable', { path, err: errorMessage(err) })
+    if (none === null) throw err
+    return none
   } finally {
-    closeSync(fd)
+    await file?.close()
   }
-  return r.turns
 }
 
-function page(turns: readonly Turn[], cursor: string | null, limit: number): TranscriptPage {
-  const end = cursor === null ? turns.length : Math.max(0, Math.min(turns.length, Number(cursor) || 0))
-  const start = Math.max(0, end - limit)
-  return { turns: turns.slice(start, end).reverse(), nextCursor: start > 0 ? String(start) : null }
-}
+const NONE: TranscriptPage = { turns: [], nextCursor: null }
 
-export function transcriptPage(a: Pick<Agent, 'id' | 'cwd' | 'coder'>, cursor: string | null, limit: number, claudeDir = CLAUDE_DIR): TranscriptPage {
+export async function transcriptPage(a: Pick<Agent, 'id' | 'cwd' | 'coder'>, cursor: string | null, limit: number, claudeDir = CLAUDE_DIR): Promise<TranscriptPage> {
   const path = findTranscript(join(claudeDir, 'projects'), { sessionId: a.id, cwd: a.cwd, coder: a.coder })
-  return page(path ? readTurns(path, a.cwd, a.coder) : [], cursor, limit)
+  if (!path) return NONE
+  const placed = ({ at, text }: Line): Placed[] => turnsOf(text, path, a.cwd, a.coder).map((turn, k) => ({ turn, line: at, k }))
+
+  async function before(file: FileHandle, to: number, last: readonly Placed[]): Promise<TranscriptPage> {
+    const found = last.toReversed()
+    for await (const lines of linesBefore(file, to)) {
+      for (const line of lines.toReversed()) {
+        if (found.length > limit) break
+        found.push(...placed(line).toReversed())
+      }
+      if (found.length > limit) break
+    }
+    const shown = found.slice(0, limit)
+    const first = shown.at(-1)
+    return { turns: shown.map(x => x.turn), nextCursor: first && found.length > limit ? cursorOf(first) : null }
+  }
+
+  async function beforeCount(file: FileHandle, size: number, count: number): Promise<TranscriptPage> {
+    let left = count
+    for await (const { lines } of linesFrom(file, 0, size)) {
+      for (const line of lines) {
+        const here = placed(line)
+        if (here.length >= left) return before(file, line.at, here.slice(0, left))
+        left -= here.length
+      }
+    }
+    return before(file, size, [])
+  }
+
+  return reading(path, cursor === null ? NONE : null, async (file, size) => {
+    if (cursor === null) return before(file, size, [])
+    const [, line, k] = CURSOR.exec(cursor) ?? []
+    if (line !== undefined) return before(file, Math.min(Number(line), size), Number(k) ? placed(await lineAt(file, Number(line))).slice(0, Number(k)) : [])
+    return OLD_CURSOR.test(cursor) && Number(cursor) > 0 ? beforeCount(file, size, Number(cursor)) : NONE
+  })
 }
+
+export const typedTurns = (path: string, cwd = '', coder?: HookedId): Promise<string[]> =>
+  reading<string[]>(path, [], async (file, size) => {
+    const typed: string[] = []
+    for await (const { lines } of linesFrom(file, 0, size, IN_BACKGROUND)) {
+      for (const { text } of lines) {
+        if (!coder && !text.includes('"user"')) continue
+        for (const turn of turnsOf(text, path, cwd, coder)) if (turn.role === TurnRole.User) typed.push(turn.text)
+      }
+    }
+    return typed
+  })

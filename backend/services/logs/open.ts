@@ -70,7 +70,7 @@ export function openLogs(ctx: Context, { agents: svc, isCut }: LogsNeeds): Parti
       return started(await svc.start({ kind: 'logs', role: LogsRole.Chat, cwd: defaultFolder(), name: `${env} logs`.slice(0, 60), model: v['newAgent.task.model'], effort: v['newAgent.task.effort'], hook: stable(bin('dominus-logs-context')), gate: stable(bin('dominus-logs-gate')) }, again))
     },
     restart: async a => ({ ...actionBody(await svc.restart(a)), jobId: a.jobId ?? '' }),
-    turnsOf: a => [...transcriptPage(a, null, TURNS_READ).turns].reverse(),
+    turnsOf: async a => (await transcriptPage(a, null, TURNS_READ)).turns.toReversed(),
     now: Date.now,
     log,
   })
@@ -140,7 +140,7 @@ export function openLogs(ctx: Context, { agents: svc, isCut }: LogsNeeds): Parti
       name: 'check log watchers',
       everyMs: Math.max(100, STEP_MS * pace),
       run: async () => {
-        chats.settle()
+        await chats.settle()
         await watchers.step()
       },
     },

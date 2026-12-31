@@ -6,7 +6,7 @@ import { NOTHING_PICKED, NO_TALK, type Page, type ToolItem, blocksOf, givenOf, i
 const you = (n: number, text: string, command = ''): ChatItem => ({ kind: 'you', n, at: 0, text, command, images: 0 })
 const agent = (n: number, text: string): ChatItem => ({ kind: 'agent', n, at: 0, text })
 const tool = (n: number, name: string, what = '', more: Partial<ToolItem> = {}): ToolItem => ({ kind: 'tool', n, at: 0, id: `t${n}`, name, what, input: '', about: '', state: 'done', note: '', out: '', add: 0, del: 0, questions: [], answers: [], ...more })
-const page = (items: ChatItem[], more: Partial<Page> = {}): Page => ({ version: 'v', isWhole: false, items, hasOlder: false, running: [], queued: [], mode: '', problem: '', ...more })
+const page = (items: ChatItem[], more: Partial<Page> = {}): Page => ({ version: 'v', isWhole: false, items, hasOlder: false, running: [], queued: [], mode: '', problem: '', isWatched: true, ...more })
 
 test('a change lands in its place, a new item at the end, and an old one you haven’t scrolled to is left out', () => {
   const was = { ...NO_TALK, items: [tool(5, 'Bash', 'ls', { state: 'running' })], hasOlder: true }

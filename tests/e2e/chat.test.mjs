@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
+import { appendFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { CHOICES, QUESTIONS, chatIn, parserTalk, reply, said, uses } from './chat-world.mjs'
+import { CHOICES, QUESTIONS, chatIn, linesOf, parserTalk, reply, said, transcriptIn, uses } from './chat-world.mjs'
 import { check } from './openapi.mjs'
 import { world } from './world.mjs'
 
@@ -54,6 +55,26 @@ test('the talk comes whole, then only what changed', async () => {
   assert.deepEqual([next.isWhole, next.items], [false, []])
   assert.equal((await chat('s-nobody')).status, 404)
   assert.equal((await chat('s-work', '?before=-1')).status, 422)
+})
+
+test('a new line in a chat that was asked for is named on the stream, and one in another chat is not', async () => {
+  chatIn(w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: parserTalk })
+  chatIn(w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Done.')] })
+  const first = (await chat('s-work')).body
+  assert.equal(first.isWatched, true)
+  const stream = d.events('/v1/events?changes=true')
+  const reads = () => stream.events.flatMap(e => e.data.reads ?? [])
+  try {
+    await stream.until(e => e.event === 'snapshot')
+    appendFileSync(transcriptIn(w, 's-done', 'api'), linesOf([reply('Not on screen.')]))
+    appendFileSync(transcriptIn(w, 's-work', 'web'), linesOf([reply('One more thing.')]))
+    await stream.until(e => e.data.reads?.includes('/v1/agents/s-work/chat'))
+    const { isWhole, items: news } = (await chat('s-work', `?since=${encodeURIComponent(first.version)}`)).body
+    assert.deepEqual([isWhole, news.map(i => i.text)], [false, ['One more thing.']])
+    assert.ok(!reads().includes('/v1/agents/s-done/chat'))
+  } finally {
+    stream.stop()
+  }
 })
 
 test('a message is typed into the agent’s own prompt, whole, also a skill on several lines', async () => {
