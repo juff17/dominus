@@ -2,24 +2,23 @@ import { useMemo, useRef } from 'preact/hooks'
 import { type Agent, State, ago, useOnce } from '../../api.ts'
 import { actOn } from '../../endpoints.ts'
 import { Button } from '../../button.tsx'
-import { useDom, useSync } from '../../effects.ts'
+import { useDom } from '../../effects.ts'
 import { Glyph } from '../../icons.tsx'
 import { Banner, Ink } from '../../parts.tsx'
 import { STATE, Tone } from '../../states.ts'
 import { Empty } from '../../ui.tsx'
-import type { Typer } from '../terminal.tsx'
 import { AskCard, TerminalOnly, useAsk } from './ask.tsx'
 import { Composer } from './composer.tsx'
 import { ChatBlock, You } from './items.tsx'
 import { blocksOf, openGroup } from './model.ts'
-import { chatTyper, useTalk } from './talk.ts'
+import { useTalk } from './talk.ts'
 
 const NEAR_END = 60
 const SAME_TURN_MS = 400
 
-type ChatProps = { a: Agent; isShown?: boolean; ended?: boolean; onTyper?: (t: Typer | null) => void; onTerminal: () => void }
+type ChatProps = { a: Agent; isShown?: boolean; ended?: boolean; onTerminal: () => void }
 
-export function Chat({ a, isShown = true, ended = false, onTyper, onTerminal }: ChatProps) {
+export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps) {
   const chat = useTalk(a, isShown && !ended)
   const { talk, sending } = chat
   const { ask, reload } = useAsk(a, isShown && !ended)
@@ -30,11 +29,6 @@ export function Chat({ a, isShown = true, ended = false, onTyper, onTerminal }: 
   const isBusy = !a.isStopped && !ended && a.state === State.Working
   const blocks = useMemo(() => blocksOf([...talk.items, ...talk.running]), [talk.items, talk.running])
   const latest = openGroup(blocks, isBusy || a.state === State.Needs)
-  useSync(() => {
-    if (a.isStopped || ended) return null
-    onTyper?.(chatTyper(a.id))
-    return () => onTyper?.(null)
-  }, [a.id, a.isStopped, ended])
   useDom(
     flow,
     el => {

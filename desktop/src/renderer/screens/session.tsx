@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { modelName } from '../../../../backend/settings/models.ts'
 import { type Agent, ago, home, messageOf, Need, pin, popped, useLive, useNav, useOnce, usePinned } from '../api.ts'
-import { useAdjust, useRetry } from '../effects.ts'
+import { useAdjust, useRetry, useSync } from '../effects.ts'
 import { Check, Tabs } from '../parts.tsx'
 import { STATE } from '../states.ts'
 import { Empty, HIGH_CONTEXT, useEscape } from '../ui.tsx'
@@ -12,8 +12,9 @@ import { isAgentView } from '../agentview.ts'
 import { mainTab, tabAt, useAgentView } from '../agentpane.ts'
 import { AgentView } from '../../../../backend/settings/agent-view.ts'
 import { Chat } from './chat/chat.tsx'
+import { chatTyper } from './chat/talk.ts'
 import { PopTab } from '../../main/popaddress.ts'
-import { popAgent, setTyper, shellOf, typerElsewhere, useHold } from '../windows.ts'
+import { claimTab, popAgent, setTyper, shellOf, typerElsewhere, useHold } from '../windows.ts'
 import { Elsewhere, PopButton } from './popout.tsx'
 import { Term, type Typer } from './terminal.tsx'
 import type { Diagram } from '../../../../backend/services/workspace/diagrams/api.ts'
@@ -187,7 +188,16 @@ function ChatPane({ a, isShown = true, ended = false, onTyper }: Omit<AgentPaneP
   const [isTerminal, setTerminal] = useState(false)
   const isOver = a.isStopped || ended
   useAdjust(() => setTerminal(false), [isOver])
-  if (!isTerminal || isOver) return <Chat a={a} isShown={isShown} ended={ended} onTyper={onTyper} onTerminal={() => setTerminal(true)} />
+  useSync(() => {
+    if (isOver) return null
+    onTyper?.(chatTyper(a.id))
+    return () => onTyper?.(null)
+  }, [a.id, isOver])
+  const openTerminal = () => {
+    claimTab(a.id, PopTab.Terminal)
+    setTerminal(true)
+  }
+  if (!isTerminal || isOver) return <Chat a={a} isShown={isShown} ended={ended} onTerminal={openTerminal} />
   return (
     <div class="chat" hidden={!isShown}>
       <div class="chat-terminal-bar">
@@ -196,7 +206,7 @@ function ChatPane({ a, isShown = true, ended = false, onTyper }: Omit<AgentPaneP
           Back to chat
         </Button>
       </div>
-      <AgentTerminal a={a} isShown={isShown} onTyper={onTyper} />
+      <AgentTerminal a={a} isShown={isShown} />
     </div>
   )
 }
