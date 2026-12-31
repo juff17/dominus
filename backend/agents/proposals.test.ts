@@ -55,6 +55,13 @@ test('a proposal with parts of the wrong shape is read without them', () => {
   )
 })
 
+test('a proposal’s time too big for a number is read as no time', () => {
+  const dir = mkdtempSync(join(TMP, 'times-'))
+  writeFileSync(join(dir, 'o1.json'), JSON.stringify({ ...proposal('push', { id: 'o1' }), at: 'AT', fresh: 'AT' }).replaceAll('"AT"', '1e999'))
+  const [p] = readApprovals(dir)
+  assert.deepEqual([p.id, p.at, p.fresh], ['o1', undefined, undefined])
+})
+
 test('runGroup stops the whole process group on a timeout, so a child of the script can’t finish its work after', async () => {
   const pidFile = join(TMP, 'child.pid')
   const r = await runGroup(['sh', '-c', `sleep 30 & echo $! > ${pidFile}; wait`], { timeout: 300 })

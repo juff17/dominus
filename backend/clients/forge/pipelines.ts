@@ -2,7 +2,7 @@ import { own } from '../../core/own.ts'
 import type { Logger } from '../../core/log.ts'
 import type { Runner } from '../../core/proc.ts'
 import { CLI, CallFailed, ForgeId, Why, failure, jsonCall, keepsData } from '../../core/forge.ts'
-import { LONGEST_LINK, isProject } from '../../core/pr-label.ts'
+import { LONGEST_LINK, isNumbered, isProject } from '../../core/pr-label.ts'
 import { time } from '../../core/coerce.ts'
 import { type JsonRecord as Json, num, rec, records as list, str } from '../../core/json.ts'
 import { errorMessage } from '../../core/log.ts'
@@ -99,9 +99,9 @@ export function parsePipeTarget(text: string): PipeTarget | null {
   if (text.length > LONGEST_LINK) return null
   const s = text.trim()
   const gl = /^https?:\/\/([^/]+)\/([^?#]+?)\/-\/pipelines\/(\d+)/i.exec(s)
-  if (gl) return !isProject(gl[2]) ? null : { url: s, forge: 'gl', host: gl[1].toLowerCase(), project: gl[2], ref: '', id: Number(gl[3]) }
+  if (gl) return !isNumbered(gl[2], gl[3]) ? null : { url: s, forge: 'gl', host: gl[1].toLowerCase(), project: gl[2], ref: '', id: Number(gl[3]) }
   const gh = /^https?:\/\/([^/]+)\/([^/]+\/[^/]+)\/actions\/runs\/(\d+)/i.exec(s)
-  if (gh) return !isProject(gh[2]) ? null : { url: s, forge: 'gh', host: gh[1].toLowerCase(), project: gh[2], ref: '', id: Number(gh[3]) }
+  if (gh) return !isNumbered(gh[2], gh[3]) ? null : { url: s, forge: 'gh', host: gh[1].toLowerCase(), project: gh[2], ref: '', id: Number(gh[3]) }
   if (/^https?:\/\//i.test(s)) return null
   const at = /^([\w.:-]+\/)?([\w.-]+(?:\/[\w.-]+)+)@(\S+)$/.exec(s)
   if (!at) return null

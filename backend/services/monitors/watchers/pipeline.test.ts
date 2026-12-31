@@ -440,3 +440,7 @@ describe('a watch over several polls', () => {
 test('a target whose project leads elsewhere in the forge’s API is refused', () => {
   for (const target of ['https://github.com/a/b%2F..%2F..%2Fuser/actions/runs/1', 'gitlab.com/a/b%2F..%2Fc@main', 'https://gitlab.com/a/b%3Fx/-/pipelines/1']) assert.throws(() => parseTarget(target), SetupError, target)
 })
+
+test('a target whose number is too big to hold exactly is refused', () => {
+  for (const n of ['9007199254740993', '9'.repeat(400)]) for (const url of [`https://github.com/jd/gizmo/actions/runs/${n}`, `https://gitlab.example.com/platform/api/-/pipelines/${n}`]) assert.throws(() => parseTarget(url), SetupError, url)
+})

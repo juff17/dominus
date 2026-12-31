@@ -5,7 +5,7 @@ import { tmpdir, userInfo } from 'node:os'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 
-import { expanduser, hasCode, here, isOsError, isdir, joinPath, lexists, normpath, parentName, parentOf, pathExpanduser, pyName, realpath, split } from '../lib/ts/pypath.ts'
+import { expanduser, hasCode, here, isOsError, isdir, joinPath, lexists, normpath, parentName, parentOf, pathExpanduser, pyName, realpath, resolvingOnce, split } from '../lib/ts/pypath.ts'
 import { cpuMs } from '../../../tests/cpu.ts'
 import { within } from '../../../tests/guard-box.ts'
 
@@ -125,6 +125,7 @@ test('realpath climbs out of a folder that is missing and follows the links it m
   assert.equal(realpath(`${dir}/gone/a/../../link/x`), join(dir, 'real', 'x'))
   assert.equal(realpath(`${dir}/gone/../link`), join(dir, 'real'))
   assert.equal(realpath(`${dir}/gone/link/../b`), join(dir, 'gone', 'b'))
+  assert.equal(realpath(`${dir}/gone/x/../a\0b`), `${dir}/gone/a\0b`)
 })
 
 test('a very long path that does not exist is resolved at once', () => {
@@ -149,4 +150,8 @@ test('a link that is there but cannot be read hides none of the links below it',
   const cwd = `/proc/${process.pid}/cwd`
   assert.throws(() => readlinkSync(cwd), { code: 'ENAMETOOLONG' })
   assert.equal(realpath(`${cwd}/notes`), secret)
+})
+
+test('resolvingOnce gives back what the work gives, one inside another too', () => {
+  assert.equal(resolvingOnce(() => resolvingOnce(() => 'done')), 'done')
 })

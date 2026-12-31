@@ -1,3 +1,4 @@
+import { count } from '../../core/coerce.ts'
 import { ForgeId } from '../../core/forge.ts'
 import { type JsonRecord, num, rec, records, str } from '../../core/json.ts'
 
@@ -18,7 +19,7 @@ export function githubStarted(answer: unknown, me: string): JsonRecord[] {
   return records(rec(answer).workflow_runs).filter(r => !GH_NOT_YOURS.has(str(r.event)) && isSame(str(rec(r.triggering_actor).login) || str(rec(r.actor).login), me))
 }
 
-export const gitlabPrNumber = (pipeline: JsonRecord): number => Number(MR_REF.exec(str(pipeline.ref))?.[1] ?? 0)
+export const gitlabPrNumber = (pipeline: JsonRecord): number => count(MR_REF.exec(str(pipeline.ref))?.[1] ?? '')
 export const githubPrNumber = (run: JsonRecord): number => num(records(run.pull_requests)[0]?.number)
 
 export function minePath(forge: ForgeId, project: string, me: string, since: number, per = 20): string {

@@ -162,3 +162,7 @@ test('an ended monitor that left keeps its proposals in reach while its session 
 test('a PR link whose project leads elsewhere is no PR', () => {
   for (const url of ['https://github.com/a/../b/pull/1', 'https://github.com/a/b%2F..%2Fc/pull/1', `https://github.com/a/${'b'.repeat(5000)}/pull/1`]) assert.equal(parsePrUrl(url), null)
 })
+
+test('a PR link whose number is too big to hold exactly is no PR', () => {
+  for (const n of ['9007199254740993', '9'.repeat(400)]) for (const url of [`https://github.com/jd/gizmo/pull/${n}`, `https://gitlab.example.com/platform/api/-/merge_requests/${n}`]) assert.equal(parsePrUrl(url), null, url)
+})

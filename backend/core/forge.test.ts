@@ -125,3 +125,10 @@ test('a very long link is no link, and is read at once', () => {
   assert.ok(cpuMs(() => assert.equal(parsePrUrl(`https://github.com/${'/ '.repeat(40_000)}a/b/pull/1`), null)) < 500)
   assert.equal(quote('a\ud800'), 'a%EF%BF%BD')
 })
+
+test('a link whose number is too big to hold exactly is no PR or pipeline', () => {
+  for (const n of ['9007199254740993', '9'.repeat(400)]) {
+    for (const url of [`https://github.com/jd/gizmo/pull/${n}`, `https://gitlab.example.com/platform/api/-/merge_requests/${n}`]) assert.equal(parsePrUrl(url), null, url)
+    for (const url of [`https://github.com/jd/gizmo/actions/runs/${n}`, `https://gitlab.example.com/platform/api/-/pipelines/${n}`]) assert.equal(parsePipelineUrl(url), null, url)
+  }
+})

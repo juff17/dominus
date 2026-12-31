@@ -1,5 +1,5 @@
 import { ApiError, AuthError, ForgeKind, forHost, loginHint, quote, splitUrl } from '../../../core/forge.ts'
-import { isProject } from '../../../core/pr-label.ts'
+import { isNumbered, isProject } from '../../../core/pr-label.ts'
 import { Level, errorMessage, logger } from '../../../core/log.ts'
 import { OptKind, type Spec, fail, parse } from '../../../agents/watching/args.ts'
 import { sessionOr } from '../../../agents/watching/cli.ts'
@@ -42,9 +42,9 @@ export function parseTarget(input: string, kind?: ForgeKind | null): Target {
     return [make(which, host, project), null, ref]
   }
   const gh = /^(.+?)\/actions\/runs\/(\d+)(?:\/|$)/.exec(path)
-  if (gh && isProject(gh[1])) return [make(ForgeKind.Github, host, gh[1]), Number(gh[2]), null]
+  if (gh && isNumbered(gh[1], gh[2])) return [make(ForgeKind.Github, host, gh[1]), Number(gh[2]), null]
   const gl = /^(.+?)\/-\/pipelines\/(\d+)(?:\/|$)/.exec(path)
-  if (gl && isProject(gl[1])) return [make(ForgeKind.Gitlab, host, gl[1]), Number(gl[2]), null]
+  if (gl && isNumbered(gl[1], gl[2])) return [make(ForgeKind.Gitlab, host, gl[1]), Number(gl[2]), null]
   throw new SetupError(`not a PR or pipeline URL, or host/project@ref: ${text}`)
 }
 

@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 
+import { maybeNum } from '../core/json.ts'
 import { errCode, logger, warnOnce } from '../core/log.ts'
 import { file } from '../core/contract.ts'
 import { jsonNames, stateFolder, withFileLock } from '../core/state-file.ts'
@@ -135,8 +136,8 @@ type Unchecked = Pick<Proposal, 'id' | 'kind'> & { status: string } & Record<str
 export function cleanProposal(p: Unchecked): Proposal {
   const out: Record<string, unknown> = { ...p }
   for (const k of TEXT_FIELDS) if (k in out && typeof out[k] !== 'string') delete out[k]
-  if ('at' in out && typeof out.at !== 'number') delete out.at
-  if ('fresh' in out && typeof out.fresh !== 'number') delete out.fresh
+  if ('at' in out && maybeNum(out.at) === undefined) delete out.at
+  if ('fresh' in out && maybeNum(out.fresh) === undefined) delete out.fresh
   for (const k of RECORD_LISTS) if (k in out) out[k] = Array.isArray(out[k]) ? (out[k] as unknown[]).filter(isRecordValue) : []
   for (const k of RECORDS) if (k in out && !isRecordValue(out[k])) delete out[k]
   if ('images' in out) out.images = Array.isArray(out.images) ? out.images.filter((i): i is string => typeof i === 'string') : []
