@@ -206,11 +206,12 @@ test('terminal and transcript', async () => {
   const t = (await get('/v1/agents/s-perm/terminal')).body
   assert.match(t.argv[0], /bin\/dominus-attach$/)
   assert.deepEqual(t.argv.slice(1), ['job-perm'])
-  const sh = (await get('/v1/agents/s-perm/shell')).body
+  const sh = (await get('/v1/agents/s-perm/terminal?kind=shell')).body
   assert.match(sh.argv[0], /bin\/dominus-term$/)
   assert.equal(sh.argv[1], 'job-perm')
   assert.equal(sh.argv[2], sh.cwd)
   assert.match(sh.argv[3], /^desk-shell-/)
+  assert.equal((await get('/v1/agents/s-perm/terminal?kind=other')).status, 422)
   const page = (await get('/v1/agents/s-done/transcript')).body
   assert.equal(page.turns[0].role, 'assistant')
   assert.match(page.turns[0].text, /Fixed/)
@@ -253,18 +254,21 @@ test('changes: the files an agent changed, one file’s diff, and what is refuse
     assert.equal((await get('/v1/agents/nobody/changes')).status, 404)
 
     assert.equal(c.files[0].viewed, false)
-    assert.deepEqual((await put('/v1/agents/s-work/changes/viewed', { path: 'login.js' })).body, { path: 'login.js', viewed: true })
+    const view = more => put('/v1/agents/s-work/marks', { viewed: { paths: ['login.js'], ...more } })
+    assert.equal((await view()).status, 204)
     assert.equal((await get('/v1/agents/s-work/changes')).body.files[0].viewed, true)
     writeFileSync(file, 'export const path = "/login"\n')
     assert.equal((await get('/v1/agents/s-work/changes')).body.files[0].viewed, false)
-    await put('/v1/agents/s-work/changes/viewed', { path: 'login.js', base: 'work' })
-    assert.deepEqual((await put('/v1/agents/s-work/changes/viewed', { path: 'login.js', viewed: false })).body, { path: 'login.js', viewed: false })
+    await view({ base: 'work' })
+    assert.equal((await view({ isOn: false })).status, 204)
     assert.equal((await get('/v1/agents/s-work/changes')).body.files[0].viewed, false)
-    for (const bad of [{ path: '../api/x' }, {}, { path: 'login.js', base: '--output=/tmp/x' }, { paths: ['login.js', '../api/x'] }, { paths: [] }, { path: 'login.js', paths: ['login.js'] }]) assert.equal((await put('/v1/agents/s-work/changes/viewed', bad)).status, 422, JSON.stringify(bad))
+    for (const bad of [{ paths: ['../api/x'] }, { base: '--output=/tmp/x' }, { paths: ['login.js', '../api/x'] }, { paths: [] }, { paths: [' '] }]) assert.equal((await view(bad)).status, 422, JSON.stringify(bad))
+    const none = [{}, { isSeen: true, viewed: { paths: ['login.js'] } }, { isSeen: false }, { other: 1 }]
+    assert.deepEqual(await Promise.all(none.map(async bad => (await put('/v1/agents/s-work/marks', bad)).status)), none.map(() => 422), 'one kind of mark at a time')
     assert.equal((await get('/v1/agents/s-work/changes')).body.files[0].viewed, false)
-    assert.deepEqual((await put('/v1/agents/s-work/changes/viewed', { paths: ['login.js'] })).body, { paths: ['login.js'], viewed: true })
+    assert.equal((await view()).status, 204)
     assert.equal((await get('/v1/agents/s-work/changes')).body.files[0].viewed, true)
-    assert.deepEqual((await put('/v1/agents/s-work/changes/viewed', { paths: ['login.js'], viewed: false })).body, { paths: ['login.js'], viewed: false })
+    await view({ isOn: false })
     assert.equal((await get('/v1/agents/s-work/changes')).body.files[0].viewed, false)
   } finally {
     rmSync(file)
@@ -277,7 +281,7 @@ const WATCHED = [
   '/v1/reports', '/v1/repos', '/v1/settings', '/v1/terminal', '/v1/tickets', '/v1/tickets/drafts', '/v1/todos', '/v1/watchers',
 ]
 
-test('the snapshot versions each resource a client fetches, and a change moves its version', async () => {
+test('the snapshot still versions each resource for an older app, and a change moves its version', async () => {
   const revs = async () => (await get('/v1/snapshot')).body.revs
   const steady = async () => JSON.stringify({ ...(await revs()), '/v1/pipelines': '' })
   await until('two reads in a row with the same versions', async () => new Set([await steady(), await steady()]).size === 1)
@@ -292,7 +296,7 @@ test('the snapshot versions each resource a client fetches, and a change moves i
 })
 
 test('seen moves a finished agent from Done to Idle', async () => {
-  assert.equal((await post('/v1/agents/s-done/seen')).status, 204)
+  assert.equal((await put('/v1/agents/s-done/marks', { isSeen: true })).status, 204)
   await until('s-done idle', async () => (await agentOf('s-done'))?.state === 'idle')
 })
 
@@ -372,7 +376,8 @@ test('proposals: listed, read whole, and a push’s diff whole or by commit', as
   assert.equal((await get('/v1/proposals/1002-reply-ci/diff')).status, 422)
 
   assert.deepEqual(whole.files.map(f => f.viewed), [false, false])
-  assert.deepEqual((await put('/v1/proposals/1001-push-gizmo/viewed', { path: 'log.js' })).body, { path: 'log.js', viewed: true })
+  const view = (paths, isOn = true, of = '1001-push-gizmo') => put(`/v1/proposals/${of}/marks`, { viewed: { paths, isOn } })
+  assert.equal((await view(['log.js'])).status, 204)
   const viewedNow = async () => (await get('/v1/proposals/1001-push-gizmo/diff')).body.files.filter(f => f.viewed).map(f => f.path)
   assert.deepEqual(await viewedNow(), ['log.js'])
   const log = join(w.root, 'projects', REPO_NAME, 'log.js')
@@ -380,36 +385,36 @@ test('proposals: listed, read whole, and a push’s diff whole or by commit', as
   writeFileSync(log, 'changed since\n')
   try {
     assert.deepEqual(await viewedNow(), [])
-    assert.equal((await put('/v1/proposals/1001-push-gizmo/viewed', { path: 'log.js' })).status, 409)
+    assert.equal((await view(['log.js'])).status, 409)
   } finally {
     writeFileSync(log, kept)
   }
   assert.deepEqual(await viewedNow(), ['log.js'])
-  assert.deepEqual((await put('/v1/proposals/1001-push-gizmo/viewed', { path: 'log.js', viewed: false })).body, { path: 'log.js', viewed: false })
+  assert.equal((await view(['log.js'], false)).status, 204)
   assert.deepEqual(await viewedNow(), [])
-  assert.deepEqual((await put('/v1/proposals/1001-push-gizmo/viewed', { paths: ['log.js', 'sync.js'] })).body, { paths: ['log.js', 'sync.js'], viewed: true })
+  assert.equal((await view(['log.js', 'sync.js'])).status, 204)
   assert.deepEqual((await viewedNow()).sort(), ['log.js', 'sync.js'])
-  assert.deepEqual((await put('/v1/proposals/1001-push-gizmo/viewed', { paths: ['log.js', 'sync.js'], viewed: false })).body, { paths: ['log.js', 'sync.js'], viewed: false })
+  assert.equal((await view(['log.js', 'sync.js'], false)).status, 204)
   writeFileSync(log, 'changed since\n')
   try {
-    assert.equal((await put('/v1/proposals/1001-push-gizmo/viewed', { paths: ['sync.js', 'log.js'] })).status, 409)
+    assert.equal((await view(['sync.js', 'log.js'])).status, 409)
   } finally {
     writeFileSync(log, kept)
   }
   assert.deepEqual(await viewedNow(), [])
-  for (const bad of [{ paths: ['sync.js', '../api/x'] }, { path: '../api/x' }, {}]) assert.equal((await put('/v1/proposals/1001-push-gizmo/viewed', bad)).status, 422, JSON.stringify(bad))
+  for (const bad of [['sync.js', '../api/x'], ['../api/x'], []]) assert.equal((await view(bad)).status, 422, JSON.stringify(bad))
   assert.deepEqual(await viewedNow(), [])
-  for (const [of, status] of Object.entries({ '1002-reply-ci': 422, nope: 404 })) assert.equal((await put(`/v1/proposals/${of}/viewed`, { path: 'x' })).status, status, of)
+  for (const [of, status] of Object.entries({ '1002-reply-ci': 422, nope: 404 })) assert.equal((await view(['x'], true, of)).status, status, of)
 
   await patch('/v1/settings', { 'approvals.flags': true })
   w.box.write(join(w.env.XDG_STATE_HOME, 'agent-hub', 'flags', 's-mon.json'), { at: 1, files: {}, flags: [{ path: 'log.js', start: 1, end: 1, kind: 'rule', why: 'Logs a message', text: kept.trimEnd() }] })
   const flagNow = async () => (await get('/v1/proposals/1001-push-gizmo/diff')).body.files.find(f => f.path === 'log.js').review.flags[0]
   const { id } = await flagNow()
-  assert.deepEqual((await put('/v1/proposals/1001-push-gizmo/flags/reviewed', { id })).body, { id, reviewed: true })
+  assert.equal((await put('/v1/proposals/1001-push-gizmo/marks', { reviewed: { flagId: id } })).status, 204)
   assert.equal((await flagNow()).isReviewed, true)
-  assert.deepEqual((await put('/v1/agents/s-mon/flags/reviewed', { id, reviewed: false })).body, { id, reviewed: false })
+  assert.equal((await put('/v1/agents/s-mon/marks', { reviewed: { flagId: id, isOn: false } })).status, 204)
   assert.equal((await flagNow()).isReviewed, false)
-  for (const [at, status] of Object.entries({ 'proposals/1001-push-gizmo': 409, 'proposals/nope': 404, 'agents/nobody': 404 })) assert.equal((await put(`/v1/${at}/flags/reviewed`, { id: 'gone' })).status, status, at)
+  for (const [at, status] of Object.entries({ 'proposals/1001-push-gizmo': 409, 'proposals/nope': 404, 'agents/nobody': 404 })) assert.equal((await put(`/v1/${at}/marks`, { reviewed: { flagId: 'gone' } })).status, status, at)
   await d.resetSetting('approvals.flags')
   for (const gone of ['/v1/proposals/nope', '/v1/proposals/nope/diff']) assert.equal((await get(gone)).status, 404, gone)
 })
@@ -475,15 +480,15 @@ test('PRs from every host, and babysitting one', async () => {
   const pr = prs.prs.find(p => p.url === 'https://github.com/jd/dot-demo/pull/44')
   assert.ok(pr)
   assert.equal(pr.monitorKey, null)
-  const r = await call('POST', '/v1/monitors/pr?wait=true', { prUrls: [pr.url], until: '24h', watch: { rebase: false } })
+  const r = await call('POST', '/v1/monitors?wait=true', { prUrls: [pr.url], until: '24h', watch: { rebase: false } })
   assert.equal(r.body.isOk, true, r.body.message)
   const bg = await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes('dot-demo/pull/44'), 'pr-babysit')
   assert.match(bg.args.at(-1), /pr-babysit/)
   assert.match(bg.args.at(-1), /dot-demo\/pull\/44/)
   assert.match(bg.args.at(-1), /Attach options: .*skip rebase; .*24 hours/)
-  assert.equal((await post('/v1/monitors/pr', { prUrls: [] })).status, 422)
-  assert.equal((await post('/v1/monitors/pr', { prUrls: ['https://github.com/x/y/pull/1'] })).status, 404)
-  assert.equal((await post('/v1/monitors/pr', { prUrls: [pr.url], until: 'forever' })).status, 422)
+  assert.equal((await post('/v1/monitors', { prUrls: [] })).status, 422)
+  assert.equal((await post('/v1/monitors', { prUrls: ['https://github.com/x/y/pull/1'] })).status, 404)
+  assert.equal((await post('/v1/monitors', { prUrls: [pr.url], until: 'forever' })).status, 422)
 })
 
 test('pipelines, their gates, and watching one', async () => {
@@ -491,21 +496,22 @@ test('pipelines, their gates, and watching one', async () => {
   assert.ok(p.pipelines.length > 0)
   const gated = p.pipelines.find(x => x.gates.length)
   assert.ok(gated, 'no pipeline with a gate')
-  assert.equal((await post('/v1/pipelines/nope/gates/nope/run')).status, 404)
+  assert.equal((await post('/v1/pipelines/nope/actions', { action: 'run', gateKey: 'nope' })).status, 404)
   const pk = encodeURIComponent(gated.key)
-  assert.equal((await post(`/v1/pipelines/${pk}/dismiss`)).status, 204)
+  assert.equal((await put(`/v1/pipelines/${pk}/marks`, { isDismissed: true })).status, 204)
   let list = (await get('/v1/pipelines')).body
   assert.deepEqual([list.pipelines.some(x => x.key === gated.key), list.dismissed.includes(gated.key)], [false, true])
-  assert.equal((await del(`/v1/pipelines/${pk}/dismiss`)).status, 204)
+  assert.equal((await put(`/v1/pipelines/${pk}/marks`, { isDismissed: false })).status, 204)
   list = (await get('/v1/pipelines')).body
   assert.deepEqual([list.pipelines.some(x => x.key === gated.key), list.dismissed], [true, []])
-  assert.equal((await post('/v1/pipelines/nope/dismiss')).status, 404)
-  const watch = await call('POST', '/v1/monitors/pipeline?wait=true', { target: 'github.com/jd/dot-demo@main' })
+  assert.equal((await put('/v1/pipelines/nope/marks', { isDismissed: true })).status, 404)
+  assert.equal((await put(`/v1/pipelines/${pk}/marks`, {})).status, 422)
+  const watch = await call('POST', '/v1/monitors?wait=true', { target: 'github.com/jd/dot-demo@main' })
   assert.equal(watch.body.isOk, true, watch.body.message)
   assert.match((await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes('dot-demo@main'), 'pipeline babysit')).args.at(-1), /pr-babysit github\.com\/jd\/dot-demo@main/)
-  assert.equal((await post('/v1/monitors/pipeline', {})).status, 422)
+  assert.equal((await post('/v1/monitors', {})).status, 422)
   for (const target of ['main', 'https://github.com/jd/dot-demo/pull/3', 'github.com/jd/dot-demo@main\nrm -rf ~']) {
-    assert.equal((await post('/v1/monitors/pipeline', { target })).status, 422, target)
+    assert.equal((await post('/v1/monitors', { target })).status, 422, target)
   }
 })
 
@@ -539,7 +545,7 @@ test('jira login: read without the token, checked with Jira on save, written to 
   assert.equal((await put('/v1/jira', { kind: 'other' })).status, 422)
   assert.equal((await put('/v1/jira', { password: 'x' })).status, 422)
   assert.equal((await put('/v1/jira', {})).status, 422)
-  const move = await post('/v1/jira/keyring')
+  const move = await put('/v1/jira', { store: 'keyring' })
   assert.equal(move.status, 409, 'no keyring in the test world, and no token in .env')
 })
 
@@ -779,7 +785,7 @@ test('history: past agents are listed and searched, read, reopened in place, ref
   assert.equal((await get('/v1/history?ids=s-watched')).body.agents[0]?.kind, 'monitor')
   for (const [query, id] of [['q=ab-62', 's-lost'], ['ids=s-past,s-done,nobody', 's-past']]) assert.deepEqual((await get(`/v1/history?${query}`)).body.agents.map(p => p.id), [id])
 
-  const page = (await get('/v1/history/s-past/transcript')).body
+  const page = (await get('/v1/agents/s-past/transcript')).body
   assert.equal(page.turns[0].text, 'Done: it retries twice.')
 
   const gone = await post('/v1/history/s-lost/reopen', { where: 'same' })

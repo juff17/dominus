@@ -223,6 +223,7 @@ export const LOG_API = {
     summary: 'Comments on log lines, with their threads',
     query: z.object({ chatId: z.string().optional().describe("Only this environment's") }),
     replies: { 200: { says: 'The comments', schema: z.object({ comments: z.array(LogComment) }) } },
+    refuses: [422],
   },
   'POST /v1/logs/comments': {
     id: 'addLogComment', scope: 'act', tag,

@@ -33,7 +33,7 @@ before(async () => {
     },
   })
   agents = await d.look()
-  await d.ask('GET', '/v1/prs?refresh=true')
+  await d.ask('POST', '/v1/prs/refresh?wait=true')
 })
 after(async () => {
   await d?.w.close()

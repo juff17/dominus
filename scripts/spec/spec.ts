@@ -34,6 +34,11 @@ function contentOf({ schema, types, events }: Endpoint['replies'][number], plain
   return schema ? { content: { [JSON_TYPE]: { schema: plain(schema, 'output') } } } : {}
 }
 
+const mayRefuse = (query: NonNullable<Endpoint['query']>): boolean => {
+  const any = Object.fromEntries(Object.entries(query.shape).map(([k, s]) => [k, s.safeParse(['?']).success ? ['?'] : '?']))
+  return [{}, any].some(given => !query.safeParse(given).success)
+}
+
 function operation(name: string, e: Endpoint, plain: ReturnType<typeof shared>): Json {
   const [method, path] = name.split(' ')
   const parameters = parametersOf(name, path, e, plain)
@@ -58,7 +63,7 @@ function operation(name: string, e: Endpoint, plain: ReturnType<typeof shared>):
       ...(e.scope === 'public' ? {} : { 401: ref('responses', 'Unauthorized'), 403: ref('responses', 'Forbidden') }),
       ...refused,
       ...(body ? { 413: ref('responses', 'TooLarge') } : {}),
-      ...(body || e.query || e.replies[202]?.ref ? { 422: ref('responses', 'Invalid') } : {}),
+      ...(body || (e.query && mayRefuse(e.query)) || e.replies[202]?.ref ? { 422: ref('responses', 'Invalid') } : {}),
     },
   }
 }

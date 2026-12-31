@@ -95,8 +95,9 @@ test('a draft: the writer saves it, you edit and read each version, and filing s
   assert.deepEqual([saved.status, saved.body.version, saved.body.state], [201, 1, 'ready'])
   const unseen = async () => (await api.get('/v1/tickets/drafts')).body.unseen
   assert.equal(await unseen(), 1)
-  assert.equal((await api.post(`${path}/seen`)).status, 204)
+  assert.equal((await api.put(`${path}/marks`, { isSeen: true })).status, 204)
   assert.equal(await unseen(), 0)
+  assert.equal((await api.put(`${path}/marks`, { isSeen: false })).status, 422)
   const stale = await save({ version: 0, title: 'Mine', body: 'over yours' })
   assert.deepEqual([stale.status, stale.body.type], [409, 'stale'])
 

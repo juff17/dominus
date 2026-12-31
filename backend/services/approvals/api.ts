@@ -191,7 +191,7 @@ export const APPROVAL_API = {
   },
   'GET /v1/proposals/{proposalId}/diff': {
     id: 'getProposalDiff', scope: 'read', tag,
-    dependsOn: ['approvals/{proposalId}', 'marks'],
+    dependsOn: ['approvals/{proposalId}', 'flags'],
     summary: 'What a push or an open would push, whole or one commit',
     description: "The whole push's file list, with neither commit nor path, says of each file whether it's marked Viewed in the proposing agent's Changes marks as it is at the push's head (`PUT /v1/proposals/{proposalId}/marks`).",
     query: z.object({

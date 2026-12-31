@@ -28,7 +28,7 @@ import { forbidden } from './own-routes.ts'
 import { BOUND_ROUTES, RouteScope, type Tokens, UNWATCHED_ROUTE, tokens } from '../server/auth.ts'
 import { CALLER_HEADER, callerOf } from '../server/caller.ts'
 import { type Once, idempotency } from './idempotency.ts'
-import { ACTION_FAILED, Problem, type Reply, type Route, eventStream, paramsAt, problemReply, requestOf, routeAt, send } from '../server/http.ts'
+import { ACTION_FAILED, Problem, type Reply, type Route, eventStream, invalid, paramsAt, problemReply, requestOf, routeAt, send } from '../server/http.ts'
 import { mcpSessions, processStart } from './mcp-sessions.ts'
 import { Wake, ownJobs } from './own-jobs.ts'
 import { type Capped, SOONEST_MS, atMostEvery, retireAgentd, watchFolder } from './watch.ts'
@@ -92,6 +92,8 @@ export function handler(ctx: Pick<Hub, 'agents' | 'subscribe' | 'streams'>, tabl
       return
     }
     if (url.pathname === '/v1/events' && method === 'GET') {
+      const changes = url.searchParams.get('changes') ?? 'false'
+      if (changes !== 'true' && changes !== 'false') return send(res, problemReply(invalid('changes', 'changes must be true or false')))
       const stream = eventStream(res, () => {
         drop()
         touch()
@@ -99,7 +101,7 @@ export function handler(ctx: Pick<Hub, 'agents' | 'subscribe' | 'streams'>, tabl
       })
       const header = req.headers.authorization
       const reader = { send: (event: string, data: unknown) => (tok.scopesOf(header)?.has('read') ? stream.send(event, data) : stream.close()), close: stream.close }
-      const drop = ctx.subscribe(reader, { takesChanges: url.searchParams.get('changes') === 'true' })
+      const drop = ctx.subscribe(reader, { takesChanges: changes === 'true' })
       log.debug('stream opened', { streams: ctx.streams() })
       return
     }

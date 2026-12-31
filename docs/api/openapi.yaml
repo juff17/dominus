@@ -55,6 +55,13 @@ info:
       action whose result is `isOk: false`, a `202`'s included once its
       result comes) isn't kept, so sending it again tries again.
     - A field sent as `null` that isn't required counts as left out.
+    - An action that fails answers `200` with `isOk: false`. The newer
+      `POST /v1/monitors` and `POST /v1/pipelines/{pipelineKey}/actions`
+      answer `409` `action-failed` instead, with the reason as the title.
+    - An operation marked deprecated is an old address. It works as it did
+      for one more release, and says what to use instead.
+    - `x-depends-on` names the data a read is made of. When it changes,
+      `GET /v1/events` names the read as out of date.
     - A path that isn't in this file answers `401` with no token, and `403`
       with a caller-bound one, before `404` or `405`.
     - `tests/e2e/api.test.mjs` checks every response dominusd gives against
@@ -1004,7 +1011,7 @@ paths:
       summary: What a push or an open would push, whole or one commit
       description: The whole push's file list, with neither commit nor path, says of each file whether it's marked Viewed in the proposing agent's Changes marks as it is at the push's head (`PUT /v1/proposals/{proposalId}/marks`).
       tags: [ Proposals ]
-      x-depends-on: [ 'approvals/{proposalId}', marks ]
+      x-depends-on: [ 'approvals/{proposalId}', flags ]
       parameters:
         - { in: path, name: proposalId, required: true, schema: { type: string } }
         - { in: query, name: commit, description: "One commit's sha; left out, the whole push", schema: { type: string } }
@@ -1047,7 +1054,7 @@ paths:
                 reviewed:
                   type: object
                   properties:
-                    flagId: { type: string, description: 'The flag, as the file list names it' }
+                    flagId: { type: string, pattern: \S, description: 'The flag, as the file list names it' }
                     isOn: { default: true, description: false takes the mark off, type: boolean }
                   required: [ flagId ]
               additionalProperties: false
@@ -1202,7 +1209,7 @@ paths:
       summary: The files the agent changed in its folder, against a base
       description: What git says changed in the agent's repo, as VS Code's source control and a PR's diff show it. `work` is the uncommitted changes (the working tree against HEAD). `branch` is everything since the branch left main or master, committed or not. A commit's id is that one commit. New files git doesn't ignore count in both working-tree bases. The desktop's Changes tab reads it. A folder that isn't in a git repo answers 422 `not-a-repo`, which is a normal state for an agent there and not a failed read; any other 422 is a failure.
       tags: [ Agents ]
-      x-depends-on: [ 'marks/{agentId}' ]
+      x-depends-on: [ 'marks/{agentId}', 'flags/{agentId}' ]
       parameters:
         - { in: path, name: agentId, required: true, description: The agent's Claude Code session id, schema: { type: string } }
         - in: query
@@ -1243,7 +1250,7 @@ paths:
                 reviewed:
                   type: object
                   properties:
-                    flagId: { type: string, description: 'The flag, as the file list names it' }
+                    flagId: { type: string, pattern: \S, description: 'The flag, as the file list names it' }
                     isOn: { default: true, description: false takes the mark off, type: boolean }
                   required: [ flagId ]
               additionalProperties: false
@@ -1678,7 +1685,6 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Problem' }
-        '422': { $ref: '#/components/responses/Invalid' }
   /v1/tickets/board:
     put:
       operationId: pickBoard
@@ -1752,6 +1758,7 @@ paths:
       summary: A ticket's text, links and comments, read from the tracker
       description: Kept a minute, and read again when the board shows the ticket changed. When the tracker doesn't answer, details is null and err says why.
       tags: [ Tickets ]
+      x-depends-on: [ board ]
       parameters: [ { in: path, name: ticketKey, required: true, schema: { type: string } } ]
       responses:
         '200':
@@ -2450,7 +2457,7 @@ paths:
                 additionalProperties: false
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '422': { $ref: '#/components/responses/Invalid' }
+        '422': { $ref: '#/components/responses/Problem' }
     post:
       operationId: addLogComment
       x-scope: act
@@ -2626,7 +2633,6 @@ paths:
                 additionalProperties: false
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '422': { $ref: '#/components/responses/Invalid' }
     post:
       operationId: createReport
       x-scope: propose
@@ -3188,7 +3194,6 @@ paths:
                 additionalProperties: false
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '422': { $ref: '#/components/responses/Invalid' }
   /v1/agents/{agentId}/diagrams/{diagramId}:
     delete:
       operationId: closeDiagram
@@ -3667,7 +3672,7 @@ paths:
             schema:
               type: object
               properties:
-                id: { type: string, description: 'The flag, as the file list names it' }
+                id: { type: string, pattern: \S, description: 'The flag, as the file list names it' }
                 reviewed: { default: true, description: false takes the mark off, type: boolean }
               required: [ id ]
       responses:
@@ -3725,7 +3730,7 @@ paths:
             schema:
               type: object
               properties:
-                id: { type: string, description: 'The flag, as the file list names it' }
+                id: { type: string, pattern: \S, description: 'The flag, as the file list names it' }
                 reviewed: { default: true, description: false takes the mark off, type: boolean }
               required: [ id ]
       responses:
@@ -3972,7 +3977,7 @@ paths:
         '200': { description: The level, content: { application/json: { schema: { $ref: '#/components/schemas/LogChoices' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '422': { $ref: '#/components/responses/Invalid' }
+        '422': { $ref: '#/components/responses/Problem' }
   /v1/tickets/drafts/{draftId}/seen:
     post:
       operationId: seeTicketDraft
@@ -4830,8 +4835,9 @@ components:
         prUrl: { $ref: '#/components/schemas/PrLink' }
         threadId:
           type: string
-          pattern: ^(rc|ic|rv|note):[0-9]+$
+          minLength: 1
           description: The comment id from the watcher's [comment] event
+          pattern: ^(rc|ic|rv|note):[0-9]+$
           example: rc:1849302211
         body: { type: string, minLength: 1 }
         commit: { anyOf: [ { type: string, pattern: '^[0-9a-f]{7,64}$' }, { type: 'null' } ], description: 'The commit the reply points to, if any' }
@@ -4865,30 +4871,33 @@ components:
           description: The PR's whole new description, in Markdown, set just before the push, also when a rule approves the push. Nothing is pushed when someone edited the description since the proposal. With no commits to push, it alone is updated. Left out, the description stays
         checks:
           type: array
-          items: { type: object, properties: { name: { type: string }, isOk: { type: boolean } }, required: [ name, isOk ] }
+          items: { type: object, properties: { name: { type: string }, isOk: { type: boolean } }, required: [ name ] }
           description: Local checks the agent ran, shown in the push review
         commitNotes:
           type: array
-          items: { type: object, properties: { sha: { type: string, pattern: '^[0-9a-f]{7,64}$' }, note: { type: string } }, required: [ sha, note ] }
+          items:
+            type: object
+            properties: { sha: { type: string, minLength: 1, pattern: '^[0-9a-f]{7,64}$' }, note: { type: string } }
+            required: [ sha, note ]
           description: A line per commit, shown next to it in the push review
         reason:
           default: work
           description: 'Why it pushes, shown in its title: Fix CI, Address review, or Push, and which rule in Automations it comes under. A rebase is told from git, as Rebase (or Rebase + ... with new commits)'
           type: string
-          enum: [ ci, review, work ]
+          enum: [ ci, review, work, '' ]
         comments:
           maxItems: 50
           type: array
-          items: { type: string, pattern: '^(rc|ic|rv|note):[0-9]+$' }
+          items: { type: string, minLength: 1, pattern: '^(rc|ic|rv|note):[0-9]+$' }
           description: 'With reason review: the comments these commits address. Their authors are read from the PR, and the strictest of their rules counts. Left out, it goes by every comment rule, and asks when one of them fixes nothing'
         handoff:
           type: string
           maxLength: 1200
           description: What differs from the session's earlier handoff, and why. Once pushed, the PR's monitor is told it. Never posted
         images:
-          maxItems: 20
           type: array
           items: { type: string }
+          maxItems: 20
           description: Absolute paths of screenshots that show what changed, shown beside the diff. Approving posts them in one comment on the PR, unless you leave them out or GitHub takes none from you. A push an automatic rule or an agent approves posts none. dominusd keeps its own copies. Refused without them, or `noShots`, when the diff touches a file that the base commit's package.json lists under `dominus.shots`
         noShots: { type: string, minLength: 1, maxLength: 300, description: 'Why there are no screenshots: shown to you in their place' }
       required: [ kind, prUrl, worktree ]
@@ -4904,9 +4913,9 @@ components:
           minLength: 1
           description: The PR description, in Markdown. You may edit it before approving. Refused when it lacks one of the headings Why, What changed, Blast radius and Verification, unless the base commit or the GitLab project has a PR template
         images:
-          maxItems: 20
           type: array
           items: { type: string }
+          maxItems: 20
           description: Absolute paths of screenshots that show what changed, shown beside the diff. Approving uploads them into the description, where `body` places them by file name or at its end, unless you leave them out or GitHub takes none from you. dominusd keeps its own copies. Refused without them, or `noShots`, when the diff touches a file that the base commit's package.json lists under `dominus.shots`
         noShots: { type: string, minLength: 1, maxLength: 300, description: 'Why there are no screenshots: shown to you in their place' }
         handoff:
@@ -4917,7 +4926,7 @@ components:
         forge: { type: string, enum: [ github, gitlab ], description: Only when the remote's host name doesn't say which it is }
         checks:
           type: array
-          items: { type: object, properties: { name: { type: string }, isOk: { type: boolean } }, required: [ name, isOk ] }
+          items: { type: object, properties: { name: { type: string }, isOk: { type: boolean } }, required: [ name ] }
           description: Local checks the agent ran, shown in the review
       required: [ kind, worktree, title, body ]
       additionalProperties: false
@@ -4931,7 +4940,7 @@ components:
         job:
           type: object
           properties:
-            id: { type: string, description: 'The job id, or run:<run id> for a GitHub deployment', example: '7731902' }
+            id: { description: 'The job id, or run:<run id> for a GitHub deployment', example: '7731902', type: [ string, number ] }
             name: { type: string }
             stage: { type: [ string, 'null' ] }
           required: [ id, name ]
@@ -5029,7 +5038,7 @@ components:
         category: { type: string, enum: [ released, setting ] }
         job:
           type: object
-          properties: { name: { type: string }, id: { type: string }, url: { type: string, format: uri }, stage: { type: string } }
+          properties: { name: { type: string }, id: { type: [ string, number ] }, url: { type: string, format: uri }, stage: { type: string } }
           required: [ name ]
         cause: { type: string, minLength: 1, maxLength: 2000, description: The log line that shows the cause }
         fix: { type: string, minLength: 1, maxLength: 2000, description: What to change and where }

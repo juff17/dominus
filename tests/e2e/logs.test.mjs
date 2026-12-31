@@ -82,10 +82,11 @@ after(async () => {
 })
 
 test('places, one level at a time; what is not a place is refused', async () => {
-  assert.deepEqual((await get('/v1/logs/places')).body.choices.map(c => c.name), ['local', PROD, STAGE, 'qa'])
-  assert.equal((await get(`/v1/logs/places?path=${q(STORE)}`)).body.level, 'Workload')
-  assert.match((await get('/v1/logs/places?path=qa')).body.problem, /isn’t answering/)
-  assert.equal((await get(`/v1/logs/places?path=${q('prod-1/--all')}`)).status, 422)
+  const inside = async place => (await get(`/v1/logs/status?inside=true${place ? `&place=${q(place)}` : ''}`)).body.inside
+  assert.deepEqual((await inside('')).choices.map(c => c.name), ['local', PROD, STAGE, 'qa'])
+  assert.equal((await inside(STORE)).level, 'Workload')
+  assert.match((await inside('qa')).problem, /isn’t answering/)
+  assert.equal((await get(`/v1/logs/status?inside=true&place=${q('prod-1/--all')}`)).status, 422)
 })
 
 test('a stream: what is in memory first, then new lines and status, and it holds dominusd up', async () => {

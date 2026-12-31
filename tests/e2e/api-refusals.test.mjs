@@ -51,7 +51,7 @@ test('a path that isn’t served is 404 or 405 only to a token that may know', a
 
 test('history: an id that is a name every object has is no agent', async () => {
   for (const id of ['__proto__', 'constructor', 'toString'])
-    allAre(await statuses([['GET', `/v1/history/${id}/transcript`], ['GET', `/v1/history/${id}/links`], ['POST', `/v1/history/${id}/reopen`, {}], ['DELETE', `/v1/history/${id}`]]), 404)
+    allAre(await statuses([['GET', `/v1/agents/${id}/transcript`], ['GET', `/v1/history/${id}/links`], ['POST', `/v1/history/${id}/reopen`, {}], ['DELETE', `/v1/history/${id}`]]), 404)
   assert.equal((await call('GET', '/v1/history?ids=constructor')).status, 200)
 })
 
@@ -84,9 +84,10 @@ test('a query value of the wrong type is refused before anything runs', async ()
   allAre(
     await statuses([
       ['POST', '/v1/prs/refresh?wait=1'],
-      ['POST', '/v1/sessions?wait='],
+      ['POST', '/v1/agents?wait=', { isBlank: true }],
       ['POST', '/v1/agents/restart-stopped?wait=yes', {}],
       ['GET', '/v1/todos?done=no'],
+      ['GET', '/v1/events?changes=maybe'],
       ['DELETE', '/v1/todos/a1?ifFiling=1'],
       ['GET', '/v1/tickets/fields?fresh=x'],
       ['GET', '/v1/logs/status?reach=x'],
@@ -126,7 +127,7 @@ test('a body field of the wrong type is refused, not dropped', async () => {
       ['POST', '/v1/agents/s-done/close', { how: false }],
       ['POST', '/v1/agents/s-done/close', { place: 'x'.repeat(81) }],
       ['POST', `/v1/tickets/drafts/${draft}/notes`, { text: 'x', quote: ['x'] }],
-      ['POST', '/v1/monitors/pr', { prUrls: [pullUrl(77)], watch: [] }],
+      ['POST', '/v1/monitors', { prUrls: [pullUrl(77)], watch: [] }],
       ['PUT', '/v1/tickets/board', { boardId: '42', project: {} }],
       ['PUT', '/v1/tickets/board', { boardId: '42', name: 1 }],
       ['PUT', '/v1/jira', { token: null, constructor: [] }],

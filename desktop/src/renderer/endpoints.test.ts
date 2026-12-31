@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 const calls: unknown[][] = []
 Object.assign(globalThis, { window: { dominus: { call: async (...a: unknown[]) => (calls.push(a), { status: 200, type: 'application/json', body: {} }) } } })
-const { send, urlOf } = await import('./endpoints.ts')
+const { send, sendWaiting, urlOf } = await import('./endpoints.ts')
 
 test('what is in the path goes there, escaped, and the rest is the query', async () => {
   assert.equal(urlOf('GET /v1/todos'), '/v1/todos')
@@ -15,6 +15,14 @@ test('what is in the path goes there, escaped, and the rest is the query', async
     ['DELETE', '/v1/todos/a%2Fb?ifFiling=true', undefined],
     ['PATCH', '/v1/todos/a1', { isDone: true }],
   ])
+})
+
+test('a list is repeated in the query, and a call that waits says so after the rest', async () => {
+  assert.equal(urlOf('GET /v1/logs/search', { place: ['a/b', 'c'], limit: 5 }), '/v1/logs/search?place=a%2Fb&place=c&limit=5')
+  calls.length = 0
+  await sendWaiting('POST /v1/logs/chats', {}, { chatId: 'local' })
+  await sendWaiting('POST /v1/tickets/refresh', { fresh: false })
+  assert.deepEqual(calls.map(c => c[1]), ['/v1/logs/chats?wait=true', '/v1/tickets/refresh?fresh=false&wait=true'])
 })
 
 type Needs<F> = F extends (name: never, ...rest: infer R) => unknown ? ([] extends R ? false : true) : never

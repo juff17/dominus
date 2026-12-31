@@ -14,7 +14,7 @@ const serve = serving(DIFF_API)
 
 export function reviewFlag(ctx: Context, id: string, { flagId, isOn }: { flagId: string; isOn: boolean }, more: { proposal?: string } = {}): void {
   if (!markFlag(VIEWED, id, checkOf(FLAGS, id), flagId, isOn)) throw conflict('flag-gone', t('desktop.api.flagGone'))
-  ctx.changed('marks', id)
+  ctx.changed('flags', id)
   ctx.log.info('flag reviewed', { id, ...more, flag: flagId, reviewed: isOn })
 }
 
@@ -33,7 +33,7 @@ export function flagRoutes(ctx: Context, git: Git = gitAsync): Part {
       })
       saveCheck(FLAGS, a.id, { at: Date.now(), files, flags: [...taken.flags, ...found] })
       ctx.log.info('review flagged', { id: a.id, files: paths.length, flags: taken.flags.length, found: found.length, ignored: taken.ignored.length })
-      ctx.changed('marks', a.id)
+      ctx.changed('flags', a.id)
       ctx.publish()
       return answer(200, { files: paths.length, flags: taken.flags.length, ignored: taken.ignored, added: found.map(f => `${f.path}${f.start ? `:${f.start}` : ''}: ${f.why}`) })
     }),

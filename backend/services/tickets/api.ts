@@ -206,7 +206,7 @@ export const TICKET_API = {
   },
   'GET /v1/tickets/{ticketKey}/details': {
     id: 'getTicketDetails', scope: 'read', tag,
-    dependsOn: [],
+    dependsOn: ['board'],
     summary: "A ticket's text, links and comments, read from the tracker",
     description: "Kept a minute, and read again when the board shows the ticket changed. When the tracker doesn't answer, details is null and err says why.",
     replies: { 200: { says: "The details, or why they couldn't be read", schema: z.object({ details: TicketDetails.nullable(), err: z.string().nullable() }) } },

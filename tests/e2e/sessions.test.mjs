@@ -39,7 +39,7 @@ test('start a session: claude --bg with no prompt in the Default folder, on its 
   const folder = join(w.root, 'projects', 'api')
   await patch('/v1/settings', { 'general.folder': folder, 'newAgent.task.model': 'haiku', 'newAgent.task.branch': 'worktree' })
   try {
-    const r = await call('POST', '/v1/sessions?wait=true', {})
+    const r = await call('POST', '/v1/agents?wait=true', { isBlank: true })
     assert.equal(r.body.isOk, true, r.body.message)
     const bg = await w.waitCall(c => c.args[0] === '--session-id' && c.cwd === folder, 'claude --session-id')
     assert.ok(bg, 'claude --session-id was not run')
@@ -50,7 +50,7 @@ test('start a session: claude --bg with no prompt in the Default folder, on its 
     assert.ok(!bg.args.includes('--name'))
     await until('the new session', async () => (await snapshot()).agents.find(a => a.jobId === r.body.jobId))
     await patch('/v1/settings', { 'general.folder': '/no/such/folder' })
-    const nowhere = await post('/v1/sessions')
+    const nowhere = await post('/v1/agents', { isBlank: true })
     assert.equal(nowhere.status, 422)
     assert.equal(nowhere.body.errors[0].field, 'folder')
   } finally {

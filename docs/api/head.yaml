@@ -54,6 +54,13 @@ info:
       action whose result is `isOk: false`, a `202`'s included once its
       result comes) isn't kept, so sending it again tries again.
     - A field sent as `null` that isn't required counts as left out.
+    - An action that fails answers `200` with `isOk: false`. The newer
+      `POST /v1/monitors` and `POST /v1/pipelines/{pipelineKey}/actions`
+      answer `409` `action-failed` instead, with the reason as the title.
+    - An operation marked deprecated is an old address. It works as it did
+      for one more release, and says what to use instead.
+    - `x-depends-on` names the data a read is made of. When it changes,
+      `GET /v1/events` names the read as out of date.
     - A path that isn't in this file answers `401` with no token, and `403`
       with a caller-bound one, before `404` or `405`.
     - `tests/e2e/api.test.mjs` checks every response dominusd gives against

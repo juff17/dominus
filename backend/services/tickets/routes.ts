@@ -48,6 +48,7 @@ export function ticketRoutes(ctx: Context, k: Tickets, src: Omit<TicketNeeds, 'c
   const opened = () => openedTickets(k, ctx.agents(), src.openedBy)
   const textOf = ticketTexts(() => k.svc.tracker())
   const resources = [
+    resource('board', () => k.m.fetchedAt),
     resource('tickets', () => [k.m.fetchedAt, k.m.fetch, k.m.setup, k.m.links, k.m.me?.id ?? '', agentsShown(), columns(), k.m.moving, k.m.failed, src.past.version(), trailShown(), opened()]),
     resource('jira', () => [fileVersion(k.envFile), JIRA_KEYS.map(key => !!process.env[key])]),
   ]

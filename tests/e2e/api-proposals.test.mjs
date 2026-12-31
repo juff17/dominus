@@ -121,8 +121,8 @@ test('flags: off they are refused; on, a PR waits until its diff is checked, and
   writeFileSync(join(worktree, 'limit.js'), 'export const limit = 200\n')
   assert.equal((await open()).body.type, 'flags-needed', 'a change after the check needs another')
   for (const path of ['/v1/agents/s-mon', '/v1/proposals/1002-reply-ci']) {
-    assert.equal((await api.put(`${path}/flags/reviewed`, {})).status, 422)
-    assert.equal((await api.put(`${path}/flags/reviewed`, { id: 'gone' })).status, 409)
+    assert.equal((await api.put(`${path}/marks`, { reviewed: {} })).status, 422)
+    assert.equal((await api.put(`${path}/marks`, { reviewed: { flagId: 'gone' } })).status, 409)
   }
 })
 

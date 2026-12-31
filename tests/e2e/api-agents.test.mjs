@@ -98,12 +98,12 @@ test('stop a monitor: all it runs ends, and another agent’s with the same comm
 })
 
 test('history: an agent still on the board isn’t in it, and can’t be read, removed or reopened there', async () => {
-  for (const [method, path, body] of [['GET', 'transcript'], ['GET', 'links'], ['POST', 'reopen', {}], ['DELETE', '']]) {
+  for (const [method, path, body] of [['GET', 'links'], ['POST', 'reopen', {}], ['DELETE', '']]) {
     const r = await api.call(method, `/v1/history/s-work${path && `/${path}`}`, body)
     assert.deepEqual([r.status, r.body.type], [409, 'on-board'], `${method} ${path}`)
   }
   assert.ok(await agentOf('s-work'))
-  assert.equal((await api.get('/v1/history/s-past/transcript?limit=x')).status, 422)
+  assert.equal((await api.get('/v1/agents/s-past/transcript?limit=x')).status, 422)
   assert.equal((await api.post('/v1/history/s-past/reopen', { where: 'moon' })).status, 422)
   assert.ok(!w.calls('claude-calls').some(c => c.args.includes('--resume')))
 })

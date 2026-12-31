@@ -18,7 +18,7 @@ function words(i: z.core.$ZodRawIssue): string {
   const field = fieldOf(i.path ?? [])
   if (i.code === 'invalid_type') return i.input === undefined ? `${field} is required` : `${field} must be ${NOUN[i.expected] ?? `a ${i.expected}`}`
   if (i.code === 'invalid_value') return i.input === undefined ? `${field} is required` : `${field} must be one of ${i.values.join(', ')}`
-  if (i.code === 'invalid_union' && i.note) return i.input === undefined ? `${field} is required` : `${field} is not one Dominus knows`
+  if (i.code === 'invalid_union' && typeof i.discriminator === 'string') return isObj(i.input) && i.input[i.discriminator] === undefined ? `${field} is required` : `${field} is not one Dominus knows`
   if (i.code === 'too_small') return i.origin === 'number' || i.origin === 'int' ? `${field} must be ${i.minimum} or more` : `${field} must not be empty`
   if (i.code === 'too_big') return tooBig(field, i)
   if (i.code === 'unrecognized_keys') return `${i.keys[0]} is not a field here`
@@ -32,8 +32,17 @@ function within(schema: z.core.$ZodType): z.core.$ZodType {
   return schema
 }
 
+function kindOf(s: z.ZodDiscriminatedUnion, given: Record<string, unknown>): z.core.$ZodType | undefined {
+  const { discriminator, options } = s.def
+  return options.find(o => o instanceof z.ZodObject && z.safeParse(o.shape[discriminator], given[discriminator]).success)
+}
+
 function withoutNulls(schema: z.core.$ZodType, given: unknown): unknown {
   const s = within(schema)
+  if (s instanceof z.ZodDiscriminatedUnion && isObj(given)) {
+    const kind = kindOf(s, given)
+    return kind ? withoutNulls(kind, given) : given
+  }
   if (s instanceof z.ZodArray && Array.isArray(given)) return given.map(v => withoutNulls(s.def.element, v))
   if (!(s instanceof z.ZodObject) || !isObj(given)) return given
   const shape: z.core.$ZodShape = s.shape

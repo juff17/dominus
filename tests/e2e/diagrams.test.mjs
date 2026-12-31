@@ -35,8 +35,10 @@ after(async () => {
   await w?.close()
 })
 
+const of = async id => (await get(`/v1/diagrams?agentId=${id}`)).body.sessions.flatMap(x => x.diagrams)
+
 test('listed and served as the image the pane drew', async () => {
-  const list = (await get('/v1/agents/s-done/diagrams')).body.diagrams
+  const list = await of('s-done')
   assert.deepEqual(list.map(x => x.title), ['Login flow'])
   assert.ok(list[0].id && list[0].id !== '0')
   const img = await get(`/v1/agents/s-done/diagrams/${encodeURIComponent(list[0].id)}/image`)
@@ -46,7 +48,7 @@ test('listed and served as the image the pane drew', async () => {
   assert.equal(list[0].kind, 'mermaid')
   assert.deepEqual((await get(`/v1/agents/s-done/diagrams/${encodeURIComponent(list[0].id)}/source`)).body, { kind: 'mermaid', source: 'flowchart LR\n  A-->B' })
   assert.equal((await get('/v1/agents/s-done/diagrams/9/source')).status, 404)
-  assert.deepEqual((await get('/v1/agents/s-work/diagrams')).body.diagrams, [])
+  assert.deepEqual(await of('s-work'), [])
   const panes = join(w.box.env.XDG_CACHE_HOME, 'claude-diagram-pane', 'panes')
   const elsewhere = join(w.box.home, 'secret.png')
   writeFileSync(elsewhere, readFileSync(join(panes, '..', 'login.png')))
@@ -59,11 +61,11 @@ test('listed and served as the image the pane drew', async () => {
     writeFileSync(join(panes, 'job-job-done.json'), was)
   }
   assert.equal((await del(`/v1/agents/s-done/diagrams/${encodeURIComponent(list[0].id)}`)).status, 204)
-  assert.deepEqual((await get('/v1/agents/s-done/diagrams')).body.diagrams, [])
+  assert.deepEqual(await of('s-done'), [])
   assert.ok(existsSync(join(panes, '..', 'login.png')))
   assert.equal((await del(`/v1/agents/s-done/diagrams/${encodeURIComponent(list[0].id)}`)).status, 404)
   writeFileSync(join(panes, 'job-job-done.json'), was)
-  assert.deepEqual((await get('/v1/agents/s-done/diagrams')).body.diagrams, [], 'the mod listing it again doesn’t bring it back')
+  assert.deepEqual(await of('s-done'), [], 'the mod listing it again doesn’t bring it back')
 })
 
 test('those of a closed session are kept, unless Settings removes them', async () => {

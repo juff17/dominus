@@ -8,7 +8,7 @@ import { JiraLogin } from '../../services/tickets/api.ts'
 import { Diagram } from '../../services/workspace/diagrams/api.ts'
 
 const onFlag = {
-  body: z.object({ id: z.string().describe('The flag, as the file list names it'), reviewed: z.boolean().default(true).describe('false takes the mark off') }),
+  body: z.object({ id: filled.describe('The flag, as the file list names it'), reviewed: z.boolean().default(true).describe('false takes the mark off') }),
   replies: { 200: { says: 'Marked', schema: ReviewedFlag } },
   refuses: [404, 409],
 } as const
@@ -163,6 +163,7 @@ export const OLD_API = {
     summary: 'What is inside one level of the path to a log',
     query: z.object({ path: z.string().optional() }),
     replies: { 200: { says: 'The level', schema: LogChoices } },
+    refuses: [422],
     useInstead: 'GET /v1/logs/status',
   },
   'POST /v1/tickets/drafts/{draftId}/seen': {

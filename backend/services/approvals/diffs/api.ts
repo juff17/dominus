@@ -62,7 +62,7 @@ export const Changes = z.object({
 export type Changes = z.output<typeof Changes>
 
 const viewed = z.object({ paths: z.array(filled).min(1).describe('The files, as the list names them'), isOn: z.boolean().default(true).describe('false takes the marks off') })
-const reviewed = z.object({ flagId: z.string().describe('The flag, as the file list names it'), isOn: z.boolean().default(true).describe('false takes the mark off') })
+const reviewed = z.object({ flagId: filled.describe('The flag, as the file list names it'), isOn: z.boolean().default(true).describe('false takes the mark off') })
 export const oneMark = <S extends z.ZodRawShape>(marks: S) =>
   z
     .strictObject(marks)
@@ -81,7 +81,7 @@ const FlagEntry = z.object({
 export const DIFF_API = {
   'GET /v1/agents/{agentId}/changes': {
     id: 'getAgentChanges', scope: 'read', tag: 'Agents',
-    dependsOn: ['marks/{agentId}'],
+    dependsOn: ['marks/{agentId}', 'flags/{agentId}'],
     params: { agentId: "The agent's Claude Code session id" },
     summary: 'The files the agent changed in its folder, against a base',
     description: "What git says changed in the agent's repo, as VS Code's source control and a PR's diff show it. `work` is the uncommitted changes (the working tree against HEAD). `branch` is everything since the branch left main or master, committed or not. A commit's id is that one commit. New files git doesn't ignore count in both working-tree bases. The desktop's Changes tab reads it. A folder that isn't in a git repo answers 422 `not-a-repo`, which is a normal state for an agent there and not a failed read; any other 422 is a failure.",

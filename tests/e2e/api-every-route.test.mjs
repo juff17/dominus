@@ -98,7 +98,7 @@ before(async () => {
   assert.equal((await call('POST', '/v1/prs/refresh?wait=true')).body.isOk, true)
   assert.equal((await call('POST', '/v1/tickets/refresh?wait=true')).body.isOk, true)
   const pipe = (await call('GET', '/v1/pipelines')).body.pipelines.find(p => p.gates.length)
-  const diagram = (await call('GET', '/v1/agents/s-done/diagrams')).body.diagrams[0]
+  const diagram = (await call('GET', '/v1/diagrams?agentId=s-done')).body.sessions[0].diagrams[0]
   const environment = (await call('POST', '/v1/environments', { name: 'QA', variables: QA_VALUES })).body
   const draft = (await call('POST', '/v1/tickets/drafts', { ask: 'Limit the exports' })).body
   await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes(`write draft ${draft.id}`), 'draft writer')
