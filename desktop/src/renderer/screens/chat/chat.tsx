@@ -4,6 +4,7 @@ import { actOn } from '../../endpoints.ts'
 import { Button } from '../../button.tsx'
 import { useDom } from '../../effects.ts'
 import { Glyph } from '../../icons.tsx'
+import { ShowOlder } from '../../paging.tsx'
 import { Banner, Ink } from '../../parts.tsx'
 import { STATE, Tone } from '../../states.ts'
 import { Empty } from '../../ui.tsx'
@@ -43,10 +44,11 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
     reload()
     setTimeout(reload, SAME_TURN_MS)
   }
-  const older = () => {
+  const holdPlace = () => {
     const el = flow.current
-    if (el) below.current = el.scrollHeight - el.scrollTop
-    void chat.older()
+    if (!el?.clientHeight) return false
+    below.current = el.scrollHeight - el.scrollTop
+    return true
   }
   const placeholder = ask?.kind === 'permission' ? 'Say what to do instead, which denies it' : ask?.kind === 'question' ? 'Say something else, which skips the question' : ''
   return (
@@ -62,11 +64,7 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
         }}
       >
         <div class="chat-column">
-          {talk.hasOlder && (
-            <button type="button" class="link more-btn" onClick={older}>
-              Show older
-            </button>
-          )}
+          {talk.hasOlder && <ShowOlder older={{ ...chat.paging, loaded: talk.items.length, load: () => void chat.older(holdPlace) }} />}
           {chat.why && (
             <Banner tone={Tone.Danger} role="alert">
               Couldn’t read the chat: {chat.why}

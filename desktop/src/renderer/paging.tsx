@@ -42,7 +42,7 @@ export function ShowOlder({ older: { loaded, isLoading, hasFailed, load } }: { o
   useEffect(() => {
     const el = ref.current
     if (!el || isLoading || hasFailed) return
-    const near = new IntersectionObserver(seen => seen.some(e => e.isIntersecting) && load(), { root: el.closest('.side, .queue'), rootMargin: `0px 0px ${AHEAD_PX}px 0px` })
+    const near = new IntersectionObserver(seen => seen.some(e => e.isIntersecting) && load(), { root: el.closest('.side, .queue, .chat-flow, .transcript-body'), rootMargin: `${AHEAD_PX}px 0px` })
     near.observe(el)
     return () => near.disconnect()
   }, [loaded, isLoading, hasFailed])
