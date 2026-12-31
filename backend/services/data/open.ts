@@ -6,7 +6,7 @@ import { type Logger, errCode, errorMessage } from '../../core/log.ts'
 import { alivePid } from '../../core/procfs.ts'
 import { t } from '../../core/text.ts'
 import { type Backup, backupsIn, problemsOf } from './backups.ts'
-import { type Imported, clearDatabase, importFiles } from './import.ts'
+import { type Imported, clearDatabase, dropHalfCopies, importFiles } from './import.ts'
 import type { Kind } from './kinds.ts'
 import { type Places, stampOf } from './places.ts'
 import { LAYOUT, TABLES } from './store.ts'
@@ -89,6 +89,7 @@ export async function openData({ at, kinds, log, now = Date.now, fsType = typeOf
   function tidy(): void {
     try {
       clearDatabase(at.importing)
+      dropHalfCopies(at)
     } catch (err) {
       log.warn('unfinished import not removed', { path: at.importing, err })
     }
@@ -125,7 +126,7 @@ export async function openData({ at, kinds, log, now = Date.now, fsType = typeOf
         return { in: 'nothing', why: t('data.why.newer') }
       }
       const isWell = !existsSync(at.suspect) || !db.problems().length
-      if (isWell && hasTables(db)) {
+      if (isWell && reads(db)) {
         rmSync(at.suspect, { force: true })
         return { in: 'database', db }
       }
@@ -157,7 +158,7 @@ export async function openData({ at, kinds, log, now = Date.now, fsType = typeOf
 }
 
 const TABLE_NAMES = [...TABLES.matchAll(/CREATE TABLE (\w+)/g)].map(m => m[1])
-function hasTables(db: Database): boolean {
+function reads(db: Database): boolean {
   const there = new Set(db.all("SELECT name FROM sqlite_master WHERE type = 'table'").map(r => r.name))
-  return TABLE_NAMES.every(name => there.has(name) && db.get(`SELECT count(*) AS n FROM ${name}`) !== undefined)
+  return TABLE_NAMES.every(name => there.has(name) && db.get(`SELECT count(*) AS n FROM ${name}`) !== undefined) && db.get('SELECT max(rev) AS rev FROM records') !== undefined
 }

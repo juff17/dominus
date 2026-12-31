@@ -8,11 +8,11 @@ import { type SavedStore, savedStore } from './store.ts'
 
 type Stand = Box & { db: Database; store: SavedStore; late: Late }
 
-async function stand(t: TestContext): Promise<Stand> {
+async function stand(t: TestContext, { hasOldWatcher = true } = {}): Promise<Stand> {
   const b = box(t)
   const { db } = await opened(t, b)
   const store = savedStore(db, b.kinds)
-  return { ...b, db, store, late: lateFiles({ at: b.at, db, store, kinds: b.kinds, log: quiet().log }) }
+  return { ...b, db, store, late: lateFiles({ at: b.at, db, store, kinds: b.kinds, log: quiet().log, hasOldWatcher: () => hasOldWatcher }) }
 }
 const replaced = (s: Stand) => s.db.all('SELECT kind, id, body FROM replaced ORDER BY n').map(r => [r.kind, r.id, JSON.parse(String(r.body))])
 const push = (s: Stand) => s.read('dominus/approvals/1001-push.json') as Record<string, unknown>
@@ -74,6 +74,16 @@ test('an approval that is gone here does not come back from its old file', async
   s.late.sweep({ isThorough: true })
   assert.equal(valueIn(s, 'dominus/approvals', '1001-push.json'), undefined)
   assert.equal(replaced(s).length, 1, 'the file’s side is kept')
+})
+
+test('an old approval file the user throws away takes no record with it, but one an older version removed does', async t => {
+  const s = await stand(t, { hasOldWatcher: false })
+  rmSync(s.path('dominus/approvals/1001-push.json'))
+  assert.deepEqual(s.late.sweep({ isThorough: true }), NOTHING)
+  s.write('agent-hub/in-work.json', { sessions: {} })
+  rmSync(s.path('dominus/approvals/1002-reply.json'))
+  assert.equal(s.late.sweep({ isThorough: true }).removed, 1)
+  assert.deepEqual(folder(s, 'dominus/approvals').names(), ['1001-push.json'])
 })
 
 test('a folder of old files the user threw away takes no record with it', async t => {

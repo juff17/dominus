@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { randomInt } from 'node:crypto'
 import { once } from 'node:events'
-import { appendFileSync, chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { dirname, join } from 'node:path'
 import { finished } from 'node:stream/promises'
@@ -598,11 +598,9 @@ export async function world({ pushesTo = '' } = {}) {
       return text ? JSON.parse(text) : undefined
     },
     exported,
-    /** @param {string} path below the state folder @param {unknown} value left out to remove it */
+    /** @param {string} path below the state folder @param {unknown} value */
     async save(path, value) {
-      const file = join(box.env.XDG_STATE_HOME, path)
-      if (value === undefined) rmSync(file, { force: true })
-      else box.write(file, value)
+      box.write(join(box.env.XDG_STATE_HOME, path), value)
       const { call } = client(sock)
       const r = await call('POST', '/v1/data/check')
       if (r.status !== 200) throw new Error(`not taken in: ${r.status} ${JSON.stringify(r.body)}`)

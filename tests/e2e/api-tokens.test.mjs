@@ -123,8 +123,10 @@ test("tokens: the MCP server's token is bound to its caller, reaches only its to
     const yours = await post('/v1/notes', { title: 't', message: 'm' })
     assert.deepEqual([yours.status, yours.body.type], [403, 'unknown-caller'])
   } finally {
-    await w.save('dominus/approvals/1008-retry-mon.json', undefined)
-    await w.save('dominus/approvals/1009-reply-perm.json', undefined)
+    for (const id of ['1008-retry-mon', '1009-reply-perm']) {
+      // ast-grep-ignore: await-in-loop
+      await call('DELETE', `/v1/proposals/${id}`)
+    }
     await call('DELETE', '/v1/notes/note-perm')
   }
 })

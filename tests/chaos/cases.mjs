@@ -49,7 +49,6 @@ async function harness(gap) {
       renameSync(`${plan}.new`, plan)
     },
     state: join(w.env.XDG_STATE_HOME, 'agent-hub'),
-    approvals: join(w.env.XDG_STATE_HOME, 'dominus', 'approvals'),
     pushed: () => spawnSync('git', ['-C', w.origin, 'rev-parse', 'refs/heads/jd/sync-retry'], { encoding: 'utf8' }).stdout.trim() === w.shas.head,
     pushes: () => (existsSync(pushes) ? readFileSync(pushes, 'utf8').trim().split('\n').length : 0),
     log: name => {
@@ -412,8 +411,7 @@ const DEATHS = [
       h.w.box.settings({ ...readJson(h.w.env.AGENT_HUB_SETTINGS), 'hub.restartStopped': true })
       const told = () => h.w.calls('claude-calls').filter(c => c.args[0] === '--resume' && c.args[1] === 's-work').length
       const api = await h.start()
-      const inWork = join(h.state, 'in-work.json')
-      await until('s-work to be known as working', () => existsSync(inWork) && 's-work' in readJson(inWork).sessions)
+      await until('s-work to be known as working', async () => 's-work' in ((await h.w.saved('in-work.json'))?.sessions ?? {}))
 
       api.child.kill('SIGSTOP')
       const session = join(h.w.box.claude, 'sessions', 's-work.json')

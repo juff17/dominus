@@ -21,16 +21,18 @@ export type Late = {
   differences: () => Difference[]
   settle: (keep: Side) => number
   giveBack: (kind: Kind, id: string) => void
+  forgetReplaced: () => void
 }
 
-type LateWorld = { at: Places; db: Database; store: SavedStore; kinds: readonly Kind[]; log: Logger; now?: () => number }
+type LateWorld = { at: Places; db: Database; store: SavedStore; kinds: readonly Kind[]; log: Logger; now?: () => number; hasOldWatcher?: () => boolean }
 
 const SAME_TICK_MS = 100
+const REPLACED_KEPT_MS = 90 * 24 * 3600_000
 const FOLLOWS_REMOVALS = 'approvals'
 
 export const textIn = (kind: Kind, value: unknown): string => `${JSON.stringify(value, null, kind.pretty ? 2 : undefined)}\n`
 
-export function lateFiles({ at, db, store, kinds, log, now = Date.now }: LateWorld): Late {
+export function lateFiles({ at, db, store, kinds, log, now = Date.now, hasOldWatcher = () => false }: LateWorld): Late {
   const looked = new Map<string, string>()
 
   const takenSum = (kind: Kind, id: string): string | undefined => db.get('SELECT sum FROM taken WHERE kind = ? AND id = ?', kind.name, id)?.sum as string | undefined
@@ -91,14 +93,22 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now }: LateWor
     noteTaken(db, kind, file, trouble)
   }
 
-  function followRemovals(kind: Kind, there: ReadonlySet<string>, swept: Swept): void {
+  function hasOlderRun(): boolean {
+    if (hasOldWatcher()) return true
+    return kinds.some(k => {
+      const stamp = isFolder(k) ? undefined : statOf(k.path)?.stamp
+      return stamp !== undefined && stamp !== stampOf(k.path)
+    })
+  }
+
+  function followRemovals(kind: Kind, there: ReadonlySet<string>, swept: Swept, isTheirs: boolean): void {
     if (kind.name !== FOLLOWS_REMOVALS || !existsSync(kind.path)) return
     for (const { path } of db.all('SELECT path FROM files WHERE kind = ?', kind.name) as { path: string }[]) {
       if (there.has(path)) continue
       const id = basename(path)
       const had = store.row(kind, id)
       db.run('DELETE FROM files WHERE path = ?', path)
-      if (!had || sumOf(had.body) !== takenSum(kind, id)) continue
+      if (!isTheirs || !had || sumOf(had.body) !== takenSum(kind, id)) continue
       replace(kind, id, Why.Removed, had.body)
       store.drop(kind, id)
       swept.removed++
@@ -114,7 +124,7 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now }: LateWor
     return false
   }
 
-  function sweepKind(kind: Kind, swept: Swept): void {
+  function sweepKind(kind: Kind, swept: Swept, isTheirs: boolean): void {
     if (isUntouched(kind)) return
     const paths = pathsOf(kind)
     const changed = paths.flatMap((path): Stat[] => {
@@ -125,7 +135,7 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now }: LateWor
     const files = changed.map(stat => readOne(kind, stat))
     db.together(() => {
       for (const file of files) takeFile(kind, file, swept)
-      followRemovals(kind, new Set(paths), swept)
+      followRemovals(kind, new Set(paths), swept, isTheirs)
     })
   }
 
@@ -133,9 +143,10 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now }: LateWor
     sweep: ({ which = () => true, isThorough = false } = {}) => {
       if (isThorough) looked.clear()
       const swept: Swept = { added: 0, updated: 0, removed: 0, differ: 0, troubles: [] }
+      const isTheirs = hasOlderRun()
       for (const kind of kinds.filter(which)) {
         try {
-          sweepKind(kind, swept)
+          sweepKind(kind, swept, isTheirs)
         } catch (err) {
           looked.delete(kind.path)
           warnOnce(log, 'late files not taken in', err, { path: kind.path })
@@ -164,6 +175,7 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now }: LateWor
         log.info('differences settled', { keep, n: all.length })
         return all.length
       }),
+    forgetReplaced: () => void db.run('DELETE FROM replaced WHERE at < ?', now() - REPLACED_KEPT_MS),
     giveBack: (kind, id) => {
       const path = isFolder(kind) ? join(kind.path, id) : kind.path
       const stat = statOf(path)

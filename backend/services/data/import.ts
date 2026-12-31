@@ -25,7 +25,12 @@ function clear(path: string): void {
   for (const end of ['', '-wal', '-shm', '-journal']) rmSync(`${path}${end}`, { force: true })
 }
 
+export function dropHalfCopies({ backups }: Pick<Places, 'backups'>): void {
+  for (const name of copiesIn(backups).filter(n => n.endsWith('.tmp'))) rmSync(join(backups, name), { recursive: true, force: true })
+}
+
 export function copyFiles(at: Places, kinds: readonly Kind[], log: Pick<Logger, 'debug'>, now = Date.now()): string {
+  dropHalfCopies(at)
   const to = join(at.backups, `files-${stampOf(now)}`)
   const making = `${to}.tmp`
   mkdirSync(making, { recursive: true, mode: 0o700 })

@@ -82,18 +82,20 @@ function toldBefore(at: Places): string {
 type InDatabase = Extract<Opened, { in: 'database' }>
 
 function inDatabase({ db, imported, restored }: InDatabase, { at, kinds, log, onDamage, watchers }: { at: Places; kinds: readonly Kind[]; log: Logger; onDamage: () => void; watchers: () => number[] }): Data {
-  const store: SavedStore = savedStore(db, kinds, {
-    onDamage: err => {
-      warnOnce(log, 'database damaged while in use', err, { path: at.database })
-      writeAtomic(at.suspect, '')
-      onDamage()
-    },
-  })
-  const late: Late = lateFiles({ at, db, store, kinds, log })
+  const damaged = (err: unknown): void => {
+    if (isSuspect) return
+    isSuspect = true
+    log.error('database damaged while in use', { path: at.database, err })
+    writeAtomic(at.suspect, '')
+    onDamage()
+  }
+  let isSuspect = false
+  let old: number[] = []
+  const store: SavedStore = savedStore(db, kinds, { onDamage: damaged })
+  const late: Late = lateFiles({ at, db, store, kinds, log, hasOldWatcher: () => old.length > 0 })
   const found: Trouble[] = [...(imported?.troubles ?? [])]
   let say: Say | null = null
   let isRestoreTold = false
-  let old: number[] = []
   let isLooked = false
   let isClosed = false
   const back = new Map<string, () => void>()
@@ -182,11 +184,12 @@ function inDatabase({ db, imported, restored }: InDatabase, { at, kinds, log, on
     sweepWaiting: () => void take({ which: isWaiting }),
     backUp: async () => {
       if (!isBackupDue(at)) return
+      late.forgetReplaced()
       const { path } = await backUp(db, at, log)
       const problems = problemsOf(path)
       if (!problems.length) return
       rmSync(path, { force: true })
-      log.error('backup not usable', { path, problems })
+      damaged(new Error(problems[0]))
     },
     tell: to => {
       say = to

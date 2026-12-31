@@ -834,7 +834,7 @@ test('a request it cannot read, or a proposal with a field of the wrong type, ne
     assert.equal((await get('/v1/snapshot')).status, 200)
     assert.equal((await get('/v1/proposals')).status, 200)
   } finally {
-    await w.save(odd, undefined)
+    assert.equal((await del('/v1/proposals/odd-1')).status, 204)
   }
   assert.equal((await get('/v1/health')).status, 200)
 })
