@@ -79,7 +79,7 @@ function OneQuestion({ q, picked, onPick, onSubmit }: { q: Question; picked: Pic
         <Option key={o.label} isMany={q.isMany} isOn={picked.picks.includes(i)} group={q.question} name={o.label} about={o.description} onPick={() => onPick(toggled(picked, i, q.isMany))} />
       ))}
       <Option isMany={q.isMany} isOn={picked.isOther} group={q.question} name="Something else" about={picked.isOther ? '' : 'Write your own answer'} onPick={() => onPick(withOther(picked, q.isMany))} />
-      {picked.isOther && <PromptBox label="Your answer" placeholder="Your answer" isFocused value={picked.other} onChange={text => onPick({ ...picked, other: text.replace(/\s*\n\s*/g, ' ') })} submitOn={SubmitOn.Enter} onSubmit={onSubmit} />}
+      {picked.isOther && <PromptBox label="Your answer" placeholder="Your answer" isFocused value={picked.other} onChange={text => onPick({ ...picked, other: text })} submitOn={SubmitOn.Enter} onSubmit={onSubmit} />}
     </fieldset>
   )
 }

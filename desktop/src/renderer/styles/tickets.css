@@ -35,7 +35,6 @@
 .draft-wide { justify-content: center; }
 .draft-said { display: block; color: var(--fg); }
 .draft-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.draft-line > .field { color: var(--fg); }
 .draft-bar { position: sticky; top: 0; z-index: 1; border-radius: var(--radius-md); background: var(--float); box-shadow: 0 -18px 0 var(--float); }
 input.draft-title { height: 38px; color: var(--fg); font-size: var(--text-xl); font-weight: 600; }
 .draft-quote { padding-left: 8px; border-left: 2px solid var(--border); color: var(--sub); font-size: var(--text-sm); }

@@ -185,7 +185,7 @@ export function TicketForm({ typed = '', onTyped, onWritten, close }: { typed?: 
         <Button size="big" onClick={close}>
           Cancel
         </Button>
-        <Button kind="main" size="big" disabled={busy || !ask.trim()} onClick={submit}>
+        <Button kind="main" size="big" disabled={busy || pictures.isAdding || !ask.trim()} onClick={submit}>
           {busy ? 'Writing…' : 'Write draft'}
         </Button>
       </footer>

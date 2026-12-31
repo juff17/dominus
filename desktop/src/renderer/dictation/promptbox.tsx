@@ -63,7 +63,7 @@ export function PromptBox({ label, value, onChange, rows = 1, id, placeholder, m
           ref={el}
           id={id}
           aria-label={label}
-          placeholder={isHearing ? HEARS[dictation.phase] : placeholder}
+          placeholder={dictation.phase === Phase.Listening ? 'Listening…' : placeholder}
           maxLength={maxLength}
           disabled={isDisabled}
           rows={rows}
@@ -77,7 +77,7 @@ export function PromptBox({ label, value, onChange, rows = 1, id, placeholder, m
         {(hasMic || pictures || note || acts || send) && (
           <div class="prompt-acts">
             {pictures && <AttachButton add={pictures.add} isDisabled={isDisabled || isSending} />}
-            {isHearing ? <Wave /> : <span class="sub small grow">{note}</span>}
+            {dictation.phase === Phase.Listening ? <Wave /> : isHearing ? <span class="sub small grow" role="status">{WAITS[dictation.phase]}</span> : <span class="sub small grow">{note}</span>}
             {hasMic && <MicButton d={dictation} />}
             {acts}
             {send && !isHearing && !hasText && send.idle}
@@ -118,7 +118,7 @@ function MicButton({ d }: { d: Dictation }) {
   )
 }
 
-const HEARS: Record<Phase, string> = { off: '', starting: 'Starting the microphone…', listening: 'Listening…', finishing: 'Transcribing…' }
+const WAITS: Partial<Record<Phase, string>> = { starting: 'Starting the microphone…', finishing: 'Transcribing…' }
 
 const Wave = () => (
   <span class="prompt-wave" role="status" aria-label="Recording">

@@ -132,7 +132,7 @@ export function CommentDraft({ text, setText, onSend, onCancel }: { text: string
   }
   return (
     <section class="card log-note draft" aria-label="Comment on these lines">
-      <PromptBox label="Comment on these lines" placeholder="Comment on these lines" rows={2} maxLength={4000} isFocused value={text} onChange={setText} submitOn={SubmitOn.Enter} onSubmit={() => void send()} onCancel={onCancel} acts={<Button onClick={onCancel}>Cancel</Button>} send={{ label: 'Send', isBlocked: busy }} />
+      <PromptBox label="Comment on these lines" isSending={busy} placeholder="Comment on these lines" rows={2} maxLength={4000} isFocused value={text} onChange={setText} submitOn={SubmitOn.Enter} onSubmit={() => void send()} onCancel={onCancel} acts={<Button onClick={onCancel}>Cancel</Button>} send={{ label: 'Send', isBlocked: busy }} />
     </section>
   )
 }
@@ -223,7 +223,7 @@ export function CommentCard({ c, reply, setReply, hasQuote, chatState, isQueued,
       )}
       {reply !== null ? (
         <div class="log-reply">
-          <PromptBox box={input} label="Reply" placeholder="Reply" value={reply} onChange={setReply} submitOn={SubmitOn.Enter} onSubmit={() => void send()} send={{ label: 'Send', isBlocked: busy }} />
+          <PromptBox box={input} label="Reply" isSending={busy} placeholder="Reply" value={reply} onChange={setReply} submitOn={SubmitOn.Enter} onSubmit={() => void send()} send={{ label: 'Send', isBlocked: busy }} />
         </div>
       ) : (
         <div class="log-note-foot">

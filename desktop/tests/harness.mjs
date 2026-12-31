@@ -50,8 +50,8 @@ export async function draftWriter(w, d, id) {
   await until('the writer', async () => (await d.get('/v1/snapshot')).body.agents.some(a => a.id === args[1] && a.jobId))
   const token = readFileSync(join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'mcp.token'), 'utf8').trim()
   const { pid } = JSON.parse(readFileSync(join(w.box.claude, 'sessions', `${args[1]}.json`), 'utf8'))
-  return async (version, title, body) => {
-    const r = await d.call('POST', `/v1/tickets/drafts/${id}/versions`, { version, title, body }, { authorization: `Bearer ${token}`, 'dominus-caller': String(pid) })
+  return async (version, title, body, more = {}) => {
+    const r = await d.call('POST', `/v1/tickets/drafts/${id}/versions`, { version, title, body, ...more }, { authorization: `Bearer ${token}`, 'dominus-caller': String(pid) })
     if (r.status >= 300) throw new Error(`the draft was not saved: ${JSON.stringify(r.body)}`)
   }
 }
@@ -146,6 +146,23 @@ export async function launch({ args = [], env = {}, prepare = w => {}, begin = a
         await painted()
         return n >= 0 && (await quiet()) === n
       }),
+    holdUploads: async () => {
+      await app.evaluate(({ ipcMain }) => {
+        const handlers = ipcMain._invokeHandlers
+        const real = handlers.get('api:upload')
+        const held = new Promise(resolve => {
+          globalThis.releaseUploads = () => {
+            handlers.set('api:upload', real)
+            resolve()
+          }
+        })
+        handlers.set('api:upload', async (...args) => {
+          await held
+          return real(...args)
+        })
+      })
+      return () => app.evaluate(() => globalThis.releaseUploads())
+    },
     holdReplies: async (ending, verb = 'GET') => {
       await app.evaluate(({ ipcMain }, { end, only }) => {
         const handlers = ipcMain._invokeHandlers

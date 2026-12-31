@@ -79,7 +79,7 @@ export function toggled(was: Picked, i: number, isMany: boolean): Picked {
 
 export const withOther = (was: Picked, isMany: boolean): Picked => (isMany ? { ...was, isOther: !was.isOther } : { ...was, picks: [], isOther: true })
 export const isPicked = (p: Picked): boolean => (p.isOther ? p.other.trim() !== '' : p.picks.length > 0)
-export const givenOf = (p: Picked): { picks: number[]; other: string } => ({ picks: [...p.picks], other: p.isOther ? p.other.trim() : '' })
+export const givenOf = (p: Picked): { picks: number[]; other: string } => ({ picks: [...p.picks], other: p.isOther ? p.other.trim().replace(/\s*\n\s*/g, ' ') : '' })
 
 const MODE_NAMES: Record<string, string> = { default: 'Asks first', auto: 'Auto mode', acceptEdits: 'Accepts edits', plan: 'Plan mode', bypassPermissions: 'No permission checks', dontAsk: 'Never asks' }
 export const modeName = (mode: string): string => MODE_NAMES[mode] ?? ''

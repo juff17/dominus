@@ -36,6 +36,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
   const [flashed, setFlashed] = useState('')
   const pane = useRef<HTMLDivElement>(null)
   const [note, setNote] = useState('')
+  const [isSendingNote, setSendingNote] = useState(false)
   const [busy, once] = useOnce()
   const [doing, setDoing] = useState<Doing | ''>('')
   const main = (what: Doing, f: () => Promise<unknown>) =>
@@ -123,7 +124,9 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
   const send = () =>
     void once(async () => {
       if (!note.trim()) return
+      setSendingNote(true)
       const r = await actOn('POST /v1/tickets/drafts/{draftId}/notes', at, { text: note, ...(quote ? { quote } : {}), ...from })
+      setSendingNote(false)
       if (!r.isOk) return
       setNote(was => (was === note ? '' : was))
       setQuote(was => (was === quote ? '' : was))
@@ -297,7 +300,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
                     <RemoveButton isSmall label="Note on the whole draft" onClick={() => setQuote('')} />
                   </span>
                 )}
-                <PromptBox label="Note to the agent" isDisabled={!!stuck} placeholder={stuck || (quote ? 'What should change in the selected part?' : 'Ask the agent to change something in the draft')} value={note} onChange={setNote} submitOn={SubmitOn.Enter} onSubmit={send} send={{ label: 'Send', isBlocked: busy || !!stuck }} />
+                <PromptBox label="Note to the agent" isDisabled={!!stuck} isSending={isSendingNote} placeholder={stuck || (quote ? 'What should change in the selected part?' : 'Ask the agent to change something in the draft')} value={note} onChange={setNote} submitOn={SubmitOn.Enter} onSubmit={send} send={{ label: 'Send', isBlocked: busy || !!stuck }} />
               </div>
             )}
           </div>
