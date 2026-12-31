@@ -4,6 +4,7 @@ import { actOn } from '../../endpoints.ts'
 import { Button } from '../../button.tsx'
 import { useDom } from '../../effects.ts'
 import { Glyph } from '../../icons.tsx'
+import { ShowOlder } from '../../paging.tsx'
 import { Banner, Ink } from '../../parts.tsx'
 import { STATE, Tone } from '../../states.ts'
 import { Empty } from '../../ui.tsx'
@@ -28,6 +29,7 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
   const below = useRef<number | null>(null)
   const isBusy = !a.isStopped && !ended && a.state === State.Working
   const blocks = useMemo(() => blocksOf([...talk.items, ...talk.running]), [talk.items, talk.running])
+  const isReading = !ended && !chat.isRead && !talk.items.length
   const latest = openGroup(blocks, isBusy || a.state === State.Needs)
   useDom(
     flow,
@@ -43,11 +45,12 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
     reload()
     setTimeout(reload, SAME_TURN_MS)
   }
-  const older = () =>
-    void chat.older(() => {
-      const el = flow.current
-      if (el) below.current = el.scrollHeight - el.scrollTop
-    })
+  const holdPlace = () => {
+    const el = flow.current
+    if (!el?.clientHeight) return false
+    below.current = el.scrollHeight - el.scrollTop
+    return true
+  }
   const placeholder = ask?.kind === 'permission' ? 'Say what to do instead, which denies it' : ask?.kind === 'question' ? 'Say something else, which skips the question' : ''
   return (
     <div class="chat" hidden={!isShown} data-testid="chat">
@@ -62,24 +65,24 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
         }}
       >
         <div class="chat-column">
-          {talk.hasOlder && (
-            <button type="button" class="link more-btn" onClick={older}>
-              Show older
-            </button>
-          )}
+          {talk.hasOlder && <ShowOlder older={{ ...chat.paging, loaded: talk.items.length, load: () => void chat.older(holdPlace) }} />}
           {chat.why && (
             <Banner tone={Tone.Danger} role="alert">
               Couldn’t read the chat: {chat.why}
             </Banner>
           )}
           {ended && !talk.items.length && <Empty isSmall>This agent has ended. Its chat is under Past.</Empty>}
-          {!ended && !chat.isRead && !talk.items.length && <Empty isSmall>Reading the chat…</Empty>}
+          {isReading && (
+            <Empty isSmall isLate>
+              Reading the chat…
+            </Empty>
+          )}
           {!ended && chat.isRead && !chat.why && !talk.items.length && !sending.length && <Empty isSmall>Nothing said yet.</Empty>}
           {blocks.map(b => (
             <ChatBlock key={b.n} b={b} isLatest={b.n === latest} />
           ))}
           {isBusy && (
-            <div class="chat-live" role="status">
+            <div class={isReading ? 'chat-live late' : 'chat-live'} role="status">
               <Ink tone={Tone.Info}>
                 <Glyph mark={STATE.working.glyph} />
               </Ink>

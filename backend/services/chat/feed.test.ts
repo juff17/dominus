@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
@@ -249,6 +249,15 @@ test('a long chat replaced while its rest is read starts over, with nothing of t
   assert.deepEqual([now.isWhole, now.hasOlder, brief(now.items)], [true, false, [['you', 'New']]])
   await older
   assert.deepEqual(brief((await c.page()).items), [['you', 'New']])
+})
+
+test('older messages that can’t be read are an error, never an empty page that asks for more', async t => {
+  const c = talk(t, ...steps(0, 400))
+  const all = await backFrom(c, (await c.page()).items)
+  chmodSync(c.file, 0)
+  await assert.rejects(c.older(all[200].n), /EACCES/)
+  chmodSync(c.file, 0o600)
+  assert.deepEqual((await c.older(all[200].n)).items, all.slice(120, 200))
 })
 
 test('other work gets its turn many times while a long chat is opened and read', async t => {

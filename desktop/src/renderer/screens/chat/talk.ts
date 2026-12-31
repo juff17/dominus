@@ -1,6 +1,6 @@
 import { useRef, useState } from 'preact/hooks'
 import { type Agent, messageOf, say, useLive, useReadAgain } from '../../api.ts'
-import { changes, useSync, useWhileShown } from '../../effects.ts'
+import { changes, useRetry, useSync, useWhileShown } from '../../effects.ts'
 import { send, urlOf } from '../../endpoints.ts'
 import type { Pasted } from '../../ui.tsx'
 import type { Typer } from '../terminal.tsx'
@@ -40,6 +40,8 @@ export const chatTyper =
 export const Said = { Sent: 'sent', Typed: 'typed', Refused: 'refused' } as const
 export type Said = (typeof Said)[keyof typeof Said]
 
+type Paging = { isLoading: boolean; hasFailed: boolean }
+
 export type Talking = {
   talk: Talk
   sending: readonly Sending[]
@@ -47,7 +49,8 @@ export type Talking = {
   isRead: boolean
   notSent: string
   menu: string
-  older: (arrives: () => void) => Promise<void>
+  paging: Paging
+  older: (holdPlace: () => boolean) => Promise<void>
   say: (text: string, images: readonly Pasted[], denies?: string) => Promise<Said>
   stop: () => Promise<void>
 }
@@ -59,6 +62,7 @@ export function useTalk(a: Agent, isShown: boolean): Talking {
   const [isRead, setRead] = useState(false)
   const [notSent, setNotSent] = useState('')
   const [menu, setMenu] = useState('')
+  const [paging, setPaging] = useState<Paging>({ isLoading: false, hasFailed: false })
   const { isUp } = useLive()
   const live = useRef(talk)
   const busy = useRef(false)
@@ -113,6 +117,8 @@ export function useTalk(a: Agent, isShown: boolean): Talking {
     }
   }, [a.id, isShown, isUp, a.state, a.cmd])
 
+  const paged = useWhileShown(setPaging)
+  useRetry(isUp, paging.hasFailed, () => setPaging({ isLoading: false, hasFailed: false }))
   const drop = useWhileShown((id: number) => setSending(list => list.filter(s => s.id !== id)))
   const settle = useWhileShown((problem: string, opened: string) => {
     setNotSent(problem)
@@ -125,13 +131,17 @@ export function useTalk(a: Agent, isShown: boolean): Talking {
     isRead,
     notSent,
     menu,
-    older: async arrives => {
-      const before = live.current.items[0]?.n ?? 0
+    paging,
+    older: async holdPlace => {
+      if (paging.isLoading) return
+      paged({ isLoading: true, hasFailed: false })
+      const firstOf = (t: Talk) => t.items[0]?.n ?? 0
+      const before = firstOf(live.current)
       const r = await send('GET /v1/agents/{agentId}/chat', { agentId: a.id, before })
       if (r.status === 200) {
-        arrives()
-        keep(withOlder(live.current, r.body))
+        if (firstOf(live.current) === before && holdPlace()) keep(withOlder(live.current, r.body))
       } else say({ isOk: false, message: `Couldn’t read the older messages: ${messageOf(r).message}` })
+      paged({ isLoading: false, hasFailed: r.status !== 200 })
     },
     say: async (text, images, denies) => {
       const one: Sending = { id: ++lastId.current, text, after: live.current.items.at(-1)?.n ?? -1 }

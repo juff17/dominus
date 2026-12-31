@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
@@ -66,6 +66,13 @@ test('the place an app got from the version before, a count of turns, still goes
   assert.deepEqual(await toStart(p, 3, '5'), saidIn(10).slice(0, 5))
   assert.deepEqual(await p.page('0'), { turns: [], nextCursor: null })
   assert.deepEqual(await p.page('nonsense'), { turns: [], nextCursor: null })
+})
+
+test('an older page that can’t be read is an error, not the start of the transcript', async t => {
+  const p = past(t, steps(10))
+  const { nextCursor } = await p.page(null, 5)
+  chmodSync(p.file, 0)
+  await assert.rejects(p.page(nextCursor), /EACCES/)
 })
 
 test('what the user typed comes in order, without what the agent said', async t => {

@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import { appendFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { CHOICES, QUESTIONS, chatIn, linesOf, parserTalk, reply, said, transcriptIn, uses } from '../../tests/e2e/chat-world.mjs'
+import { CHOICES, QUESTIONS, chatIn, got, linesOf, parserTalk, reply, said, transcriptIn, uses } from '../../tests/e2e/chat-world.mjs'
 import { changedRepo } from './changed-repo.mjs'
-import { launch, until } from './harness.mjs'
+import { holdsPlace, launch, until } from './harness.mjs'
 
 let t
 const chat = () => t.page.getByTestId('chat')
@@ -16,6 +16,7 @@ const open = async id => {
 }
 
 const talkOf = n => Array.from({ length: n }, (_, i) => [said(`Question ${i}`), reply(`Answer ${i}`)]).flat()
+const firstPlace = async id => `before=${(await t.d.get(`/v1/agents/${id}/chat`)).body.items[0].n}`
 const placeOf = async at => Math.round((await at.boundingBox()).y)
 
 before(async () => {
@@ -72,59 +73,57 @@ test('chat: each new line shows soon after it is written, long before the app wo
   assert.ok(ms < 4000, `8 lines, each written once the one before showed, took ${Math.round(ms)} ms. An app that only asks once a second takes 8000`)
 })
 
-const holdOlder = () =>
-  t.app.evaluate(({ ipcMain }) => {
-    const real = ipcMain._invokeHandlers.get('api:call')
-    const released = new Promise(done => (globalThis.letOlderCome = done))
-    ipcMain._invokeHandlers.set('api:call', async (e, method, path, ...rest) => {
-      if (path.includes('/chat?before=')) {
-        await released
-        ipcMain._invokeHandlers.set('api:call', real)
-      }
-      return real(e, method, path, ...rest)
-    })
-  })
-
-test('chat: Show older keeps your place, also when a new line comes meanwhile', async () => {
+test('chat: older messages come in above what you read, also when a new line shows meanwhile', async () => {
   chatIn(t.w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: talkOf(150) })
   await open('s-work')
-  const top = chat().getByText('Answer 110', { exact: true })
-  await top.waitFor()
-  await chat().getByRole('log', { name: 'Chat' }).evaluate(el => el.scrollTo(0, 0))
-  const first = chat().getByText('Question 110', { exact: true })
+  await chat().getByText('Answer 149', { exact: true }).waitFor()
+  await t.settled()
+  const release = await t.holdReplies(await firstPlace('s-work'))
+  const first = chat().getByText('Question 111', { exact: true })
+  await chat().getByRole('log', { name: 'Chat' }).evaluate(el => el.scrollTo(0, 60))
   const before = await placeOf(first)
-  await holdOlder()
-  await chat().getByRole('button', { name: 'Show older' }).click()
+  await release.isHeld()
   appendFileSync(transcriptIn(t.w, 's-work', 'web'), linesOf([reply('A new one below.')]))
   await chat().getByText('A new one below.').waitFor({ state: 'attached' })
-  await t.app.evaluate(() => globalThis.letOlderCome())
+  await release()
   await chat().getByText('Question 70', { exact: true }).waitFor({ state: 'attached' })
-  assert.ok(Math.abs((await placeOf(first)) - before) <= 40, 'the message you were at is still there')
+  assert.ok(Math.abs((await placeOf(first)) - before) <= 2, 'the message you were at is still there')
 })
 
-test('a past chat: Show older adds the older messages and leaves the ones on screen as they are', async () => {
+test('chat: scrolling up a long one with tool calls reaches its very first message, each message once', async () => {
+  const out = 'a line of output like any other\n'.repeat(250)
+  const entries = Array.from({ length: 400 }, (_, i) => [said(`Ask ${i}`), uses(`u${i}`, 'Bash', { command: `run ${i}` }), got(`u${i}`, out, { stdout: out }), reply(`Reply ${i}`)]).flat()
+  chatIn(t.w, { id: 's-work', job: 'job-work', folder: 'web', entries })
+  await open('s-work')
+  const flow = chat().getByRole('log', { name: 'Chat' })
+  await flow.getByText('Reply 399', { exact: true }).waitFor()
+  await until('the first message', async () => {
+    await flow.evaluate(el => el.scrollTo(0, 0))
+    return (await flow.getByText('Ask 0', { exact: true }).count()) === 1
+  }, 30_000)
+  assert.deepEqual(await flow.getByText(/^Ask \d+$/).allInnerTexts(), entries.filter(e => typeof e.message.content === 'string').map(e => e.message.content))
+  assert.equal(await flow.getByRole('button', { name: /older/ }).count(), 0)
+})
+
+test('a past chat: older messages come in above the ones on screen, which are not drawn again', async () => {
   await t.nav('session')
   const past = t.page.locator('[data-past=s-past]')
   const head = t.page.locator('[data-group=past] .side-group-head')
   if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click()
   await past.click()
-  const log = t.page.getByRole('log', { name: 'Transcript, read-only' })
-  await log.getByText('Answer 299', { exact: true }).waitFor()
-  const first = log.getByText('Question 200', { exact: true })
-  await log.locator('.transcript-body').evaluate(el => {
-    el.scrollTo(0, 0)
+  const flow = t.page.getByRole('log', { name: 'Transcript, read-only' }).locator('.transcript-body')
+  const line = n => flow.getByText(`Question ${n}`, { exact: true })
+  await flow.getByText('Answer 299', { exact: true }).waitFor()
+  await t.settled()
+  await flow.evaluate(el => {
     globalThis.redrawn = 0
     new MutationObserver(list => (globalThis.redrawn += list.reduce((n, m) => n + [...m.removedNodes].filter(x => x.classList?.contains('turn')).length, 0))).observe(el, { childList: true })
   })
-  const before = await placeOf(first)
-  await log.getByRole('button', { name: 'Show older' }).click()
-  await log.getByText('Question 100', { exact: true }).waitFor({ state: 'attached' })
-  assert.equal(await t.page.evaluate(() => globalThis.redrawn), 0, 'no message that was there is drawn again')
-  assert.ok(Math.abs((await placeOf(first)) - before) <= 40, 'the message you were at is still there')
-  await log.getByRole('button', { name: 'Show older' }).click()
-  await log.getByText('Question 0', { exact: true }).waitFor({ state: 'attached' })
-  assert.equal(await log.getByRole('button', { name: 'Show older' }).count(), 0)
-  assert.equal(await log.getByText(/^Question \d+$/).count(), 300)
+  await holdsPlace(flow, line(201), line(199))
+  await flow.evaluate(el => el.scrollTo(0, 0))
+  await line(0).waitFor()
+  assert.equal(await t.page.evaluate(() => globalThis.redrawn), 0)
+  assert.equal(await flow.getByText(/^Question \d+$/).count(), 300)
 })
 
 test('the ring turns while an agent works, and holds still on a count and with reduced motion', async () => {
@@ -260,6 +259,120 @@ test('chat: a note from Changes is refused, not added to unsent text in the term
   await t.page.getByRole('form', { name: /^Note to login-bug/ }).locator('textarea').fill('Why this line?')
   await t.page.getByRole('button', { name: 'Send to login-bug' }).click()
   await t.page.getByText(/^Couldn’t type into login-bug’s terminal: There is unsent text/).waitFor()
+})
+
+test('chat: opening one shows nothing until its messages are here, and says it is reading only after a second', async () => {
+  chatIn(t.w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: [reply('The newest line.')] })
+  await t.nav('board')
+  const release = await t.holdReplies('/v1/agents/s-work/chat')
+  await open('s-work')
+  await release.isHeld()
+  const flow = chat().getByRole('log', { name: 'Chat' })
+  const justBeforeASecond = () =>
+    flow.locator('.chat-column > *').evaluateAll(all =>
+      all.map(el => {
+        el.style.animation = 'none'
+        void el.offsetWidth
+        el.style.animation = ''
+        for (const one of el.getAnimations()) one.currentTime = 990
+        return getComputedStyle(el).visibility
+      }),
+    )
+  assert.deepEqual(await justBeforeASecond(), ['hidden', 'hidden'], 'neither the reading line nor the Working line shows yet')
+  await flow.getByText('Reading the chat…').waitFor()
+  await flow.getByRole('status').filter({ hasText: 'Working' }).waitFor()
+  await release()
+  await flow.getByText('The newest line.').waitFor()
+  assert.equal(await flow.getByText('Reading the chat…').count(), 0)
+  assert.deepEqual(await justBeforeASecond(), ['visible', 'visible'], 'the Working line stays once the messages are here')
+})
+
+test('chat: scrolling up reads the older messages by itself, and holds your place', async () => {
+  const lines = Array.from({ length: 200 }, (_, i) => reply(`Line ${i} of the talk.`))
+  chatIn(t.w, { id: 's-work', job: 'job-work', folder: 'web', entries: lines })
+  await open('s-work')
+  const flow = chat().getByRole('log', { name: 'Chat' })
+  const line = n => flow.getByText(`Line ${n} of the talk.`, { exact: true })
+  await line(199).waitFor()
+  await t.settled()
+  assert.equal(await line(119).count(), 0, 'nothing older is read until you scroll')
+  await holdsPlace(flow, line(121), line(119))
+  await flow.evaluate(el => el.scrollTo(0, 0))
+  await line(0).waitFor()
+  assert.equal(await flow.getByRole('button', { name: /older/ }).count(), 0)
+})
+
+test('chat: a failed read of older messages is asked for once, then again on a click or a new connection', async () => {
+  chatIn(t.w, { id: 's-perm', job: 'job-perm', folder: 'api', entries: Array.from({ length: 400 }, (_, i) => reply(`Row ${i} of the talk.`)) })
+  await open('s-perm')
+  const flow = chat().getByRole('log', { name: 'Chat' })
+  const row = n => flow.getByText(`Row ${n} of the talk.`, { exact: true })
+  const again = flow.getByRole('button', { name: 'Couldn’t read older. Try again' })
+  const polls = () => t.heard('/v1/agents/s-perm/chat')
+  const failNext = () =>
+    t.app.evaluate(({ ipcMain }) => {
+      const handlers = ipcMain._invokeHandlers
+      const real = handlers.get('api:call')
+      globalThis.failedReads = 0
+      handlers.set('api:call', async (e, method, path, ...rest) => {
+        if (!path.includes('before=')) return real(e, method, path, ...rest)
+        globalThis.failedReads++
+        return { status: 500, type: 'application/json', body: {} }
+      })
+      globalThis.readAgain = () => handlers.set('api:call', real)
+    })
+  const works = () => t.app.evaluate(() => globalThis.readAgain())
+  await row(399).waitFor()
+  await t.settled()
+  await failNext()
+  await flow.evaluate(el => el.scrollTo(0, 0))
+  await again.waitFor()
+  for (const text of ['One more', 'Two more']) {
+    // ast-grep-ignore: await-in-loop
+    const was = await polls()
+    appendFileSync(transcriptIn(t.w, 's-perm', 'api'), linesOf([reply(text)]))
+    // ast-grep-ignore: await-in-loop
+    await until('the chat to be read again', async () => (await polls()) > was)
+  }
+  assert.equal(await t.app.evaluate(() => globalThis.failedReads), 1)
+  await works()
+  await again.click()
+  await row(300).waitFor()
+  await again.waitFor({ state: 'detached' })
+  await failNext()
+  await flow.evaluate(el => el.scrollTo(0, 0))
+  await again.waitFor()
+  await works()
+  const connection = isUp => t.app.evaluate(({ BrowserWindow }, up) => BrowserWindow.getAllWindows().forEach(w => w.webContents.send('api:event', { type: 'connection', data: { isUp: up } })), isUp)
+  await connection(false)
+  await t.page.getByTestId('connection').filter({ hasText: 'live' }).waitFor({ state: 'detached' })
+  await connection(true)
+  await row(200).waitFor()
+})
+
+test('chat: older messages that arrive while another tab is open wait until you are back, in the same place', async () => {
+  chatIn(t.w, { id: 's-perm', job: 'job-perm', folder: 'api', entries: Array.from({ length: 240 }, (_, i) => reply(`Step ${i} of the talk.`)) })
+  await open('s-perm')
+  const flow = chat().getByRole('log', { name: 'Chat' })
+  const step = n => flow.getByText(`Step ${n} of the talk.`, { exact: true })
+  await step(239).waitFor()
+  await t.settled()
+  const release = await t.holdReplies(await firstPlace('s-perm'))
+  await flow.evaluate(el => el.scrollTo(0, 60))
+  await release.isHeld()
+  await t.page.getByRole('tab', { name: /^Changes/ }).click()
+  await release()
+  await t.settled()
+  await t.page.getByRole('tab', { name: 'Chat', exact: true }).click()
+  await step(159).waitFor()
+  await t.settled()
+  assert.equal(await step(79).count(), 0, 'one page was read, not two')
+  const { top, bottom } = await flow.evaluate(el => {
+    const box = el.getBoundingClientRect()
+    return { top: box.top, bottom: box.bottom }
+  })
+  const { y } = await step(162).boundingBox()
+  assert.ok(y > top && y < bottom, 'what you were reading is still on screen')
 })
 
 test('chat: Open terminal in a pop-out brings the terminal there from the main window', async () => {

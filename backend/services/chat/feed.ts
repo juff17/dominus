@@ -8,6 +8,7 @@ import { typedText } from '../../agents/transcript.ts'
 import { withoutImagesLine } from '../../core/images.ts'
 import { errorMessage, logger, warnOnce } from '../../core/log.ts'
 import { CLAUDE_DIR } from '../../core/paths.ts'
+import { t } from '../../core/text.ts'
 import { type Entry, type Feed, type Talker, type ToolItem, hearLines, newFeed, runningIn } from './hear.ts'
 import { type ChatItem, ToolState } from './items.ts'
 
@@ -209,7 +210,10 @@ export function openFeeds({ claudeDir = CLAUDE_DIR, settled = () => {} }: { clau
       const to = countBefore(talk.feed, before)
       const from = Math.max(0, to - PAGE)
       const page = pageOf(talk)
-      return { ...page, isWhole: false, items: await itemsOf(talk, talk.feed.entries.slice(from, to)), hasOlder: page.hasOlder || from > 0 }
+      const items = await itemsOf(talk, talk.feed.entries.slice(from, to))
+      const hasOlder = page.hasOlder || from > 0
+      if (!items.length && (hasOlder || to > 0)) throw new Error(talk.problem || t('chat.olderUnread'))
+      return { ...page, isWhole: false, items, hasOlder }
     })
   }
 

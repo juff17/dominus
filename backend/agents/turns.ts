@@ -71,13 +71,14 @@ const OLD_CURSOR = /^\d{1,15}$/
 
 const cursorOf = (x: Placed): string => `${x.line}.${x.k}`
 
-async function reading<T>(path: string, none: T, read: (file: FileHandle, size: number) => Promise<T>): Promise<T> {
+async function reading<T>(path: string, none: T | null, read: (file: FileHandle, size: number) => Promise<T>): Promise<T> {
   let file: FileHandle | undefined
   try {
     file = await open(path, 'r')
     return await read(file, (await file.stat()).size)
   } catch (err) {
     log.warn('transcript unreadable', { path, err: errorMessage(err) })
+    if (none === null) throw err
     return none
   } finally {
     await file?.close()
@@ -117,7 +118,7 @@ export async function transcriptPage(a: Pick<Agent, 'id' | 'cwd' | 'coder'>, cur
     return before(file, size, [])
   }
 
-  return reading(path, NONE, async (file, size) => {
+  return reading(path, cursor === null ? NONE : null, async (file, size) => {
     if (cursor === null) return before(file, size, [])
     const [, line, k] = CURSOR.exec(cursor) ?? []
     if (line !== undefined) return before(file, Math.min(Number(line), size), Number(k) ? placed(await lineAt(file, Number(line))).slice(0, Number(k)) : [])

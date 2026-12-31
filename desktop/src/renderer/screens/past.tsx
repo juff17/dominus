@@ -188,6 +188,7 @@ export function Transcript({ id }: { id: string }) {
   const [cursor, setCursor] = useState<string | null>(null)
   const [why, setWhy] = useState('')
   const [isRead, setRead] = useState(false)
+  const [isLoading, setLoading] = useState(false)
   const [n, setN] = useState(0)
   const box = useRef<HTMLDivElement>(null)
   const below = useRef(0)
@@ -195,8 +196,11 @@ export function Transcript({ id }: { id: string }) {
     if (box.current) box.current.scrollTop = box.current.scrollHeight - below.current
   }, [turns])
   const load = (from: string | null, kept: Turn[]) => {
+    if (isLoading) return
+    setLoading(true)
     void send('GET /v1/agents/{agentId}/transcript', { agentId: id, limit: PAGE, cursor: from ?? undefined }).then(r => {
       setRead(true)
+      setLoading(false)
       if (r.status !== 200) return setWhy(messageOf(r).message)
       setWhy('')
       below.current = kept.length && box.current ? box.current.scrollHeight - box.current.scrollTop : 0
@@ -213,11 +217,7 @@ export function Transcript({ id }: { id: string }) {
         <span class="grow">Transcript · read-only</span>
       </div>
       <div ref={box} class="transcript-body">
-        {cursor && (
-          <button type="button" class="link more-btn" onClick={() => load(cursor, turns)}>
-            Show older
-          </button>
-        )}
+        {cursor && <ShowOlder older={{ loaded: turns.length, isLoading, hasFailed: why !== '', load: () => load(cursor, turns) }} />}
         {why && (
           <Banner tone={Tone.Danger} role="alert">
             Couldn’t read the transcript: {why}
