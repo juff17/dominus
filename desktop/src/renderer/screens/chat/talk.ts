@@ -39,6 +39,8 @@ export const chatTyper =
 export const Said = { Sent: 'sent', Typed: 'typed', Refused: 'refused' } as const
 export type Said = (typeof Said)[keyof typeof Said]
 
+type Paging = { isLoading: boolean; hasFailed: boolean }
+
 export type Talking = {
   talk: Talk
   sending: readonly Sending[]
@@ -46,7 +48,8 @@ export type Talking = {
   isRead: boolean
   notSent: string
   menu: string
-  older: () => Promise<void>
+  paging: Paging
+  older: (holdPlace: () => void) => Promise<void>
   say: (text: string, images: readonly Pasted[], denies?: string) => Promise<Said>
   stop: () => Promise<void>
 }
@@ -58,6 +61,7 @@ export function useTalk(a: Agent, isShown: boolean): Talking {
   const [isRead, setRead] = useState(false)
   const [notSent, setNotSent] = useState('')
   const [menu, setMenu] = useState('')
+  const [paging, setPaging] = useState<Paging>({ isLoading: false, hasFailed: false })
   const { isUp } = useLive()
   const live = useRef(talk)
   const busy = useRef(false)
@@ -92,6 +96,7 @@ export function useTalk(a: Agent, isShown: boolean): Talking {
     return () => clearInterval(t)
   }, [a.id, isShown, isUp, a.state, a.cmd])
 
+  const paged = useWhileShown(setPaging)
   const drop = useWhileShown((id: number) => setSending(list => list.filter(s => s.id !== id)))
   const settle = useWhileShown((problem: string, opened: string) => {
     setNotSent(problem)
@@ -104,11 +109,17 @@ export function useTalk(a: Agent, isShown: boolean): Talking {
     isRead,
     notSent,
     menu,
-    older: async () => {
+    paging,
+    older: async holdPlace => {
+      if (paging.isLoading) return
+      paged({ isLoading: true, hasFailed: false })
       const before = live.current.items[0]?.n ?? 0
       const r = await send('GET /v1/agents/{agentId}/chat', { agentId: a.id, before })
-      if (r.status === 200) keep(withOlder(live.current, r.body))
-      else say({ isOk: false, message: `Couldn’t read the older messages: ${messageOf(r).message}` })
+      if (r.status === 200) {
+        holdPlace()
+        keep(withOlder(live.current, r.body))
+      } else say({ isOk: false, message: `Couldn’t read the older messages: ${messageOf(r).message}` })
+      paged({ isLoading: false, hasFailed: r.status !== 200 })
     },
     say: async (text, images, denies) => {
       const one: Sending = { id: ++lastId.current, text, after: live.current.items.at(-1)?.n ?? -1 }

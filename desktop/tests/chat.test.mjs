@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { CHOICES, QUESTIONS, chatIn, parserTalk, reply, said, uses } from '../../tests/e2e/chat-world.mjs'
 import { changedRepo } from './changed-repo.mjs'
-import { launch, until } from './harness.mjs'
+import { holdsPlace, launch, until } from './harness.mjs'
 
 let t
 const chat = () => t.page.getByTestId('chat')
@@ -187,6 +187,21 @@ test('chat: a note from Changes is refused, not added to unsent text in the term
   await t.page.getByRole('form', { name: /^Note to login-bug/ }).locator('textarea').fill('Why this line?')
   await t.page.getByRole('button', { name: 'Send to login-bug' }).click()
   await t.page.getByText(/^Couldn’t type into login-bug’s terminal: There is unsent text/).waitFor()
+})
+
+test('chat: scrolling up reads the older messages by itself, and holds your place', async () => {
+  const lines = Array.from({ length: 200 }, (_, i) => reply(`Line ${i} of the talk.`))
+  chatIn(t.w, { id: 's-work', job: 'job-work', folder: 'web', entries: lines })
+  await open('s-work')
+  const flow = chat().getByRole('log', { name: 'Chat' })
+  const line = n => flow.getByText(`Line ${n} of the talk.`, { exact: true })
+  await line(199).waitFor()
+  await t.settled()
+  assert.equal(await line(119).count(), 0, 'nothing older is read until you scroll')
+  await holdsPlace(flow, line(121), line(119))
+  await flow.evaluate(el => el.scrollTo(0, 0))
+  await line(0).waitFor()
+  assert.equal(await flow.getByRole('button', { name: /older/ }).count(), 0)
 })
 
 test('chat: Open terminal in a pop-out brings the terminal there from the main window', async () => {
