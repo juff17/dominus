@@ -204,7 +204,7 @@ test('history that can’t be read is never replaced by an empty one', { skip: p
     assert.throws(() => past.add([settled({ id: '2-push' })]), /EACCES/)
     chmodSync(s.file, 0o600)
     past.add([settled({ id: '3-push' })])
-    assert.deepEqual(past.list().approvals.map(e => e.id).sort(), ['1-push', '3-push'])
+    assert.deepEqual(past.list().approvals.map(e => e.id).sort(), ['1-push', '2-push', '3-push'])
     writeFileSync(s.file, good.slice(0, -5))
     s.open().add([settled({ id: '4-push' })])
     assert.deepEqual(s.open().list().approvals.map(e => e.id), ['4-push'])

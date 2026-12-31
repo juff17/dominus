@@ -38,15 +38,14 @@ export function keepAside(file: string, log: Pick<Logger, 'warn'> = state): void
     if (errCode(err) === 'ENOENT') return
     throw err
   }
-  log.warn('damaged file kept aside', { path: to })
+  log.warn('unread file kept aside', { path: to })
 }
 
 function spareUnread(file: string): void {
   if (!unread.has(file)) return
   const r = readJson(file)
-  if (r.found) throw new Error(`${file} couldn’t be read before, so it isn’t written over`)
-  if (!r.missing && !isDamage(r.err)) throw r.err
-  if (!r.missing) keepAside(file)
+  if (!r.found && !r.missing && !isDamage(r.err)) throw r.err
+  if (r.found || !r.missing) keepAside(file)
   unread.delete(file)
 }
 

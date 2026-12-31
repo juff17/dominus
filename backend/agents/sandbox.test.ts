@@ -17,12 +17,13 @@ const sandbox = file.sandbox
 const STATE = '~/.local/state/agent-hub'
 
 test('a sandboxed agent can still read outside its repo: only secret files are closed to reading', () => {
-  const secret = /^(~\/\.ssh|~\/\.aws|~\/\.gnupg|~\/\.config\/gh|~\/\.config\/glab-cli|~\/\.docker\/config\.json|~\/\.config\/dominus\/environment-secrets\.json|(\/run\/user\/\*|\/tmp)\/agent-hub\/test-env-secrets|\*\*\/\.env(\.[\w*]+)*|\/run\/user\/\*\/agent-hub\/(api|mcp)\.token|\/tmp\/agent-hub\/(api|mcp)\.token)$/
+  const secret = /^(~\/\.ssh|~\/\.aws|~\/\.gnupg|~\/\.config\/gh|~\/\.config\/glab-cli|~\/\.docker\/config\.json|~\/\.config\/dominus\/environment-secrets\.json(\.broken-\*)?|(\/run\/user\/\*|\/tmp)\/agent-hub\/test-env-secrets|\*\*\/\.env(\.[\w*]+)*|\/run\/user\/\*\/agent-hub\/(api|mcp)\.token|\/tmp\/agent-hub\/(api|mcp)\.token)$/
   for (const d of sandbox.filesystem.denyRead as string[]) assert.match(d, secret, `${d} isn't a secret file or folder`)
   assert.equal(sandbox.filesystem.allowRead, undefined, 'no allowRead list')
   const sent = sandboxRules(false, undefined, mkdtempSync(join(tmpdir(), 'sandbox-checkout-')))
   assert.deepEqual(sent.sandbox.filesystem.denyRead, [...sandbox.filesystem.denyRead, ENV_FILE])
   assert.ok(!('allowRead' in sent.sandbox.filesystem))
+  assert.ok(sandbox.filesystem.denyRead.includes('~/.config/dominus/environment-secrets.json.broken-*'), 'a damaged secrets file is kept aside under this name, and it still holds secrets')
 })
 
 test('a checkout’s .env that links to the moved file closes the file it links to', () => {

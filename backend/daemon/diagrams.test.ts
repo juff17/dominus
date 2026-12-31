@@ -86,6 +86,17 @@ test('a picture outside the mod’s folder is never copied', () => {
   assert.deepEqual(kept('s1'), [])
 })
 
+test('a session whose diagrams can’t be saved doesn’t stop the next one’s', () => {
+  const { diagrams, kept } = world()
+  mkdirSync(join(root, 'kept'), { recursive: true })
+  writeFileSync(join(root, 'kept', 's1'), 'in the way')
+  draw('job-j1.json', 's1', 'a')
+  draw('job-j2.json', 's2', 'b')
+  diagrams.sync()
+  assert.deepEqual(kept('s1'), [])
+  assert.deepEqual(kept('s2'), ['b'])
+})
+
 test('with the setting on, a closed session’s diagrams go after a while and stay gone, an open one’s stay', () => {
   const { w, diagrams, board, kept } = world(true)
   board({ id: 's2', jobId: 'j2', title: 'Open', pane: null })

@@ -27,24 +27,23 @@ export function collection<T extends { id: string }>(file: string, parse: (v: Re
   })
   let n = num(saved.next)
   let version = 0
-  const save = () => {
+  const save = (next: T[]) => {
+    writeStateFile(file, { next: n, items: next })
+    items = next
     version++
-    writeStateFile(file, { next: n, items })
   }
   return {
     all: () => items,
     get: id => items.find(x => x.id === id),
     put: item => {
       const at = items.findIndex(x => x.id === item.id)
-      items = at < 0 ? [...items, item] : items.map((x, i) => (i === at ? item : x))
-      save()
+      save(at < 0 ? [...items, item] : items.map((x, i) => (i === at ? item : x)))
       return item
     },
     keep: want => {
       const left = items.filter(want)
       if (left.length === items.length) return
-      items = left
-      save()
+      save(left)
     },
     next: () => ++n,
     version: () => version,

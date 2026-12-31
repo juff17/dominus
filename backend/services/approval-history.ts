@@ -196,6 +196,7 @@ export type ApprovalHistory = {
 export function approvalHistory(w: ApprovalHistoryWorld): ApprovalHistory {
   const now = w.now ?? Date.now
   let isLater = false
+  let unsaved: SettledApproval[] = []
   let cached: { version: string; all: SettledApproval[]; opened: Map<string, Opened[]>; openers: Map<string, Opener[]>; linked: Map<string, LinkedPr[]> } | null = null
 
   const kept = (all: readonly SettledApproval[]): SettledApproval[] => {
@@ -216,13 +217,17 @@ export function approvalHistory(w: ApprovalHistoryWorld): ApprovalHistory {
 
   return {
     isNew: () => !existsSync(w.file),
-    add: entries =>
+    add: entries => {
+      unsaved = [...entries, ...unsaved]
       withFileLock(w.file, () => {
-        const approvals = kept([...entries, ...read()])
+        cached = null
+        const approvals = kept([...unsaved, ...read()])
           .sort((a, b) => b.settledAt - a.settledAt)
           .slice(0, MAX_KEPT)
         writeStateFile(w.file, { v: 1, approvals })
-      }),
+        unsaved = []
+      })
+    },
     list: (q = '', limit = MAX_KEPT, isWhole = false, agentId) => {
       const needle = q.trim().toLowerCase()
       const found = kept(read()).filter(e => (agentId === undefined || e.agentId === agentId) && (!needle || matches(e, needle)))

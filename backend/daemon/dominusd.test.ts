@@ -94,7 +94,7 @@ test('a streaming reply leaves the in-flight count once it starts but still coun
   }
 })
 
-test('a change is told once it is answered, and again once its work ends; a read or a refusal is not', { skip: await socketsBlocked() }, async () => {
+test('a change is told once it is answered, and again once its work ends; a read, a refusal or dictated audio is not', { skip: await socketsBlocked() }, async () => {
   let told = 0
   const work = Promise.withResolvers<{ isOk: boolean }>()
   const table = [
@@ -103,6 +103,7 @@ test('a change is told once it is answered, and again once its work ends; a read
     route('POST', '/v1/refused', 'act', () => {
       throw new Problem(409, 'no', 'No')
     }),
+    route('POST', '/v1/dictation/sessions/{dictationId}/audio', 'act', () => ok({})),
     route('POST', '/v1/slow', 'act', () => ({ status: 202, json: {}, outcome: work.promise })),
   ]
   const tok: Tokens = { ...reader, grantOf: () => ({ scopes: new Set<Scope>(['act']), isCallerBound: false }) }
@@ -118,6 +119,7 @@ test('a change is told once it is answered, and again once its work ends; a read
   try {
     assert.equal(await send('GET', '/v1/things'), 0)
     assert.equal(await send('POST', '/v1/refused'), 0)
+    assert.equal(await send('POST', '/v1/dictation/sessions/d1/audio'), 0)
     assert.equal(await send('POST', '/v1/things'), 1)
     assert.equal(await send('POST', '/v1/slow'), 2)
     work.resolve({ isOk: true })

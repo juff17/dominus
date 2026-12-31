@@ -157,6 +157,8 @@ export function inflight(): Inflight {
   }
 }
 
+const CHANGES_NOTHING: ReadonlySet<string> = new Set([UNWATCHED_ROUTE, 'POST /v1/dictation/sessions/{dictationId}/audio'])
+
 export function handler(ctx: Context, table: Route[], touch: () => void, tok: Tokens, once: Once = idempotency(), requests: Inflight = inflight(), changed: () => void = () => {}) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     touch()
@@ -216,7 +218,7 @@ export function handler(ctx: Context, table: Route[], touch: () => void, tok: To
         settled()
       }
       send(res, reply)
-      if (method === 'GET' || status >= 400) return
+      if (method === 'GET' || status >= 400 || CHANGES_NOTHING.has(name)) return
       changed()
       if ('outcome' in reply) void reply.outcome?.then(changed)
     } catch (err) {

@@ -100,7 +100,12 @@ export function openDiagrams(ctx: Pick<Context, 'log' | 'agent' | 'agents' | 'st
       if (state?.diagrams.length) {
         const session = sessionOf(state) || ctx.agents().find(a => filesOf(a).includes(path))?.id
         if (!session) continue
-        store.add(session, ctx.agent(session)?.title ?? '', state.diagrams, readDrawn)
+        try {
+          store.add(session, ctx.agent(session)?.title ?? '', state.diagrams, readDrawn)
+        } catch (err) {
+          warnOnce(ctx.log, 'session diagrams not kept', err, { claude_session: session })
+          continue
+        }
       }
       taken.set(name, `${name}@${fileVersion(path)}` === entry ? entry : '')
       if (state && isEndedFile(name)) dropEnded(path)
