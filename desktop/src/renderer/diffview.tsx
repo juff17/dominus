@@ -4,6 +4,7 @@ import { say } from './api.ts'
 import { type InlineRow, type Line, LineKind, RowKind, type Side, type SplitRow, noteLine, parseHunks } from './diffrows.ts'
 import { type Colored, type Token, colorFiles, filesOf, langOf, tokensFor } from './highlight.ts'
 import { Ink, LineCount } from './parts.tsx'
+import { type Block, gapText } from './rowblocks.ts'
 import { Tone } from './states.ts'
 import { Chevron, Glyph, ICON, Icon } from './icons.tsx'
 import { Seg } from './ui.tsx'
@@ -111,9 +112,16 @@ type Row = SplitRow | InlineRow
 
 const code = (text: string, toks: Token[] | null) => (toks ? toks.map(([t, cls], i) => (cls ? <span key={i} class={cls}>{t}</span> : t)) : text)
 
-export type RowMarks = { cls: (i: number) => string; before: (i: number) => ComponentChildren }
+function keyOf(r: Row, i: number): string {
+  if (r.kind === RowKind.Pair) return `${r.left?.num ?? ''}:${r.right?.num ?? ''}`
+  if (r.kind === RowKind.Line) return `${r.line.o ?? ''}:${r.line.n ?? ''}`
+  return `${r.kind}:${i}`
+}
 
-export function DiffRows({ rows, colors, cur = -1, onGap, plus, after, marks }: { rows: readonly Row[]; colors?: { old?: Colored; new?: Colored } | null; cur?: number; onGap?: (key: number) => void; plus?: (l: Line | null) => ComponentChildren; after?: (r: Row) => ComponentChildren; marks?: RowMarks }) {
+type RowMarks = { cls: (i: number) => string; before: (i: number) => ComponentChildren }
+
+export type DrawRows = { rows: readonly Row[]; colors?: { old?: Colored; new?: Colored } | null; cur?: number; onGap?: (key: number) => void; plus?: (l: Line | null) => ComponentChildren; after?: (r: Row) => ComponentChildren; marks?: RowMarks }
+export function DiffRows({ rows, from, to, colors, cur = -1, onGap, plus, after, marks }: DrawRows & Block) {
   const sideOf = (s: Side, r: Row, right: boolean) =>
     s ? (
       <div class={`cd-side ${s.kind === LineKind.Del ? 'cd-del' : s.kind === LineKind.Add ? 'cd-add' : ''}`}>
@@ -127,8 +135,9 @@ export function DiffRows({ rows, colors, cur = -1, onGap, plus, after, marks }: 
     )
   return (
     <>
-      {rows.map((r, i) => {
-        const key = `${r.kind}:${i}`
+      {rows.slice(from, to).map((r, n) => {
+        const i = from + n
+        const key = keyOf(r, i)
         const before = marks?.before(i)
         const withBefore = (el: ComponentChildren) =>
           before ? (
@@ -146,7 +155,7 @@ export function DiffRows({ rows, colors, cur = -1, onGap, plus, after, marks }: 
             </div>,
           )
         if (r.kind === RowKind.Gap) {
-          const text = `⋯ ${onGap ? 'Show ' : ''}${r.count} unchanged ${r.count === 1 ? 'line' : 'lines'}`
+          const text = gapText(r.count, Boolean(onGap))
           return withBefore(
             onGap ? (
               <button key={key} type="button" class="cd-gap" data-row={i} onClick={() => onGap(r.key)}>
@@ -217,8 +226,11 @@ export function useColors(path: string | null, wholeText: string | undefined, re
       return
     }
     let gone = false
-    colorFiles(lang, [files.old, files.new]).then(
-      ([o, n]) => !gone && setColors({ read, old: o, new: n }),
+    const show = ([o, n]: Colored[]) => {
+      if (!gone) setColors({ read, old: o, new: n })
+    }
+    colorFiles(lang, [files.old, files.new], start => colors?.read !== read && show(start)).then(
+      show,
       (err: Error) => {
         if (gone) return
         setColors({ read })

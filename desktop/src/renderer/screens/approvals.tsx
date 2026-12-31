@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { isGitLab, prWord } from '../../../../backend/core/pr-label.ts'
-import { ContextLineKind, D, type ProposalSummary, Screen, ago, ask, currentNav, go, messageOf, openAgent, opened, say, useLive, useSetting } from '../api.ts'
+import { ContextLineKind, D, type ProposalSummary, Screen, ago, ask, currentNav, go, isStillFree, messageOf, openAgent, opened, say, useLive, useOnce, useSetting } from '../api.ts'
 import type { Proposal } from '../../../../backend/services/approvals/api.ts'
 import { actOn, send as sendTo, urlOf, useGot, useGotIf } from '../endpoints.ts'
 import { type DiffSource, DiffTools, FileList, FileTree, useChangesViewer } from '../changesviewer.tsx'
@@ -8,14 +8,16 @@ import { splitPath, useBarHeight } from '../diffview.tsx'
 import { useAdjust, useSync } from '../effects.ts'
 import { Banner, Check, GlyphBox, Stepper } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
+import { nextFree } from '../sends.ts'
 import { Tone, counted } from '../states.ts'
 import { ICON, Icon } from '../icons.tsx'
 import { Empty } from '../ui.tsx'
 import { codeUrl } from '../refs.ts'
 import { LineCommentBody, ProposalBody } from './approval-body.tsx'
 import { type Paste, usePaste } from './approval-paste.tsx'
-import { DOING, VERB, aboutOf, actionOf, drafts, forgetTyped, lookOfApproval, maySkipShots, shotsLabel, takesPaste, typedInto } from './approval-look.ts'
+import { type Choices, DOING, VERB, aboutOf, actionOf, choices, drafts, forgetTyped, hasFailed, lookOfApproval, maySkipShots, shotsLabel, takesPaste, typedInto } from './approval-look.ts'
 import { CommitRow, DetailHead, Thread } from './approval-parts.tsx'
+import { onFirstClick, sendApproval } from './approval-send.ts'
 import { Prose } from './draft-markdown.tsx'
 import { Files } from './files.tsx'
 import { Shots } from './shots.tsx'
@@ -30,13 +32,12 @@ const ALWAYS_NAME: Record<string, string> = { open: 'new PR', manual: 'manual jo
 
 const marks = new Map<string, { head: string; viewed: Set<string> }>()
 
-const Settling = { Approve: 'approve', Decide: 'decide' } as const
-type Settling = (typeof Settling)[keyof typeof Settling]
+const NO_CHOICES: Choices = { drop: new Set(), skipping: null }
 
 const isOpenHere = (id: string): boolean => currentNav().route.screen === Screen.Approvals && currentNav().route.id === id
 
-type DetailProps = { id: string; list: ProposalSummary[]; step?: (id: string | undefined) => void; isShown?: (id: string) => boolean }
-export function Detail({ id, list, step = to => void go({ screen: Screen.Approvals, id: to }), isShown = isOpenHere }: DetailProps) {
+type DetailProps = { id: string; list: ProposalSummary[]; step?: (id: string | undefined) => void; isShown?: (id: string) => boolean; onSent?: () => void }
+export function Detail({ id, list, step = to => void go({ screen: Screen.Approvals, id: to }), isShown = isOpenHere, onSent }: DetailProps) {
   const at = { proposalId: id }
   const { snapshot } = useLive()
   const ticketOf = useTicketOf()
@@ -51,11 +52,14 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
   const bodyNow = useRef('')
   bodyNow.current = body ?? ''
   const pasting = usePaste(id, () => drafts.get(id) ?? bodyNow.current, setBody)
-  const [drop, setDrop] = useState<Set<string>>(new Set())
-  const [skipping, setSkipping] = useState<boolean | null>(null)
+  const [{ drop, skipping }, setChosen] = useState<Choices>(choices.get(id) ?? NO_CHOICES)
+  const choose = (next: Partial<Choices>) => {
+    const all = { drop, skipping, ...next }
+    choices.set(id, all)
+    setChosen(all)
+  }
   const [viewed, setViewed] = useState<Set<string>>(new Set())
-  const [settling, setSettling] = useState<Settling | null>(null)
-  const sending = useRef(false)
+  const [busy, once] = useOnce()
   const diff = useGotIf(fetched?.push, 'GET /v1/proposals/{proposalId}/diff', at)
   const files = useMemo(() => diff.data?.files ?? [], [diff.data])
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
@@ -75,7 +79,9 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
     const kept = diff.data.files.filter(f => f.viewed).map(f => f.path)
     setViewed(v => new Set([...v, ...kept]))
   }, [diff.data, head])
-  useAdjust(() => setDrop(new Set()), [fetched?.status])
+  useAdjust(() => {
+    if (fetched && fetched.status !== 'pending' && drop.size) choose({ drop: NO_CHOICES.drop })
+  }, [fetched?.status])
   const setViewedPaths = (paths: string[], on: boolean) => {
     setViewed(v => (on ? new Set([...v, ...paths]) : new Set([...v].filter(x => !paths.includes(x)))))
     void sendTo('PUT /v1/proposals/{proposalId}/marks', at, { viewed: { paths, isOn: on } }).then(r => {
@@ -108,31 +114,27 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
   const isSkipping = maySkipShots(p) && (skipping ?? p.isSkippingImages)
   const allViewed = !p.push || (!!diff.data && !diff.error && files.every(f => viewed.has(f.path)))
   const canApprove = allViewed || !mustView
-  const failed = p.status === 'failed'
-  const busy = settling !== null
-  const settle = async (as: Settling, send: () => Promise<{ isOk: boolean }>) => {
-    if (sending.current) return
-    sending.current = true
-    setSettling(as)
-    try {
-      if ((await send()).isOk) next()
-    } finally {
-      sending.current = false
-      setSettling(null)
-    }
+  const isTried = p.status === 'failed'
+  const failed = hasFailed(p)
+  const settle = async (send: () => Promise<{ isOk: boolean }>) => {
+    const res = await once(send)
+    if (!res?.isOk) return
+    forgetTyped(id)
+    moveOn()
   }
   const approve = async (always: boolean) => {
+    if (!now) return
     if (always && !(await ask(`Approve this and every ${p.kind} like it from now on?${p.alwaysPlaces.length ? ` This sets ${p.alwaysPlaces.join(' and ')} to automatically.` : ''}`, 'Approve always'))) return
-    await settle(Settling.Approve, () => actOn('POST /v1/proposals/{proposalId}/approve', at, { ...typedInto(id), ...(drop.size && p.status === 'pending' ? { drop: [...drop] } : {}), ...(maySkipShots(p) ? { skipImages: isSkipping } : {}), always }))
+    const body = { ...typedInto(id), ...(drop.size && p.status === 'pending' ? { drop: [...drop] } : {}), ...(maySkipShots(p) ? { skipImages: isSkipping } : {}), always }
+    if (!sendApproval(now, body, moveOn)) return
+    if (onSent) onSent()
+    else if (isShown(id)) step(nextFree(list, id, isStillFree)?.id)
   }
-  const dismiss = () => settle(Settling.Decide, () => actOn('DELETE /v1/proposals/{proposalId}', at))
-  const reject = () => settle(Settling.Decide, () => actOn('POST /v1/proposals/{proposalId}/reject', at))
-  const next = () => {
-    forgetTyped(id)
+  const dismiss = () => settle(() => actOn('DELETE /v1/proposals/{proposalId}', at))
+  const reject = () => settle(() => actOn('POST /v1/proposals/{proposalId}/reject', at))
+  const moveOn = () => {
     marks.delete(id)
-    if (!isShown(id)) return
-    const after = list[i + 1] ?? list[i - 1]
-    step(after && after.id !== id ? after.id : undefined)
+    if (isShown(id)) step(nextFree(list, id, isStillFree)?.id)
   }
   const work = now?.work ?? p.work
   const item = groupWork(list, nameOrder).flatMap(g => g.items).find(x => x.rows.some(r => r.id === id))
@@ -176,21 +178,21 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
         </span>
         <MoreActions links={links} last={always} />
         {p.notice ? (
-          <Button kind="main" disabled={busy} onClick={() => void dismiss()}>
+          <Button kind="main" disabled={busy} onClick={onFirstClick(() => void dismiss())}>
             {busy ? 'Dismissing…' : 'Dismiss'}
           </Button>
-        ) : failed ? (
-          <Button disabled={busy} onClick={() => void dismiss()}>
+        ) : isTried ? (
+          <Button disabled={busy || p.isRunning} onClick={onFirstClick(() => void dismiss())}>
             Dismiss
           </Button>
         ) : (
-          <Button disabled={busy || p.isRunning} onClick={() => void reject()}>
+          <Button disabled={busy || p.isRunning} onClick={onFirstClick(() => void reject())}>
             {p.kind === 'worktree' ? 'Keep' : 'Reject'}
           </Button>
         )}
         {!p.notice && (
-          <Button kind="main" disabled={busy || p.isRunning || !canApprove || (p.status === 'pending' && p.push !== null && p.push.commits.length > 0 && drop.size === p.push.commits.length)} onClick={() => void approve(false)}>
-            {p.isRunning || settling === Settling.Approve ? (DOING[p.kind] ?? 'Approving…') : failed ? 'Try again' : (VERB[p.kind] ?? 'Approve')}
+          <Button kind="main" disabled={busy || p.isRunning || !canApprove || (p.status === 'pending' && p.push !== null && p.push.commits.length > 0 && drop.size === p.push.commits.length)} onClick={onFirstClick(() => void approve(false))}>
+            {p.isRunning ? (DOING[p.kind] ?? 'Approving…') : isTried ? 'Try again' : (VERB[p.kind] ?? 'Approve')}
           </Button>
         )}
       </div>
@@ -215,7 +217,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
           {p.body !== null && !p.comment && <ProposalBody isDescription={!!p.push} isJira={p.pr?.forge === 'jira'} was={p.bodyWas} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} paste={takesPaste(p) ? pasting : undefined} />}
           {p.images.length > 0 && <Shots paths={p.images} src={n => urlOf('GET /v1/proposals/{proposalId}/images/{n}', { ...at, n: String(n) })} label={shotsLabel(p, isSkipping)} />}
           {maySkipShots(p) && (
-            <Check on={!isSkipping} disabled={busy || p.isRunning} onChange={on => setSkipping(!on)}>
+            <Check on={!isSkipping} disabled={busy || p.isRunning} onChange={on => choose({ skipping: !on })}>
               Post them on the {prWord(p.pr?.forge)}
             </Check>
           )}
@@ -288,7 +290,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
                   <CommitRow
                     key={c.sha}
                     c={c}
-                    keep={{ on: !drop.has(c.sha), disabled: p.status !== 'pending' || p.open !== null, onChange: on => setDrop(d => (on ? new Set([...d].filter(x => x !== c.sha)) : new Set([...d, c.sha]))) }}
+                    keep={{ on: !drop.has(c.sha), disabled: p.status !== 'pending' || p.isRunning || p.open !== null, onChange: on => choose({ drop: on ? new Set([...drop].filter(x => x !== c.sha)) : new Set([...drop, c.sha]) }) }}
                   />
                 ))}
               </section>

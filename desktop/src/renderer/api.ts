@@ -7,6 +7,7 @@ import { changes, useSync } from './effects.ts'
 import { followOlder, isFromOlder } from '../older/state.ts'
 import { backTo, sessionLeft } from './lastsession.ts'
 import { CallOutcome, outcomeOf } from './outcome.ts'
+import { sends } from './sends.ts'
 import { type Toast, toasts } from './toasts.ts'
 import { wholeState } from './wholestate.ts'
 import { watchesWithSession } from '../../../backend/agents/coders/coder.ts'
@@ -51,13 +52,31 @@ const emit = (next: Partial<Live>) => {
   liveChanges.tell()
 }
 
+const sent = sends()
+let told: Snapshot | null = null
+const marked = (): Snapshot | null => told && sent.mark(told)
+
 function shownFrom(snap: Snapshot): Snapshot {
-  const was = live.snapshot
+  const was = told
   if (snap.at !== 0 || !was) return snap
   const { needs, working, done, idle, watching, monitors, proposals } = was.counts
   return { ...snap, agents: was.agents, proposals: was.proposals, handed: was.handed, scheduled: was.scheduled, counts: { ...snap.counts, needs, working, done, idle, watching, monitors, proposals } }
 }
-const show = (snap: Snapshot): void => emit({ snapshot: shownFrom(snap), isUp: true, isDown: false })
+const show = (snap: Snapshot): void => {
+  told = shownFrom(snap)
+  emit({ snapshot: marked(), isUp: true, isDown: false })
+}
+
+export function beginSend(id: string): boolean {
+  if (!sent.begin(id)) return false
+  emit({ snapshot: marked() })
+  return true
+}
+export function endSend(id: string, isDone: boolean): void {
+  sent.end(id, isDone)
+  emit({ snapshot: marked() })
+}
+export const isStillFree = (p: { id: string }): boolean => live.snapshot?.proposals.some(x => x.id === p.id && !x.isRunning) ?? false
 
 const WHOLE_AGAIN_MS = 1000
 const askWhole = (): Promise<Whole<Snapshot> | null> =>
@@ -146,17 +165,18 @@ const toastLife = toasts(() => {
 export const say = toastLife.say
 export const holdToast = toastLife.hold
 export const closeToast = toastLife.close
+export const forgetToast = toastLife.forget
 export function useToast(): Toast | null {
   toastChanges.useChanges()
   return toastLife.current()
 }
 
 export type Acted<T = unknown> = { isOk: true; message: string; body: T } | { isOk: false; message: string; body: unknown }
-export async function act<T>(method: string, path: string, body?: unknown, once?: IdempotencyKey): Promise<Acted<T>> {
+export async function act<T>(method: string, path: string, body?: unknown, once?: IdempotencyKey, tell: (r: Result, status: number) => void = say): Promise<Acted<T>> {
   const r = await call<T>(method, waiting(path), body, once?.key)
   once?.heard(r.status)
   const { isOk, message } = messageOf(r)
-  say({ isOk, message })
+  tell({ isOk, message }, r.status)
   if (!isNumbered() || !live.isUp) readAgain('all')
   return isOk ? { isOk, message, body: r.body } : { isOk, message, body: r.body }
 }
