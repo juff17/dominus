@@ -13,7 +13,7 @@ const ref = (part: string, name: string): Json => ({ $ref: `#/components/${part}
 function shared(schemas: Json) {
   return (schema: Schema, io: 'input' | 'output'): Json => {
     const { $defs = {}, ...rest } = JSON.parse(JSON.stringify(jsonSchema(schema, io)).replaceAll('#/$defs/', '#/components/schemas/')) as Json
-    for (const [name, def] of Object.entries($defs as Json)) if (!Object.hasOwn(schemas, name) || io === 'output') schemas[name] = def
+    for (const [name, def] of Object.entries($defs as Json)) if (!Object.hasOwn(schemas, name) || io === 'input') schemas[name] = def
     return rest
   }
 }
