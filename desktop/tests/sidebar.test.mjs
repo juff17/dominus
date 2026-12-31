@@ -33,8 +33,8 @@ before(async () => {
       if (globalThis.hidesAgents) return { ...s, agents: [] }
       const a = s.agents?.find(x => x.id === 's-perm')
       if (!a) return s
-      const added = Array.from({ length: extra }, (_, i) => ({ ...a, id: `s-more-${i}`, title: `waiting-${i}`, cmd: `Allow Bash(npm run a-long-command-that-does-not-fit-in-the-sidebar -- --part ${i})?` }))
-      return { ...s, agents: [...s.agents, ...added], counts: { ...s.counts, needs: s.counts.needs + extra } }
+      const added = Array.from({ length: globalThis.extraAgents ?? extra }, (_, i) => ({ ...a, id: `s-more-${i}`, title: `waiting-${i}`, cmd: `Allow Bash(npm run a-long-command-that-does-not-fit-in-the-sidebar -- --part ${i})?` }))
+      return { ...s, agents: [...s.agents, ...added], counts: { ...s.counts, needs: s.counts.needs + added.length } }
     }
     const { webContents } = BrowserWindow.getAllWindows()[0]
     const send = webContents.send.bind(webContents)
@@ -126,6 +126,31 @@ test('the sidebar stays folded after a reload, and open again after it was opene
   await expand().click()
   await page.reload()
   await collapse().waitFor()
+})
+
+async function withAgents(extra) {
+  await t.app.evaluate((_, n) => {
+    globalThis.extraAgents = n
+  }, extra)
+  await page.reload()
+  await page.getByTestId('connection').filter({ hasText: 'live' }).waitFor()
+}
+
+test('past 99, every count of the same agents reads 99+', async () => {
+  const counts = () => [page.locator('.nav [data-screen=board] .nav-count'), queue().locator('[data-group=needs] .pill'), page.locator('.lanes section[aria-label="Needs you"] h2 .pill'), page.locator('.toggle-pill[data-tone=warn]')]
+  const read = () => Promise.all(counts().map(async c => /^[\d+]+/.exec((await c.innerText()).trim())?.[0]))
+  await t.nav('board')
+  try {
+    await withAgents(98)
+    await until('99 agents', async () => (await read()).every(n => n === '99'))
+    await withAgents(99)
+    await until('the counts to stop', async () => (await read()).every(n => n === '99+'))
+    await queue().getByRole('button', { name: 'Show 95 more' }).waitFor()
+    await page.getByRole('button', { name: '100 need you' }).waitFor()
+    await t.shot('sidebar-99')
+  } finally {
+    await withAgents(EXTRA)
+  }
 })
 
 const pages = () => page.locator('nav[aria-label=Dominus] .nav-pages').first()

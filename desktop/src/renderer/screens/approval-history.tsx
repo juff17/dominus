@@ -1,7 +1,6 @@
 import { useState } from 'preact/hooks'
 import { Screen, go, openAgent, useLive, useNav, useSetting } from '../api.ts'
 import { type Got, urlOf, useGotIf, useGotLast } from '../endpoints.ts'
-import { countOf } from '../fold.ts'
 import { GlyphBox, Row, Tabs } from '../parts.tsx'
 import { ShowOlder, usePaged } from '../paging.tsx'
 import { ReadError } from '../readerror.tsx'
@@ -40,7 +39,7 @@ export function ApprovalsHead({ tab, children }: { tab: ApprovalsTab; children?:
         at={tab}
         tabs={[
           { id: ApprovalsTab.Waiting, name: 'Waiting', count: waiting, tone: waiting ? Tone.Warn : undefined },
-          { id: ApprovalsTab.History, name: 'History', count: data ? countOf(data.total) : undefined },
+          { id: ApprovalsTab.History, name: 'History', count: data?.total },
         ]}
         onPick={id => void go(id === ApprovalsTab.History ? { screen: Screen.Approvals, tab: id } : { screen: Screen.Approvals })}
       />

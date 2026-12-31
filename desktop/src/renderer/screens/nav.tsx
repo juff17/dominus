@@ -6,6 +6,7 @@ import { useRef, useState } from 'preact/hooks'
 import { Tone } from '../states.ts'
 import { PopKind, popAddress } from '../../main/popaddress.ts'
 import { popClicks, popOut } from '../windows.ts'
+import { countOf } from '../fold.ts'
 import { NAV_PAGES, SETTINGS, isShown } from '../navpages.ts'
 import { flipPage, settleSidebar, toggleEditing, toggleSidebar, useSidebar } from '../sidebar.ts'
 import { useAdjust, useDom, useSync } from '../effects.ts'
@@ -20,8 +21,6 @@ const GEAR_PATH = artPath(GEAR)
 
 type NavPage = (typeof NAV_PAGES)[number]
 type Count = { n: number; tone?: Tone; says?: string }
-const MOST = 99
-const most = (n: number): string => (n > MOST ? `${MOST}+` : `${n}`)
 const firstOf = (...counts: Count[]): Count | undefined => counts.find(c => c.n > 0)
 
 function popFor(page: Screen): (() => void) | null {
@@ -168,7 +167,7 @@ function PageTiles({ pages }: { pages: readonly NavPage[] }) {
             <span class="item-name">{label}</span>
             {count && (
               <span class="nav-count" data-tone={count.tone}>
-                {most(count.n)}
+                {countOf(count.n)}
               </span>
             )}
           </button>

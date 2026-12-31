@@ -1,6 +1,7 @@
 import type { ComponentChildren, HTMLAttributes } from 'preact'
 import { useRef } from 'preact/hooks'
 import { useDom } from './effects.ts'
+import { countOf } from './fold.ts'
 import { tabStep } from './tabstep.ts'
 import { Glyph, ICON } from './icons.tsx'
 import type { Mark } from './marks.ts'
@@ -43,7 +44,7 @@ export const Badge = ({ look, tone = look?.tone, mark = look?.glyph, isSmall, ti
 
 export const Pill = ({ tone, title, children }: { tone?: Tone; title?: string; children: ComponentChildren }) => (
   <span class="pill" data-tone={tone} title={title}>
-    {children}
+    {typeof children === 'number' ? countOf(children) : children}
   </span>
 )
 
