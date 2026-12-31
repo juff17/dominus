@@ -327,9 +327,8 @@ test('add_todo adds each todo through the one add route and answers its id and r
   let n = 0
   const api = fakeApi({
     'POST /v1/todos': () => {
-      const body = api.calls.at(-1)?.body as { title: string; category?: string }
-      if (body.category === 'nope') return { status: 422, body: { type: 'invalid', title: 'Not a category', status: 422, errors: [{ field: 'category', message: 'unknown' }] } }
-      if (!body.title) return { status: 422, body: { type: 'invalid', title: 'title is required', status: 422 } }
+      const body = api.calls.at(-1)?.body as { title: string }
+      if (!body.title) return { status: 422, body: { type: 'invalid', title: 'Not saved', status: 422, errors: [{ field: 'title', message: 'empty' }] } }
       n++
       return { status: 201, body: { id: `t${n}`, repo: n === 1 ? 'dominus' : 'none', title: 'A long record', origin: {} } }
     },
@@ -342,8 +341,8 @@ test('add_todo adds each todo through the one add route and answers its id and r
     r.content[0].text,
     [
       '1: added t1 in dominus',
-      '2: not added: Not a category (422 invalid); category: unknown',
-      '3: not added: title is required (422 invalid)',
+      '2: not added: category must be one of bug, feature, follow-up, docs, question, other',
+      '3: not added: Not saved (422 invalid); title: empty',
       '4: not added: a todo is an object',
       "5: not added: repo is not one of this tool's arguments",
       '6: not added: title is required',
@@ -354,7 +353,6 @@ test('add_todo adds each todo through the one add route and answers its id and r
     api.calls.map(c => [c.method, c.path, c.body]),
     [
       ['POST', '/v1/todos', { title: 'One', category: 'bug', note: 'n', folder: '/r' }],
-      ['POST', '/v1/todos', { title: 'Bad', category: 'nope' }],
       ['POST', '/v1/todos', { title: '' }],
       ['POST', '/v1/todos', { title: 'Two', type: 'chore' }],
     ],

@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { test } from 'node:test'
 
-import { CONF, failure } from '../harness.mjs'
+import { CONF, REPO, failure } from '../harness.mjs'
 
 const LAYER = { core: 1, settings: 2, agents: 3, services: 4, bin: 5, daemon: 5, mcp: 5, release: 5 }
 
@@ -69,4 +69,18 @@ test('the clone finder runs nothing in a clone it finds: neither it nor what it 
     [],
     'The clone finder may run nothing in a clone it finds. Read .git and config files directly, because git there would run that clone’s fsmonitor and other config.',
   )
+})
+
+test('nothing a hook or a command runs loads Zod, because each one starts Node again and would pay for it every time', () => {
+  const seen = new Map()
+  const walk = (file, from) => {
+    if (seen.has(file)) return
+    seen.set(file, from)
+    for (const target of imports(file)) walk(target, file)
+  }
+  for (const f of modules.filter(f => f.startsWith('bin/'))) walk(f, '')
+  for (const f of readdirSync(join(REPO, 'plugins/dominus'), { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts')))
+    for (const m of readFileSync(join(REPO, 'plugins/dominus', f), 'utf8').matchAll(/from '(?:\.\.\/)+backend\/([^']+)'/g)) walk(m[1], f)
+  const bad = [...seen].filter(([f]) => /from ['"]zod['"]/.test(readFileSync(join(CONF, f), 'utf8'))).map(([f, from]) => `${f}, imported by ${from}`)
+  assert.deepEqual(bad, [], failure('Keep endpoint schemas (services/endpoint.ts and each api.ts) out of backend/bin and the hooks. Move what they need to a file without Zod.', bad))
 })

@@ -12,7 +12,8 @@ import { type Runner, run as runProc } from '../../core/proc.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { BgWhatKind, startInBackground } from '../launch.ts'
 import { type Result, Tone, bad, ok, warn } from '../result.ts'
-import { FilingState, HandoffWhere, type Here, type Item, change, filingState, filingTimeoutMs, handoffPlace, handoffSpec, load } from './store.ts'
+import { FilingState, type Here, type Item, change, filingState, filingTimeoutMs, handoffPlace, handoffSpec, load } from './store.ts'
+import { HandoffWhere } from './words.ts'
 
 const log = logger('todo')
 const bounded: Runner = (args, opts) => runProc(args, { timeout: 30_000, ...opts })

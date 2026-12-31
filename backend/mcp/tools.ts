@@ -9,7 +9,9 @@ import { LOG_TOOLS } from './log-tools.ts'
 import { type Args, type Op, PIPELINE_URL, PR_URL, type Schema, type Tool, type ToolContext, type ToolResult, WAIT_MOST_S, apiTool, enc, obj, pretty, problemText, prop, reply, some } from './tool-kit.ts'
 import { OPEN_IMAGES, POSTED_FILES, POSTED_IMAGES, PR_BODY, PUSH_BODY, PUSH_IMAGES } from './posted.ts'
 import { GET_PROPOSAL, waitFor } from './wait.ts'
+import { jsonSchema } from '../services/endpoint.ts'
 import type { Note } from '../services/notes.ts'
+import { NewTodo } from '../services/todos/api.ts'
 import { LinkError, MarkerError, changeMarkers, fullLink, shortLink, timeRange } from './logs.ts'
 
 
@@ -174,16 +176,9 @@ async function proposeComments(args: Args, cx: ToolContext): Promise<ToolResult>
 
 const IDS = (description: string): Schema => ({ type: 'array', items: ID, minItems: 1, description })
 
-const TODO = obj(
-  {
-    title: prop('The todo', { minLength: 1 }),
-    category: prop('One of the categories list_todos names'),
-    type: prop('One of the types list_todos names'),
-    note: prop('More detail'),
-    folder: prop('The folder it belongs to (default: the default folder in Settings)'),
-  },
-  ['title'],
-)
+const TOLD = { title: true, category: true, type: true, note: true } as const
+const TODO = jsonSchema(NewTodo.pick({ ...TOLD, folder: true }))
+const TODO_CHANGE = jsonSchema(NewTodo.pick(TOLD).partial())
 
 async function addTodos(args: Args, cx: ToolContext): Promise<ToolResult> {
   const todos = args.todos as unknown[]
@@ -199,7 +194,7 @@ async function addTodos(args: Args, cx: ToolContext): Promise<ToolResult> {
     }
     let r: ApiReply
     try {
-      r = await cx.api.call(OPS.addTodo.method, OPS.addTodo.path, some(t as Args, ['title', 'category', 'type', 'note', 'folder']))
+      r = await cx.api.call(OPS.addTodo.method, OPS.addTodo.path, some(t as Args, Object.keys(TODO.properties as Schema)))
     } catch (err) {
       if (!(err instanceof Unreachable)) throw err
       for (let n = i + 1; n <= todos.length; n++) lines.push(`${n}: not added: ${err.message}`)
@@ -437,9 +432,9 @@ export const TOOLS: readonly Tool[] = [
   apiTool(
     'edit_todo',
     'Change a todo the user asked you to change.',
-    obj({ id: ID, title: prop('The todo'), category: prop('One of the categories list_todos names'), type: prop('One of the types list_todos names'), note: prop('More detail') }, ['id']),
+    obj({ id: ID, ...(TODO_CHANGE.properties as Record<string, Schema>) }, ['id']),
     OPS.changeTodo,
-    a => ({ path: `/v1/todos/${enc(String(a.id))}`, body: some(a, ['title', 'category', 'type', 'note']) }),
+    a => ({ path: `/v1/todos/${enc(String(a.id))}`, body: some(a, Object.keys(TOLD)) }),
   ),
   {
     name: 'finish_todo',

@@ -15,7 +15,7 @@ if [[ ! -d node_modules || ! -d desktop/node_modules ]]; then
   exit 1
 fi
 
-names=(types desktop-types ratchets knip promises ast-grep ast-grep-tests links constraints)
+names=(types desktop-types ratchets knip promises ast-grep ast-grep-tests links constraints spec)
 commands=(
   "npm run --silent typecheck"
   "npm run --silent check --prefix desktop"
@@ -26,6 +26,7 @@ commands=(
   "npm run --silent test:ast-grep"
   "npm run --silent check:links"
   "npm run --silent constraints -- --check"
+  "npm run --silent spec -- --check"
 )
 
 out=$(mktemp -d "${TMPDIR:-/tmp}/dominus-check.XXXXXX")

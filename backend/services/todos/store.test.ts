@@ -6,7 +6,8 @@ import { test } from 'node:test'
 
 import { launch } from '../../agents/launch.ts'
 import { chosenFolderSetting } from '../../settings/settings.ts'
-import { FILING_TIMEOUT_MS, type Here, type Item, type NewItem, INSTALLED_CLI, KEEP_DONE_MS, STALE_LOCK_MS, add, age, category, change, filerAlive, filerMessage, filingState, fill, find, handoffHere, handoffPlace, handoffSpec, inGit, knownRepos, moveOldStore, load, newId, prune, remove, removeIf, replaceFiling, repoOf, taskType, update } from './store.ts'
+import { FILING_TIMEOUT_MS, type Here, type Item, type NewItem, INSTALLED_CLI, KEEP_DONE_MS, STALE_LOCK_MS, add, age, change, filerAlive, filerMessage, filingState, fill, find, handoffHere, handoffPlace, handoffSpec, inGit, knownRepos, moveOldStore, load, newId, prune, remove, removeIf, replaceFiling, repoOf, update } from './store.ts'
+import { category, taskType } from './words.ts'
 import { REPO_NAME } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'

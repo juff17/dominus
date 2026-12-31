@@ -15,7 +15,7 @@ import { tmuxSyncOf } from '../../core/tmux.ts'
 import { fitEffort } from '../../settings/models.ts'
 import { load as loadSettings } from '../../settings/settings.ts'
 import * as todo from '../../services/todos/store.ts'
-import { ItemBy } from '../../services/todos/store.ts'
+import { CATEGORIES, type CategoryName, DEFAULT_CATEGORY, ItemBy, TYPES, type TypeName, category, taskType } from '../../services/todos/words.ts'
 
 const log = logger('todo')
 
@@ -70,17 +70,17 @@ export function parse<F extends Flags>(argv: readonly string[], flags: F): { opt
   return { opts: opts as Opts<F>, rest }
 }
 
-function pickCategory(input: string | undefined): todo.CategoryName | undefined {
+function pickCategory(input: string | undefined): CategoryName | undefined {
   if (input === undefined) return undefined
-  const cat = todo.category(input)
-  if (!cat) fail(`unknown category "${input}"; use ${todo.CATEGORIES.map(c => c.name).join(', ')}`)
+  const cat = category(input)
+  if (!cat) fail(`unknown category "${input}"; use ${CATEGORIES.map(c => c.name).join(', ')}`)
   return cat
 }
 
-function pickType(input: string | undefined): todo.TypeName | null | undefined {
+function pickType(input: string | undefined): TypeName | null | undefined {
   if (input === undefined) return undefined
-  const type = todo.taskType(input)
-  if (type === undefined) fail(`unknown type "${input}"; use ${todo.TYPES.map(t => t.name).join(', ')} or none`)
+  const type = taskType(input)
+  if (type === undefined) fail(`unknown type "${input}"; use ${TYPES.map(t => t.name).join(', ')} or none`)
   return type
 }
 
@@ -193,7 +193,7 @@ function runFiler(item: todo.Item, cli: string): Promise<string> {
 }
 
 export function show(item: todo.Item, now = Date.now()): string {
-  const cat = todo.CATEGORIES.find(c => c.name === item.cat)?.short ?? item.cat
+  const cat = CATEGORIES.find(c => c.name === item.cat)?.short ?? item.cat
   const mark = item.done ? '[x]' : '[ ]'
   const where = `${item.type ? `${item.type} · ` : ''}${item.repo}${item.branch ? `@${item.branch}` : ''} · ${todo.age(now - item.created)}`
   const lines = [`${item.id}  ${mark} ${cat.padEnd(6)}  ${item.title}  (${where})`]
@@ -204,7 +204,7 @@ export function show(item: todo.Item, now = Date.now()): string {
 
 const described = (item: todo.Item): string => `${item.id}: ${item.title} (${[item.cat, item.type, item.repo].filter(Boolean).join(', ')})`
 
-async function fillFiled(id: string, title: string, opts: Opts<typeof ADD_FLAGS>, type: todo.TypeName | null | undefined): Promise<string> {
+async function fillFiled(id: string, title: string, opts: Opts<typeof ADD_FLAGS>, type: TypeName | null | undefined): Promise<string> {
   let moved: todo.Fields = {}
   if (opts.dir === 'none') {
     const sent = todo.load().find(i => i.id === id && i.filing)
@@ -216,7 +216,7 @@ async function fillFiled(id: string, title: string, opts: Opts<typeof ADD_FLAGS>
   }
   const item = todo.fill(id, {
     title,
-    cat: pickCategory(opts.cat) ?? todo.DEFAULT_CATEGORY,
+    cat: pickCategory(opts.cat) ?? DEFAULT_CATEGORY,
     ...(type ? { type } : {}),
     note: opts.note ?? '',
     by: ItemBy.Claude,
@@ -240,7 +240,7 @@ async function add(args: string[]): Promise<string> {
   if (by !== 'claude' && by !== 'you') return fail('--by is claude or you')
   const item = todo.add({
     title,
-    cat: pickCategory(opts.cat) ?? todo.DEFAULT_CATEGORY,
+    cat: pickCategory(opts.cat) ?? DEFAULT_CATEGORY,
     ...(type ? { type } : {}),
     note: opts.note ?? '',
     by,
@@ -291,7 +291,7 @@ function repos(): string {
 async function list(args: string[]): Promise<string> {
   const { opts } = parse(args, { all: 'bool', done: 'bool', json: 'bool' })
   const { root } = await todo.repoOf(process.cwd())
-  const rank = (cat: string) => todo.CATEGORIES.findIndex(c => c.name === cat)
+  const rank = (cat: string) => CATEGORIES.findIndex(c => c.name === cat)
   const items = todo
     .load()
     .filter(i => !i.filing && (opts.all || i.root === root) && (opts.done || !i.done))

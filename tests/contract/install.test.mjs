@@ -148,7 +148,7 @@ test('the walkthrough’s npm ci keeps the dev tools, since it replaces node_mod
     const log = join(box.root, 'calls.log')
     const checkout = join(box.root, 'checkout')
     mkdirSync(checkout)
-    const r = spawnSync('bash', ['-c', 'source "$1"; HERE=$2 NODE=$3; ensure_prompts', 'bash', join(REPO, 'install.sh'), checkout, process.execPath], {
+    const r = spawnSync('bash', ['-c', 'source "$1"; HERE=$2 NODE=$3; ensure_packages', 'bash', join(REPO, 'install.sh'), checkout, process.execPath], {
       env: { ...box.env, LOG: log, DOMINUS_SYSTEM_ROOT: join(box.root, 'system'), PATH: `${bin}:/usr/bin:/bin` },
       encoding: 'utf8',
     })

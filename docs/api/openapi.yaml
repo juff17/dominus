@@ -2674,140 +2674,144 @@ paths:
       operationId: listTodos
       x-scope: read
       summary: The todo list across every repo
-      tags: [Todos]
-      parameters:
-        - { in: query, name: done, schema: { type: boolean, default: true }, description: false leaves done ones out }
+      tags: [ Todos ]
+      parameters: [ { in: query, name: done, description: false leaves done ones out, schema: { default: true, type: boolean } } ]
       responses:
-        '422': { $ref: '#/components/responses/Invalid' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: The todos
           content:
             application/json:
               schema:
                 type: object
-                required: [todos, categories, types]
                 properties:
                   todos: { type: array, items: { $ref: '#/components/schemas/Todo' } }
-                  categories: { type: array, items: { type: string } }
-                  types: { type: array, items: { type: string } }
+                  categories: { type: array, items: { type: string, enum: [ bug, feature, follow-up, docs, question, other ] } }
+                  types: { type: array, items: { type: string, enum: [ research, decide, action, review, chore ] } }
+                required: [ todos, categories, types ]
+                additionalProperties: false
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
     post:
       operationId: addTodo
       x-scope: act
       summary: Add a todo by hand
-      tags: [Todos]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              allOf:
-                - { $ref: '#/components/schemas/TodoFields' }
-                - type: object
-                  required: [title]
-                  properties:
-                    folder: { type: string, description: "The folder it's about, whose repo it's filed under; left out or empty: Settings' Default folder, else home" }
-                    replaces: { type: string, description: A failed filing this takes the place of, keeping its repo; its filer is stopped }
-                    images: { type: array, items: { $ref: '#/components/schemas/Image' } }
-      responses:
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '413': { $ref: '#/components/responses/TooLarge' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '201':
-          description: Added
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Todo' }
-        '422': { $ref: '#/components/responses/Problem' }
-
-  /v1/todos/{todoId}:
-    patch:
-      operationId: changeTodo
-      x-scope: act
-      summary: Change a todo, or mark it done or not
-      tags: [Todos]
-      parameters: [{ $ref: '#/components/parameters/TodoId' }]
-      requestBody:
-        content:
-          application/json:
-            schema:
-              allOf:
-                - { $ref: '#/components/schemas/TodoFields' }
-                - type: object
-                  properties:
-                    pane: { type: string, description: The tab pane reopened for it }
-                    paneServer: { type: string, description: The tab server pane belongs to }
-                    repo: { type: string, description: "Moves it to this repo ('none' for none), at its main checkout; needs root" }
-                    root: { type: string, description: The repo's root, or home for none }
-                    images: { type: array, items: { $ref: '#/components/schemas/Image' } }
-      responses:
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '413': { $ref: '#/components/responses/TooLarge' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '200':
-          description: Changed
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Todo' }
-        '404': { $ref: '#/components/responses/Problem' }
-        '422': { $ref: '#/components/responses/Problem' }
-    delete:
-      operationId: deleteTodo
-      x-scope: act
-      summary: Delete a todo, or drop a filing and stop its filer
-      tags: [Todos]
-      parameters:
-        - { $ref: '#/components/parameters/TodoId' }
-        - { in: query, name: ifFiling, schema: { type: boolean, default: false }, description: Only while it's still a filing; one Claude filed meanwhile stays (409) }
-      responses:
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '422': { $ref: '#/components/responses/Invalid' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '204': { description: Deleted }
-        '404': { $ref: '#/components/responses/Problem' }
-        '409': { $ref: '#/components/responses/Problem' }
-
-  /v1/todos/file:
-    post:
-      operationId: fileTodos
-      x-scope: spawn
-      summary: Have Claude file a message as todos, as the Todo pane's a does
-      tags: [Todos]
+      tags: [ Todos ]
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [text]
               properties:
-                text: { type: string, minLength: 1 }
-                folder: { type: string, description: "Left out or empty: Settings' Default folder, else home" }
+                title: { type: string, minLength: 1 }
+                category: { type: string, enum: [ bug, feature, follow-up, docs, question, other ] }
+                type: { anyOf: [ { type: string, enum: [ research, decide, action, review, chore ] }, { type: 'null' } ] }
+                note: { type: string }
+                isDone: { type: boolean }
+                folder:
+                  description: 'The folder it’s about, whose repo it’s filed under. Left out or empty: Settings’ Default folder, else home'
+                  type: string
+                replaces: { description: 'A failed filing this takes the place of, keeping its repo; its filer is stopped', type: string }
                 images: { type: array, items: { $ref: '#/components/schemas/Image' } }
+              required: [ title ]
       responses:
+        '201': { description: Added, content: { application/json: { schema: { $ref: '#/components/schemas/Todo' } } } }
         '400': { $ref: '#/components/responses/BadRequest' }
-        '413': { $ref: '#/components/responses/TooLarge' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /v1/todos/{todoId}:
+    patch:
+      operationId: changeTodo
+      x-scope: act
+      summary: Change a todo, or mark it done or not
+      tags: [ Todos ]
+      parameters: [ { in: path, name: todoId, required: true, description: The todo’s whole id (a prefix is not looked up), schema: { type: string } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string, minLength: 1 }
+                category: { type: string, enum: [ bug, feature, follow-up, docs, question, other ] }
+                type: { anyOf: [ { type: string, enum: [ research, decide, action, review, chore ] }, { type: 'null' } ] }
+                note: { type: string }
+                isDone: { type: boolean }
+                pane: { description: The tab pane reopened for it, type: string }
+                paneServer: { description: The tab server pane belongs to, type: string }
+                repo: { description: 'Moves it to this repo (‘none’ for none), at its main checkout; needs root', type: string }
+                root: { description: 'The repo’s root, or home for none', type: string }
+                images: { type: array, items: { $ref: '#/components/schemas/Image' } }
+      responses:
+        '200': { description: Changed, content: { application/json: { schema: { $ref: '#/components/schemas/Todo' } } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    delete:
+      operationId: deleteTodo
+      x-scope: act
+      summary: Delete a todo, or drop a filing and stop its filer
+      tags: [ Todos ]
+      parameters:
+        - { in: path, name: todoId, required: true, description: The todo’s whole id (a prefix is not looked up), schema: { type: string } }
+        - in: query
+          name: ifFiling
+          description: Only while it’s still a filing; one Claude filed meanwhile stays (409)
+          schema: { default: false, type: boolean }
+      responses:
+        '204': { description: Deleted }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /v1/todos/file:
+    post:
+      operationId: fileTodos
+      x-scope: spawn
+      summary: Have Claude file a message as todos, as the Todo pane’s a does
+      tags: [ Todos ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                text: { type: string, pattern: \S }
+                folder: { description: 'Left out or empty: Settings’ Default folder, else home', type: string }
+                images: { type: array, items: { $ref: '#/components/schemas/Image' } }
+              required: [ text ]
+      responses:
         '200': { $ref: '#/components/responses/Result' }
-        '422': { $ref: '#/components/responses/Problem' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Invalid' }
 
   /v1/todos/{todoId}/retry:
     post:
       operationId: retryTodoFiling
       x-scope: spawn
       summary: File a todo whose filing failed again
-      tags: [Todos]
-      parameters: [{ $ref: '#/components/parameters/TodoId' }]
+      tags: [ Todos ]
+      parameters: [ { in: path, name: todoId, required: true, description: The todo’s whole id (a prefix is not looked up), schema: { type: string } } ]
       responses:
+        '200': { $ref: '#/components/responses/Result' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '200': { $ref: '#/components/responses/Result' }
         '404': { $ref: '#/components/responses/Problem' }
 
   /v1/todos/handoff:
@@ -2815,30 +2819,30 @@ paths:
       operationId: handOffTodos
       x-scope: spawn
       summary: Start an agent on each of these todos
-      tags: [Todos]
-      parameters: [{ $ref: '#/components/parameters/Wait' }]
+      tags: [ Todos ]
+      parameters: [ { $ref: '#/components/parameters/Wait' } ]
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [todoIds]
               properties:
-                todoIds: { type: array, items: { type: string }, minItems: 1 }
-                folder: { type: string, description: "Left out or empty: Settings' Default folder, else home" }
+                todoIds: { minItems: 1, type: array, items: { type: string } }
+                folder: { description: 'Left out or empty: Settings’ Default folder, else home', type: string }
                 inWorktree: { type: boolean }
-                model: { type: string }
+                model: { type: string, enum: [ fable, opus, sonnet, haiku ] }
+              required: [ todoIds ]
       responses:
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '413': { $ref: '#/components/responses/TooLarge' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
         '200': { $ref: '#/components/responses/Result' }
         '202': { $ref: '#/components/responses/Accepted' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/Problem' }
-        '422': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Invalid' }
 
   /v1/automations:
     get:
@@ -4187,12 +4191,6 @@ components:
         The pid of the agent process the MCP server serves. Required
         with a caller-bound token, ignored with any other.
       schema: { type: integer, minimum: 1, example: 48211 }
-    TodoId:
-      in: path
-      name: todoId
-      required: true
-      description: The todo's whole id (a prefix is not looked up)
-      schema: { type: string }
     Wait:
       in: query
       name: wait
@@ -5303,10 +5301,10 @@ components:
 
     Image:
       type: object
-      required: [n, path]
       properties:
-        n: { type: integer, minimum: 1, description: 'The [Image #n] the text names' }
-        path: { type: string }
+        n: { type: integer, minimum: 1, maximum: 9007199254740991, description: 'The [Image #n] the text names' }
+        path: { type: string, minLength: 1 }
+      required: [ n, path ]
 
     Brings:
       type: array
@@ -6057,56 +6055,71 @@ components:
                 url: { type: [string, 'null'], description: "The ticket's page, null when .env names no site" }
         tickets: { type: array, items: { $ref: '#/components/schemas/Ticket' } }
 
-    TodoFields:
-      type: object
-      properties:
-        title: { type: string, minLength: 1 }
-        category: { type: string, enum: [bug, feature, follow-up, docs, question, other] }
-        type: { type: [string, 'null'], enum: [research, decide, action, review, chore, null] }
-        note: { type: string }
-        isDone: { type: boolean }
-
     Todo:
       type: object
-      required: [id, title, category, type, note, by, createdAt, doneAt, root, repo, filing, handoff]
       properties:
         id: { type: string }
         title: { type: string }
         category: { type: string }
-        type: { type: [string, 'null'] }
+        type: { type: [ string, 'null' ] }
         note: { type: string }
-        by: { type: string, enum: [you, claude] }
+        by: { type: string, enum: [ claude, you ] }
         createdAt: { type: number }
-        doneAt: { type: [number, 'null'] }
+        doneAt: { type: [ number, 'null' ] }
         root: { type: string }
         repo: { type: string }
-        branch: { type: [string, 'null'] }
-        filing: { type: [string, 'null'], enum: [filing, failed, null] }
-        filingError: { type: [string, 'null'] }
-        filingStartedAt: { type: [number, 'null'] }
+        branch: { type: [ string, 'null' ] }
+        filing: { anyOf: [ { type: string, enum: [ filing, failed ] }, { type: 'null' } ] }
+        filingError: { type: [ string, 'null' ] }
+        filingStartedAt: { type: [ number, 'null' ] }
         handoff:
-          type: ['object', 'null']
-          properties:
-            name: { type: string }
-            where: { type: string, enum: [tab, bg] }
-            at: { type: number }
-            pane: { type: [string, 'null'] }
-            server: { type: [string, 'null'] }
-            jobId: { type: [string, 'null'], description: "The background job it was handed to, null for a hand-off recorded before jobs were" }
-            agentId:
-              type: [string, 'null']
-              description: The agent it was handed to as the watch sees it now, null when none is (yet, or any longer). A pane is only matched on the tab server it was recorded on.
+          anyOf:
+            - type: object
+              properties:
+                name: { type: string }
+                where: { type: string, enum: [ tab, bg ] }
+                at: { type: number }
+                pane: { type: [ string, 'null' ] }
+                server: { type: [ string, 'null' ] }
+                jobId: { description: 'The background job it was handed to, null for a hand-off recorded before jobs were', type: [ string, 'null' ] }
+                agentId:
+                  description: The agent it was handed to as the watch sees it now, null when none is (yet, or any longer). A pane is only matched on the tab server it was recorded on.
+                  type: [ string, 'null' ]
+              required: [ name, where, at, pane, server, jobId, agentId ]
+              additionalProperties: false
+            - { type: 'null' }
         images: { type: array, items: { $ref: '#/components/schemas/Image' } }
         origin:
           type: object
-          description: Where it was added from, which the Todo pane's g goes back to
           properties:
-            cwd: { type: [string, 'null'] }
-            worktree: { type: [string, 'null'] }
-            pane: { type: [string, 'null'] }
-            paneServer: { type: [string, 'null'] }
-            session: { type: [string, 'null'], description: The Claude session that added it }
-            agentId: { type: [string, 'null'] }
+            cwd: { type: [ string, 'null' ] }
+            worktree: { type: [ string, 'null' ] }
+            pane: { type: [ string, 'null' ] }
+            paneServer: { type: [ string, 'null' ] }
+            session: { description: The Claude session that added it, type: [ string, 'null' ] }
+            agentId: { type: [ string, 'null' ] }
+          required: [ cwd, worktree, pane, paneServer, session, agentId ]
+          additionalProperties: false
+          description: Where it was added from, which the Todo pane’s g goes back to
+      required:
+        - id
+        - title
+        - category
+        - type
+        - note
+        - by
+        - createdAt
+        - doneAt
+        - root
+        - repo
+        - branch
+        - filing
+        - filingError
+        - filingStartedAt
+        - handoff
+        - images
+        - origin
+      additionalProperties: false
 
     AutomationApp: { type: string, enum: [jira, github, gitlab, sessions] }
 
