@@ -485,6 +485,18 @@ test('chat: one with no messages stays blank for five seconds from opening it, t
   await flow.getByText('Nothing said yet.').waitFor()
 })
 
+test('chat: a subagent with no messages yet stays blank for five seconds too', async () => {
+  chatIn(t.w, { id: 's-perm', job: 'job-perm', folder: 'api', entries: starts('a8', 'Read the docs') })
+  subagentIn(t.w, { id: 's-perm', folder: 'api', agent: 'agent-8', call: 'a8', name: 'Read the docs', entries: [] })
+  await open('s-perm')
+  await chat().getByRole('log', { name: 'Chat' }).getByRole('button', { name: /^Read the docs/ }).click()
+  const flow = chat().getByRole('log', { name: 'Read the docs' })
+  await flow.getByText('Nothing said yet.').waitFor({ state: 'attached' })
+  assert.equal((await justBeforeFiveSeconds(flow))[0], 'hidden')
+  await flow.getByText('Nothing said yet.').waitFor()
+  await chat().getByRole('button', { name: 'Back to chat' }).click()
+})
+
 test('chat: scrolling up reads the older messages by itself, and holds your place', async () => {
   const lines = Array.from({ length: 200 }, (_, i) => reply(`Line ${i} of the talk.`))
   chatIn(t.w, { id: 's-work', job: 'job-work', folder: 'web', entries: lines })
