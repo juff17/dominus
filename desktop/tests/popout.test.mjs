@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, afterEach, before, test } from 'node:test'
 import { clickToClose, isHeadless, launch, until } from './harness.mjs'
@@ -219,6 +219,28 @@ test('zooming a terminal is saved and changes the ones in other windows, and Ctr
   await main.keyboard.press('Control+Digit0')
   await until('the size back, in the pop-out too', async () => (await size()) === 13 && (await rowsOf(here)) === before && (await rowsOf(there)) > zoomed)
   await main.keyboard.press('Control+Backquote')
+})
+
+test('an agent that ends under an open shell says Ended, and its ring stops in both windows', async () => {
+  const badge = main.locator('.session-name .badge')
+  await session('s-work', 'parser')
+  await main.getByRole('tab', { name: 'Shell' }).click()
+  await main.getByTestId('terminal').waitFor()
+  await popButton(main, 'parser').click()
+  const pop = await popAt('agent/s-work/shell')
+  const ring = pop.locator('.pop-title .turns')
+  await ring.waitFor()
+  assert.equal(await badge.innerText(), 'Working')
+  const file = join(t.w.box.claude, 'sessions', 's-work.json')
+  const kept = readFileSync(file, 'utf8')
+  rmSync(file)
+  try {
+    await ring.waitFor({ state: 'detached' })
+    await badge.filter({ hasText: 'Ended' }).waitFor()
+    assert.equal(await badge.locator('.turns').count(), 0)
+  } finally {
+    writeFileSync(file, kept)
+  }
 })
 
 test('a pop-out reloads into the same session', async () => {

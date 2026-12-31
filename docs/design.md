@@ -28,6 +28,7 @@ Paths are inside `desktop/src/renderer`. `styles/index.css` lists the files in t
 - **A card that must stand off its column is `card lifted`,** a step above other cards. Tickets use it, on the board, in the Hub and in a ticket's side column, which is `--aside`.
 - **A ticket is drawn from `ticket-marks.tsx`:** `TicketKey`, `TypeIcon`, `JiraIcon` and `Epic`. The icons are the tracker's own, and the word stands in when one won't load. An epic is a `Chip` in a color from `epicColors`.
 - **A state is a `Badge`** with its mark and word. Color never says something alone.
+- **The working ring turns** wherever something runs right now. It holds still in headings, counts and the event history, and when the system asks for less motion.
 - **Color text and icons with a tone:** `Ink`, `Dot` and `Icon` take `tone`. Pass `color` only for a grey that no tone stands for.
 - **Views of one page are `Tabs`.** The arrow keys, Home and End move between tabs, and Enter or Space opens one. Pass `onClose` for tabs the user can close, as in the terminal panel. Tabs that can grow without end stay on one line: `fitTabs` picks the ones that show, and a list button holds them all.
 - **Text on hover is `title`.** `Tips` in `tips.tsx` shows every one in the app's own look, once the pointer or the keyboard has stayed on it for 1.5 seconds, so a screen never draws its own.

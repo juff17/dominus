@@ -125,7 +125,7 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
   useAdjust(() => setDetails(false), [tab])
   const isDocked = tab !== 'changes' && tab !== 'diagrams'
   const diagrams = useApi<{ diagrams: Diagram[] }>(ended ? null : `/v1/agents/${enc(a.id)}/diagrams`)
-  const s = a.isStopped ? STATE.stopped : STATE[a.state]
+  const s = a.isStopped ? STATE.stopped : ended ? STATE.ended : STATE[a.state]
   const drawnLast = useRef<Diagram[] | null>(null)
   if (diagrams.data) drawnLast.current = diagrams.data.diagrams
   const drawn = diagrams.data?.diagrams ?? (ended ? (drawnLast.current ?? []) : null)
