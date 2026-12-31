@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
-import { type ApiReply, call, ensureApi } from '../core/api.ts'
+import { type ApiReply, call } from '../core/api.ts'
 import { num, rec, records, str } from '../core/json.ts'
 import { errCode } from '../core/log.ts'
+import { StartedBy, ensureApi } from '../core/start.ts'
 
 type Say = (line: string) => void
 type Moving = typeof import('../services/data/public.ts')
@@ -36,7 +37,7 @@ const when = (at: number): string => new Date(at).toLocaleString('en-US', { date
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : [])
 
 async function asked(method: string, path: string, body?: unknown): Promise<Record<string, unknown>> {
-  if (!(await ensureApi())) throw new Error('dominusd isn’t answering. See its log')
+  if (!(await ensureApi(StartedBy.Command))) throw new Error('dominusd isn’t answering. See its log')
   const r: ApiReply = await call(method, path, body)
   const said = rec(r.body)
   if (r.status < 300) return said
@@ -93,18 +94,18 @@ async function keep(side: string | undefined, say: Say): Promise<number> {
   return 0
 }
 
-async function restore(name: string | undefined, say: Say, stopped: (work: () => Promise<void>) => Promise<void>): Promise<number> {
+async function restore(name: string | undefined, say: Say, stopped: (work: () => Promise<void>) => Promise<boolean>): Promise<number> {
   const { backupNamed, restoreBackup } = await moving()
   backupNamed(name)
-  await stopped(async () => {
+  const isBack = await stopped(async () => {
     const { backup, present } = await restoreBackup(name)
     say(`  restored ${backup.name}, from ${when(backup.at)}`)
     say(`  what was there before is in ${present}`)
   })
-  return 0
+  return isBack ? 0 : 1
 }
 
-export async function dataCommand([cmd, arg]: readonly string[], say: Say, stopped: (work: () => Promise<void>) => Promise<void>): Promise<number> {
+export async function dataCommand([cmd, arg]: readonly string[], say: Say, stopped: (work: () => Promise<void>) => Promise<boolean>): Promise<number> {
   switch (cmd) {
     case undefined:
       await show(say)

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: dominusd
-  version: 1.0.0
+  version: 2.0.0
   summary: The API every Dominus client shares, the desktop app first.
   description: |
     dominusd (`backend/daemon/dominusd.ts`) serves this over HTTP on a Unix
@@ -61,6 +61,13 @@ info:
       for one more release, and says what to use instead.
     - `x-depends-on` names the data a read is made of. When it changes,
       `GET /v1/events` names the read as out of date.
+    - `version` in `GET /v1/health` is the API number, the first number of
+      this file's version. It goes up only when an app from before the
+      change would break. `scripts/spec/breaking.ts` compares this file with
+      the last release's, and a test fails when the number should have gone
+      up.
+    - After `POST /v1/stop`, everything but a `GET` answers `503`
+      `finishing` until dominusd ends.
     - A path that isn't in this file answers `401` with no token, and `403`
       with a caller-bound one, before `404` or `405`.
     - `tests/e2e/api.test.mjs` checks every response dominusd gives against

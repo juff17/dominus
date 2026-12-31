@@ -40,7 +40,7 @@ test('the next time the app opens from the tray, a dismissed update shows again'
 
 test('an update and a warning show side by side, and dismissing the update keeps the warning', () => {
   const { notices } = board()
-  const skew = { kind: 'skew', app: '0.1.1', daemon: '0.1.0' } as const
+  const skew = { kind: 'skew', why: 'differs', app: '0.1.1', daemon: '0.1.0' } as const
   notices.show(skew)
   notices.show({ kind: 'update', version: '0.1.2' })
   assert.deepEqual(notices.now(), { update: waiting('0.1.2'), warning: skew })

@@ -74,6 +74,32 @@ plugins_there() {
   done
 }
 
+dominusd_build() { dominus version | sed -n 's/^dominusd: *//p'; }
+
+app_replaces_older() {
+  say "Open the app beside dominusd $PREVIOUS"
+  local dominusds=''
+  pkill -f daemon/dominusd.ts || true
+  for _ in $(seq 60); do
+    pgrep -f daemon/dominusd.ts >/dev/null || break
+    sleep 0.5
+  done
+  setsid "$ROOT/versions/$PREVIOUS/backend/bin/dominusd" </dev/null >"$HOME/dominusd.log" 2>&1 &
+  for _ in $(seq 60); do
+    [[ $(dominusd_build) == "$PREVIOUS" ]] && break
+    sleep 0.5
+  done
+  [[ $(dominusd_build) == "$PREVIOUS" ]] || fail "dominusd $PREVIOUS doesn't start beside $VERSION"
+  DOMINUS_REPO=$ROOT/current setsid xvfb-run --auto-servernum "$ROOT/current/desktop/electron/electron" --no-sandbox --disable-gpu "$ROOT/current/desktop/app" </dev/null >"$HOME/step.log" 2>&1 &
+  for _ in $(seq 120); do
+    dominusds=$(pgrep -fc daemon/dominusd.ts || true)
+    [[ $(dominusd_build) == "$VERSION" && $dominusds == 1 ]] && break
+    sleep 0.5
+  done
+  [[ $(dominusd_build) == "$VERSION" && $dominusds == 1 ]] || fail "the app should have put dominusd $VERSION in place of $PREVIOUS, not $(dominusd_build) ($dominusds running)"
+  pkill -f 'electron --no-sandbox' || fail "the app didn't stay open"
+}
+
 data() { "$ROOT/current/node/bin/node" /test/data.mjs "$1" "$HOME/before" "$ROOT/current" "$ENV_FILE" || fail "$2"; }
 
 install_pass() {
@@ -102,6 +128,8 @@ upgrade_pass() {
   plugins_there
   data upgraded "the upgrade changed the user's data"
   data use "couldn't add a todo after the upgrade"
+  app_replaces_older
+  data upgraded "replacing an older dominusd changed the user's data"
 
   step "dominus rollback to $PREVIOUS" dominus rollback
   in_use "$PREVIOUS"

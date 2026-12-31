@@ -3,7 +3,8 @@ import { dirname, isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { BrowserWindow, ClipboardItem, type IpcMainEvent, type IpcMainInvokeEvent, Menu, Tray, app, clipboard, ipcMain, nativeImage, session, shell } from 'electron'
 import { file } from '../../../backend/core/contract.ts'
-import { str } from '../../../backend/core/json.ts'
+import { rec, str } from '../../../backend/core/json.ts'
+import { API_NUMBER, buildVersion, codeBuild } from '../../../backend/core/build.ts'
 import { ICON_COLORS, P } from '../palette.ts'
 import { errCode, errorMessage, logger } from '../../../backend/core/log.ts'
 import { type Backend, type Target, backendOf, defaultApp, editorTarget, folderTarget, openOrFocus, pageTarget, startFailure } from '../../../backend/core/windows.ts'
@@ -11,9 +12,9 @@ import { callOlder } from '../older/calls.ts'
 import { isFromOlder } from '../older/state.ts'
 import { type Place, editorPlan, launch } from '../../../backend/settings/editor.ts'
 import { load } from '../../../backend/settings/settings.ts'
+import { isCheckout, isNewer } from '../../../backend/release/layout.ts'
 import { iconPixels } from '../gear.ts'
 import { call, follow } from './api.ts'
-import { noticeBoard } from './notices.ts'
 import * as pty from './pty.ts'
 import * as logs from './logs.ts'
 import { isMicAllowed } from './permissions.ts'
@@ -21,17 +22,26 @@ import { loadReleaseNotes } from './releasenotes.ts'
 import { terminalHolds, typeRelay } from './holds.ts'
 import { hasTrayHost, trayHolder } from './tray.ts'
 import { windowList } from './windows.ts'
-import { SkewStep, installedPlugin, isDev, oneAtATime, runCli, skewStep, watchReleases } from './updates.ts'
+import { SkewWhy, noticeBoard } from './notices.ts'
+import { Meeting, meet } from './meeting.ts'
+import { watchConnection } from './connection.ts'
+import { installedPlugin, isDev, oneAtATime, repo, runCli, watchReleases } from './updates.ts'
 
 const log = logger('desktop')
 const HERE = import.meta.dirname
 
 let stop: (() => void) | null = null
 let releases: ReturnType<typeof watchReleases> | null = null
-let restartedDaemon = false
+let hasReplaced = false
 let isBackendOlder = false
 let checking: NodeJS.Timeout | undefined
 const CHECK_STATE_MS = 5 * 60_000
+const CHECK_CODE_MS = 30_000
+const RECHECK_MS = 5000
+const SHOW_FINISHING_MS = 1000
+const REPLACE_MS = 5 * 60_000
+const RESTART_MS = 20 * 60_000
+const REFUSED = 503
 
 const PID_FILE = file('desktopPid')
 
@@ -65,24 +75,107 @@ function checkPlugin(): void {
   notices.show({ kind: 'plugin', app: app.getVersion(), plugin })
 }
 
-const checkSkew = oneAtATime(async () => {
+const startedOn = codeBuild(repo())
+const inUseNow = (): string => (isCheckout(repo()) ? codeBuild(repo()) : buildVersion(repo()))
+let seenInUse = inUseNow()
+let isRestarting = false
+let recheck: NodeJS.Timeout | undefined
+let watchingCode: NodeJS.Timeout | undefined
+
+const warnOf = (why: SkewWhy, daemon = ''): void => notices.show({ kind: 'skew', why, app: app.getVersion(), daemon })
+const isShown = (why: SkewWhy): boolean => {
+  const { warning } = notices.now()
+  return warning?.kind === 'skew' && warning.why === why
+}
+
+const connection = watchConnection({
+  showDown: () => {
+    log.error('dominusd down', {})
+    warnOf(SkewWhy.Down)
+  },
+  settled: () => {
+    if (isShown(SkewWhy.Down)) void checkVersions()
+  },
+})
+
+async function runRestart(args: string[], limitMs: number): Promise<number | null> {
+  isRestarting = true
+  const slow = setTimeout(() => {
+    if (connection.isUp()) warnOf(SkewWhy.Finishing)
+  }, SHOW_FINISHING_MS)
+  try {
+    return await runCli(args, { wait: true, detached: true, limitMs })
+  } finally {
+    clearTimeout(slow)
+    isRestarting = false
+  }
+}
+
+function checkAgain(): void {
+  clearTimeout(recheck)
+  if (connection.isUp()) recheck = setTimeout(() => void checkVersions(), RECHECK_MS)
+}
+
+function allWell(): void {
+  if (process.env.DOMINUS_OLD_BUILD === '1') {
+    warnOf(SkewWhy.OldBuild)
+    return
+  }
+  if (connection.isSteady() || !isShown(SkewWhy.Down)) notices.settle('skew')
+  checkPlugin()
+}
+
+const checkVersions = oneAtATime(async () => {
+  if (isRestarting) return
   try {
     const r = await call('GET', '/v1/health')
-    const daemon = r.status === 200 ? String((r.body as { build?: unknown }).build ?? '') : ''
-    const step = skewStep(app.getVersion(), daemon, restartedDaemon)
-    if (step === SkewStep.Same) {
-      if (daemon) notices.settle('skew')
+    const said = rec(r.status === 200 ? r.body : {})
+    const daemon = str(said.build)
+    const inUse = buildVersion(repo())
+    const here = { build: app.getVersion(), api: API_NUMBER, inUse, isCheckout: isCheckout(repo()), code: codeBuild(repo()), startedOn, hasReplaced }
+    const meeting = meet(here, { build: daemon, api: Number(said.version), code: typeof said.code === 'string' ? said.code : undefined })
+    log.debug('versions checked', { id: daemon, app: app.getVersion(), inUse, step: meeting })
+    if (!daemon) {
+      checkAgain()
       checkPlugin()
       return
     }
-    log.warn('version skew', { id: daemon, app: app.getVersion(), step })
-    if (step === SkewStep.Notice) return notices.show({ kind: 'skew', app: app.getVersion(), daemon })
-    restartedDaemon = true
-    await runCli(['restart', '--daemon'], { wait: true })
+    if (meeting === Meeting.Same) return allWell()
+    log.warn('version skew', { id: daemon, app: app.getVersion(), inUse, step: meeting })
+    if (meeting !== Meeting.Replace) return warnOf(meeting, meeting === Meeting.Newer && !isNewer(daemon, app.getVersion()) ? inUse : daemon)
+    hasReplaced = true
+    const exit = await runRestart(['restart', '--daemon', '--by-app'], REPLACE_MS)
+    if (exit !== 0) return warnOf(connection.isUp() ? SkewWhy.Differs : SkewWhy.Down, daemon)
+    if (isShown(SkewWhy.Finishing)) notices.settle('skew')
   } catch (err) {
-    log.warn('skew check failed', { err: errorMessage(err) })
+    log.warn('version check failed', { err: errorMessage(err) })
+    checkAgain()
   }
 })
+
+function checkCode(): void {
+  const now = inUseNow()
+  if (!now || now === seenInUse || notices.now().update?.isInstalling) return
+  seenInUse = now
+  void checkVersions()
+}
+
+function heardFrom({ isUp, err, status }: { isUp?: boolean; err?: string; status?: number }): void {
+  if (isUp) {
+    connection.up()
+    void checkVersions()
+  } else if (status === REFUSED) {
+    connection.refused()
+    warnOf(SkewWhy.Refused, err)
+  } else connection.dropped()
+}
+
+async function restartAll(): Promise<number | null> {
+  const exit = await runRestart(['restart'], RESTART_MS)
+  if (isShown(SkewWhy.Finishing)) notices.settle('skew')
+  void checkVersions()
+  return exit
+}
 
 const MAIN = { width: 1440, height: 900, minWidth: 960, minHeight: 540 }
 const POPOUT = { width: 900, height: 640, minWidth: 420, minHeight: 300 }
@@ -302,7 +395,7 @@ ipcMain.on('app:dismissUpdate', () => {
   log.info('update dismissed', { id: notices.now().update?.version ?? '' })
   notices.dismissUpdate()
 })
-ipcMain.handle('app:restart', () => runCli(['restart']))
+ipcMain.handle('app:restart', restartAll)
 
 ipcMain.on('clipboard:write', async (_e, text: unknown) => {
   if (typeof text !== 'string' || text.length > 1_000_000) return
@@ -360,9 +453,10 @@ app.whenReady().then(() => {
     if (ev.type === 'snapshot') isBackendOlder = isFromOlder(ev.data as object)
     windows.send('api:event', ev)
     if (tray.sync() && !windows.list().length) app.quit()
-    if (ev.type === 'connection' && (ev.data as { isUp?: boolean } | undefined)?.isUp) void checkSkew()
+    if (ev.type === 'connection') heardFrom(rec(ev.data))
   }, '/v1/events?changes=true')
   checking = setInterval(() => windows.send('api:event', { type: 'check', data: null }), CHECK_STATE_MS)
+  if (isCheckout(repo())) watchingCode = setInterval(checkCode, CHECK_CODE_MS)
   releases = watchReleases(app.getVersion(), notices.show)
   guardPermissions()
   tray.sync()
@@ -372,6 +466,7 @@ app.whenReady().then(() => {
 process.on('SIGTERM', () => app.quit())
 
 app.on('browser-window-focus', () => {
+  checkCode()
   if (notices.now().warning?.kind === 'plugin' && installedPlugin() === app.getVersion()) notices.settle('plugin')
 })
 
@@ -386,6 +481,9 @@ app.on('will-quit', () => {
   if (!first) return
   stop?.()
   clearInterval(checking)
+  clearInterval(watchingCode)
+  clearTimeout(recheck)
+  connection.stop()
   releases?.stop()
   pty.closeAll()
   logs.closeAll()

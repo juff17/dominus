@@ -6,12 +6,14 @@ import { ProposalSummary } from '../services/approvals/api.ts'
 import { Note } from '../services/workspace/api.ts'
 
 const Health = z.object({
-  version: z.string().describe('The API version'),
+  version: z.string().describe('The API number, a whole number. It goes up only when an app from before the change would break'),
   build: z.string().describe("The Dominus release dominusd runs (VERSION at the install's root, such as 2.1.0); the desktop app compares it with its own"),
+  code: z.string().describe('The commit it started from, in a git checkout. Empty for an installed release'),
   pid: z.int(),
   agentdAt: z.number().describe('When the agent watch last wrote its state; 0 for never'),
   streams: z.int().describe('Event streams open now'),
   mcpPort: z.int().nullable().describe("The localhost port the MCP server listens on; null while it can't be opened"),
+  refused: z.string().describe('Why it can’t open the saved data, so it answers everything else with a 503. Empty when all is well'),
 }).meta({ id: 'Health' })
 
 export const Snapshot = z.object({
@@ -60,6 +62,14 @@ export const OWN_API = {
     summary: 'Whether dominusd is up, which API version it serves, and which release it runs',
     replies: { 200: { says: 'Up', schema: Health } },
     dependsOn: [],
+  },
+  'POST /v1/stop': {
+    id: 'stop', scope: 'admin', tag: 'State',
+    summary: 'Finish what is under way, then stop',
+    description: "For the app or the `dominus` command, before it starts another version. From now on dominusd refuses every change with a `503`, and still answers reads. It ends once the changes, the jobs and the approvals it began are done, at most 3 minutes later. The next one can start when nothing answers here any more.",
+    body: z.strictObject({ by: z.enum(['app', 'command']).describe('Who asks, for the log') }),
+    isExact: true,
+    replies: { 202: { says: 'It stops once all is done', schema: z.object({ pid: z.int() }) } },
   },
   'POST /v1/mcp/sessions': {
     id: 'createMcpSession', scope: 'read', tag: 'State',

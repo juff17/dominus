@@ -155,6 +155,21 @@ test('an approval that must wait again after its check is asked once more by the
   }
 })
 
+test('an engine has something scheduled from its approval until it ran, which keeps dominusd up', async () => {
+  const s = scheduledWorld()
+  try {
+    assert.equal(s.e.hasScheduled(), false)
+    const id = await s.schedule('1')
+    assert.equal(s.e.hasScheduled(), true)
+    void s.e.tick()
+    await s.answer(id, true)
+    await s.end(id)
+    assert.deepEqual([s.status(id), s.e.hasScheduled()], ['done', false])
+  } finally {
+    s.done()
+  }
+})
+
 test('a check that fails late lets its approval be checked again, and one canceled or withdrawn while it is checked never runs', async () => {
   const s = scheduledWorld()
   try {

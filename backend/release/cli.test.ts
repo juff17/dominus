@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
-import { stopFrom, unpack } from './cli.ts'
+import { unpack } from './cli.ts'
 
 const CLI = join(import.meta.dirname, 'cli.ts')
 const box = mkdtempSync(join(tmpdir(), 'release-cli-'))
@@ -24,7 +24,7 @@ function release(version: string): string {
   return tarball
 }
 
-function pidFileOf(env: Record<string, string>, name: 'desktopPid' | 'dominusdPid'): string {
+function pidFileOf(env: Record<string, string>, name: 'desktopPid'): string {
   const path = spawnSync(process.execPath, ['-e', `import(${JSON.stringify(join(import.meta.dirname, '..', 'core', 'contract.ts'))}).then(c => process.stdout.write(c.file('${name}')))`], { env, encoding: 'utf8' }).stdout
   mkdirSync(dirname(path), { recursive: true })
   return path
@@ -205,37 +205,6 @@ test('a tarball without VERSION is refused and leaves nothing behind', () => {
   assert.deepEqual(spawnSync('ls', ['-A', join(root, 'versions')], { encoding: 'utf8' }).stdout, '')
 })
 
-test('stopFrom stops only the process its pid file names, and kills one that ignores SIGTERM', async () => {
-  const pidFile = join(box, 'stubborn.pid')
-  assert.equal(await stopFrom(pidFile, () => true, 'none'), 'none', 'no pid file')
-  const child = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000); console.log('up')", 'stubborn-marker'], { stdio: ['ignore', 'pipe', 'ignore'] })
-  await once(child.stdout, 'data')
-  writeFileSync(pidFile, String(child.pid))
-  assert.equal(await stopFrom(pidFile, c => c.includes('not-this-one'), 'other'), 'none', 'another process: left alone')
-  assert.equal(await stopFrom(pidFile, c => c.includes('stubborn-marker'), 'stubborn', 500), 'killed')
-  await new Promise(r => child.once('exit', r))
-})
-
-test('stopFrom waits longer for one that is finishing something, says so once, and still ends one that hangs', async () => {
-  const pidFile = join(box, 'busy.pid')
-  const start = async (onStop: string) => {
-    const child = spawn(process.execPath, ['-e', `process.on('SIGTERM', () => { ${onStop} }); setInterval(() => {}, 1000); console.log('up')`], { stdio: ['ignore', 'pipe', 'ignore'] })
-    await once(child.stdout, 'data')
-    writeFileSync(pidFile, String(child.pid))
-    return child
-  }
-  let said = 0
-  const busy = (waitMs: number, isBusy = true) => ({ is: () => isBusy, waitMs, say: () => void said++ })
-  await start('setTimeout(() => process.exit(), 800)')
-  assert.equal(await stopFrom(pidFile, () => true, 'sending', 200, busy(20_000)), 'stopped')
-  assert.equal(said, 1)
-  await start('')
-  assert.equal(await stopFrom(pidFile, () => true, 'hung', 200, busy(600)), 'killed')
-  await start('')
-  assert.equal(await stopFrom(pidFile, () => true, 'idle', 200, busy(20_000, false)), 'killed', 'nothing under way, so no longer wait')
-  assert.equal(said, 2)
-})
-
 test('a restart run in the app’s own terminal outlives it, and the app opens again', async () => {
   const { desktop, home, env } = staleCheckout()
   const reopened = join(home, 'reopened')
@@ -267,6 +236,35 @@ console.log('up')`
   assert.equal(await written(reopened), 'dev=1\n')
 })
 
+test('the app is told when it opens as it was built before, and only then', async () => {
+  const { desktop, home, env } = staleCheckout()
+  const opened = join(home, 'opened')
+  const electron = join(desktop, 'node_modules', 'electron', 'dist', 'electron')
+  mkdirSync(dirname(electron), { recursive: true })
+  writeFileSync(electron, `#!/bin/sh\necho "old=$DOMINUS_OLD_BUILD" > "${opened}"\n`)
+  chmodSync(electron, 0o755)
+  const later = new Date(Date.now() + 1000)
+  utimesSync(join(desktop, 'node_modules', '.package-lock.json'), later, later)
+  assert.equal(dominus({ ...env, DOMINUS_OLD_BUILD: '1' }, 'restart').status, 0)
+  assert.equal(await written(opened), 'old=\n')
+  rmSync(opened)
+  writeFileSync(join(desktop, 'build.mjs'), 'process.exit(1)\n')
+  assert.equal(dominus(env, 'restart').status, 0)
+  assert.equal(await written(opened), 'old=1\n')
+})
+
+test('a restart that closed the app and can’t open it again fails, and the log says why', async () => {
+  const { env, home } = world()
+  assert.equal(dominus(env, 'install', release('2.1.0')).status, 0)
+  assert.equal(dominus(env, 'restart').status, 0, 'no app was open, so none is missed')
+  const child = spawn(process.execPath, ['-e', "setInterval(() => {}, 1000); console.log('up')", 'electron-stand-in'], { stdio: ['ignore', 'pipe', 'ignore'] })
+  await once(child.stdout, 'data')
+  writeFileSync(pidFileOf(env, 'desktopPid'), String(child.pid))
+  const cli = spawn(process.execPath, [CLI, 'restart'], { env, stdio: 'ignore' })
+  assert.deepEqual(await once(cli, 'close'), [1, null])
+  assert.match(readFileSync(join(home, 'logs', 'dominus.log'), 'utf8'), /ERROR dominus: app not started \{"err":"the desktop app isn’t installed/)
+})
+
 test('a release opened from a shell of the dev app is not in dev mode', async () => {
   const { home, root, env } = world()
   assert.equal(dominus(env, 'install', release('2.1.0')).status, 0)
@@ -277,26 +275,6 @@ test('a release opened from a shell of the dev app is not in dev mode', async ()
   chmodSync(electron, 0o755)
   assert.equal(dominus({ ...env, DOMINUS_DEV: '1' }).status, 0)
   assert.equal(await written(opened), 'dev=\n')
-})
-
-test('restart --daemon starts dominusd again when it was running, and leaves it off when it was not', async () => {
-  const { home, root, env } = world()
-  assert.equal(dominus(env, 'install', release('2.1.0')).status, 0)
-  const started = join(home, 'started')
-  const launcher = join(root, 'versions', '2.1.0', 'backend', 'bin', 'dominusd')
-  mkdirSync(dirname(launcher), { recursive: true })
-  writeFileSync(launcher, `#!/bin/sh\necho up > "${started}"\n`)
-  chmodSync(launcher, 0o755)
-  assert.match(dominus(env, 'restart', '--daemon').stdout, /dominusd: not running\n$/)
-  const old = spawn(process.execPath, ['-e', "setInterval(() => {}, 1000); console.log('up')", 'daemon/dominusd.ts'], { stdio: ['ignore', 'pipe', 'ignore'] })
-  await once(old.stdout, 'data')
-  writeFileSync(pidFileOf(env, 'dominusdPid'), String(old.pid))
-  const cli = spawn(process.execPath, [CLI, 'restart', '--daemon'], { env, stdio: ['ignore', 'pipe', 'ignore'] })
-  let out = ''
-  cli.stdout.on('data', d => (out += d))
-  await once(cli, 'close')
-  assert.match(out, /dominusd: stopped\n {2}dominusd: started\n$/)
-  assert.equal(await written(started), 'up\n')
 })
 
 test('without Claude Code, switching versions says nothing about its plugins', () => {

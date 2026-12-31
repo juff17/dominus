@@ -1,4 +1,5 @@
 import { Level, type Logger, errorMessage } from './log.ts'
+import { within } from './within.ts'
 
 const REPEAT_ERROR_MS = 60_000
 const MOST_ERRORS = 50
@@ -119,10 +120,7 @@ export function jobRunner(jobs: readonly Job[], log: JobLog): JobRunner {
     },
     stop: async limitMs => {
       for (const r of rows) r.stop()
-      const { promise: isUp, resolve } = Promise.withResolvers<void>()
-      const limit = setTimeout(resolve, limitMs)
-      await Promise.race([isUp, Promise.all(rows.map(r => r.running()))])
-      clearTimeout(limit)
+      await within(limitMs, Promise.all(rows.map(r => r.running())))
       const left = rows.filter(r => r.running()).map(r => r.name)
       if (left.length) log.warn('jobs still running', { jobs: left, ms: limitMs })
       return left

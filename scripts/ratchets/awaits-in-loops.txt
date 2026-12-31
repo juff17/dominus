@@ -22,7 +22,7 @@ backend/clients/jira/jira-writer.ts 3
 backend/clients/jira/jira.ts 3
 backend/clients/jira/login.test.ts 1
 backend/core/api.test.ts 1
-backend/core/api.ts 5
+backend/core/api.ts 3
 backend/core/forge.test.ts 1
 backend/core/forge.ts 1
 backend/core/lock.property.test.ts 1
@@ -37,7 +37,6 @@ backend/mcp/http.test.ts 3
 backend/mcp/logs.ts 2
 backend/mcp/server.test.ts 1
 backend/mcp/tools.ts 3
-backend/release/cli.ts 1
 backend/services/agents/carry-on.test.ts 9
 backend/services/agents/close-cleanup.test.ts 1
 backend/services/approvals/attachments.test.ts 1

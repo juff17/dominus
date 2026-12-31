@@ -2,7 +2,7 @@
 openapi: 3.1.0
 info:
   title: dominusd
-  version: 1.0.0
+  version: 2.0.0
   summary: The API every Dominus client shares, the desktop app first.
   description: |
     dominusd (`backend/daemon/dominusd.ts`) serves this over HTTP on a Unix
@@ -62,6 +62,13 @@ info:
       for one more release, and says what to use instead.
     - `x-depends-on` names the data a read is made of. When it changes,
       `GET /v1/events` names the read as out of date.
+    - `version` in `GET /v1/health` is the API number, the first number of
+      this file's version. It goes up only when an app from before the
+      change would break. `scripts/spec/breaking.ts` compares this file with
+      the last release's, and a test fails when the number should have gone
+      up.
+    - After `POST /v1/stop`, everything but a `GET` answers `503`
+      `finishing` until dominusd ends.
     - A path that isn't in this file answers `401` with no token, and `403`
       with a caller-bound one, before `404` or `405`.
     - `tests/e2e/api.test.mjs` checks every response dominusd gives against
@@ -97,6 +104,31 @@ paths:
       summary: Whether dominusd is up, which API version it serves, and which release it runs
       tags: [ State ]
       responses: { '200': { description: Up, content: { application/json: { schema: { $ref: '#/components/schemas/Health' } } } } }
+  /v1/stop:
+    post:
+      operationId: stop
+      x-scope: admin
+      summary: Finish what is under way, then stop
+      description: For the app or the `dominus` command, before it starts another version. From now on dominusd refuses every change with a `503`, and still answers reads. It ends once the changes, the jobs and the approvals it began are done, at most 3 minutes later. The next one can start when nothing answers here any more.
+      tags: [ State ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { by: { type: string, enum: [ app, command ], description: 'Who asks, for the log' } }
+              required: [ by ]
+              additionalProperties: false
+      responses:
+        '202':
+          description: It stops once all is done
+          content: { application/json: { schema: { type: object, properties: { pid: { type: integer } }, required: [ pid ], additionalProperties: false } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Invalid' }
   /v1/mcp/sessions:
     post:
       operationId: createMcpSession
@@ -4622,15 +4654,17 @@ components:
     Health:
       type: object
       properties:
-        version: { type: string, description: The API version }
+        version: { type: string, description: 'The API number, a whole number. It goes up only when an app from before the change would break' }
         build:
           type: string
           description: The Dominus release dominusd runs (VERSION at the install's root, such as 2.1.0); the desktop app compares it with its own
+        code: { type: string, description: 'The commit it started from, in a git checkout. Empty for an installed release' }
         pid: { type: integer }
         agentdAt: { type: number, description: When the agent watch last wrote its state; 0 for never }
         streams: { type: integer, description: Event streams open now }
         mcpPort: { description: The localhost port the MCP server listens on; null while it can't be opened, type: [ integer, 'null' ] }
-      required: [ version, build, pid, agentdAt, streams, mcpPort ]
+        refused: { type: string, description: 'Why it can’t open the saved data, so it answers everything else with a 503. Empty when all is well' }
+      required: [ version, build, code, pid, agentdAt, streams, mcpPort, refused ]
       additionalProperties: false
     Snapshot:
       type: object

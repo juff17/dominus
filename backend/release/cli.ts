@@ -1,20 +1,18 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { once } from 'node:events'
-import { chmodSync, createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, unlinkSync } from 'node:fs'
+import { chmodSync, createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { claim, release } from '../agents/lifetime.ts'
-import { readProposals } from '../agents/proposals.ts'
-import { call, startDominusd } from '../core/api.ts'
+import { call } from '../core/api.ts'
 import { file } from '../core/contract.ts'
-import { rec } from '../core/json.ts'
 import { withLockSync } from '../core/lock.ts'
 import { errCode, errorMessage, logger } from '../core/log.ts'
-import { RUN, bin, claudeBin, currentLink, installRoot } from '../core/paths.ts'
+import { claudeBin, currentLink, installRoot } from '../core/paths.ts'
 import { alivePid, ofProcess, readCmdline } from '../core/procfs.ts'
+import { StartedBy, startAfresh } from '../core/start.ts'
 import {
   DEV,
   type Latest,
@@ -36,21 +34,23 @@ import {
   versionsDir,
 } from './layout.ts'
 import { dataCommand, layoutIn, moving } from './data.ts'
+import { StopResult, pidIn, startDaemon, stopDominusd, stopFrom } from './dominusd.ts'
+import { rebuildApp } from './rebuild.ts'
 import { packagesMissing, stagePackages, swapPackages } from './packages.ts'
 
 const log = logger('dominus')
+const isApp = (cmdline: string): boolean => /electron/.test(cmdline)
 const say = (s: string): void => void process.stdout.write(`${s}\n`)
 const fail = (s: string): number => {
   process.stderr.write(`dominus: ${s}\n`)
   return 1
 }
 
-const STOP_MS = 5000
-export const SEND_MS = 190_000
 const CHECK_MS = 30_000
 const DOWNLOAD_MS = 10 * 60_000
 
 const root = installRoot()
+const inUseNow = (): string | null => currentDir(root)
 
 export const USAGE = `usage: dominus [command]
 
@@ -144,120 +144,28 @@ function refreshPlugins(): void {
   }
 }
 
-function pidIn(path: string): number {
-  try {
-    return Number(readFileSync(path, 'utf8').trim()) || 0
-  } catch (err) {
-    if (errCode(err) !== 'ENOENT') log.warn('pid file unreadable', { path, err: errorMessage(err) })
-    return 0
-  }
-}
-
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
-
-export const StopResult = { None: 'none', Stopped: 'stopped', Killed: 'killed' } as const
-export type StopResult = (typeof StopResult)[keyof typeof StopResult]
-function killed(pid: number): boolean {
-  try {
-    process.kill(pid, 'SIGKILL')
-    return true
-  } catch (err) {
-    if (errCode(err) !== 'ESRCH') throw err
-    log.debug('process already gone', { pid })
-    return false
-  }
-}
-
-type Busy = { is: (pid: number) => boolean; waitMs: number; say: () => void }
-export async function stopFrom(pidFile: string, isIt: (cmdline: string) => boolean, name: string, waitMs = STOP_MS, busy?: Busy): Promise<StopResult> {
-  const pid = pidIn(pidFile)
-  if (!pid || !alivePid(pid)) return 'none'
-  let cmdline = ''
-  try {
-    cmdline = readCmdline(pid)
-  } catch (err) {
-    if (errCode(err) === 'ENOENT') return 'none'
-    throw err
-  }
-  if (!isIt(cmdline)) {
-    log.warn('pid file names another process', { id: name, pid, cmd: cmdline.slice(0, 200) })
-    return 'none'
-  }
-  process.kill(pid, 'SIGTERM')
-  const started = Date.now()
-  let limit = waitMs
-  while (alivePid(pid)) {
-    if (Date.now() - started >= limit) {
-      if (!busy || limit >= busy.waitMs || !busy.is(pid)) {
-        if (!killed(pid)) break
-        log.warn('process killed', { id: name, pid, ms: limit })
-        return 'killed'
-      }
-      limit = busy.waitMs
-      log.info('process still busy', { id: name, pid, ms: limit })
-      busy.say()
-    }
-    await sleep(100)
-  }
-  log.info('process stopped', { id: name, pid, ms: Date.now() - started })
-  return 'stopped'
-}
-
-const isDominusd = (cmdline: string): boolean => cmdline.includes('daemon/dominusd.ts')
-const isApp = (cmdline: string): boolean => /electron/.test(cmdline)
-
-const isSending = (pid: number): boolean => pidIn(file('dominusdPid')) !== pid || pidIn(join(RUN, 'dominusd.sending')) === pid || readProposals().some(p => 'running' in p && rec(p.running).pid === pid)
-const stopDominusd = (): Promise<StopResult> =>
-  stopFrom(file('dominusdPid'), isDominusd, 'dominusd', STOP_MS, {
-    is: isSending,
-    waitMs: SEND_MS,
-    say: () => say('  dominusd is still finishing something, such as a push you approved. Waiting for it, up to 3 minutes.'),
-  })
-
-function startDaemon(dir: string | null): void {
-  const path = dir ? join(dir, 'backend', 'bin', 'dominusd') : bin('dominusd')
-  if (!existsSync(path)) {
-    log.error('dominusd missing', { path })
-    say(`  dominusd: not started (${path} is missing)`)
-    return
-  }
-  startDominusd(path)
-  say('  dominusd: started')
-}
-
+let isOutliving = false
 function outliveTerminal(): void {
+  if (isOutliving) return
+  isOutliving = true
   process.on('SIGHUP', () => log.info('terminal closed, carrying on', { pid: process.pid }))
+  process.once('SIGINT', () => {
+    say('  Stopping now would leave Dominus half switched or not running, so this finishes first. Press Ctrl+C again to stop anyway.')
+    process.once('SIGINT', () => process.exit(130))
+  })
   for (const out of [process.stdout, process.stderr]) out.on('error', err => log.debug('output not shown', { err: errorMessage(err) }))
 }
 
-async function rebuildApp(dir: string): Promise<boolean> {
-  const desktop = join(dir, 'desktop')
-  if (!existsSync(join(desktop, 'node_modules'))) {
-    say(`  skipped the rebuild: ${desktop}/node_modules is missing (run ./install.sh --desktop)`)
-    return false
-  }
-  say('  rebuilding the desktop app from the checkout')
-  const t0 = Date.now()
-  const child = spawn(process.execPath, ['build.mjs'], { cwd: desktop, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
-  let err = ''
-  child.stdout.on('data', (d: Buffer) => void process.stdout.write(d))
-  child.stderr.on('data', (d: Buffer) => {
-    err = `${err}${d}`.slice(-2000)
-    process.stderr.write(d)
-  })
-  const [exit] = await once(child, 'close')
-  const ok = exit === 0
-  log.info('desktop rebuilt', { ok, exit, ms: Date.now() - t0, ...(ok ? {} : { err }) })
-  return ok
-}
-
-export function startApp(dir = currentDir(root)): string {
+export function startApp({ isOldBuild = false } = {}): string {
+  const dir = currentDir(root)
   if (!dir) return 'nothing is installed: run the installer first'
   const { cmd, args } = appCommand(dir)
   if (!existsSync(cmd)) return `the desktop app isn’t installed (${cmd} is missing)`
   const env: NodeJS.ProcessEnv = { ...process.env, DOMINUS_REPO: currentLink(root) }
   if (isCheckout(dir)) env.DOMINUS_DEV = '1'
   else delete env.DOMINUS_DEV
+  if (isOldBuild) env.DOMINUS_OLD_BUILD = '1'
+  else delete env.DOMINUS_OLD_BUILD
   const child = spawn(cmd, args, { detached: true, stdio: 'ignore', env })
   child.on('error', err => log.error('app not started', { cmd: [cmd, ...args], err: errorMessage(err) }))
   child.unref()
@@ -265,31 +173,37 @@ export function startApp(dir = currentDir(root)): string {
   return ''
 }
 
-type Restart = { daemonOnly?: boolean; wasRunning?: boolean; once?: () => void }
+type Restart = { daemonOnly?: boolean; by?: StartedBy; wasRunning?: boolean; once?: () => void }
 
-export async function restart({ daemonOnly = false, wasRunning: ran = false, once: stoppedAll = () => {} }: Restart = {}): Promise<number> {
+export async function restart({ daemonOnly = false, by = StartedBy.Command, wasRunning: ran = false, once: stoppedAll = () => {} }: Restart = {}): Promise<number> {
   const dir = currentDir(root)
   const staged = dir && isCheckout(dir) && (!daemonOnly || packagesMissing(dir).length) ? stagePackages(dir, say) : []
   outliveTerminal()
-  const daemon = await stopDominusd()
+  const daemon = await stopDominusd(say, by)
   const wasRunning = ran || daemon !== StopResult.None
   if (!ran) say(`  dominusd: ${wasRunning ? daemon : 'not running'}`)
   if (daemonOnly) {
     swapPackages(staged, say)
-    if (wasRunning) startDaemon(dir)
-    return 0
+    return !wasRunning || (await startDaemon(inUseNow, say, by)) ? 0 : 1
   }
   const app = await stopFrom(file('desktopPid'), isApp, 'desktop')
   if (app !== StopResult.None) say(`  desktop app: ${app}`)
   stoppedAll()
+  let isOldBuild = false
   if (dir && isCheckout(dir)) {
+    if (staged.length) await stopDominusd(say, by)
     swapPackages(staged, say)
-    await rebuildApp(dir)
+    isOldBuild = !(await rebuildApp(dir, say))
   }
-  const why = startApp(dir)
+  startAfresh()
+  const why = startApp({ isOldBuild })
   say(`  desktop app: ${why || 'started'}`)
-  if (why && wasRunning) startDaemon(dir)
-  return 0
+  if (!why) return 0
+  const wasOpen = app !== StopResult.None
+  if (wasOpen) log.error('app not started', { err: why })
+  else log.info('no app to start', { reason: why })
+  const isBackendUp = !wasRunning || (await startDaemon(inUseNow, say, by))
+  return isBackendUp && !wasOpen ? 0 : 1
 }
 
 function inUse(dir: string): boolean {
@@ -346,6 +260,7 @@ async function alone(run: () => Promise<number>, { isInstall = false } = {}): Pr
 }
 
 async function switchTo(name: string): Promise<number> {
+  outliveTerminal()
   const wrote = await writeBackFor(versionDir(root, name))
   pointCurrent(name)
   refreshPlugins()
@@ -360,14 +275,14 @@ async function writeBackFor(dir: string): Promise<Restart> {
   say('  this version keeps its data in files, so your data is written back to them')
   const letGo = holdData()
   try {
-    const wasRunning = (await stopDominusd()) !== StopResult.None
+    const wasRunning = (await stopDominusd(say)) !== StopResult.None
     try {
       const { aside, copies, differences } = writeBackToFiles()
       say(`  done; the database is kept as ${aside}`)
       if (differences) say(`  an older version had changed ${differences} of the records too. The database’s side was written, and the older one is in ${copies}`)
     } catch (err) {
       letGo()
-      if (wasRunning) startDaemon(currentDir(root))
+      if (wasRunning) await startDaemon(inUseNow, say)
       throw new Error(`your data couldn’t be written back, so nothing was switched: ${errorMessage(err)}`)
     }
     return { wasRunning, once: letGo }
@@ -377,17 +292,20 @@ async function writeBackFor(dir: string): Promise<Restart> {
   }
 }
 
-async function whileStopped(work: () => Promise<void>): Promise<void> {
+async function whileStopped(work: () => Promise<void>): Promise<boolean> {
+  outliveTerminal()
   const { holdData } = await moving()
   const letGo = holdData()
   let wasRunning = false
+  let isBack = true
   try {
-    wasRunning = (await stopDominusd()) !== StopResult.None
+    wasRunning = (await stopDominusd(say)) !== StopResult.None
     await work()
   } finally {
     letGo()
-    if (wasRunning) startDaemon(currentDir(root))
+    if (wasRunning) isBack = await startDaemon(inUseNow, say)
   }
+  return isBack
 }
 
 async function installTarball(tarball: string): Promise<number> {
@@ -479,7 +397,7 @@ export async function main(argv: string[]): Promise<number> {
     case 'update':
       return alone(update, { isInstall: true })
     case 'restart':
-      return restart({ daemonOnly: rest.includes('--daemon') })
+      return restart({ daemonOnly: rest.includes('--daemon'), by: rest.includes('--by-app') ? StartedBy.App : StartedBy.Command })
     case 'rollback':
       return alone(rollback)
     case 'use':

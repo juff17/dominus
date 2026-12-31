@@ -1,12 +1,13 @@
-import { type ApiReply, call, ensureApi } from '../core/api.ts'
+import { type ApiReply, call } from '../core/api.ts'
 import { file } from '../core/contract.ts'
+import { StartedBy, ensureApi } from '../core/start.ts'
 import { authHeader } from '../core/token.ts'
 
 export type Api = { call: (method: string, path: string, body?: unknown) => Promise<ApiReply> }
 
 export class Unreachable extends Error {}
 
-export function mcpApi(caller: number, socketPath = file('api'), tokenFile = file('mcpToken'), isUp: () => Promise<boolean> = () => ensureApi(socketPath)): Api {
+export function mcpApi(caller: number, socketPath = file('api'), tokenFile = file('mcpToken'), isUp: () => Promise<boolean> = () => ensureApi(StartedBy.Agent, { socketPath })): Api {
   const headers = () => ({ ...authHeader(tokenFile), 'dominus-caller': String(caller) })
   return {
     call: async (method, path, body) => {

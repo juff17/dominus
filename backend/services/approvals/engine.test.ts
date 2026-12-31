@@ -12,7 +12,8 @@ import { fakeKind, manual, pr, who, world } from './engine-fixture.test.ts'
 const { engine, realClock, DEADLINE_S, SEND_S } = await import('./engine.ts')
 const { MAX_S } = await import('./forge.ts')
 const { WAIT_MS } = await import('../../core/api.ts')
-const { SEND_MS } = await import('../../release/cli.ts')
+const { SEND_MS } = await import('../../release/dominusd.ts')
+const { FINISH_MS } = await import('../../daemon/stopping.ts')
 type Stored = import('./types.ts').Stored
 const { LockHeld } = await import('../../core/lock.ts')
 const { OnlyUserError, OutdatedError } = await import('./types.ts')
@@ -425,7 +426,8 @@ test('the approval clock outlasts its slowest step, a push, so no push is cut of
 })
 
 test('an update waits longer than the approval clock before it kills dominusd, so it never cuts off a send', () => {
-  assert.ok(SEND_MS > (DEADLINE_S + 10) * 1000, 'dominusd finishes what is being sent before it ends. Keep SEND_MS in backend/release/cli.ts above DEADLINE_S, with room to stop in.')
+  assert.ok(FINISH_MS > DEADLINE_S * 1000, 'dominusd finishes what is being sent before it ends. Keep FINISH_MS in backend/daemon/stopping.ts above DEADLINE_S.')
+  assert.ok(SEND_MS > FINISH_MS + 10_000, 'dominusd stops by itself at FINISH_MS, then closes what is open. Keep SEND_MS in backend/release/dominusd.ts over 10 s above it, or the command kills it while it closes.')
 })
 
 test('a ?wait=true call waits longer than the approval behind it, so the client never reports a failure for one that succeeded', () => {

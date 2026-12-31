@@ -132,8 +132,8 @@ test('whatever stops or replaces dominusd knows it by the command its launcher r
   const launcher = /exec "\$NODE" "\$DOMINUS_BACKEND\/([\w./-]+)"/.exec(readFileSync(join(BIN, 'dominusd'), 'utf8'))?.[1] ?? ''
   assert.ok(existsSync(join(CONF, launcher)), 'backend/bin/dominusd starts a file that isn’t there')
   const readers = {
-    'backend/release/cli.ts': /const isDominusd = .*includes\('([^']+)'\)/,
-    'backend/daemon/dominusd.ts': /readCmdline\(p\)\)\?\.includes\('([^']+)'\)/,
+    'backend/release/dominusd.ts': /const isDominusd = .*includes\('([^']+)'\)/,
+    'backend/daemon/before.ts': /readCmdline\(p\)\)\?\.includes\('([^']+)'\)/,
     'install/links.sh': /cmdline" 2>\/dev\/null \| grep -q '([^']+)'/,
     'scripts/release-test/passes.sh': /pgrep -f (\S+)/,
   }

@@ -1,11 +1,7 @@
-import { spawn } from 'node:child_process'
-import { existsSync, readFileSync, unlinkSync } from 'node:fs'
 import { request } from 'node:http'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { file } from './contract.ts'
-import { writeAtomic } from './json.ts'
-import { errCode, errorMessage, logger } from './log.ts'
-import { bin, stable } from './paths.ts'
+import { errorMessage, logger } from './log.ts'
 import { authHeader } from './token.ts'
 
 const log = logger('client')
@@ -15,6 +11,8 @@ export type CallOptions = { raw?: { bytes: Uint8Array; type: string }; timeoutMs
 
 const FRESH_MS = 3000
 const heard = new Map<string, number>()
+export const heardLately = (socketPath: string): boolean => Date.now() - (heard.get(socketPath) ?? 0) < FRESH_MS
+export const forgetHeard = (socketPath: string): void => void heard.delete(socketPath)
 export const cantConnect = (err: unknown): boolean => ['ENOENT', 'ECONNREFUSED'].includes((err as NodeJS.ErrnoException)?.code ?? '')
 
 export const WAIT_MS = 10 * 60_000
@@ -53,7 +51,7 @@ export function call(method: string, path: string, body?: unknown, socketPath = 
     )
     req.on('timeout', () => req.destroy(new Error(`dominusd gave no answer in ${Math.round(timeoutMs / 1000)} s`)))
     req.on('error', err => {
-      if (cantConnect(err)) heard.delete(socketPath)
+      if (cantConnect(err)) forgetHeard(socketPath)
       reject(err)
     })
     if (data) req.write(data)
@@ -61,107 +59,11 @@ export function call(method: string, path: string, body?: unknown, socketPath = 
   })
 }
 
-const answers = async (socketPath: string): Promise<boolean> => {
-  try {
-    return (await call('GET', '/v1/health', undefined, socketPath)).status === 200
-  } catch (err) {
-    if (!cantConnect(err)) log.debug('health check failed', { path: socketPath, err })
-    return false
-  }
-}
-
-const RETRY_START_MS = 10_000
-const MAX_RETRY_MS = 60_000
-type Failed = { n: number; at: number }
-export const failedFile = (socketPath: string): string => `${socketPath}.failed`
-export const retryAfter = (n: number): number => Math.min(RETRY_START_MS * 2 ** Math.max(0, n - 1), MAX_RETRY_MS)
-
-function lastFailed(socketPath: string): Failed | null {
-  try {
-    const v: unknown = JSON.parse(readFileSync(failedFile(socketPath), 'utf8'))
-    if (typeof v === 'object' && v && 'n' in v && 'at' in v && typeof v.n === 'number' && typeof v.at === 'number') return { n: v.n, at: v.at }
-    log.warn('start record unreadable', { path: failedFile(socketPath), err: 'not a record' })
-  } catch (err) {
-    if (errCode(err) !== 'ENOENT') log.warn('start record unreadable', { path: failedFile(socketPath), err })
-  }
-  return null
-}
-
-function noteFailed(socketPath: string, since: number): void {
-  const was = lastFailed(socketPath)
-  if (was && was.at >= since && was.at <= Date.now()) return
-  const n = (was?.n ?? 0) + 1
-  try {
-    writeAtomic(failedFile(socketPath), JSON.stringify({ n, at: Date.now() }))
-  } catch (err) {
-    log.warn('start record not written', { path: failedFile(socketPath), err })
-  }
-}
-
-function clearFailed(socketPath: string): void {
-  try {
-    unlinkSync(failedFile(socketPath))
-    log.info('dominusd answering again', { path: socketPath })
-  } catch (err) {
-    if (errCode(err) !== 'ENOENT') log.warn('start record not removed', { path: failedFile(socketPath), err })
-  }
-}
-
-const tooSoon = (socketPath: string): boolean => {
-  const f = lastFailed(socketPath)
-  const now = Date.now()
-  return !!f && f.at <= now && now - f.at < retryAfter(f.n)
-}
-
-const starting = new Map<string, Promise<boolean>>()
-
-export function ensureApi(socketPath = file('api'), waitMs = 5000, dominusd = stable(bin('dominusd'))): Promise<boolean> {
-  if (Date.now() - (heard.get(socketPath) ?? 0) < FRESH_MS) return Promise.resolve(true)
-  const under = starting.get(socketPath)
-  if (under) return under
-  const p = startApi(socketPath, waitMs, dominusd).finally(() => starting.delete(socketPath))
-  starting.set(socketPath, p)
-  return p
-}
-
-export function startDominusd(path = bin('dominusd')): void {
-  log.info('dominusd starting', { path })
-  const child = spawn(path, [], { detached: true, stdio: 'ignore' })
-  child.on('error', err => log.error('dominusd not started', { path, err }))
-  child.unref()
-}
-
-async function startApi(socketPath: string, waitMs: number, dominusd: string): Promise<boolean> {
-  if (await answers(socketPath)) {
-    if (existsSync(failedFile(socketPath))) clearFailed(socketPath)
-    return true
-  }
-  if (tooSoon(socketPath)) return false
-  const since = Date.now()
-  if (!existsSync(dominusd)) {
-    noteFailed(socketPath, since)
-    log.error('dominusd missing', { path: dominusd })
-    return false
-  }
-  startDominusd(dominusd)
-  const end = Date.now() + waitMs
-  while (Date.now() < end) {
-    if (await answers(socketPath)) {
-      if (existsSync(failedFile(socketPath))) clearFailed(socketPath)
-      return true
-    }
-    await sleep(100)
-  }
-  noteFailed(socketPath, since)
-  log.error('dominusd not answering', { path: socketPath, ms: waitMs })
-  return false
-}
-
 export type ApiEvent = { type: string; data: unknown }
 const SILENT_MS = 60_000
 
-export type EventsFrom = { path?: string; headers?: () => Record<string, string>; ensure?: (socketPath: string) => Promise<boolean> }
-export function events(onEvent: (e: ApiEvent) => void, socketPath = file('api'), { path = '/v1/events', headers = authHeader, ensure = ensureApi }: EventsFrom = {}): () => void {
+export type EventsFrom = { path?: string; headers?: () => Record<string, string>; ensure: (socketPath: string) => Promise<boolean> }
+export function events(onEvent: (e: ApiEvent) => void, socketPath: string, { path = '/v1/events', headers = authHeader, ensure }: EventsFrom): () => void {
   let stopped = false
   let current: ReturnType<typeof request> | null = null
   void (async () => {
@@ -221,7 +123,10 @@ export function events(onEvent: (e: ApiEvent) => void, socketPath = file('api'),
             res.on('error', e => done(errorMessage(e)))
           })
           current = req
-          req.on('error', e => done(errorMessage(e)))
+          req.on('error', e => {
+            if (cantConnect(e)) forgetHeard(socketPath)
+            done(errorMessage(e))
+          })
           req.end()
         })
       } else err = 'it didn’t start'

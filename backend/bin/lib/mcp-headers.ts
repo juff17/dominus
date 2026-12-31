@@ -1,8 +1,9 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { call, ensureApi } from '../../core/api.ts'
+import { call } from '../../core/api.ts'
 import { file } from '../../core/contract.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { isRecord } from '../../core/json.ts'
+import { StartedBy, ensureApi } from '../../core/start.ts'
 import { authHeader } from '../../core/token.ts'
 import { claudePid } from '../../mcp/caller.ts'
 
@@ -11,7 +12,9 @@ const MOST_MS = 8000
 const START_MS = 5000
 const AGAIN_MS = 200
 
-export async function tokenOf(pid: number, ensure: (sock: string, waitMs: number) => Promise<boolean> = ensureApi): Promise<string> {
+const start = (socketPath: string, waitMs: number): Promise<boolean> => ensureApi(StartedBy.Agent, { socketPath, waitMs })
+
+export async function tokenOf(pid: number, ensure = start): Promise<string> {
   const end = Date.now() + MOST_MS
   const sock = file('api')
   const headers = () => ({ ...authHeader(file('mcpToken')), 'dominus-caller': String(pid) })
