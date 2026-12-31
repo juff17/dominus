@@ -230,7 +230,7 @@ const DISK = [
   {
     name: 'disk-full-at-start',
     says: 'dominusd starts on a full disk and shows what was saved',
-    gaps: [{ file: '/core/log.ts', from: '  } catch {\n    const alt', to: '  } catch (err) {\n    throw err\n    const alt', says: /dominusd exited \d+: [\s\S]*ENOSPC/ }],
+    gaps: [{ file: '/core/log.ts', from: 'component, line)\n  } catch {', to: 'component, line)\n  } catch (err) {\n    throw err', says: /dominusd exited \d+: [\s\S]*ENOSPC/ }],
     run: async h => {
       h.faults({ full: [h.w.env.XDG_STATE_HOME] })
       const api = await h.start()
