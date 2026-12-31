@@ -205,6 +205,7 @@ const tellUser = (title: string, message: string): void => void writeNote(title,
 
 async function main(): Promise<void> {
   logCrashes(log)
+  delete process.env.NODE_COMPILE_CACHE
   if (process.argv.includes('--once')) return once()
   process.chdir(process.env.HOME || homedir())
   const stay = process.argv.includes('--stay')
