@@ -374,7 +374,7 @@ function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>;
   const flagId = stops[v.flagAt]?.flag.id
   const flagRow = [...marked.notes].find(([, flags]) => flags.some(x => x.id === flagId))?.[0]
   const noteRow = line ? rows.findIndex(r => line.after(f.path, r)) : -1
-  const held = [cur, flagRow ?? -1, noteRow].filter(i => i >= 0)
+  const note = line && noteRow >= 0 ? { row: noteRow, form: line.after(f.path, rows[noteRow]) } : null
   const [dir, name] = splitPath(f.path)
   const [, tone, statusName] = statusOf(f)
   const lines = (f.add ?? 0) + (f.del ?? 0)
@@ -414,13 +414,13 @@ function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>;
           ) : (
             <LongRows
               scroller={scroller}
-              held={held}
+              held={[cur, flagRow ?? -1]}
+              note={note}
               rows={rows}
               colors={colors}
               cur={cur}
               onGap={openGap}
               plus={line && (l => line.plus(f.path, l))}
-              after={line && (r => line.after(f.path, r))}
               marks={{
                 cls: i => marked.cls.get(i) ?? '',
                 before: i => marked.notes.get(i)?.map(x => <FlagNote key={x.id} flag={x} n={stops.findIndex(s => s.flag.id === x.id) + 1} of={stops.length} mark={on => v.markFlag(x.id, on)} />),

@@ -2,19 +2,41 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { type Line, LineKind, RowKind, inlineRows, parseHunks, splitRows } from './diffrows.ts'
-import { blockAt, blockText, blocksOf, guessHeight } from './rowblocks.ts'
+import { blockText, blocksOf, guessHeight } from './rowblocks.ts'
 
 const line = (text: string): Line => ({ kind: LineKind.Add, o: null, n: 1, text })
 const rowOf = (text: string) => ({ kind: RowKind.Line, line: line(text) })
 const height = (text: string, cols: number) => guessHeight([rowOf(text)], { from: 0, to: 1 }, cols)
 
-test('the blocks hold every row once, in order', () => {
-  for (const n of [0, 1, 40, 41, 4001]) {
-    const rows = blocksOf(n).flatMap(({ from, to }, k) => Array.from({ length: to - from }, (_, i) => [from + i, k]))
-    assert.deepEqual(rows.map(([row]) => row), Array.from({ length: n }, (_, i) => i))
-    for (const [row, k] of rows) assert.equal(blockAt(row), k)
-  }
-})
+const diffOf = (lines: readonly string[]) => parseHunks(`@@ -1,9 +1,9 @@\n${lines.join('\n')}`)
+const long = Array.from({ length: 900 }, (_, i) => [` same ${i}`, ...(i % 3 ? [] : [`-old ${i}`, `+new ${i}`])]).flat()
+const layouts = { inline: inlineRows, split: splitRows }
+
+for (const [name, rowsOf] of Object.entries(layouts)) {
+  test(`${name}: the blocks hold every row once, in order, none long, each row and block with a key of its own`, () => {
+    for (const lines of [[], [' one'], long, Array.from({ length: 500 }, (_, i) => `+added ${i}`)]) {
+      const rows = rowsOf(diffOf(lines))
+      const { keys, blocks } = blocksOf(rows)
+      assert.deepEqual(blocks.flatMap(({ from, to }) => Array.from({ length: to - from }, (_, i) => from + i)), [...rows.keys()])
+      assert.ok(blocks.every(({ from, to }) => to - from <= 60))
+      assert.equal(new Set(keys).size, rows.length)
+      assert.equal(new Set(blocks.map(b => b.key)).size, blocks.length)
+    }
+  })
+
+  test(`${name}: lines added at the top leave every block and row below as it was`, () => {
+    const read = (lines: readonly string[]) => {
+      const rows = rowsOf(diffOf(lines))
+      const { keys, blocks } = blocksOf(rows)
+      return new Map(blocks.map(b => [b.key, { text: blockText(rows, b), keys: keys.slice(b.from, b.to) }]))
+    }
+    const was = read(long)
+    const now = read([' same', ...Array.from({ length: 70 }, (_, i) => `+more ${i}`), ...long.slice(1)])
+    const below = [...was].filter(([key]) => !key.startsWith('0/'))
+    assert.ok(below.length > 20)
+    for (const [key, block] of below) assert.deepEqual(now.get(key), block)
+  })
+}
 
 test('a line that wraps counts for the lines it takes, a tab as eight columns', () => {
   assert.equal(height('', 80), 20)
