@@ -1,0 +1,134 @@
+import { useRef, useState } from 'preact/hooks'
+import { type Agent, messageOf, say, useLive } from '../../api.ts'
+import { changes, useSync, useWhileShown } from '../../effects.ts'
+import { send } from '../../endpoints.ts'
+import type { Pasted } from '../../ui.tsx'
+import type { Typer } from '../terminal.tsx'
+import { NO_TALK, type Sending, type Talk, isArrived, merged, withOlder } from './model.ts'
+
+const POLL_MS = 1000
+const SHOWN_MS = 5000
+
+const drafts = new Map<string, string>()
+const draftChanges = changes()
+export function useDraft(agentId: string): [string, (text: string) => void] {
+  draftChanges.useChanges()
+  return [drafts.get(agentId) ?? '', text => setDraft(agentId, text)]
+}
+export const addToDraft = (agentId: string, text: string, isFirst = false): void => {
+  const was = drafts.get(agentId)
+  setDraft(agentId, (isFirst ? [text, was] : [was, text]).filter(Boolean).join('\n'))
+}
+function setDraft(agentId: string, text: string): void {
+  if (text) drafts.set(agentId, text)
+  else drafts.delete(agentId)
+  draftChanges.tell()
+}
+
+export const chatTyper =
+  (agentId: string): Typer =>
+  async (text, { isSent = true } = {}) => {
+    if (!isSent) {
+      addToDraft(agentId, text)
+      return
+    }
+    const r = messageOf(await send('POST /v1/agents/{agentId}/chat', { agentId }, { text }))
+    if (!r.isOk) throw new Error(r.message)
+  }
+
+export const Said = { Sent: 'sent', Typed: 'typed', Refused: 'refused' } as const
+export type Said = (typeof Said)[keyof typeof Said]
+
+export type Talking = {
+  talk: Talk
+  sending: readonly Sending[]
+  why: string
+  isRead: boolean
+  notSent: string
+  menu: string
+  older: () => Promise<void>
+  say: (text: string, images: readonly Pasted[], denies?: string) => Promise<Said>
+  stop: () => Promise<void>
+}
+
+export function useTalk(a: Agent, isShown: boolean): Talking {
+  const [talk, setTalk] = useState<Talk>(NO_TALK)
+  const [sending, setSending] = useState<readonly Sending[]>([])
+  const [why, setWhy] = useState('')
+  const [isRead, setRead] = useState(false)
+  const [notSent, setNotSent] = useState('')
+  const [menu, setMenu] = useState('')
+  const { isUp } = useLive()
+  const live = useRef(talk)
+  const busy = useRef(false)
+  const lastId = useRef(0)
+  const keep = useWhileShown((next: Talk) => {
+    live.current = next
+    setTalk(next)
+    setSending(list => (list.some(s => isArrived(s, next)) ? list.filter(s => !isArrived(s, next)) : list))
+  })
+  const heard = useWhileShown((problem: string) => {
+    setWhy(problem)
+    setRead(true)
+  })
+  const read = async () => {
+    if (busy.current) return
+    busy.current = true
+    try {
+      const { version } = live.current
+      const r = await send('GET /v1/agents/{agentId}/chat', { agentId: a.id, ...(version ? { since: version } : {}) })
+      if (r.status === 200) {
+        if (r.body.version !== version) keep(merged(live.current, r.body))
+        heard(r.body.problem)
+      } else if (r.status !== 404) heard(messageOf(r).message)
+    } finally {
+      busy.current = false
+    }
+  }
+  useSync(() => {
+    if (!isShown || !isUp) return null
+    void read()
+    const t = setInterval(() => void read(), POLL_MS)
+    return () => clearInterval(t)
+  }, [a.id, isShown, isUp, a.state, a.cmd])
+
+  const drop = useWhileShown((id: number) => setSending(list => list.filter(s => s.id !== id)))
+  const settle = useWhileShown((problem: string, opened: string) => {
+    setNotSent(problem)
+    setMenu(opened)
+  })
+  return {
+    talk,
+    sending,
+    why,
+    isRead,
+    notSent,
+    menu,
+    older: async () => {
+      const before = live.current.items[0]?.n ?? 0
+      const r = await send('GET /v1/agents/{agentId}/chat', { agentId: a.id, before })
+      if (r.status === 200) keep(withOlder(live.current, r.body))
+      else say({ isOk: false, message: `Couldn’t read the older messages: ${messageOf(r).message}` })
+    },
+    say: async (text, images, denies) => {
+      const one: Sending = { id: ++lastId.current, text, after: live.current.items.at(-1)?.n ?? -1 }
+      setSending(list => [...list, one])
+      settle('', '')
+      const r = await send('POST /v1/agents/{agentId}/chat', { agentId: a.id }, { text, images: images.map(({ n, path }) => ({ n, path })), ...(denies ? { denies } : {}) })
+      const { isOk, message } = messageOf(r)
+      settle(isOk ? '' : message, isOk && r.body.isMenu ? text.split(/\s/)[0] : '')
+      if (!isOk) {
+        drop(one.id)
+        return r.status === 200 && r.body.isTyped ? Said.Typed : Said.Refused
+      }
+      await read()
+      setTimeout(() => drop(one.id), SHOWN_MS)
+      return Said.Sent
+    },
+    stop: async () => {
+      const r = messageOf(await send('POST /v1/agents/{agentId}/chat/stop', { agentId: a.id }))
+      if (!r.isOk) say(r)
+      await read()
+    },
+  }
+}

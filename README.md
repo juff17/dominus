@@ -4,7 +4,7 @@ A home for your Claude Code agents. A desktop app shows every running
 session (what each one is doing, what needs you, the monitors they armed),
 your PRs and pipelines, the approvals agents propose, your Jira board and a
 todo list, all from one backend, `dominusd`. Each agent opens in the terminal
-built into the app, or in any terminal you pick. It also carries what Dominus
+built into the app or as a chat, or in any terminal you pick. It also carries what Dominus
 needs from Claude Code, as one plugin: its skills, hooks and MCP server.
 
 ## Install
@@ -48,19 +48,20 @@ The installer brings everything else:
 
 1. **Install the desktop app?** dominusd and the `dominus` plugin are always installed. Unticking
    the desktop app takes it out of the app menu.
-2. **Editor** the desktop app opens folders in: VS Code, Cursor, VSCodium, Zed, Sublime Text or
+2. **Chat or terminal:** how the app shows each agent. Asked only with the desktop app. See [Chat](#chat).
+3. **Editor** the desktop app opens folders in: VS Code, Cursor, VSCodium, Zed, Sublime Text or
    any command. Asked only with the desktop app.
-3. **External terminal** that Show in terminal opens an agent in: one installed on your computer,
+4. **External terminal** that Show in terminal opens an agent in: one installed on your computer,
    with the one you're installing from picked already, or any other by its path. The app has its own
    terminal built in, so this is only for opening an agent outside it. Asked only with the desktop
    app.
-4. **Agents carry on by themselves after sleep, lost internet or a restart?** Dominus then also
+5. **Agents carry on by themselves after sleep, lost internet or a restart?** Dominus then also
    starts when you log in.
-5. **Default folder** where a new agent starts when nothing names one.
-6. **GitHub, GitLab or both:** what Monitors read and your approvals go out to. The review checks
+6. **Default folder** where a new agent starts when nothing names one.
+7. **GitHub, GitLab or both:** what Monitors read and your approvals go out to. The review checks
    the `gh` or `glab` login only for what you pick, and Settings › GitHub and Settings › GitLab can
    change it later, or add a GitHub Enterprise or self-managed GitLab host.
-7. **Jira** for Tickets, optional: the site, email, token kind and token, checked with Jira before
+8. **Jira** for Tickets, optional: the site, email, token kind and token, checked with Jira before
    saving. Skip it and set it later in Settings › Jira. [Tokens](#tokens) lists the scopes.
 
 Your answers are kept:
@@ -393,11 +394,26 @@ context, with an agent beside them. It only ever reads.
 - Kubernetes history goes back as far as kubectl does: each container's newest log file, and the run
   before its last restart.
 
+### Chat
+
+Settings › General › Show agents as picks how the app shows each agent: as a **Chat**, or as its own
+**Terminal**. New installs start with Chat, and an update leaves yours as it is. Both show the same
+session, so you can switch at any time, and Terminal stays a tab beside Chat.
+
+- What you write is typed into the agent's own prompt, so skills and commands run as they do there.
+- Type `/` to search the skills and commands, the same list Claude Code has in that folder. Tab or Enter
+  picks one, and a hint shows what to write after it.
+- A permission prompt and a question show as a card with the agent's own choices.
+- A message sent while the agent works waits for its step to end. Esc stops the turn.
+- Text shows a message at a time, not word by word. A command that opens a menu, such as `/model`, needs
+  the Terminal tab.
+- For Antigravity agents `/` lists nothing.
+
 ### Dictation
 
 Off until you turn it on in Settings › Dictation and download the speech model there (490 MB, 670 MB on
-disk). Then a mic shows in the boxes where you start or message an agent. Click it or press
-Ctrl+Shift+Space to start, and again to stop. Nothing is sent until you send it.
+disk). Once it's installed, a mic shows in the boxes where you start or message an agent, the chat's
+included. Click it or press Ctrl+Shift+Space to start, and again to stop. Nothing is sent until you send it.
 
 - Speech is recognized on your computer by NVIDIA's Parakeet TDT 0.6B v3 (CC BY 4.0), through
   sherpa-onnx (Apache 2.0). Audio is never saved or sent anywhere, and works with no network.

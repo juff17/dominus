@@ -113,12 +113,13 @@ const ARGS: Record<string, (i: ToolInput, path: (p: unknown) => string) => unkno
   Monitor: i => i.description,
 }
 
-export function describeTool(tool: Pick<ToolCall, 'name' | 'input'> | null, cwd = ''): string {
-  if (!tool) return ''
+const ASK = 'AskUserQuestion'
+
+export function toolParts(tool: Pick<ToolCall, 'name' | 'input'>, cwd = ''): { name: string; arg: string } {
   const i = tool.input
-  if (tool.name === 'AskUserQuestion') {
+  if (tool.name === ASK) {
     const first: unknown = Array.isArray(i.questions) ? i.questions[0] : undefined
-    return `? ${firstLine(typeof first === 'object' && first !== null && 'question' in first ? first.question : undefined)}`
+    return { name: ASK, arg: firstLine(typeof first === 'object' && first !== null && 'question' in first ? first.question : undefined) }
   }
   const path = (p: unknown): string => {
     if (!p || typeof p !== 'string') return ''
@@ -127,7 +128,13 @@ export function describeTool(tool: Pick<ToolCall, 'name' | 'input'> | null, cwd 
   }
   const name = tool.name.startsWith('mcp__') ? `${tool.name.split('__').pop()} (MCP)` : tool.name
   const arg = Object.hasOwn(ARGS, tool.name) ? ARGS[tool.name](i, path) : ''
-  return arg ? `${name}(${short(firstLine(arg), ARG_MOST)})` : name
+  return { name, arg: arg ? short(firstLine(arg), ARG_MOST) : '' }
+}
+
+export function describeTool(tool: Pick<ToolCall, 'name' | 'input'> | null, cwd = ''): string {
+  if (!tool) return ''
+  const { name, arg } = toolParts(tool, cwd)
+  return name === ASK ? `? ${arg}` : arg ? `${name}(${arg})` : name
 }
 
 const NEEDS_YOU = new Set(['failed', 'manual', 'stuck', 'conflict', 'conflicts', 'error', 'crash', 'auth', 'setup', 'blocked'])
@@ -205,7 +212,7 @@ function waiting(session: Session, t: Transcript, subs: Subagent[], since: numbe
     const what = session.waitingFor ?? text.t('agents.cmd.inputNeeded')
     return { state: AgentState.Needs, need: Need.Input, via: '', cmd: text.t('agents.cmd.waiting', { what }), since }
   }
-  if (asked.tool.name === 'AskUserQuestion') return { state: AgentState.Needs, need: Need.Question, via: asked.via, cmd: describeTool(asked.tool), since }
+  if (asked.tool.name === ASK) return { state: AgentState.Needs, need: Need.Question, via: asked.via, cmd: describeTool(asked.tool), since }
   const cmd = text.t('agents.cmd.allow', { tool: describeTool(asked.tool, session.cwd) })
   return { state: AgentState.Needs, need: Need.Permission, via: asked.via, cmd, since }
 }

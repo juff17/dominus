@@ -1,0 +1,38 @@
+import * as z from 'zod'
+
+export const ItemKind = { You: 'you', Agent: 'agent', Tool: 'tool', Notice: 'notice' } as const
+export const ToolState = { Running: 'running', Done: 'done', Failed: 'failed' } as const
+
+const n = z.int().describe('Its place in the conversation, from 0. A tool call keeps its place when its result comes')
+const at = z.number()
+
+export const Question = z
+  .object({ question: z.string(), header: z.string(), isMany: z.boolean().describe('More than one option may be picked'), options: z.array(z.object({ label: z.string(), description: z.string() })) })
+  .meta({ id: 'ChatQuestion' })
+export type Question = z.output<typeof Question>
+
+export const ChatItem = z
+  .discriminatedUnion('kind', [
+    z.object({ kind: z.literal(ItemKind.You), n, at, text: z.string(), command: z.string().describe('The skill or command it ran, such as /dominus:check, or empty'), images: z.int() }),
+    z.object({ kind: z.literal(ItemKind.Agent), n, at, text: z.string().describe('Markdown') }),
+    z.object({
+      kind: z.literal(ItemKind.Tool),
+      n,
+      at,
+      id: z.string(),
+      name: z.string(),
+      what: z.string().describe('What it works on, on one line'),
+      input: z.string().describe('The whole command or prompt, where it has one'),
+      about: z.string().describe('What the agent says a command is for'),
+      state: z.enum(ToolState),
+      note: z.string().describe('How it went, in a few words'),
+      out: z.string().describe('Its output or patch, with the middle left out when it is long'),
+      add: z.int(),
+      del: z.int(),
+      questions: z.array(Question).describe('What AskUserQuestion asked'),
+      answers: z.array(z.string()).describe('The answer to each question, once given'),
+    }),
+    z.object({ kind: z.literal(ItemKind.Notice), n, at, text: z.string(), isBad: z.boolean() }),
+  ])
+  .meta({ id: 'ChatItem' })
+export type ChatItem = z.output<typeof ChatItem>

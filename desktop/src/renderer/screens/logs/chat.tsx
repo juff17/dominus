@@ -5,7 +5,7 @@ import { STATE, type Tone } from '../../states.ts'
 import { Dot } from '../../parts.tsx'
 import { ICON, Icon } from '../../icons.tsx'
 import { stopAgent } from '../../stopagent.ts'
-import { AgentTerminal } from '../session.tsx'
+import { AgentPane } from '../session.tsx'
 import type { Typer } from '../terminal.tsx'
 import { Button, IconButton } from '../../button.tsx'
 
@@ -187,7 +187,7 @@ export function LogsChat({ chat, isOpen, onToggle }: { chat: ChatHandle; isOpen:
   )
   return (
     <Drawer id="chat" name={chat.name} isOpen={isOpen} onToggle={onToggle} says={agent && !agent.isStopped ? agent.cmd : 'Ask about these logs'} dot={dotOf(agent)} actions={end}>
-      {agent && live && !isLeft && (isOpen || chat.queued.size > 0 || isKept) && <AgentTerminal key={agent.id} a={agent} isShown={isOpen} onTyper={chat.onTyper} onLeft={() => setLeftFor(agent.id)} />}
+      {agent && live && !isLeft && (isOpen || chat.queued.size > 0 || isKept) && <AgentPane key={agent.id} a={agent} isShown={isOpen} onTyper={chat.onTyper} onLeft={() => setLeftFor(agent.id)} />}
       {live && isOpen && !isLeft ? null : (
         <div class="log-chat-empty">
           {isLeft ? (
@@ -229,7 +229,7 @@ function WatcherBody({ agent, missing }: { agent: Agent | undefined; missing: st
         </Button>
       </div>
     )
-  return <AgentTerminal key={agent.id} a={agent} />
+  return <AgentPane key={agent.id} a={agent} />
 }
 
 export function watcherChat(agent: Agent | undefined, missing = 'This agent has ended') {

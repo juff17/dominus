@@ -76,6 +76,12 @@ const session = tab => async t => {
   await t.page.getByRole('tab', { name: tab }).click()
 }
 
+const chat = async t => {
+  await t.d.call('PATCH', '/v1/settings', { 'general.agentView': 'chat' })
+  await session('Chat')(t)
+  await t.page.getByTestId('chat').getByRole('region', { name: 'Permission' }).or(t.page.getByTestId('chat').getByText('only its terminal can show')).waitFor()
+}
+
 const monitorTab = name => async t => {
   await t.nav('monitors')
   await t.view(name).click()
@@ -130,6 +136,19 @@ export const FEATURES = [
       { does: 'Reopen a past agent', file: 'desktop/tests/tasks.test.mjs', test: 'reopen a past agent: find it in Past, read what it did, and carry on with it' },
     ],
     views: { session: session('Terminal'), 'session-changes': session(/^Changes/) },
+  },
+  {
+    id: 'chat',
+    does: 'An agent’s session as a chat, in place of its terminal when Settings › General › Show agents as is Chat: messages, tool calls, / for skills, permission prompts and questions. Also in Monitors, Logs, the Hub’s panel and pop-outs.',
+    code: ['desktop/src/renderer/screens/chat/', 'backend/services/chat/', 'backend/agents/screen.ts', 'backend/daemon/chat.ts'],
+    routes: ['/v1/agents/{agentId}/chat', '/v1/agents/{agentId}/chat/ask', '/v1/agents/{agentId}/commands'],
+    tests: ['desktop/tests/chat.test.mjs', 'tests/e2e/chat.test.mjs'],
+    tasks: [
+      { does: 'Find a skill', file: 'desktop/tests/chat.test.mjs', test: 'chat: / filters the skills as you type, Tab picks one, and its hint shows until you write' },
+      { does: 'Allow a command', file: 'desktop/tests/chat.test.mjs', test: 'chat: a permission prompt is answered from its card' },
+      { does: 'Answer a question', file: 'desktop/tests/chat.test.mjs', test: 'chat: questions one after the other, then the answers in the talk' },
+    ],
+    views: { chat },
   },
   {
     id: 'logs',

@@ -2,7 +2,7 @@ import { decodePart, parseJson } from '../../../backend/core/parse.ts'
 import { PAGES, PageId } from '../../../backend/settings/pages.ts'
 
 export const PopKind = { Agent: 'agent', Page: 'page' } as const
-export const PopTab = { Terminal: 'terminal', Shell: 'shell', Changes: 'changes', Diagrams: 'diagrams' } as const
+export const PopTab = { Chat: 'chat', Terminal: 'terminal', Shell: 'shell', Changes: 'changes', Diagrams: 'diagrams' } as const
 export type PopTab = (typeof PopTab)[keyof typeof PopTab]
 type PopPage = Exclude<PageId, typeof PageId.Automations>
 export type PopAddress = { kind: typeof PopKind.Agent; id: string; tab?: PopTab } | { kind: typeof PopKind.Page; page: PopPage }

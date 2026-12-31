@@ -61,10 +61,10 @@ const textBlocks = (content: unknown[]): string[] =>
 const HTML: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', '#39': "'" }
 const unescapeHtml = (s: string): string => s.replace(/&(lt|gt|amp|quot|#39);/g, (_, n: string) => HTML[n])
 
-function typed(content: unknown): string | null {
+export function typedText(content: unknown): string | null {
   if (Array.isArray(content)) {
     for (const text of textBlocks(content)) {
-      const said = typed(text)
+      const said = typedText(text)
       if (said !== null) return said
     }
     return null
@@ -234,7 +234,7 @@ function addUser(t: Transcript, content: unknown, at: number): void {
     for (const b of results) addToolResult(t, b, at)
     if (results.length) return
   }
-  const prompt = typed(content)
+  const prompt = typedText(content)
   if (prompt !== null) {
     t.prompt = { text: prompt, at }
     t.startPrompt ??= t.prompt

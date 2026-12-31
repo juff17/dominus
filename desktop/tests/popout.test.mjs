@@ -163,7 +163,7 @@ test('a page in its own window leaves a terminal where it is until you ask for i
 test('Ctrl+click and middle-click open a window, and the main window stays where it is', async () => {
   await t.nav('board')
   await main.locator('main[aria-label=Board] [data-agent=s-done]').first().click({ button: 'middle' })
-  await popAt('agent/s-done/terminal')
+  await popAt('agent/s-done')
   await main.locator('nav[aria-label=Dominus] [data-screen=todo]').click({ modifiers: ['Control'] })
   const todo = await popAt('page/todo')
   await todo.getByRole('main', { name: 'Todo' }).waitFor()
@@ -190,7 +190,7 @@ test('the windows menu lists every pop-out and closes them all', async () => {
   await popButton(main, 'Board').click()
   await popAt('page/board')
   await main.locator('main[aria-label=Board] [data-agent=s-perm]').first().click({ modifiers: ['Control'] })
-  await popAt('agent/s-perm/terminal')
+  await popAt('agent/s-perm')
   await main.getByRole('button', { name: '2 open windows' }).click()
   const menu = main.getByRole('menu', { name: 'Open windows' })
   await menu.getByRole('menuitem', { name: /flaky-test.*Terminal · needs you/ }).waitFor()

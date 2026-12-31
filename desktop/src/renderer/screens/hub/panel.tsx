@@ -1,6 +1,7 @@
 import { Component, type ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { PopTab } from '../../../main/popaddress.ts'
+import { mainTab, useAgentView } from '../../agentpane.ts'
 import { type Agent, D, Screen, go, openAgent, useApi, useLive } from '../../api.ts'
 import { CloseButton, Tabs } from '../../parts.tsx'
 import { Tone } from '../../states.ts'
@@ -13,7 +14,7 @@ import { LogsTab } from '../logs/tabs.tsx'
 import { One, watcherAgent } from '../logs/watchers.tsx'
 import type { Running } from '../running-model.ts'
 import { MonitorPane } from '../running.tsx'
-import { AgentTerminal, useChangesPane } from '../session.tsx'
+import { AgentPane, useChangesPane } from '../session.tsx'
 import { epicColors } from '../epic-colors.ts'
 import { TicketSheet } from '../ticket-sheet.tsx'
 import { type View as TicketView, columnName } from '../tickets.tsx'
@@ -91,8 +92,9 @@ function Settled({ close }: { close: () => void }) {
 }
 
 function AgentPeek({ a, close }: { a: Agent; close: () => void }) {
-  const [tab, setTab] = useState<PopTab>(PopTab.Terminal)
-  const isChanges = tab === PopTab.Changes
+  const main = mainTab(useAgentView())
+  const [isChanges, setChanges] = useState(false)
+  const tab = isChanges ? PopTab.Changes : main
   const { changes, pane, onTyper } = useChangesPane(a, isChanges)
   return (
     <Shell title={a.title} close={close} open={() => void openAgent(a, tab)} openName="Go to session">
@@ -101,12 +103,12 @@ function AgentPeek({ a, close }: { a: Agent; close: () => void }) {
           label="Session views"
           at={tab}
           tabs={[
-            { id: PopTab.Terminal, name: 'Terminal' },
+            { id: main, name: main === PopTab.Chat ? 'Chat' : 'Terminal' },
             { id: PopTab.Changes, name: 'Changes', count: changes.data?.files.length },
           ]}
-          onPick={setTab}
+          onPick={t => setChanges(t === PopTab.Changes)}
         />
-        <AgentTerminal a={a} isShown={!isChanges} onTyper={onTyper} />
+        <AgentPane a={a} isShown={!isChanges} onTyper={onTyper} />
         {pane}
       </div>
     </Shell>

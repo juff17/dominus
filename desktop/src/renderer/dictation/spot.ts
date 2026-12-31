@@ -24,7 +24,7 @@ export function writeAt(value: string, spot: Spot, heard: string, max = Infinity
 }
 
 export function caretAfter(caret: number, was: Spot, now: Spot): number {
-  if (caret < was.start) return caret
+  if (caret < was.start || (caret === was.start && was.text)) return caret
   const end = was.start + was.text.length
   return caret <= end ? now.start + now.text.length : caret + now.text.length - was.text.length
 }
