@@ -73,7 +73,7 @@ const following = followState<Snapshot>({
   onState: (snap, stale) => {
     readAgain(isOlderShown ? 'all' : stale)
     isOlderShown = false
-    show(snap)
+    if (snap !== live.snapshot || !live.isUp) show(snap)
   },
   onMismatch: ({ seq, parts }) => D().state.differed(seq, parts),
 })
@@ -236,6 +236,14 @@ function again(isStale: (r: OnScreen) => boolean): void {
   for (const r of [...onScreen]) if (isStale(r)) r.again()
 }
 const readAgain = (stale: Stale): void => again(r => stale === 'all' || stale.some(read => covers(read, r.path)))
+export function useReadAgain(path: string | null, read: () => void): void {
+  useSync(() => {
+    if (!path) return null
+    const mine: OnScreen = { path, again: read }
+    onScreen.add(mine)
+    return () => void onScreen.delete(mine)
+  }, [path])
+}
 
 export type Failure = { path: string; message: string }
 const failures = new Map<symbol, Failure>()
@@ -288,12 +296,7 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): Read<T> & 
       setFailure(owner, { path: path.split('?')[0] ?? path, message })
     })
   }
-  useSync(() => {
-    if (!path) return null
-    const mine: OnScreen = { path, again: read }
-    onScreen.add(mine)
-    return () => void onScreen.delete(mine)
-  }, [path])
+  useReadAgain(path, read)
   useEffect(() => {
     if (path) read()
     else setFailure(owner, null)

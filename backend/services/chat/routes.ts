@@ -6,9 +6,11 @@ import { imagesLine, renumber } from '../../core/images.ts'
 import { t } from '../../core/text.ts'
 import { type Ask, CHAT_API, type CommandList } from './api.ts'
 import { askClaude, commandLists } from './commands.ts'
-import { type ToolItem, chatPage, feedOf, runningTools } from './feed.ts'
+import { openFeeds } from './feed.ts'
 import { type Chat, type Done, type Given, chatHands } from './hands.ts'
+import type { ToolItem } from './hear.ts'
 import type { Question } from './items.ts'
+import { openChats } from './open-chats.ts'
 import { agentClients } from '../../agents/clients.ts'
 import type { Context } from '../../server/context.ts'
 import { conflict, invalid, notFound } from '../../server/http.ts'
@@ -61,6 +63,9 @@ function chatWorld(ctx: Context): ChatWorld {
 }
 
 export function chatRoutes(ctx: Context, { chat, lists }: ChatWorld = chatWorld(ctx)): Part {
+  const tell = (id: string) => ctx.outdated('chat', id)
+  const feeds = openFeeds({ settled: tell })
+  const watched = openChats(tell)
   const need = (id: string): Agent => {
     const a = ctx.agent(id)
     if (!a) throw notFound(t('desktop.api.agentGone'))
@@ -89,14 +94,18 @@ export function chatRoutes(ctx: Context, { chat, lists }: ChatWorld = chatWorld(
   const askFor = async (a: Agent): Promise<Ask | null> => {
     if (a.stopped || a.state !== AgentState.Needs) return null
     try {
-      return askOf(a, await chat.screen(a), runningTools(feedOf(a)))
+      return askOf(a, await chat.screen(a), await feeds.running(a))
     } catch (err) {
       warnOnce(ctx.log, 'agent screen unreadable', err, { id: a.id })
       return { kind: 'terminal' }
     }
   }
   const routes = [
-    serve('GET /v1/agents/{agentId}/chat', ({ params, query, answer }) => answer(200, chatPage(need(params.agentId), query))),
+    serve('GET /v1/agents/{agentId}/chat', async ({ params, query, answer }) => {
+      const a = need(params.agentId)
+      const isWatched = watched.asked(a.id, feeds.pathOf(a))
+      return answer(200, { ...(await feeds.page(a, query)), isWatched })
+    }),
 
     serve('POST /v1/agents/{agentId}/chat', async ({ params, body, answer }) => {
       const a = live(params.agentId)
@@ -124,7 +133,7 @@ export function chatRoutes(ctx: Context, { chat, lists }: ChatWorld = chatWorld(
     serve('POST /v1/agents/{agentId}/chat/answers', async ({ params, body, answer }) => {
       const a = live(params.agentId)
       const only = body.id.startsWith(SHOWN) ? onlyShown(await chat.screen(a)) : null
-      const questions = only ? (only.id === body.id ? [only.question] : []) : (runningTools(feedOf(a)).find(i => i.id === body.id)?.questions ?? [])
+      const questions = only ? (only.id === body.id ? [only.question] : []) : ((await feeds.running(a)).find(i => i.id === body.id)?.questions ?? [])
       if (a.state !== AgentState.Needs || !questions.length) throw conflict('not-waiting', t('chat.questionGone'))
       const isComplete = questions.length === body.answers.length && questions.every((q, i) => isAnswer(q, body.answers[i]))
       if (!isComplete) throw invalid('answers', t('chat.answerAll'))

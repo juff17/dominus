@@ -9,7 +9,7 @@ import { disarm, monitorsDir } from './attach.ts'
 import { handoffsFile, readHandoffs, recordHandoff } from './handoff.ts'
 import { handoffPart } from '../../core/prompts/monitor.ts'
 import { typedPart } from '../../settings/prompts.ts'
-import { readTurns } from '../../agents/turns.ts'
+import { typedTurns } from '../../agents/turns.ts'
 import { autoWatcher } from './autowatch.ts'
 import { followedShas, savedBase } from './follows.ts'
 import { isHiddenRole } from '../../agents/roles.ts'
@@ -38,12 +38,12 @@ export function openMonitors(ctx: Context, deps: CleanupDeps): Partial<Module> &
   const projects = join(CLAUDE_DIR, 'projects')
   const log = logger('monitors')
   const { start } = agentClients(log)
-  const authorLinesOf = (url: string, openedBy?: string): string => {
+  const authorLinesOf = async (url: string, openedBy?: string): Promise<string> => {
     const a = authorOf(url, ctx.agents(), prs.listedPrsOf, openedBy)
     const handoffs = readHandoffs(url, handoffsFile(), log)
     if (!a) return handoffPart(handoffs, [])
     const transcript = findTranscript(projects, { sessionId: a.id, cwd: a.cwd, coder: a.coder })
-    const said = transcript ? readTurns(transcript, a.cwd, a.coder).flatMap(turn => (turn.role === 'user' ? [typedPart(turn.text)] : [])) : []
+    const said = transcript ? (await typedTurns(transcript, a.cwd, a.coder)).map(typedPart) : []
     return [authorLine(a, transcript), handoffPart(handoffs, said)].filter(Boolean).join('\n')
   }
   const m = monitors(monitorsWorld(start), () => ctx.agents(), readProposals, authorLinesOf)

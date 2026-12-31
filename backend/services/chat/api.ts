@@ -41,7 +41,7 @@ const params = { agentId: 'The agent’s session id' }
 export const CHAT_API = {
   'GET /v1/agents/{agentId}/chat': {
     id: 'getChat', scope: 'read', tag, params,
-    dependsOn: [],
+    dependsOn: ['chat/{agentId}'],
     summary: 'The conversation with its tool calls, and what changed in it since',
     query: z.object({
       since: z.string().optional().describe('The version of the page before. Only what changed since is sent, unless isWhole says otherwise'),
@@ -59,6 +59,7 @@ export const CHAT_API = {
           queued: z.array(z.string()).describe('Messages that wait for the agent’s step to end'),
           problem: z.string().describe('Why the conversation can’t be read, or empty'),
           mode: z.string().describe('The permission mode, such as auto, or empty when unknown'),
+          isWatched: z.boolean().describe('For the next 15 seconds, GET /v1/events names this read as out of date whenever the conversation changes. Asking again starts them over. When false, only asking tells'),
         }),
       },
     },

@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { monitorKind } from '../../agents/classify.ts'
 import type { Past } from '../../agents/history.ts'
-import { transcriptReader } from '../../agents/tail.ts'
+import { readWhole } from '../../agents/tail.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { CLAUDE_DIR } from '../../core/paths.ts'
 import { withOpened } from '../../clients/forge/agent-prs.ts'
@@ -28,22 +28,27 @@ export type SessionLinkNeeds = {
   projects?: string
 }
 
-export type PastLinkReader = { of: (p: Past) => SessionLinks; version: () => unknown }
+export type PastLinkReader = { of: (p: Past) => Promise<SessionLinks>; version: () => unknown }
 
-export type OpenSessionLinks = PastLinkReader & { ofAgent: (id: string) => SessionLinks; carry: (p: Past) => void; step: () => Promise<void> }
+export type OpenSessionLinks = PastLinkReader & { ofAgent: (id: string) => SessionLinks; carry: (p: Past) => Promise<void>; step: () => Promise<void> }
 
 export function openSessionLinks(ctx: Pick<Context, 'state' | 'publish'>, src: SessionLinkNeeds): Partial<Module> & OpenSessionLinks {
   const log = logger('dominusd')
   const store = sessionLinkStore({ file: join(monitorsDir(), 'session-links.json'), call: forgeCall(), log, now: Date.now })
   const projects = src.projects ?? join(CLAUDE_DIR, 'projects')
-  const recovered = new Set<string>()
+  const recovered = new Map<string, Promise<void>>()
 
-  function recover(p: Past): void {
-    if (recovered.has(p.id) || store.of(p.id)) return
-    recovered.add(p.id)
+  function recovery(p: Past): Promise<void> {
+    if (store.of(p.id)) return Promise.resolve()
+    const under = recovered.get(p.id) ?? recover(p)
+    recovered.set(p.id, under)
+    return under
+  }
+
+  async function recover(p: Past): Promise<void> {
     const started = performance.now()
     try {
-      const { monitors } = transcriptReader(projects).read({ sessionId: p.id, cwd: p.cwd, coder: p.coder })
+      const { monitors } = await readWhole(projects, { sessionId: p.id, cwd: p.cwd, coder: p.coder })
       const found = Object.values(monitors).map(m => ({ description: m.description, kind: monitorKind(m.command), command: m.command, startedAt: m.at }))
       if (store.add(new Map([[p.id, monitorLinks(found, p.prompt)]]))) log.info('session links recovered', { id: p.id, monitors: found.length, ms: Math.round(performance.now() - started) })
     } catch (err) {
@@ -51,8 +56,8 @@ export function openSessionLinks(ctx: Pick<Context, 'state' | 'publish'>, src: S
     }
   }
 
-  const of = (p: Past): SessionLinks => {
-    recover(p)
+  const of = async (p: Past): Promise<SessionLinks> => {
+    await recovery(p)
     return sessionLinksOf(p, {
       kept: store.of(p.id) ?? NO_LINKS,
       openPrsOf: urls => withOpened(src.prsOf(p), urls, src.hosts()),
@@ -81,9 +86,9 @@ export function openSessionLinks(ctx: Pick<Context, 'state' | 'publish'>, src: S
     ofAgent: id => withApproved(store.of(id) ?? NO_LINKS, src.approved.linkedTo(id)),
     step,
     version: () => [store.version(), src.approved.version(), src.links(), src.hosts().flatMap(h => h.prs.map(p => [p.url, p.head, p.title]))],
-    carry: p => {
+    carry: async p => {
       try {
-        store.add(new Map([[p.id, of(p)]]))
+        store.add(new Map([[p.id, await of(p)]]))
       } catch (err) {
         log.error('session links not carried', { id: p.id, err: errorMessage(err) })
       }

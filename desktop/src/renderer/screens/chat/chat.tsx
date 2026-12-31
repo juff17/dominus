@@ -43,11 +43,11 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
     reload()
     setTimeout(reload, SAME_TURN_MS)
   }
-  const older = () => {
-    const el = flow.current
-    if (el) below.current = el.scrollHeight - el.scrollTop
-    void chat.older()
-  }
+  const older = () =>
+    void chat.older(() => {
+      const el = flow.current
+      if (el) below.current = el.scrollHeight - el.scrollTop
+    })
   const placeholder = ask?.kind === 'permission' ? 'Say what to do instead, which denies it' : ask?.kind === 'question' ? 'Say something else, which skips the question' : ''
   return (
     <div class="chat" hidden={!isShown} data-testid="chat">

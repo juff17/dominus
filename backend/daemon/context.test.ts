@@ -20,6 +20,7 @@ const { joined, resource } = await import('../server/module.ts')
 
 const READS: Api = {
   'GET /v1/todos': { id: 'listTodos', scope: 'read', tag: 'Todos', summary: 'All', replies: {}, dependsOn: ['todos'] },
+  'GET /v1/agents/{agentId}/chat': { id: 'getChat', scope: 'read', tag: 'Chat', summary: 'The chat', replies: {}, dependsOn: ['chat/{agentId}'] },
   'GET /v1/hub': { id: 'getHub', scope: 'read', tag: 'Hub', summary: 'The Hub', replies: {}, dependsOn: ['hub'] },
 }
 type World = { agents?: object[]; sendsChanges?: boolean }
@@ -58,6 +59,19 @@ test('a second window joins at the number the first one is at, and both hear the
   assert.deepEqual(one.map(h => h.data.seq), [1, 2])
   assert.deepEqual(two.map(h => [h.event, h.data.seq]), [['snapshot', 2]])
   assert.equal(hub.whole().seq, 2)
+})
+
+test('a read said to be out of date is named at once with the next number, and nothing else is looked at', () => {
+  let looks = 0
+  const hub = hubWith([{ resources: [resource('hub', () => ++looks)] }])
+  const heard = listen(hub)
+  const older = listen(hub, false)
+  const before = looks
+  const { run, seq } = heard.at(-1)!.data
+  hub.outdated('chat', 'a b')
+  assert.deepEqual(heard.at(-1), { event: 'changes', data: { run, seq: seq + 1, lists: {}, rest: {}, reads: ['/v1/agents/a%20b/chat'] } })
+  assert.deepEqual([looks, older.length], [before, 1], 'an app from before the numbers asks by itself')
+  assert.equal(hub.whole().seq, heard.at(-1)!.data.seq, 'the next number goes on from there')
 })
 
 test('with changes switched off, each message is the whole state with its number and the reads that are out of date', () => {

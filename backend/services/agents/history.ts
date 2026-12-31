@@ -23,7 +23,7 @@ export type ReopenWorld = {
   claudeDir: string
   log: Pick<Logger, 'info' | 'warn' | 'error'>
   fetchFirst?: () => boolean
-  onReopen?: (p: Past) => void
+  onReopen?: (p: Past) => Promise<void>
   values?: () => Readonly<Record<string, unknown>>
 }
 
@@ -89,7 +89,7 @@ export async function reopen(w: ReopenWorld, p: Past, where: Where): Promise<Res
     }
     cwd = made.path
   }
-  w.onReopen?.(p)
+  await w.onReopen?.(p)
   const spec = reopenSpec(p, cwd, values, ticketOf(w, p))
   return startReopened(w, p, where, launch(spec), cwd)
 }

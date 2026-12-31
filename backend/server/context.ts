@@ -19,6 +19,7 @@ export type Context = {
   act: (asked: { isWaiting: boolean }, name: string, fields: Record<string, unknown>, work: () => Promise<ActionResult>) => Promise<Reply>
   tell: Tell
   changed: (topic: Topic, id?: string) => void
+  outdated: (topic: Topic, id: string) => void
 }
 
 export const actionBody = (r: Result): ActionResult => ({ isOk: r.isOk, tone: r.tone, message: r.message })

@@ -64,6 +64,7 @@ function listAfter(l: ListName, was: readonly object[], c: ListChange): readonly
 }
 
 export function applied<S extends State>(state: S, change: StateChange): S | null {
+  if (!Object.keys(change.lists).length && !Object.keys(change.rest).length) return state
   const next: Record<string, unknown> = { ...state, ...change.rest }
   for (const [name, c] of Object.entries(change.lists)) {
     if (!isList(name)) return null

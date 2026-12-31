@@ -46,7 +46,7 @@ export type ChatWorld = {
   agents: () => readonly Agent[] | null
   start: (env: string, again: () => Promise<Started>) => Promise<Started>
   restart: (a: Agent) => Promise<Started>
-  turnsOf: (a: Agent) => readonly Turn[]
+  turnsOf: (a: Agent) => Promise<readonly Turn[]>
   now: () => number
   log: Logger
   dir?: string
@@ -229,12 +229,13 @@ export function chatService(w: ChatWorld) {
     return turns.slice(asked + 1, next < 0 ? undefined : next).findLast(t => t.role === TurnRole.Assistant)?.text ?? null
   }
 
-  function settle(): void {
+  async function settle(): Promise<void> {
     for (const c of comments.all().filter(x => x.state === CommentState.Waiting)) {
       const a = agentOf(chats.get(c.chatId))
       if (!a || a.stopped || a.state === AgentState.Working || a.state === AgentState.Needs) continue
       const asked = c.thread.at(-1)?.at ?? c.at
-      const said = lastWords(c, w.turnsOf(a).filter(t => t.at >= asked - 2000))
+      // ast-grep-ignore: await-in-loop
+      const said = lastWords(c, (await w.turnsOf(a)).filter(t => t.at >= asked - 2000))
       if (!said || comments.get(c.id)?.state !== CommentState.Waiting) continue
       w.log.info('comment answered from the chat', { id: c.id })
       answer(askedAs(c), cut(said, FALLBACK_MOST), SaidVia.Chat)

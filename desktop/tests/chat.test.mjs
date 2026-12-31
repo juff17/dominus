@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
-import { rmSync } from 'node:fs'
+import { appendFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { CHOICES, QUESTIONS, chatIn, parserTalk, reply, said, uses } from '../../tests/e2e/chat-world.mjs'
+import { CHOICES, QUESTIONS, chatIn, linesOf, parserTalk, reply, said, transcriptIn, uses } from '../../tests/e2e/chat-world.mjs'
 import { changedRepo } from './changed-repo.mjs'
 import { launch, until } from './harness.mjs'
 
@@ -15,6 +15,9 @@ const open = async id => {
   await chat().waitFor()
 }
 
+const talkOf = n => Array.from({ length: n }, (_, i) => [said(`Question ${i}`), reply(`Answer ${i}`)]).flat()
+const placeOf = async at => Math.round((await at.boundingBox()).y)
+
 before(async () => {
   t = await launch({
     prepare: w => {
@@ -23,6 +26,7 @@ before(async () => {
       changedRepo(join(w.root, 'projects', 'api'))
       chatIn(w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: [...parserTalk, reply('Checking the callers.'), uses('p5', 'Read', { file_path: 'src/import.js' })] })
       chatIn(w, { id: 's-perm', job: 'job-perm', folder: 'api', status: 'waiting', entries: [said('Find the flaky test'), uses('b1', 'Bash', { command: 'npm test -- checkout' })], permission: { id: 'b1', command: 'npm test -- checkout', choices: CHOICES } })
+      writeFileSync(transcriptIn(w, 's-past', 'api'), linesOf(talkOf(300)))
       chatIn(w, { id: 's-done', job: 'job-done', folder: 'api', status: 'waiting', entries: [said('Fix it'), uses('ask', 'AskUserQuestion', { questions: QUESTIONS })], asked: 'ask', questions: QUESTIONS })
     },
   })
@@ -52,6 +56,75 @@ test('chat: a / list Claude Code couldn’t give is asked for again the next tim
   await box().fill('/')
   await options().filter({ hasText: '/resume' }).first().waitFor()
   await box().fill('')
+})
+
+test('chat: each new line shows soon after it is written, long before the app would ask by itself', async () => {
+  await open('s-work')
+  await chat().getByText('Checking the callers.').waitFor()
+  await t.settled()
+  const from = performance.now()
+  for (let i = 0; i < 8; i++) {
+    appendFileSync(transcriptIn(t.w, 's-work', 'web'), linesOf([reply(`Caller ${i} is fine.`)]))
+    // ast-grep-ignore: await-in-loop
+    await chat().getByText(`Caller ${i} is fine.`).waitFor()
+  }
+  const ms = performance.now() - from
+  assert.ok(ms < 4000, `8 lines, each written once the one before showed, took ${Math.round(ms)} ms. An app that only asks once a second takes 8000`)
+})
+
+const holdOlder = () =>
+  t.app.evaluate(({ ipcMain }) => {
+    const real = ipcMain._invokeHandlers.get('api:call')
+    const released = new Promise(done => (globalThis.letOlderCome = done))
+    ipcMain._invokeHandlers.set('api:call', async (e, method, path, ...rest) => {
+      if (path.includes('/chat?before=')) {
+        await released
+        ipcMain._invokeHandlers.set('api:call', real)
+      }
+      return real(e, method, path, ...rest)
+    })
+  })
+
+test('chat: Show older keeps your place, also when a new line comes meanwhile', async () => {
+  chatIn(t.w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: talkOf(150) })
+  await open('s-work')
+  const top = chat().getByText('Answer 110', { exact: true })
+  await top.waitFor()
+  await chat().getByRole('log', { name: 'Chat' }).evaluate(el => el.scrollTo(0, 0))
+  const first = chat().getByText('Question 110', { exact: true })
+  const before = await placeOf(first)
+  await holdOlder()
+  await chat().getByRole('button', { name: 'Show older' }).click()
+  appendFileSync(transcriptIn(t.w, 's-work', 'web'), linesOf([reply('A new one below.')]))
+  await chat().getByText('A new one below.').waitFor({ state: 'attached' })
+  await t.app.evaluate(() => globalThis.letOlderCome())
+  await chat().getByText('Question 70', { exact: true }).waitFor({ state: 'attached' })
+  assert.ok(Math.abs((await placeOf(first)) - before) <= 40, 'the message you were at is still there')
+})
+
+test('a past chat: Show older adds the older messages and leaves the ones on screen as they are', async () => {
+  await t.nav('session')
+  const past = t.page.locator('[data-past=s-past]')
+  const head = t.page.locator('[data-group=past] .side-group-head')
+  if ((await head.getAttribute('aria-expanded')) !== 'true') await head.click()
+  await past.click()
+  const log = t.page.getByRole('log', { name: 'Transcript, read-only' })
+  await log.getByText('Answer 299', { exact: true }).waitFor()
+  const first = log.getByText('Question 200', { exact: true })
+  await log.locator('.transcript-body').evaluate(el => {
+    el.scrollTo(0, 0)
+    globalThis.redrawn = 0
+    new MutationObserver(list => (globalThis.redrawn += list.reduce((n, m) => n + [...m.removedNodes].filter(x => x.classList?.contains('turn')).length, 0))).observe(el, { childList: true })
+  })
+  const before = await placeOf(first)
+  await log.getByRole('button', { name: 'Show older' }).click()
+  await log.getByText('Question 100', { exact: true }).waitFor({ state: 'attached' })
+  assert.equal(await t.page.evaluate(() => globalThis.redrawn), 0, 'no message that was there is drawn again')
+  assert.ok(Math.abs((await placeOf(first)) - before) <= 40, 'the message you were at is still there')
+  await log.getByRole('button', { name: 'Show older' }).click()
+  await log.getByText('Question 0', { exact: true }).waitFor({ state: 'attached' })
+  assert.equal(await log.getByRole('button', { name: 'Show older' }).count(), 0)
+  assert.equal(await log.getByText(/^Question \d+$/).count(), 300)
 })
 
 test('the ring turns while an agent works, and holds still on a count and with reduced motion', async () => {

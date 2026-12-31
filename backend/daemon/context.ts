@@ -69,11 +69,14 @@ export function createHub({ log, apis, modules, snapshot: build, sendsChanges }:
     return { shot: last, message: { run, seq: last.seq, lists: change?.lists ?? {}, rest: change?.rest ?? {}, reads } }
   }
 
+  const tellNew = (shot: Shot, message: ChangeMessage) => {
+    if (!streams.size) return
+    const [event, data] = sendsChanges() ? ['changes', message] : ['snapshot', { ...shot.state, run, seq: shot.seq, reads: message.reads }]
+    for (const s of streams) s.send(event as string, data)
+  }
+
   const tell = (shot: Shot, message: ChangeMessage) => {
-    if (streams.size) {
-      const [event, data] = sendsChanges() ? ['changes', message] : ['snapshot', { ...shot.state, run, seq: shot.seq, reads: message.reads }]
-      for (const s of streams) s.send(event as string, data)
-    }
+    tellNew(shot, message)
     if (old.size) {
       const data = { ...shot.state, revs: revs() }
       for (const s of old) s.send('snapshot', data)
@@ -149,6 +152,12 @@ export function createHub({ log, apis, modules, snapshot: build, sendsChanges }:
     },
     publish,
     changed: stale.touch,
+    outdated: (topic, id) => {
+      const reads = stale.readsOf(topic, id)
+      if (!last || !reads.length) return
+      last = { ...last, seq: last.seq + 1 }
+      tellNew(last, { run, seq: last.seq, lists: {}, rest: {}, reads })
+    },
     subscribe: (s, { takesChanges } = { takesChanges: false }) => {
       const group = takesChanges ? streams : old
       try {

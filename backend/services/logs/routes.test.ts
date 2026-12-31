@@ -46,7 +46,7 @@ async function setup() {
     codeOf: () => null,
   } as unknown as LogHub
   const agents = () => [WATCHER, CHATTER]
-  const chats = chatService({ hub, agents, start: async () => ({ isOk: true, message: '', jobId: 'job-chat' }), restart: async () => ({ isOk: true, message: '' }), turnsOf: () => [], now: Date.now, log, dir })
+  const chats = chatService({ hub, agents, start: async () => ({ isOk: true, message: '', jobId: 'job-chat' }), restart: async () => ({ isOk: true, message: '' }), turnsOf: async () => [], now: Date.now, log, dir })
   const reports = reportBook({ now: Date.now, log, dir, note: () => 'n1', editNote: () => true, dropNote: () => {} })
   const started = async () => ({ isOk: true, message: '', jobId: 'job-watch' })
   const watchers = watcherService({

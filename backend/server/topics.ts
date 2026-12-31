@@ -3,6 +3,7 @@ const TOPICS = [
   'approvals',
   'automations',
   'board',
+  'chat',
   'diagrams',
   'dictation',
   'drafts',

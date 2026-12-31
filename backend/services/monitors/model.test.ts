@@ -202,7 +202,7 @@ test('a PR monitor is told the session that opened its PR on the line after the 
   try {
     const { w, calls } = world(dir)
     const asked: string[] = []
-    const m = monitors(w, () => [], () => [], url => (asked.push(url), 'Opened by: session "Fix" (s1), transcript /t/s1.jsonl.'))
+    const m = monitors(w, () => [], () => [], async url => (asked.push(url), 'Opened by: session "Fix" (s1), transcript /t/s1.jsonl.'))
     m.data.checkouts = new Map([['github.com/jd/gizmo', '/p/gizmo']])
     await m.startPrs([PR], OPTIONS)
     const argv = calls.find(c => c[0] === 'spawn')?.[2] as string[]
@@ -783,7 +783,7 @@ test('a PR just opened gets its monitor at once, with no read, and the reads tha
     const { w, calls } = autoWorld(dir, [PR])
     const fetch = w.forge.fetch
     w.forge = { fetch: async (...a) => (calls.push(['fetch']), fetch(...a)) }
-    const m = monitors(w, () => [], () => [], (_, openedBy) => `Opened by: ${openedBy}.`)
+    const m = monitors(w, () => [], () => [], async (_, openedBy) => `Opened by: ${openedBy}.`)
     await Promise.all([m.startOpened(OPENED), m.startOpened(OPENED)])
     assert.deepEqual(spawnedFor(calls), [PR.url])
     assert.match((calls.find(c => c[0] === 'spawn')![2] as string[]).at(-1)!, /^Opened by: writer\.$/m)
