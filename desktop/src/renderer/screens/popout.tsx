@@ -71,7 +71,7 @@ export function PopSession({ id, first }: { id: string; first?: PopTab }) {
   const shown = live ?? (tab === PopTab.Shell ? last.current : null)
   const known = live ?? last.current
   const title = known?.title ?? 'Session'
-  const look = known ? lookOf(known) : null
+  const look = live ? lookOf(live) : known ? STATE.ended : null
   useTitle(`${title} · ${TAB_NAME[tab]}`)
   const onTab = (next: PopTab) => {
     claimTab(id, next)

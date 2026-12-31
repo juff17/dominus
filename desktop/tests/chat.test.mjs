@@ -52,6 +52,17 @@ test('chat: a / list Claude Code couldn’t give is asked for again the next tim
   await box().fill('')
 })
 
+test('the ring turns while an agent works, and holds still on a count and with reduced motion', async () => {
+  const turning = at => at.locator('.glyph').first().evaluate(n => getComputedStyle(n).animationName)
+  await open('s-work')
+  assert.equal(await turning(chat().getByRole('status').filter({ hasText: 'Working' })), 'spin')
+  await t.page.emulateMedia({ reducedMotion: 'reduce' })
+  assert.equal(await turning(chat().getByRole('status').filter({ hasText: 'Working' })), 'none')
+  await t.page.emulateMedia({ reducedMotion: 'no-preference' })
+  await t.nav('board')
+  assert.equal(await turning(t.page.getByRole('button', { name: /^\d+ working$/ })), 'none')
+})
+
 test('chat: / filters the skills as you type, Tab picks one, and its hint shows until you write', async () => {
   await open('s-work')
   const options = () => chat().getByRole('option')
