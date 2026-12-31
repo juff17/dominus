@@ -5,4 +5,4 @@ import { environmentRoutes, sweepTestRuns } from './environment-routes.ts'
 import { loginRoutes, openLogins } from './login-routes.ts'
 import { settingsRoutes } from './routes.ts'
 
-export const openSettings = (ctx: Context, hosts: () => readonly HostResult[]): Module => joined(settingsRoutes(ctx), environmentRoutes(ctx), sweepTestRuns(ctx), loginRoutes(ctx, openLogins(ctx), hosts))
+export const openSettingsModule = (ctx: Context, hosts: () => readonly HostResult[]): Module => joined(settingsRoutes(ctx), environmentRoutes(ctx), sweepTestRuns(ctx), loginRoutes(ctx, openLogins(ctx), hosts))

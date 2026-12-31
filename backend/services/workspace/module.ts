@@ -11,7 +11,7 @@ import { todoRoutes } from './todos/routes.ts'
 type Needs = { past: Pick<History, 'find' | 'version'>; noteDismissed: (id: string) => void }
 export type Workspace = Module & { syncDiagrams: () => void; sweepImages: () => void }
 
-export function openWorkspace(ctx: Context, { past, noteDismissed }: Needs): Workspace {
+export function openWorkspaceModule(ctx: Context, { past, noteDismissed }: Needs): Workspace {
   const diagrams = openDiagrams(ctx, past)
   return {
     ...joined(todoRoutes(ctx), hubRoutes(ctx), imageRoutes(ctx), dictationRoutes(ctx), diagramRoutes(ctx, diagrams), noteRoutes(ctx, noteDismissed)),

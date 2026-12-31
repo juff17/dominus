@@ -6,17 +6,17 @@ import type { Logger } from '../core/log.ts'
 import { type Module, joined } from '../server/module.ts'
 import { type SnapshotLinks, buildSnapshot } from './snapshot.ts'
 import type { Tokens } from '../server/auth.ts'
-import { openAutomations } from '../services/automations/module.ts'
+import { openAutomationsModule } from '../services/automations/module.ts'
 import { type Hub, createHub } from './context.ts'
 import type { McpAccess } from './mcp-sessions.ts'
 import { ownRoutes } from './own-routes.ts'
-import { openSettings } from '../services/settings/module.ts'
+import { openSettingsModule } from '../services/settings/module.ts'
 import { openLogsModule } from '../services/logs/module.ts'
 import { type TicketsModule, openTicketsModule } from '../services/tickets/module.ts'
 import { type ApprovalsModule, openApprovalsModule } from '../services/approvals/module.ts'
 import { type MonitorsModule, openMonitorsModule } from '../services/monitors/module.ts'
 import { type AgentsModule, openAgentsModule } from '../services/agents/module.ts'
-import { openWorkspace } from '../services/workspace/module.ts'
+import { openWorkspaceModule } from '../services/workspace/module.ts'
 import { type CarryOn, agentsIn } from '../services/agents/public.ts'
 
 type Outside = {
@@ -81,9 +81,9 @@ export function connect({ log, tokens, mcp, bgJobs, lastSaid }: Outside): Connec
     closeWriter: a => agents.control.close(a, ''),
   })
   const logs = openLogsModule(hub, { agents: agents.control, isCut: agents.carryOn.isWaiting })
-  const workspace = openWorkspace(hub, { past: agents.past, noteDismissed: logs.noteDismissed })
-  const settings = openSettings(hub, monitors.hosts)
-  const automations = openAutomations(hub, { hosts: monitors.hosts, clones: monitors.clones, board: tickets.board })
+  const workspace = openWorkspaceModule(hub, { past: agents.past, noteDismissed: logs.noteDismissed })
+  const settings = openSettingsModule(hub, monitors.hosts)
+  const automations = openAutomationsModule(hub, { hosts: monitors.hosts, clones: monitors.clones, board: tickets.board })
 
   const modules: readonly Module[] = [joined(ownRoutes(hub, tokens, mcp)), agents, approvals, monitors, tickets, logs, workspace, settings, automations]
   approvals.engine.settleCutOff()

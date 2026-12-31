@@ -99,11 +99,9 @@ export function openMonitors(ctx: Context, deps: CleanupDeps): Partial<Module> &
           log.info('handoff saved', { id, kind, chars: handoff.handoff.text.length })
         },
         'pr opened': pr => void onOpened(pr),
-        'agent closed': a => {
-          disarm(m.data, watchedUrls(a), a.lastWatch?.endedAt ?? Date.now(), log)
-          resumer.closed(a.id)
-        },
+        'agent closed': a => disarm(m.data, watchedUrls(a), a.lastWatch?.endedAt ?? Date.now(), log),
       },
+      { 'agent closed': a => resumer.closed(a.id) },
     ],
   }
 }

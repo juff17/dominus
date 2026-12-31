@@ -3,4 +3,4 @@ import { type Module, joined } from '../../server/module.ts'
 import { automationRoutes } from './routes.ts'
 import type { Sources } from './rules.ts'
 
-export const openAutomations = (ctx: Context, src: Sources): Module => joined(automationRoutes(ctx, src))
+export const openAutomationsModule = (ctx: Context, src: Sources): Module => joined(automationRoutes(ctx, src))
