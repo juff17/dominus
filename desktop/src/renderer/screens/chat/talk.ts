@@ -1,6 +1,6 @@
 import { useRef, useState } from 'preact/hooks'
 import { type Agent, messageOf, say, useLive } from '../../api.ts'
-import { changes, useSync, useWhileShown } from '../../effects.ts'
+import { changes, useRetry, useSync, useWhileShown } from '../../effects.ts'
 import { send } from '../../endpoints.ts'
 import type { Pasted } from '../../ui.tsx'
 import type { Typer } from '../terminal.tsx'
@@ -49,7 +49,7 @@ export type Talking = {
   notSent: string
   menu: string
   paging: Paging
-  older: (holdPlace: () => void) => Promise<void>
+  older: (holdPlace: () => boolean) => Promise<void>
   say: (text: string, images: readonly Pasted[], denies?: string) => Promise<Said>
   stop: () => Promise<void>
 }
@@ -97,6 +97,7 @@ export function useTalk(a: Agent, isShown: boolean): Talking {
   }, [a.id, isShown, isUp, a.state, a.cmd])
 
   const paged = useWhileShown(setPaging)
+  useRetry(isUp, paging.hasFailed, () => setPaging({ isLoading: false, hasFailed: false }))
   const drop = useWhileShown((id: number) => setSending(list => list.filter(s => s.id !== id)))
   const settle = useWhileShown((problem: string, opened: string) => {
     setNotSent(problem)
@@ -113,11 +114,11 @@ export function useTalk(a: Agent, isShown: boolean): Talking {
     older: async holdPlace => {
       if (paging.isLoading) return
       paged({ isLoading: true, hasFailed: false })
-      const before = live.current.items[0]?.n ?? 0
+      const firstOf = (t: Talk) => t.items[0]?.n ?? 0
+      const before = firstOf(live.current)
       const r = await send('GET /v1/agents/{agentId}/chat', { agentId: a.id, before })
       if (r.status === 200) {
-        holdPlace()
-        keep(withOlder(live.current, r.body))
+        if (firstOf(live.current) === before && holdPlace()) keep(withOlder(live.current, r.body))
       } else say({ isOk: false, message: `Couldn’t read the older messages: ${messageOf(r).message}` })
       paged({ isLoading: false, hasFailed: r.status !== 200 })
     },

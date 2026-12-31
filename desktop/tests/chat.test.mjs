@@ -204,6 +204,74 @@ test('chat: scrolling up reads the older messages by itself, and holds your plac
   assert.equal(await flow.getByRole('button', { name: /older/ }).count(), 0)
 })
 
+test('chat: a failed read of older messages is asked for once, then again on a click or a new connection', async () => {
+  chatIn(t.w, { id: 's-perm', job: 'job-perm', folder: 'api', entries: Array.from({ length: 400 }, (_, i) => reply(`Row ${i} of the talk.`)) })
+  await open('s-perm')
+  const flow = chat().getByRole('log', { name: 'Chat' })
+  const row = n => flow.getByText(`Row ${n} of the talk.`, { exact: true })
+  const again = flow.getByRole('button', { name: 'Couldn’t read older. Try again' })
+  const polls = () => t.heard('/v1/agents/s-perm/chat')
+  const failNext = () =>
+    t.app.evaluate(({ ipcMain }) => {
+      const handlers = ipcMain._invokeHandlers
+      const real = handlers.get('api:call')
+      globalThis.failedReads = 0
+      handlers.set('api:call', async (e, method, path, ...rest) => {
+        if (!path.includes('before=')) return real(e, method, path, ...rest)
+        globalThis.failedReads++
+        return { status: 500, type: 'application/json', body: {} }
+      })
+      globalThis.readAgain = () => handlers.set('api:call', real)
+    })
+  const works = () => t.app.evaluate(() => globalThis.readAgain())
+  await row(399).waitFor()
+  await t.settled()
+  await failNext()
+  await flow.evaluate(el => el.scrollTo(0, 0))
+  await again.waitFor()
+  const was = await polls()
+  await until('two more polls', async () => (await polls()) > was + 1)
+  assert.equal(await t.app.evaluate(() => globalThis.failedReads), 1)
+  await works()
+  await again.click()
+  await row(300).waitFor()
+  await again.waitFor({ state: 'detached' })
+  await failNext()
+  await flow.evaluate(el => el.scrollTo(0, 0))
+  await again.waitFor()
+  await works()
+  const connection = isUp => t.app.evaluate(({ BrowserWindow }, up) => BrowserWindow.getAllWindows().forEach(w => w.webContents.send('api:event', { type: 'connection', data: { isUp: up } })), isUp)
+  await connection(false)
+  await t.page.getByTestId('connection').filter({ hasText: 'live' }).waitFor({ state: 'detached' })
+  await connection(true)
+  await row(200).waitFor()
+})
+
+test('chat: older messages that arrive while another tab is open wait until you are back, in the same place', async () => {
+  chatIn(t.w, { id: 's-perm', job: 'job-perm', folder: 'api', entries: Array.from({ length: 240 }, (_, i) => reply(`Step ${i} of the talk.`)) })
+  await open('s-perm')
+  const flow = chat().getByRole('log', { name: 'Chat' })
+  const step = n => flow.getByText(`Step ${n} of the talk.`, { exact: true })
+  await step(239).waitFor()
+  await t.settled()
+  const release = await t.holdReplies('before=160')
+  await flow.evaluate(el => el.scrollTo(0, 60))
+  await release.isHeld()
+  await t.page.getByRole('tab', { name: /^Changes/ }).click()
+  await release()
+  await t.settled()
+  await t.page.getByRole('tab', { name: 'Chat', exact: true }).click()
+  await step(159).waitFor()
+  await t.settled()
+  assert.equal(await step(79).count(), 0, 'one page was read, not two')
+  const { top, bottom } = await flow.evaluate(el => {
+    const box = el.getBoundingClientRect()
+    return { top: box.top, bottom: box.bottom }
+  })
+  const { y } = await step(162).boundingBox()
+  assert.ok(y > top && y < bottom, 'what you were reading is still on screen')
+})
+
 test('chat: Open terminal in a pop-out brings the terminal there from the main window', async () => {
   await open('s-perm')
   await box().fill('/model ')

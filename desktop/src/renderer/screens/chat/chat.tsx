@@ -46,7 +46,9 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
   }
   const holdPlace = () => {
     const el = flow.current
-    if (el) below.current = el.scrollHeight - el.scrollTop
+    if (!el?.clientHeight) return false
+    below.current = el.scrollHeight - el.scrollTop
+    return true
   }
   const placeholder = ask?.kind === 'permission' ? 'Say what to do instead, which denies it' : ask?.kind === 'question' ? 'Say something else, which skips the question' : ''
   return (
