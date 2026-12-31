@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
+import type { SavedHandoff } from '../server/module.ts'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import type { Agent } from '../agents/classify.ts'
@@ -168,12 +169,12 @@ test('log watchers and reports: a watcher ends in the future, and only its own a
 })
 
 test('what an agent hands over with its push is kept for the PR’s monitor once you approve the push', async () => {
-  const path = d.file('dominus', 'approvals', '1001-push-gizmo.json')
+  const place = ['dominus', 'approvals', '1001-push-gizmo.json']
   const text = 'Retries stay at 7, because the vendor asked for it.'
-  writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), handoff: text }))
+  d.save({ ...d.saved<object>(...place), handoff: text }, ...place)
   const said = (await d.ask('POST', '/v1/proposals/1001-push-gizmo/approve?wait=true')).json as { isOk: boolean; message: string }
   assert.equal(said.isOk, true, said.message)
-  const [kept] = JSON.parse(readFileSync(d.file('agent-hub', 'monitors', 'handoffs.json'), 'utf8'))[pullUrl(77)]
+  const [kept] = d.saved<Record<string, SavedHandoff[]>>('agent-hub', 'monitors', 'handoffs.json')[pullUrl(77)]
   assert.deepEqual([kept.text, kept.session, kept.isOpening], [text, 's-mon', false])
 })
 
@@ -197,7 +198,7 @@ test('a PR just opened is read, and gets its monitor when a rule asks for one', 
   d.w.forgeSays('gh-POST/repos_jd_gizmo_pulls.json', { html_url: pullUrl(78) })
   const pr = { key: `github.com/${PROJECT}@${branch}`, url: '', host: 'github.com', project: PROJECT, number: '', forge: 'github', repo: 'gizmo', ref: branch }
   const plan = { worktree: dir, remote: 'origin', branch, local: branch, base: 'main', from: base, lease: '', head, commits: [{ sha: head, subject: 'Limit the exports', added: 1, removed: 0 }], checks: [], removes: [] }
-  writeFileSync(d.file('dominus', 'approvals', '2001-open-gizmo.json'), JSON.stringify({ id: '2001-open-gizmo', kind: 'open', status: 'pending', at: 1, title: 'Open PR', pr_title: 'Limit the exports', body: 'Limits them.', key: 'open', session: 's-work', claude_session: 's-work', pr, ...plan, command: `git push --receive-pack=git-receive-pack --no-follow-tags --no-recurse-submodules --force-with-lease=${branch}: --end-of-options origin ${head}:refs/heads/${branch}` }))
+  d.save({ id: '2001-open-gizmo', kind: 'open', status: 'pending', at: 1, title: 'Open PR', pr_title: 'Limit the exports', body: 'Limits them.', key: 'open', session: 's-work', claude_session: 's-work', pr, ...plan, command: `git push --receive-pack=git-receive-pack --no-follow-tags --no-recurse-submodules --force-with-lease=${branch}: --end-of-options origin ${head}:refs/heads/${branch}` }, 'dominus', 'approvals', '2001-open-gizmo.json')
   const said = (await d.ask('POST', '/v1/proposals/2001-open-gizmo/approve?wait=true')).json as { isOk: boolean; message: string }
   assert.equal(said.isOk, true, said.message)
   await until(() => reads() > before, 'the PRs read again')

@@ -5,4 +5,4 @@ find_node || {
   node_missing dominus >&2
   exit 127
 }
-exec "$NODE" "$DOMINUS_BACKEND/release/cli.ts" "$@"
+exec "$NODE" --disable-warning=ExperimentalWarning "$DOMINUS_BACKEND/release/cli.ts" "$@"

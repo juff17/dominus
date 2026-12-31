@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { after, before, test } from 'node:test'
 import { BOUND_ROUTES, UNWATCHED_ROUTE } from '../../backend/server/auth.ts'
 import { QA_VALUES } from '../fixtures/names.ts'
@@ -57,18 +57,19 @@ const pathOf = (o, given = {}) => o.path.replace(/\{(\w+)\}/g, (_, k) => {
 })
 const nobody = o => o.path.replace(/\{\w+\}/g, 'nobody')
 
+const SAVED = ['hub.json', 'todos.json', 'flags', 'drafts', 'approvals', 'notes']
+
 function filesIn(path) {
   if (!existsSync(path)) return []
   if (!statSync(path).isDirectory()) return [[path, readFileSync(path, 'base64')]]
   return readdirSync(path).sort().flatMap(f => filesIn(join(path, f)))
 }
-const kept = () => {
-  const state = join(w.env.XDG_STATE_HOME, 'agent-hub')
-  const closed = join(w.env.XDG_STATE_HOME, 'dominus')
-  const config = join(w.env.XDG_CONFIG_HOME, 'dominus')
-  const files = [w.env.AGENT_HUB_SETTINGS, w.env.TODO_FILE, w.env.DOMINUS_ENV_FILE, config, join(state, 'hub.json'), join(state, 'flags'), join(state, 'tickets', 'drafts'), join(closed, 'approvals'), join(closed, 'notes')]
+const kept = async () => {
+  const folder = await w.exported()
+  const files = [w.env.AGENT_HUB_SETTINGS, w.env.DOMINUS_ENV_FILE, join(w.env.XDG_CONFIG_HOME, 'dominus')]
   return {
     files: Object.fromEntries(files.flatMap(filesIn)),
+    saved: Object.fromEntries(SAVED.flatMap(name => filesIn(join(folder, name))).map(([path, text]) => [relative(folder, path), text])),
     started: w.calls('claude-calls').filter(c => c.args[0] !== 'agents').map(c => c.args.slice(0, 2)),
     opened: w.calls('terminal-calls').length,
     sent: w.calls('forge-calls').filter(c => c.includes('-X')),
@@ -78,7 +79,7 @@ const kept = () => {
 
 /** @param {(o: any) => boolean} which @param {(o: any) => Promise<any>} ask */
 async function allAnswer(status, which, ask) {
-  const had = kept()
+  const had = await kept()
   const asked = operations.filter(o => !WATCHER_ONLY.includes(nameOf(o)) && which(o))
   assert.ok(asked.length > 10, `only ${asked.length} operations were asked`)
   const wrong = []
@@ -87,7 +88,7 @@ async function allAnswer(status, which, ask) {
     if (res.status !== status) wrong.push(`${nameOf(o)} answered ${res.status} ${JSON.stringify(res.body).slice(0, 160)}`)
   }
   assert.deepEqual(wrong, [], `these should answer ${status}`)
-  assert.deepEqual(kept(), had, 'a refused request changed, started or sent something')
+  assert.deepEqual(await kept(), had, 'a refused request changed, started or sent something')
 }
 
 before(async () => {

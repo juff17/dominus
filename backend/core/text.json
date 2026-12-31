@@ -739,6 +739,27 @@
   "newAgent": {
     "noFolder": "No folder {path}"
   },
+  "data": {
+    "why": {
+      "network": "The folder Dominus saves in is on a network drive, where its database can’t work safely.",
+      "import": "The saved files couldn’t be moved into the database: {err}. Dominus tries again the next time it starts.",
+      "newer": "Your data was saved by a newer version of Dominus. Update Dominus to use it. Nothing was changed.",
+      "closed": "The database couldn’t be opened: {path}: {err}. Your data is still there, and Dominus tries again the next time it starts.",
+      "moving": "Your data is being moved by a command. Dominus comes back once it is done."
+    },
+    "notes": {
+      "filesTitle": "Dominus still saves to files",
+      "files": "{why} Everything works as before.",
+      "unreadTitle": { "one": "A saved file couldn’t be read", "other": "{n} saved files couldn’t be read" },
+      "unread": "The rest of your data is there. Left out: {files}. The files are where they were.",
+      "restoredTitle": "Your data was restored from a backup",
+      "restored": "The database was damaged or gone. The backup is from {when}, so what you did since then is missing.",
+      "kept": "The damaged file was kept: {path}.",
+      "restoredFiles": "The database was damaged or gone, and there was no backup to use. Your data is as it was when Dominus last saved to files.",
+      "differTitle": { "one": "One record was changed by two versions of Dominus", "other": "{n} records were changed by two versions of Dominus" },
+      "differ": "An older version changed {what} after your data had moved. Dominus uses the newer version’s copy for now. To pick, run dominus data keep database, or dominus data keep files. The other copy is kept too."
+    }
+  },
   "tray": {
     "act": {
       "dismissed": "Dismissed",

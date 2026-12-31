@@ -103,8 +103,8 @@ const KILLED = STEPS.map(([step, when, kill, expected]) => ({
         ? [{ file: '/services/approvals/engine.ts', from: 'saveSettled(p)\n    } catch (err) {\n      if (!was)', to: '} catch (err) {\n      if (!was)', says: /timed out waiting for dominusd to die/ }]
         : [{ file: '/services/approvals/engine.ts', from: 'w.store.save(p)\n    return { p, kind, handed, wasCutOff }', to: 'return { p, kind, handed, wasCutOff }', says: /was pushed before it was marked as running/ }],
   run: async h => {
-    h.faults({ kill })
     const first = await h.start()
+    h.faults({ kill })
     first.post(`/v1/proposals/${PUSH}/approve`).catch(() => {})
     await dead(first.child)
     h.faults({})
@@ -174,19 +174,20 @@ const DISK = [
     run: async h => {
       const api = await h.start()
       assert.equal((await api.patch('/v1/settings', { 'approvals.flags': true })).status, 200)
-      const files = [h.w.env.AGENT_HUB_SETTINGS, h.w.env.TODO_FILE]
-      const had = files.map(textOf)
+      const file = h.w.env.AGENT_HUB_SETTINGS
+      const todos = async () => (await api.get('/v1/todos')).body.todos
+      const had = [textOf(file), await todos()]
       h.faults({ full: [h.w.env.XDG_STATE_HOME] })
       for (const r of [await api.raw('PATCH', '/v1/settings', { 'approvals.flags': false }), await api.raw('POST', '/v1/todos', { title: 'Lost', folder: join(h.w.root, 'projects', 'web') })]) {
         assert.ok(r.status >= 400, `a change that was not saved answered ${r.status}`)
         assert.match(JSON.stringify(r.body), DISK_FULL)
       }
-      assert.deepEqual(files.map(textOf), had, 'what was saved is gone')
-      for (const file of files) assert.deepEqual(readdirSync(dirname(file)).filter(f => f.endsWith('.tmp')), [], 'a half-written file was left behind')
+      assert.deepEqual([textOf(file), await todos()], had, 'what was saved is gone')
+      assert.deepEqual(readdirSync(dirname(file)).filter(f => f.endsWith('.tmp')), [], 'a half-written file was left behind')
       await answersFast(api, 'the disk is full')
       h.faults({})
       assert.equal((await api.patch('/v1/settings', { 'approvals.flags': false })).status, 200)
-      assert.equal(readJson(files[0])['approvals.flags'] ?? false, false)
+      assert.equal(readJson(file)['approvals.flags'] ?? false, false)
     },
   },
   {
@@ -195,7 +196,7 @@ const DISK = [
     gaps: [{ file: '/services/approvals/engine.ts', from: 'w.store.save(p)\n    return { p, kind, handed, wasCutOff }', to: 'return { p, kind, handed, wasCutOff }', says: /pushed with no mark/ }],
     run: async h => {
       const api = await h.start()
-      h.faults({ full: [h.approvals] })
+      h.faults({ full: [join(h.w.env.XDG_STATE_HOME, 'dominus')] })
       const r = await api.post(`/v1/proposals/${PUSH}/approve?wait=true`)
       assert.ok(!h.pushed(), 'it was pushed with no mark that it was running')
       assert.equal(r.body.isOk, false)
@@ -214,7 +215,7 @@ const DISK = [
     run: async h => {
       const hook = join(h.w.origin, 'hooks', 'post-receive')
       const filled = join(h.w.root, 'chaos-full.json')
-      writeFileSync(filled, JSON.stringify({ full: [h.approvals] }))
+      writeFileSync(filled, JSON.stringify({ full: [join(h.w.env.XDG_STATE_HOME, 'dominus')] }))
       appendFileSync(hook, `cp "${filled}" "${h.plan}"\n`)
       const api = await h.start()
       const r = await api.post(`/v1/proposals/${PUSH}/approve?wait=true`)

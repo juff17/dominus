@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { REPO_NAME } from '../fixtures/names.ts'
@@ -23,7 +23,8 @@ after(async () => {
 })
 
 const mine = (method, path, body) => api.call(method, path, body, mcp)
-const fileOf = id => join(w.env.XDG_STATE_HOME, 'dominus', 'approvals', `${id}.json`)
+const savedOf = id => w.saved(`approvals/${id}.json`)
+const save = p => w.save(`dominus/approvals/${p.id}.json`, p)
 const retries = () => w.calls('forge-calls').filter(c => c.includes('-X')).map(c => c.at(-1))
 const flakyGate = async gate => {
   const rules = (await api.get('/v1/automations')).body.rules.filter(r => r.app === 'gitlab' && r.event === 'flaky')
@@ -57,10 +58,10 @@ test('self-approve: once you let agents, an agent sends its own proposal, one ti
   assert.deepEqual([early.status, early.body.type], [403, 'policy'])
 
   await flakyGate('agent')
-  w.box.write(fileOf('1010-retry-other'), { ...JSON.parse(readFileSync(fileOf(id), 'utf8')), id: '1010-retry-other', session: 's-work', claude_session: 's-work' })
+  await save({ ...(await savedOf(id)), id: '1010-retry-other', session: 's-work', claude_session: 's-work' })
   for (const what of ['self-approve', 'withdraw']) assert.equal((await mine('POST', `/v1/proposals/1010-retry-other/${what}`, what === 'withdraw' ? undefined : {})).status, 404, what)
   assert.deepEqual(retries(), [], 'a proposal went out that no one approved')
-  assert.ok(existsSync(fileOf('1010-retry-other')))
+  assert.ok(await savedOf('1010-retry-other'))
 
   const sent = await mine('POST', `/v1/proposals/${id}/self-approve?wait=true`, {})
   assert.deepEqual([sent.status, sent.body.isOk], [200, true], sent.body.message)
@@ -76,16 +77,16 @@ test('self-approve: once you let agents, an agent sends its own proposal, one ti
 })
 
 test('one being approved right now can’t be dismissed or withdrawn', async () => {
-  const p = JSON.parse(readFileSync(fileOf('1006-comment-gizmo'), 'utf8'))
-  writeFileSync(fileOf(p.id), JSON.stringify({ ...p, running: { at: Date.now(), pid: process.pid } }))
+  const p = await savedOf('1006-comment-gizmo')
+  await save({ ...p, running: { at: Date.now(), pid: process.pid } })
   for (const ask of [() => api.del(`/v1/proposals/${p.id}`), () => mine('POST', `/v1/proposals/${p.id}/withdraw`)]) {
     const r = await ask()
     assert.deepEqual([r.status, r.body.type], [409, 'running'])
   }
-  assert.ok(existsSync(fileOf(p.id)))
-  writeFileSync(fileOf(p.id), JSON.stringify(p))
+  assert.ok(await savedOf(p.id))
+  await save(p)
   assert.equal((await api.del(`/v1/proposals/${p.id}`)).status, 204)
-  assert.ok(!existsSync(fileOf(p.id)))
+  assert.equal(await savedOf(p.id), undefined)
 })
 
 test('flags: off they are refused; on, a PR waits until its diff is checked, and the checked flags show', async () => {
@@ -96,11 +97,10 @@ test('flags: off they are refused; on, a PR waits until its diff is checked, and
   git('add', '.')
   git('commit', '-qm', 'Limit the exports')
   const flags = [{ path: 'limit.js', start: 1, kind: 'rule', why: 'Is 100 the agreed limit?' }, { path: 'sync.js', start: 1, kind: 'rule', why: 'Not in the diff' }]
-  const saved = join(w.env.XDG_STATE_HOME, 'agent-hub', 'flags', 's-mon.json')
 
   const off = await mine('PUT', '/v1/flags', { worktree, flags })
   assert.deepEqual([off.status, off.body.type], [409, 'flags-off'])
-  assert.ok(!existsSync(saved))
+  assert.equal(await w.saved('flags/s-mon.json'), undefined)
 
   await api.patch('/v1/settings', { 'approvals.flags': true })
   const open = () => mine('POST', '/v1/proposals', { kind: 'open', worktree, title: 'Limit the exports', body: 'x' })
@@ -114,7 +114,7 @@ test('flags: off they are refused; on, a PR waits until its diff is checked, and
   assert.equal(r.status, 200, JSON.stringify(r.body))
   assert.deepEqual([r.body.files, r.body.flags, r.body.added], [1, 1, []])
   assert.deepEqual(r.body.ignored, ['flags[1]: sync.js isn\'t in your diff'])
-  const kept = JSON.parse(readFileSync(saved, 'utf8'))
+  const kept = await w.saved('flags/s-mon.json')
   assert.deepEqual([Object.keys(kept.files), kept.flags], [['limit.js'], [{ path: 'limit.js', start: 1, end: 1, kind: 'rule', why: 'Is 100 the agreed limit?', text: 'export const limit = 100' }]])
   assert.notEqual((await open()).body.type, 'flags-needed')
 
@@ -135,6 +135,7 @@ test('a stop waits for an approval that runs by itself, so it isn’t cut off pa
     daemon.child.once('exit', resolve)
     daemon.child.kill('SIGTERM')
   })
-  assert.equal(JSON.parse(readFileSync(fileOf(made.body.id), 'utf8')).status, 'done')
+  daemon = await w.dominusd()
+  assert.equal((await savedOf(made.body.id)).status, 'done')
   assert.equal(retries().length, sent + 1)
 })

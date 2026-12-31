@@ -21,6 +21,9 @@ import { type MonitorsModule, openMonitorsModule } from '../services/monitors/mo
 import { type AgentsModule, openAgentsModule } from '../services/agents/module.ts'
 import { openChatModule } from '../services/chat/module.ts'
 import { openWorkspaceModule } from '../services/workspace/module.ts'
+import { writeNote } from '../services/workspace/public.ts'
+import { openDataModule } from '../services/data/module.ts'
+import type { Data } from '../services/data/public.ts'
 import { type CarryOn, agentsIn } from '../services/agents/public.ts'
 
 type Outside = {
@@ -29,6 +32,7 @@ type Outside = {
   mcp: McpAccess
   bgJobs: () => readonly BgJob[] | null
   lastSaid: (a: Agent) => Last | null
+  data: Data
 }
 
 export type Connected = {
@@ -41,7 +45,7 @@ export type Connected = {
   sweepImages: () => void
 }
 
-export function connect({ log, tokens, mcp, bgJobs, lastSaid }: Outside): Connected {
+export function connect({ log, tokens, mcp, bgJobs, lastSaid, data }: Outside): Connected {
   const links: SnapshotLinks = {
     prsOf: a => monitors.prs.prsOf(a),
     listedPrsOf: a => monitors.prs.listedPrsOf(a),
@@ -74,6 +78,7 @@ export function connect({ log, tokens, mcp, bgJobs, lastSaid }: Outside): Connec
   const approvals: ApprovalsModule = openApprovalsModule(hub, {
     seen: a => agents.control.seen(a),
     prsOf: monitors.prs.prsOf,
+    refresh: data.sweepWaiting,
     usersOf: path => (hub.state()?.isListed ? agentsIn(path, hub.agents()) : null),
   })
   const tickets: TicketsModule = openTicketsModule(hub, {
@@ -91,7 +96,9 @@ export function connect({ log, tokens, mcp, bgJobs, lastSaid }: Outside): Connec
   const settings = openSettingsModule(hub, monitors.hosts)
   const automations = openAutomationsModule(hub, { hosts: monitors.hosts, clones: monitors.clones, board: tickets.board })
 
-  const modules: readonly Module[] = [joined(ownRoutes(hub, tokens, mcp)), agents, chat, approvals, monitors, tickets, logs, workspace, settings, automations]
+  const saved = openDataModule(hub, data, (title, message) => void writeNote(title, message, { session: '', pane: '', pid: process.pid }, { isKept: true }))
+
+  const modules: readonly Module[] = [joined(ownRoutes(hub, tokens, mcp)), saved, agents, chat, approvals, monitors, tickets, logs, workspace, settings, automations]
   approvals.engine.settleCutOff()
   const all = joined(...modules)
   return { hub, module: { ...all, routes: [...all.routes, ...oldRoutes(hub, all.routes)] }, engine: approvals.engine, carryOn: agents.carryOn, past: agents.past, syncDiagrams: workspace.syncDiagrams, sweepImages: workspace.sweepImages }

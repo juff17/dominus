@@ -29,7 +29,7 @@ type Roots = { daemon: number; isApp: (cmdline: string) => boolean; sockets: rea
 const AGENTS: ReadonlySet<Group> = new Set([Group.Workers, Group.Idle, Group.Monitors])
 const HELPER = /\bmcp\b/i
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'fish', 'dash'])
-const WATCHER = /\/services\/(?:\w+\/)*watch(?:ers)?\/(?:watch|logs)\.ts\b/
+const WATCHER = /\/services\/(?:\w+\/)*watch(?:ers)?\/(?:watch-cli|watch|logs)\.ts\b/
 
 function agentGroup(a: Followed): Group {
   if (watches(a)) return Group.Monitors

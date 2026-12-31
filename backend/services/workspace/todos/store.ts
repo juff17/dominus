@@ -9,9 +9,10 @@ import { todoFiler } from '../../../core/prompts/todo-filer.ts'
 import { handoffNote, handoffRules } from '../../../core/prompts/todo-handoff.ts'
 import { type Image, Kind, imageList, imagesDir, imagesLine, withoutImages } from '../../../core/images.ts'
 import { dir, file } from '../../../core/contract.ts'
-import { isRecord, readJson, str, writeAtomic } from '../../../core/json.ts'
-import { LockHeld, lockSync } from '../../../core/lock.ts'
+import { isRecord, str } from '../../../core/json.ts'
+import { LockHeld, withLockSync } from '../../../core/lock.ts'
 import { errCode, errorMessage, logger, warnOnce } from '../../../core/log.ts'
+import { readState, withFileLock, writeStateFile } from '../../../core/state-file.ts'
 import { t } from '../../../core/text.ts'
 import { type TaskSpec, slug } from '../../../agents/launch.ts'
 import { readCmdline } from '../../../core/procfs.ts'
@@ -128,7 +129,7 @@ const isItem = (v: unknown): v is Item =>
 const whole = (i: Item): Item => ({ ...i, ...(i.type === undefined ? {} : { type: str(i.type) || null }), cat: str(i.cat) || DEFAULT_CATEGORY, note: str(i.note), root: str(i.root), repo: str(i.repo) || 'none' })
 
 function read(file: string): { items: Item[]; other: unknown[] } {
-  const r = readJson(file)
+  const r = readState(file)
   if (!r.found && r.missing) return { items: [], other: [] }
   if (!r.found) throw new Error(t('todo.store.unreadable', { file, err: errorMessage(r.err) }))
   const data = r.value
@@ -146,31 +147,26 @@ export const load = (file = STORE): Item[] => read(file).items
 
 export const STALE_LOCK_MS = 2000
 
-function withStoreLock<T>(lock: string, fn: () => T): T {
-  let release: () => void
+function unlessHeld<T>(locked: () => T): T {
   try {
-    release = lockSync(lock, { staleMs: STALE_LOCK_MS, log })
+    return locked()
   } catch (error) {
-    if (error instanceof LockHeld) throw new Error(t('todo.store.locked', { lock }))
+    if (error instanceof LockHeld) throw new Error(t('todo.store.locked', { lock: error.path }))
     throw error
-  }
-  try {
-    return fn()
-  } finally {
-    release()
   }
 }
 
 export function moveOldStore(from = OLD_STORE, to = STORE): boolean {
   if (from === to) return false
   if (existsSync(to) || !existsSync(from)) return false
-  return withStoreLock(`${from}.lock`, () => {
+  const move = (): boolean => {
     if (existsSync(to) || !existsSync(from)) return false
     mkdirSync(dirname(to), { recursive: true })
     renameSync(from, to)
     log.info('store moved', { from, to })
     return true
-  })
+  }
+  return unlessHeld(() => withLockSync(`${from}.lock`, { staleMs: STALE_LOCK_MS, log }, move))
 }
 
 export function moveOldStoreOnce(): void {
@@ -185,12 +181,13 @@ export function moveOldStoreOnce(): void {
 export type Change<T> = { items: Item[]; value?: T }
 
 export function update<T>(change: (items: Item[]) => Change<T>, file = STORE): T | undefined {
-  return withStoreLock(`${file}.lock`, () => {
+  const save = (): T | undefined => {
     const { items: before, other } = read(file)
     const { items, value } = change(before)
-    writeAtomic(file, `${JSON.stringify({ v: 1, items: [...prune(items, Date.now(), keepDoneMs(settings())), ...other] }, null, 1)}\n`)
+    writeStateFile(file, { v: 1, items: [...prune(items, Date.now(), keepDoneMs(settings())), ...other] }, true)
     return value
-  })
+  }
+  return unlessHeld(() => withFileLock(file, save, { staleMs: STALE_LOCK_MS, log }))
 }
 
 export type NewItem = Partial<Item> & Pick<Item, 'title' | 'root' | 'repo'>

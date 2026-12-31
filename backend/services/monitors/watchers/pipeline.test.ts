@@ -8,7 +8,7 @@ import { type Box, box, capture } from './fixtures/box.ts'
 import { localDesk } from './fixtures/desk.ts'
 import { GitHub } from './forge.ts'
 import { LOG, SetupError, basePath, isPipelineTarget, parseTarget, sessionState } from './pipeline.ts'
-import { main } from './watch.ts'
+import { main } from './watch-cli.ts'
 import { takeLock } from '../../../agents/watching/shared.ts'
 
 const SHA = 'c0ffee0011223344556677889900aabbccddeeff'

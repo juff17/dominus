@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { after, before, test } from 'node:test'
@@ -63,8 +63,7 @@ test('a note a watcher leaves shows with its link', async () => {
 
 test('a question being answered right now can’t be asked again', async () => {
   const { body } = await follow()
-  const file = join(w.env.XDG_STATE_HOME, 'dominus', 'approvals', `${body.id}.json`)
-  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), running: { pid: process.pid } }))
+  await w.save(`dominus/approvals/${body.id}.json`, { ...(await w.saved(`approvals/${body.id}.json`)), running: { pid: process.pid } })
   assert.equal((await follow()).status, 409)
   assert.deepEqual((await withdraw({ what: 'everything', pr: PR })).body, { gone: [] })
 })
@@ -74,7 +73,7 @@ test('the command itself tells its agent what was approved, through dominusd', a
   b.routes(fixture('github_pr.json'))
   const forge = b.env()
   const done = { id: '2-reply-done', kind: 'reply', status: 'done', session: 's-watch', title: 'Reply to @alice', at: Date.now(), pr: { key: 'github.com/jd/gizmo#91' }, result: { message: 'Posted the reply' } }
-  w.box.write(join(w.env.XDG_STATE_HOME, 'dominus', 'approvals', `${done.id}.json`), done)
+  await w.save(`dominus/approvals/${done.id}.json`, done)
   const child = spawn(join(CONF, 'bin', 'dominus-watch-pr'), [GH_URL, '--session', 's-watch', '--interval', '60'], {
     env: { ...w.env, PATH: `${b.bin}:${w.env.PATH}`, FAKE_LOG: forge.FAKE_LOG, FAKE_ROUTES: forge.FAKE_ROUTES },
     cwd: b.clone(['origin', CLONE_URL]),

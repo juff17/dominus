@@ -1,0 +1,178 @@
+import assert from 'node:assert/strict'
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { type TestContext, test } from 'node:test'
+import type { Database } from '../../core/database.ts'
+import { type Late, lateFiles } from './late.ts'
+import { type Box, box, opened, quiet } from './old-state.test.ts'
+import { type SavedStore, savedStore } from './store.ts'
+
+type Stand = Box & { db: Database; store: SavedStore; late: Late }
+
+async function stand(t: TestContext): Promise<Stand> {
+  const b = box(t)
+  const { db } = await opened(t, b)
+  const store = savedStore(db, b.kinds)
+  return { ...b, db, store, late: lateFiles({ at: b.at, db, store, kinds: b.kinds, log: quiet().log }) }
+}
+const replaced = (s: Stand) => s.db.all('SELECT kind, id, body FROM replaced ORDER BY n').map(r => [r.kind, r.id, JSON.parse(String(r.body))])
+const push = (s: Stand) => s.read('dominus/approvals/1001-push.json') as Record<string, unknown>
+const folder = (s: Stand, name: string) => {
+  const f = s.store.folder(s.path(name))
+  assert.ok(f)
+  return f
+}
+const valueIn = (s: Stand, dir: string, name: string): unknown => {
+  const r = folder(s, dir).read(name)
+  return r.found ? r.value : undefined
+}
+const NOTHING = { added: 0, updated: 0, removed: 0, differ: 0, troubles: [] }
+
+test('right after the import there is nothing to take in', async t => {
+  const s = await stand(t)
+  assert.deepEqual(s.late.sweep({ isThorough: true }), NOTHING)
+})
+
+test('a note and an approval an older watcher writes are taken in, once', async t => {
+  const s = await stand(t)
+  s.write('dominus/notes/late.json', { title: 'Late', message: 'm', at: 1 })
+  s.write('dominus/approvals/2001-follow.json', { id: '2001-follow', kind: 'follow', status: 'pending' })
+  assert.deepEqual(s.late.sweep(), { ...NOTHING, added: 2 })
+  assert.deepEqual(valueIn(s, 'dominus/notes', 'late.json'), { title: 'Late', message: 'm', at: 1 })
+  folder(s, 'dominus/notes').remove('late.json')
+  assert.deepEqual(s.late.sweep({ isThorough: true }), NOTHING, 'one dismissed since comes back')
+  assert.equal(valueIn(s, 'dominus/notes', 'late.json'), undefined)
+})
+
+test('an approval an older watcher marked or removed changes here too, and what it was is kept', async t => {
+  const s = await stand(t)
+  const was = push(s)
+  s.write('dominus/approvals/1001-push.json', { ...was, status: 'failed', reported: true })
+  rmSync(s.path('dominus/approvals/1002-reply.json'))
+  const swept = s.late.sweep({ isThorough: true })
+  assert.deepEqual([swept.updated, swept.removed], [1, 1])
+  assert.deepEqual(valueIn(s, 'dominus/approvals', '1001-push.json'), { ...was, status: 'failed', reported: true })
+  assert.deepEqual(replaced(s).map(r => r[1]), ['1001-push.json', '1002-reply.json'])
+})
+
+test('an older copy never replaces what was changed here since', async t => {
+  const s = await stand(t)
+  const was = push(s)
+  folder(s, 'dominus/approvals').write('1001-push.json', { ...was, status: 'done' })
+  s.write('dominus/approvals/1001-push.json', { ...was, title: 'Older' })
+  assert.equal(s.late.sweep({ isThorough: true }).differ, 1)
+  assert.equal((valueIn(s, 'dominus/approvals', '1001-push.json') as { status: string }).status, 'done')
+  rmSync(s.path('dominus/approvals/1001-push.json'))
+  s.late.sweep({ isThorough: true })
+  assert.equal((valueIn(s, 'dominus/approvals', '1001-push.json') as { status: string }).status, 'done', 'a file removed later takes the newer record with it')
+})
+
+test('an approval that is gone here does not come back from its old file', async t => {
+  const s = await stand(t)
+  const was = push(s)
+  folder(s, 'dominus/approvals').remove('1001-push.json')
+  s.write('dominus/approvals/1001-push.json', { ...was, reported: true })
+  s.late.sweep({ isThorough: true })
+  assert.equal(valueIn(s, 'dominus/approvals', '1001-push.json'), undefined)
+  assert.equal(replaced(s).length, 1, 'the file’s side is kept')
+})
+
+test('a folder of old files the user threw away takes no record with it', async t => {
+  const s = await stand(t)
+  rmSync(s.path('dominus/approvals'), { recursive: true })
+  rmSync(s.path('dominus/notes'), { recursive: true })
+  rmSync(s.path('agent-hub/todos.json'))
+  assert.deepEqual(s.late.sweep({ isThorough: true }), NOTHING)
+  assert.equal(folder(s, 'dominus/approvals').names().length, 2)
+})
+
+test('an older version that ran for a while: its own changes come in, and only what both changed is asked about', async t => {
+  const s = await stand(t)
+  const file = s.path('agent-hub/todos.json')
+  type Todos = { v: 1; items: { id: string; title: string }[] }
+  const was = s.read('agent-hub/todos.json') as Todos
+  const [first, second, ...rest] = was.items
+  s.store.whole(file)?.write({ v: 1, items: [{ ...first, title: 'Mine' }, second, ...rest, { id: 'here', title: 'Added here' }] })
+  s.write('agent-hub/todos.json', { v: 1, items: [{ ...first, title: 'Theirs' }, { ...second, title: 'Changed there' }, ...rest, { id: 'there', title: 'Added there' }] })
+  const { added, updated, differ } = s.late.sweep()
+  assert.deepEqual([added, updated, differ], [1, 1, 1])
+  const items = () => {
+    const r = s.store.whole(file)?.read()
+    return r?.found ? (r.value as Todos).items.map(i => i.title).filter(Boolean) : []
+  }
+  assert.deepEqual(items(), ['Mine', 'Changed there', 'no id', 'same id', 'Added here', 'Added there'])
+  assert.deepEqual(s.late.differences().map(d => [d.kind, d.words, d.id]), [['todos', 'todos', 'i:abc']])
+
+  assert.equal(s.late.settle('files'), 1)
+  assert.equal(items()[0], 'Theirs')
+  assert.equal(replaced(s).at(-1)?.[2].title, 'Mine', 'the side not picked is kept')
+  assert.deepEqual([s.late.differences(), s.late.sweep({ isThorough: true })], [[], NOTHING])
+})
+
+test('keeping the database’s side leaves it as it is, and keeps the file’s side too', async t => {
+  const s = await stand(t)
+  const was = push(s)
+  folder(s, 'dominus/approvals').write('1001-push.json', { ...was, title: 'Mine' })
+  s.write('dominus/approvals/1001-push.json', { ...was, title: 'Theirs' })
+  s.late.sweep({ isThorough: true })
+  assert.equal(s.late.settle('database'), 1)
+  assert.equal((valueIn(s, 'dominus/approvals', '1001-push.json') as { title: string }).title, 'Mine')
+  assert.equal(replaced(s).at(-1)?.[2].title, 'Theirs')
+})
+
+test('records Dominus makes for itself are never asked about', async t => {
+  const s = await stand(t)
+  const file = s.path('agent-hub/monitors/running.json')
+  s.store.whole(file)?.write({ login: 'two', sessions: {} })
+  s.write('agent-hub/monitors/running.json', { login: 'three', sessions: {} })
+  assert.deepEqual([s.late.sweep().differ, s.late.differences()], [0, []])
+  assert.equal(replaced(s).length, 1)
+})
+
+test('a later mark of an agent as seen wins, an earlier one doesn’t', async t => {
+  const s = await stand(t)
+  folder(s, 'agent-hub/reviewed').write('s-1', undefined)
+  const now = folder(s, 'agent-hub/reviewed').at('s-1')
+  writeFileSync(s.path('agent-hub/reviewed/s-3'), '')
+  s.late.sweep({ isThorough: true })
+  assert.equal(folder(s, 'agent-hub/reviewed').at('s-1'), now)
+  assert.ok(folder(s, 'agent-hub/reviewed').at('s-3'))
+})
+
+test('lines an older version added to its record of what was sent are added once, though it cut the start off', async t => {
+  const s = await stand(t)
+  const name = 'dominus/approvals/log.jsonl'
+  const [, second] = readFileSync(s.path(name), 'utf8').trim().split('\n')
+  s.write(name, `${second}\n{"kind":"open","ok":true}\n`)
+  assert.equal(s.late.sweep().added, 1)
+  s.write(name, `{"kind":"open","ok":true}\n`)
+  assert.equal(s.late.sweep().added, 0)
+  assert.equal(s.store.lines(s.path(name))?.read().length, 3)
+})
+
+test('a late file that is damaged is named and copied aside, and read again once it is whole', async t => {
+  const s = await stand(t)
+  s.write('dominus/notes/cut.json', '{"title":')
+  const [trouble] = s.late.sweep().troubles
+  assert.equal(readFileSync(trouble.copy, 'utf8'), '{"title":')
+  assert.deepEqual(s.late.sweep({ isThorough: true }), NOTHING, 'told once')
+  s.write('dominus/notes/new', { title: 'Whole' })
+  renameSync(s.path('dominus/notes/new'), s.path('dominus/notes/cut.json'))
+  assert.equal(s.late.sweep().added, 1)
+})
+
+test('for an older watcher, an approval is written to its file as it changes, and that is not taken for the watcher’s own', async t => {
+  const s = await stand(t)
+  const kind = s.kinds.find(k => k.name === 'approvals')
+  assert.ok(kind)
+  const done = { ...push(s), status: 'done', result: { message: 'Pushed' } }
+  folder(s, 'dominus/approvals').write('1001-push.json', done)
+  folder(s, 'dominus/approvals').write('3001-new.json', { id: '3001-new', kind: 'reply', status: 'pending' })
+  s.late.giveBack(kind, '1001-push.json')
+  s.late.giveBack(kind, '3001-new.json')
+  assert.deepEqual(s.read('dominus/approvals/1001-push.json'), done)
+  assert.deepEqual(s.read('dominus/approvals/3001-new.json'), { id: '3001-new', kind: 'reply', status: 'pending' })
+  assert.deepEqual(s.late.sweep({ isThorough: true }), NOTHING)
+  rmSync(s.path('dominus/approvals/1001-push.json'))
+  assert.equal(s.late.sweep({ isThorough: true }).removed, 1, 'the watcher told it, so it is over')
+  assert.equal(valueIn(s, 'dominus/approvals', '1001-push.json'), undefined)
+})

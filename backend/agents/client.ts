@@ -1,9 +1,9 @@
-import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeAtomic } from '../core/json.ts'
 import { logger, warnOnce } from '../core/log.ts'
 import { file } from '../core/contract.ts'
 import { REVIEWED, STOPPED } from '../core/paths.ts'
+import { stateFolder } from '../core/state-file.ts'
 
 const log = logger('client')
 
@@ -22,8 +22,7 @@ export function markStopped(sessionId: string, task: string, command: string): v
 export function markReviewed(id: string): void {
   const path = join(REVIEWED, id)
   try {
-    mkdirSync(REVIEWED, { recursive: true })
-    writeAtomic(path, '')
+    stateFolder(REVIEWED).write(id, undefined)
   } catch (err) {
     warnOnce(log, 'review mark not written', err, { path })
   }

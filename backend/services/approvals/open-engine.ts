@@ -10,11 +10,11 @@ import { summary } from './summary.ts'
 
 export type Approvals = { engine: Engine; history: ApprovalHistory }
 
-export type ApprovalNeeds = { prsOf: PrsOf; usersOf: (path: string) => readonly Agent[] | null }
+export type ApprovalNeeds = { prsOf: PrsOf; refresh: () => void; usersOf: (path: string) => readonly Agent[] | null }
 
-export function openApprovals(ctx: Context, { prsOf, usersOf }: ApprovalNeeds): Approvals {
+export function openApprovals(ctx: Context, { prsOf, refresh, usersOf }: ApprovalNeeds): Approvals {
   const history = openHistory()
-  const engine = openEngine({ postedOn: history.postedOn, treeUsers: usersOf })
+  const engine = openEngine({ postedOn: history.postedOn, treeUsers: usersOf, refresh })
   engine.onSettled(p => {
     ctx.tell('approval settled', { id: p.id, kind: p.kind, handoff: settledHandoff(p) })
     const opened = openedPr(p)

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import type { Agent } from '../agents/classify.ts'
@@ -35,9 +35,11 @@ const PERIODS = {
   'run scheduled approvals': 30_000,
   'check for new code': 30_000,
   'sweep test environments': 60_000,
+  'take in late files': 60_000,
   'watch own pipelines': 120_000,
   'watch main': 300_000,
   'record usage': 300_000,
+  'back up data': 3_600_000,
 }
 
 let d: DaemonBox
@@ -45,8 +47,10 @@ let clock: Clock
 let agents: Agent[] = []
 let runner: JobRunner
 
-const readJson = (path: string) => (existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null)
-const monitorsFile = (name: string) => readJson(d.file('agent-hub', 'monitors', name))
+type SavedMonitors = { sessions: Record<string, unknown>; closed: Record<string, unknown>; hosts: unknown[] } & Record<string, { at: number }>
+type SavedApproval = { status: string; result: unknown }
+const monitorsFile = (name: string) => d.saved<SavedMonitors>('agent-hub', 'monitors', name)
+const inWorkFile = () => d.saved<{ sessions: Record<string, unknown> } | null>('agent-hub', 'in-work.json')
 const claude = (...args: string[]) => d.w.calls('claude-calls').some(c => args.every((a, i) => c.args[i] === a))
 const forge = (part: RegExp) => d.w.calls('forge-calls').some(c => part.test(c.join(' ')))
 const agent = (id: string): Agent => {
@@ -80,17 +84,17 @@ test('dominusd has these background jobs, each with its period: a job that goes 
   const all = [...d.jobs(), ...own]
   assert.deepEqual(Object.fromEntries(all.map(j => [j.name, j.everyMs])), PERIODS)
   assert.equal(all.length, Object.keys(PERIODS).length)
-  assert.deepEqual(all.flatMap(j => (j.firstMs === undefined ? [] : [[j.name, j.firstMs]])), [['record usage', 10_000]])
+  assert.deepEqual(all.flatMap(j => (j.firstMs === undefined ? [] : [[j.name, j.firstMs]])), [['take in late files', 1000], ['back up data', 300_000], ['record usage', 10_000]])
   assert.deepEqual(all.flatMap(j => (j.isRested || j.wakeOn ? [[j.name, j.isRested, j.wakeOn]] : [])), [['read agents', true, ['changed']]])
   assert.equal(ownJobs({ readAgents: async () => {}, publish: () => {}, checkIdle: () => {}, checkBuild: null }).some(j => j.name === 'check for new code'), false)
 })
 
 test('every second the sessions at work are saved, so an outage can be told from an end', async () => {
   agents = await d.look()
-  assert.equal(readJson(d.file('agent-hub', 'in-work.json')), null)
+  assert.equal(inWorkFile(), null)
   await clock.pass(1000)
-  await until(() => readJson(d.file('agent-hub', 'in-work.json')) !== null, 'the sessions in work saved')
-  assert.deepEqual(Object.keys(readJson(d.file('agent-hub', 'in-work.json')).sessions).sort(), ['s-perm', 's-work'])
+  await until(() => inWorkFile() !== null, 'the sessions in work saved')
+  assert.deepEqual(Object.keys(inWorkFile()?.sessions ?? {}).sort(), ['s-perm', 's-work'])
 })
 
 test('every two seconds a writer whose draft was filed is closed, and one with a note left unread is started again', async () => {
@@ -126,7 +130,7 @@ test('a monitor you close is not resumed at the next start, and its PR may get a
 })
 
 test('an agent you close is no longer kept as at work, or an outage would bring it back', async () => {
-  const inWork = () => Object.keys(readJson(d.file('agent-hub', 'in-work.json')).sessions).sort()
+  const inWork = () => Object.keys(inWorkFile()?.sessions ?? {}).sort()
   assert.deepEqual(inWork(), ['s-perm', 's-work'])
   assert.equal((await d.ask('POST', '/v1/agents/s-work/close')).status, 200)
   d.show(agents.filter(a => a.id !== 's-work'))
@@ -144,17 +148,17 @@ test('once the PRs are read, the next five seconds save them for the merge clean
 
 test('every half minute an approved retry whose run has ended goes out, once', async () => {
   const id = '2001-retry-late'
-  const file = d.file('dominus', 'approvals', `${id}.json`)
+  const place = ['dominus', 'approvals', `${id}.json`]
   const pr = { key: `github.com/${PROJECT}#77`, url: pullUrl(77), host: 'github.com', project: PROJECT, number: 77, forge: 'github', repo: 'gizmo', ref: '#77' }
-  writeFileSync(file, JSON.stringify({ id, kind: 'retry', status: 'scheduled', scheduled_by: 'user', at: 1, title: 'Retry unit', key: 'retry:6011', session: 's-mon', claude_session: 's-mon', pr, job: { id: '6011', name: 'unit', run_id: '601' } }))
+  d.save({ id, kind: 'retry', status: 'scheduled', scheduled_by: 'user', at: 1, title: 'Retry unit', key: 'retry:6011', session: 's-mon', claude_session: 's-mon', pr, job: { id: '6011', name: 'unit', run_id: '601' } }, ...place)
   d.w.forgeSays('gh/repos_jd_gizmo_actions_runs_601.json', { id: 601, status: 'in_progress' })
   await clock.pass(30_000)
   await until(() => forge(/actions\/runs\/601/), 'the run read')
-  assert.equal(readJson(file).status, 'scheduled')
+  assert.equal(d.saved<SavedApproval>(...place).status, 'scheduled')
   d.w.forgeSays('gh/repos_jd_gizmo_actions_runs_601.json', { id: 601, status: 'completed' })
   await clock.pass(30_000)
-  await until(() => readJson(file).status !== 'scheduled', 'the scheduled retry ran')
-  assert.equal(readJson(file).status, 'done', JSON.stringify(readJson(file).result))
+  await until(() => d.saved<SavedApproval>(...place).status !== 'scheduled', 'the scheduled retry ran')
+  assert.equal(d.saved<SavedApproval>(...place).status, 'done', JSON.stringify(d.saved<SavedApproval>(...place).result))
   assert.equal(d.w.calls('forge-calls').filter(c => /jobs\/6011\/rerun/.test(c.join(' '))).length, 1)
 })
 

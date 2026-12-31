@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { randomInt } from 'node:crypto'
 import { once } from 'node:events'
-import { appendFileSync, chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { dirname, join } from 'node:path'
 import { finished } from 'node:stream/promises'
@@ -562,6 +562,13 @@ export async function world({ pushesTo = '' } = {}) {
   }
 
   const sock = join(box.env.XDG_RUNTIME_DIR, 'agent-hub', 'api.sock')
+  let exports = 0
+  async function exported() {
+    const folder = join(root, 'exports', String(++exports))
+    const r = await client(sock).call('POST', '/v1/data/export', { folder })
+    if (r.status !== 200) throw new Error(`nothing exported: ${r.status} ${JSON.stringify(r.body)}`)
+    return folder
+  }
   return {
     box,
     root,
@@ -584,6 +591,22 @@ export async function world({ pushesTo = '' } = {}) {
         await sleep(25)
       }
       throw new Error(`timed out waiting for ${what}`)
+    },
+    /** @param {string} path a record as an export names it, such as approvals/x.json */
+    async saved(path) {
+      const text = readText(join(await exported(), path))
+      return text ? JSON.parse(text) : undefined
+    },
+    exported,
+    /** @param {string} path below the state folder @param {unknown} value left out to remove it */
+    async save(path, value) {
+      const file = join(box.env.XDG_STATE_HOME, path)
+      if (value === undefined) rmSync(file, { force: true })
+      else box.write(file, value)
+      const { call } = client(sock)
+      const r = await call('POST', '/v1/data/check')
+      if (r.status !== 200) throw new Error(`not taken in: ${r.status} ${JSON.stringify(r.body)}`)
+      if ((await call('GET', '/v1/data')).body.differences.length) await call('POST', '/v1/data/differences', { keep: 'files' })
     },
     addTodos: async (...added) => {
       const change = async body => {

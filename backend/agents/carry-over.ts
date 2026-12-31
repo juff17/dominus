@@ -1,9 +1,9 @@
 import { type Stats, chmodSync, lstatSync, mkdirSync, readdirSync, renameSync, rmdirSync, symlinkSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { dir, file } from '../core/contract.ts'
-import { isRecord, readJsonFile, readPlain, readTextFile, writeAtomic } from '../core/json.ts'
+import { isRecord, readPlain, readTextFile, writeAtomic } from '../core/json.ts'
 import { errCode, logger } from '../core/log.ts'
-import { withFileLock } from '../core/state-file.ts'
+import { stateFolder, withFileLock } from '../core/state-file.ts'
 
 const log = logger('approvals')
 
@@ -59,16 +59,19 @@ function takeIn({ old, now }: Waiting['places'][number]): number {
   return left + drain(aside, now)
 }
 
-function forgetPane(path: string): void {
-  const v = readJsonFile(path, log, 'waiting file unreadable')
-  if (isRecord(v) && (v.pane || v.tmux)) writeAtomic(path, JSON.stringify({ ...v, pane: '', tmux: '' }, null, 2))
+function forgetPane(folder: string, name: string): void {
+  const waiting = stateFolder(folder, { pretty: true })
+  const r = waiting.read(name)
+  if (!r.found && !r.missing) log.warn('waiting file unreadable', { path: join(folder, name), err: r.err })
+  const v = r.found ? r.value : null
+  if (isRecord(v) && (v.pane || v.tmux)) waiting.write(name, { ...v, pane: '', tmux: '' })
 }
 
 function forgetPanes(folder: string): void {
-  for (const name of readdirSync(folder)) {
+  for (const name of stateFolder(folder).names()) {
     const path = join(folder, name)
     try {
-      if (isWaiting(name)) withFileLock(path, () => forgetPane(path), { log })
+      if (isWaiting(name)) withFileLock(path, () => forgetPane(folder, name), { log })
       else if (name !== HISTORY) drop(path)
     } catch (err) {
       if (errCode(err) !== 'ENOENT') throw err
@@ -76,7 +79,7 @@ function forgetPanes(folder: string): void {
   }
 }
 
-export function carryOver(login: string, { places, login: seen }: Waiting = waitingFiles()): void {
+export function carryOver({ places }: Pick<Waiting, 'places'> = waitingFiles()): void {
   for (const place of places) {
     try {
       const moved = takeIn(place)
@@ -85,6 +88,9 @@ export function carryOver(login: string, { places, login: seen }: Waiting = wait
       log.error('waiting files not moved', { from: place.old, to: place.now, err })
     }
   }
+}
+
+export function forgetOldPanes(login: string, { places, login: seen }: Waiting = waitingFiles()): void {
   const had = readTextFile(seen, log)?.trim()
   if (had === login) return
   try {

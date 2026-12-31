@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { type Proposal, cleanProposal } from '../../agents/proposals.ts'
 import { parsePrUrl } from '../../core/forge.ts'
@@ -6,8 +5,7 @@ import { STATE } from '../../core/paths.ts'
 import { isRecord, num, rec, records, str } from '../../core/json.ts'
 import type { Logger } from '../../core/log.ts'
 import { named, prLabel, prRef, sameUrl } from '../../core/pr-label.ts'
-import { mayReadLater, readStateFile, withFileLock, writeStateFile } from '../../core/state-file.ts'
-import { fileVersion } from '../../core/versions.ts'
+import { hasStateFile, mayReadLater, readStateFile, stateVersion, withFileLock, writeStateFile } from '../../core/state-file.ts'
 import { By } from './engine.ts'
 import { plainBody } from './retract.ts'
 import type { Stored } from './types.ts'
@@ -179,6 +177,8 @@ function postedIn(all: readonly SettledApproval[], url: string): ReadonlySet<str
 
 type ApprovalHistoryWorld = { file: string; log: Pick<Logger, 'warn' | 'info'>; now?: () => number }
 
+type Held = { version: string; all: SettledApproval[]; opened: Map<string, Opened[]>; openers: Map<string, Opener[]>; linked: Map<string, LinkedPr[]> }
+
 export type ApprovalHistory = {
   isNew: () => boolean
   add: (entries: readonly SettledApproval[]) => void
@@ -194,7 +194,7 @@ export function approvalHistory(w: ApprovalHistoryWorld): ApprovalHistory {
   const now = w.now ?? Date.now
   let isLater = false
   let unsaved: SettledApproval[] = []
-  let cached: { version: string; all: SettledApproval[]; opened: Map<string, Opened[]>; openers: Map<string, Opener[]>; linked: Map<string, LinkedPr[]> } | null = null
+  let cached: Held | null = null
 
   const kept = (all: readonly SettledApproval[]): SettledApproval[] => {
     const since = now() - KEEP_MS
@@ -202,26 +202,27 @@ export function approvalHistory(w: ApprovalHistoryWorld): ApprovalHistory {
   }
 
   function current() {
-    const version = fileVersion(w.file)
+    const version = stateVersion(w.file)
     if (cached?.version !== version) {
       const all = readStateFile({ file: w.file, parse, ...(isLater ? {} : { log: w.log }), unreadable: 'approval history unreadable' })
       isLater = mayReadLater(w.file)
-      cached = { version: isLater ? 'later' : version, all, opened: openedIn(all), openers: openersIn(all), linked: linkedIn(all) }
+      cached = held(isLater ? 'later' : version, all)
     }
     return cached
   }
+  const held = (version: string, all: SettledApproval[]): Held => ({ version, all, opened: openedIn(all), openers: openersIn(all), linked: linkedIn(all) })
   const read = (): SettledApproval[] => current().all
 
   return {
-    isNew: () => !existsSync(w.file),
+    isNew: () => !hasStateFile(w.file),
     add: entries => {
       unsaved = [...entries, ...unsaved]
       withFileLock(w.file, () => {
-        cached = null
         const approvals = kept([...unsaved, ...read()])
           .sort((a, b) => b.settledAt - a.settledAt)
           .slice(0, MAX_KEPT)
         writeStateFile(w.file, { v: 1, approvals })
+        cached = held(stateVersion(w.file), approvals)
         unsaved = []
       })
     },
@@ -234,6 +235,6 @@ export function approvalHistory(w: ApprovalHistoryWorld): ApprovalHistory {
     openersOf: url => current().openers.get(sameUrl(url)) ?? [],
     linkedTo: session => current().linked.get(session) ?? [],
     postedOn: url => postedIn(read(), url),
-    version: () => fileVersion(w.file),
+    version: () => stateVersion(w.file),
   }
 }

@@ -1,8 +1,8 @@
-import { readdirSync, unlinkSync } from 'node:fs'
-import { join } from 'node:path'
+import { readdirSync } from 'node:fs'
 
 import { errorMessage, logger, warnOnce } from '../core/log.ts'
 import { type ApprovalResult, type Proposal, ProposalStatus, readProposalFile, readProposals, runningNow, withProposalLock } from './proposals.ts'
+import { stateFolder } from '../core/state-file.ts'
 import { t } from '../core/text.ts'
 
 const log = logger('watch')
@@ -20,7 +20,7 @@ const removeFile =
     return withProposalLock(dir, p.id, () => {
       const now = (readProposalFile(p.id, dir) ?? p) as Proposal & { running?: unknown }
       if (runningNow(now.running)) return { ok: false, message: t('tray.act.beingApproved') }
-      unlinkSync(join(dir, `${p.id}.json`))
+      stateFolder(dir).remove(`${p.id}.json`)
       return { ok: true, message: t('tray.act.dismissed') }
     })
   }

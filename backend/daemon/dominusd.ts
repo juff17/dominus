@@ -3,7 +3,7 @@ import { chmodSync, mkdirSync, unlinkSync } from 'node:fs'
 import { type IncomingMessage, type Server, type ServerResponse, createServer, request } from 'node:http'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import { carryOver } from '../agents/carry-over.ts'
+import { carryOver, forgetOldPanes } from '../agents/carry-over.ts'
 import { claim, claimSoon, holds, release } from '../agents/lifetime.ts'
 import { heldStarts } from '../agents/holds.ts'
 import type { Job as BgJob } from '../agents/stopped.ts'
@@ -15,6 +15,7 @@ import { newBuildCheck, releaseBuild } from '../core/build.ts'
 import { file, port } from '../core/contract.ts'
 import { logCrashes } from '../core/crash.ts'
 import { type JobRunner, jobRunner } from '../core/jobs.ts'
+import { writeAtomic } from '../core/json.ts'
 import { Level, errCode, logger } from '../core/log.ts'
 import { LockHeld, lock } from '../core/lock.ts'
 import { t } from '../core/text.ts'
@@ -33,7 +34,9 @@ import { mcpSessions, processStart } from './mcp-sessions.ts'
 import { Wake, ownJobs } from './own-jobs.ts'
 import { type Capped, SOONEST_MS, atMostEvery, retireAgentd, watchFolder } from './watch.ts'
 import { moveCheckoutEnv } from '../settings/checkout-env.ts'
-import { writeNote } from '../services/workspace/public.ts'
+import { moveOldStoreOnce, writeNote } from '../services/workspace/public.ts'
+import { type Data, startData } from '../services/data/public.ts'
+import { refuse } from './refuse.ts'
 import { loginId } from '../core/login-id.ts'
 import { reviewChecker } from '../services/approvals/public.ts'
 import { monitorsDir } from '../services/monitors/public.ts'
@@ -44,6 +47,8 @@ const START_LOCK_MS = 8000
 const CLAIM_WAIT_MS = 4000
 const MCP_DRAIN_MS = 2000
 const JOBS_STOP_MS = 3000
+const SENDING = join(RUN, 'dominusd.sending')
+const TRY_AGAIN_MS = 15_000
 
 const log = logger('dominusd')
 
@@ -214,6 +219,7 @@ async function main(): Promise<void> {
     if (moved) log.info('old marks moved', { from, to, moved })
   }
   let connected: Connected
+  let data: Data
   let tok: Tokens
   const requests = inflight()
   let runner: JobRunner | undefined
@@ -232,13 +238,28 @@ async function main(): Promise<void> {
       log.debug('already running', { pid: process.pid })
       return
     }
-    process.on('exit', () => release(pidFile, process.pid))
+    process.on('exit', () => {
+      release(pidFile, process.pid)
+      release(SENDING, process.pid)
+    })
     if (await answers(sock)) {
       log.warn('socket already served', { path: sock })
       return
     }
     retireAgentd()
-    carryOver(loginId(join(RUN, 'login')))
+    carryOver()
+    moveOldStoreOnce()
+    const started = await startData({ onDamage: () => void process.kill(process.pid, 'SIGTERM') })
+    if ('refused' in started) {
+      log.error('data not opened', { err: started.refused })
+      await listen(createServer(refuse(started.refused)), sock)
+      setTimeout(() => process.exit(0), TRY_AGAIN_MS)
+      return
+    }
+    data = started.data
+    process.on('exit', data.close)
+    data.watch(watchFolder)
+    forgetOldPanes(loginId(join(RUN, 'login')))
     moveCheckoutEnv(dirname(CONF))
     noteLostStarts({
       holds: heldStarts,
@@ -249,7 +270,7 @@ async function main(): Promise<void> {
     })
     tok = tokens()
     mcp = httpMcp({ port: port('mcp'), callerOf: sessions.pidOf, apiFor: pid => mcpApi(pid, sock, file('mcpToken'), async () => true), touch })
-    connected = connect({ log, tokens: tok, mcp: { sessions, port: mcp.port }, bgJobs: () => bgJobs, lastSaid: a => agentd?.lastSaid(a) ?? null })
+    connected = connect({ log, tokens: tok, mcp: { sessions, port: mcp.port }, bgJobs: () => bgJobs, lastSaid: a => agentd?.lastSaid(a) ?? null, data })
     const { publish } = connected.hub
     heldStarts.onChange(publish)
     refresh = atMostEvery(SOONEST_MS, () => {
@@ -282,6 +303,7 @@ async function main(): Promise<void> {
   log.info('started', { pid: process.pid, path: sock, stay })
 
   const approvalsSettled = async () => {
+    if (engine.isSending()) writeAtomic(SENDING, String(process.pid))
     await ctx.settled()
     await engine.settled()
   }
@@ -294,6 +316,7 @@ async function main(): Promise<void> {
       process.exit(0)
     }
     stopping = true
+    if (engine.isSending()) writeAtomic(SENDING, String(process.pid))
     refresh.stop()
     claudeSessions.stop()
     const jobsStopped = runner?.stop(JOBS_STOP_MS)
@@ -309,6 +332,12 @@ async function main(): Promise<void> {
       release(pidFile, process.pid)
     }
     if (reason === 'new code') {
+      await requests.idle()
+      await jobsStopped
+      await approvalsSettled()
+      engine.saveUnsaved()
+      watching.stop()
+      data.close()
       letGo()
       if (sessions.inUse()) startDominusd(releaseBuild() ? join(releaseBuild(), 'backend', 'bin', 'dominusd') : bin('dominusd'))
     }
@@ -324,8 +353,10 @@ async function main(): Promise<void> {
       await watching.clearTabs()
       letGo()
     }
-    await approvalsSettled()
-    engine.saveUnsaved()
+    if (reason !== 'new code') {
+      await approvalsSettled()
+      engine.saveUnsaved()
+    }
     log.info('stopped', { pid: process.pid, reason })
     process.exit(0)
   }

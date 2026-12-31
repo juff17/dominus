@@ -11,6 +11,7 @@ import { WATCHER_API } from '../services/logs/watchers-api.ts'
 import { MONITOR_API } from '../services/monitors/api.ts'
 import { SETTINGS_API } from '../services/settings/api.ts'
 import { TICKET_API } from '../services/tickets/api.ts'
+import { DATA_API } from '../services/data/api.ts'
 import { DRAFT_API } from '../services/tickets/drafts-api.ts'
 import { WORKSPACE_API } from '../services/workspace/api.ts'
 import { DIAGRAM_API } from '../services/workspace/diagrams/api.ts'
@@ -22,6 +23,7 @@ import { OLD_API } from './old/api.ts'
 
 export const APIS: readonly Api[] = [
   OWN_API,
+  DATA_API,
   AGENT_API,
   CHAT_API,
   HISTORY_API,

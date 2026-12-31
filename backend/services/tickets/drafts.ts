@@ -1,10 +1,9 @@
 import { randomBytes } from 'node:crypto'
-import { readdirSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { isRecord, num, readJsonFile, records, str } from '../../core/json.ts'
+import { isRecord, num, records, str } from '../../core/json.ts'
 import { errCode, errorMessage, logger } from '../../core/log.ts'
-import { writeStateFile } from '../../core/state-file.ts'
+import { jsonNames, stateFolder } from '../../core/state-file.ts'
 import type { Link } from './board.ts'
 import { NOTE_MOST } from './words.ts'
 
@@ -338,14 +337,13 @@ export type DraftStore = { all: () => Draft[]; get: (id: string) => Draft | unde
 
 export function draftStore(dir: string): DraftStore {
   const drafts = new Map<string, Draft>()
-  let files: string[] = []
-  try {
-    files = readdirSync(dir).filter(f => f.endsWith('.json'))
-  } catch (err) {
+  const files = jsonNames(stateFolder(dir), err => {
     if (errCode(err) !== 'ENOENT') log.warn('drafts folder unreadable', { path: dir, err: errorMessage(err) })
-  }
+  })
   for (const f of files) {
-    const d = draftOf(readJsonFile(join(dir, f), log, 'draft unreadable'))
+    const r = stateFolder(dir).read(f)
+    if (!r.found && !r.missing) log.warn('draft unreadable', { path: join(dir, f), err: errorMessage(r.err) })
+    const d = draftOf(r.found ? r.value : undefined)
     if (d && `${d.id}.json` === f) drafts.set(d.id, d.state === DraftState.Filing ? filedRefused(d, RefusedBy.Stopped, 'Check the tracker before you submit it again.', Date.now()) : d)
     else log.warn('draft skipped', { path: join(dir, f) })
   }
@@ -353,15 +351,11 @@ export function draftStore(dir: string): DraftStore {
     all: () => [...drafts.values()],
     get: id => drafts.get(id),
     put(d) {
-      writeStateFile(join(dir, `${d.id}.json`), d)
+      stateFolder(dir).write(`${d.id}.json`, d)
       drafts.set(d.id, d)
     },
     remove(id) {
-      try {
-        unlinkSync(join(dir, `${id}.json`))
-      } catch (err) {
-        if (errCode(err) !== 'ENOENT') throw err
-      }
+      stateFolder(dir).remove(`${id}.json`)
       drafts.delete(id)
     },
   }

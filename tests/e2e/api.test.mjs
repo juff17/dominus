@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -407,7 +407,7 @@ test('proposals: listed, read whole, and a push’s diff whole or by commit', as
   for (const [of, status] of Object.entries({ '1002-reply-ci': 422, nope: 404 })) assert.equal((await view(['x'], true, of)).status, status, of)
 
   await patch('/v1/settings', { 'approvals.flags': true })
-  w.box.write(join(w.env.XDG_STATE_HOME, 'agent-hub', 'flags', 's-mon.json'), { at: 1, files: {}, flags: [{ path: 'log.js', start: 1, end: 1, kind: 'rule', why: 'Logs a message', text: kept.trimEnd() }] })
+  await w.save('agent-hub/flags/s-mon.json', { at: 1, files: {}, flags: [{ path: 'log.js', start: 1, end: 1, kind: 'rule', why: 'Logs a message', text: kept.trimEnd() }] })
   const flagNow = async () => (await get('/v1/proposals/1001-push-gizmo/diff')).body.files.find(f => f.path === 'log.js').review.flags[0]
   const { id } = await flagNow()
   assert.equal((await put('/v1/proposals/1001-push-gizmo/marks', { reviewed: { flagId: id } })).status, 204)
@@ -763,10 +763,9 @@ test('notes: listed in the snapshot with the agent they came from, then dismisse
 })
 
 test('notes: dismissed by id', async () => {
-  const notes = join(w.box.env.XDG_STATE_HOME, 'dominus', 'notes')
-  w.box.write(join(notes, 'note-2.json'), { title: 'Deploy waiting', message: 'prod', session: 's-mon', pane: '', at: Date.now() })
+  await w.save('dominus/notes/note-2.json', { title: 'Deploy waiting', message: 'prod', session: 's-mon', pane: '', at: Date.now() })
   assert.equal((await del('/v1/notes/note-2')).status, 204)
-  assert.ok(!readdirSync(notes).includes('note-2.json'))
+  assert.equal(await w.saved('notes/note-2.json'), undefined)
 })
 
 test('history: past agents are listed and searched, read, reopened in place, refused when their folder is gone, and removed', async () => {
@@ -810,7 +809,7 @@ test('proposals made through the API: an agent proposes, may not approve what as
   const made = await call('POST', '/v1/proposals', { kind: 'jira', ticket: 'ENG-7', body: 'Tested: **it works**.' }, mcp)
   assert.equal(made.status, 201, JSON.stringify(made.body))
   assert.deepEqual([made.body.kind, made.body.status, made.body.policy, made.body.replaced], ['jira', 'pending', 'ask', null])
-  const file = JSON.parse(readFileSync(join(w.box.env.XDG_STATE_HOME, 'dominus', 'approvals', `${made.body.id}.json`), 'utf8'))
+  const file = await w.saved(`approvals/${made.body.id}.json`)
   assert.deepEqual([file.claude_session, file.session, file.script], ['s-mon', 's-mon', undefined])
   const again = await call('POST', '/v1/proposals', { kind: 'jira', ticket: 'ENG-7', body: 'Tested again.' }, mcp)
   assert.equal(again.body.replaced, made.body.id)
@@ -829,13 +828,13 @@ test('proposals made through the API: an agent proposes, may not approve what as
 test('a request it cannot read, or a proposal with a field of the wrong type, never takes dominusd down', async () => {
   assert.equal((await d.get('//[')).status, 400)
   assert.equal((await d.call('GET', '//[', undefined, { authorization: '' })).status, 401)
-  const odd = join(w.env.XDG_STATE_HOME, 'dominus', 'approvals', 'odd-1.json')
-  writeFileSync(odd, JSON.stringify({ id: 'odd-1', kind: 'push', status: 'pending', tmux: 1, pane: 5, claude_session: 'nobody' }))
+  const odd = 'dominus/approvals/odd-1.json'
+  await w.save(odd, { id: 'odd-1', kind: 'push', status: 'pending', tmux: 1, pane: 5, claude_session: 'nobody' })
   try {
     assert.equal((await get('/v1/snapshot')).status, 200)
     assert.equal((await get('/v1/proposals')).status, 200)
   } finally {
-    rmSync(odd, { force: true })
+    await w.save(odd, undefined)
   }
   assert.equal((await get('/v1/health')).status, 200)
 })

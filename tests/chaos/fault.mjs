@@ -1,6 +1,7 @@
 import childProcess from 'node:child_process'
 import fs from 'node:fs'
 import { registerHooks, syncBuiltinESMExports } from 'node:module'
+import { DatabaseSync, StatementSync } from 'node:sqlite'
 import { hasGap, withGap } from '../fuzz/gap.mjs'
 
 /**
@@ -48,10 +49,49 @@ function halfWritten(name) {
   }
 }
 
+const { prepare, exec } = DatabaseSync.prototype
+const { run } = StatementSync.prototype
+const written = new WeakMap()
+const databaseFull = () => Object.assign(new Error('ENOSPC: database or disk is full'), { code: 'ERR_SQLITE_ERROR', errcode: 13 })
+const statementWrites = /^(?:INSERT|UPDATE|DELETE|CREATE)/
+const isRecord = /^(?:INSERT INTO|DELETE FROM) records/
+let inTransaction = false
+let saves = []
+
+/** @param {string[]} what @param {() => unknown} act */
+const killAroundAll = (what, act) => what.reduceRight((next, w) => () => killAround('save', w, next), act)()
+
+DatabaseSync.prototype.prepare = function (sql) {
+  const statement = Reflect.apply(prepare, this, [sql])
+  written.set(statement, { sql, path: this.location() ?? '' })
+  return statement
+}
+DatabaseSync.prototype.exec = function (sql) {
+  if (statementWrites.test(sql.trim()) && isFull(this.location() ?? '')) throw databaseFull()
+  if (sql.startsWith('BEGIN')) [inTransaction, saves] = [true, []]
+  if (sql === 'ROLLBACK') inTransaction = false
+  if (sql !== 'COMMIT') return Reflect.apply(exec, this, [sql])
+  inTransaction = false
+  return killAroundAll(saves, () => Reflect.apply(exec, this, [sql]))
+}
+StatementSync.prototype.run = function (...given) {
+  const { sql, path } = written.get(this)
+  if (statementWrites.test(sql) && isFull(path)) throw databaseFull()
+  const act = () => Reflect.apply(run, this, given)
+  if (!isRecord.test(sql)) return act()
+  if (!inTransaction) return killAround('save', String(given[1]), act)
+  saves.push(String(given[1]))
+  return act()
+}
+
 Object.assign(fs, {
   writeFileSync: halfWritten('writeFileSync'),
   appendFileSync: halfWritten('appendFileSync'),
   writeSync: halfWritten('writeSync'),
+  copyFileSync: (from, to, ...rest) => {
+    if (isFull(String(to))) throw noSpace()
+    return real.copyFileSync(from, to, ...rest)
+  },
   renameSync: (from, to) => killAround('save', String(to), () => real.renameSync(from, to)),
 })
 childProcess.spawn = /** @type {typeof spawn} */ ((...args) => killAround('run', [args[0], ...(Array.isArray(args[1]) ? args[1] : [])].join(' '), () => Reflect.apply(spawn, childProcess, args)))

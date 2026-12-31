@@ -4,7 +4,6 @@ backend/agents/main-checkout.ts 1
 backend/agents/marks.ts 4
 backend/agents/orphans.ts 1
 backend/agents/panes.ts 1
-backend/agents/proposals.ts 2
 backend/agents/roles.ts 1
 backend/agents/sessions.ts 1
 backend/agents/start.ts 1
@@ -32,9 +31,9 @@ backend/release/cli.ts 1
 backend/services/agents/session-links.ts 1
 backend/services/approvals/babysit.ts 1
 backend/services/approvals/diffs/changes.ts 1
-backend/services/approvals/diffs/flags.ts 2
+backend/services/approvals/diffs/flags.ts 1
 backend/services/approvals/diffs/viewed.ts 1
-backend/services/approvals/engine.ts 3
+backend/services/approvals/engine.ts 1
 backend/services/approvals/jira.ts 1
 backend/services/approvals/ui-shots.ts 1
 backend/services/logs/chat.ts 1
@@ -52,7 +51,6 @@ backend/services/monitors/watchers/pr-cleanup.ts 1
 backend/services/tickets/follow.ts 1
 backend/services/workspace/diagrams/routes.ts 2
 backend/services/workspace/diagrams/store.ts 1
-backend/services/workspace/notes.ts 1
 backend/services/workspace/todos/store.ts 2
 backend/settings/settings.ts 2
 desktop/src/main/releasenotes.ts 1

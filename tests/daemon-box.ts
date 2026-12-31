@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { basename, dirname } from 'node:path'
 import { mock } from 'node:test'
 import type { Agent } from '../backend/agents/classify.ts'
 import type { Job as BgJob } from '../backend/agents/stopped.ts'
@@ -27,6 +28,8 @@ export type DaemonBox = {
   look: () => Promise<Agent[]>
   show: (agents: readonly Agent[]) => void
   file: (...parts: string[]) => string
+  saved: <T>(...parts: string[]) => T
+  save: (value: unknown, ...parts: string[]) => void
   jobs: () => readonly Job[]
 }
 
@@ -51,6 +54,7 @@ export async function daemonBox({ settings = {}, rules = {}, prepare = () => {} 
   const { logger } = await import('../backend/core/log.ts')
   const { createAgentd } = await import('../backend/agents/tick.ts')
   const { connect } = await import('../backend/daemon/connect.ts')
+  const { startData } = await import('../backend/services/data/public.ts')
   const { mcpSessions } = await import('../backend/daemon/mcp-sessions.ts')
   const { paramsAt, routeAt, Problem: Refusal } = await import('../backend/server/http.ts')
   let jobs: BgJob[] | null = null
@@ -61,7 +65,15 @@ export async function daemonBox({ settings = {}, rules = {}, prepare = () => {} 
       past.record(all)
     },
   })
-  const { hub, module, past } = connect({ log: logger('dominusd'), tokens: noTokens, mcp: { sessions: mcpSessions(), port: () => null }, bgJobs: () => jobs, lastSaid: agentd.lastSaid })
+  const started = await startData({ watchers: () => [] })
+  if ('refused' in started) throw new Error(started.refused)
+  const { data } = started
+  const { close } = w
+  w.close = async () => {
+    data.close()
+    await close()
+  }
+  const { hub, module, past } = connect({ log: logger('dominusd'), tokens: noTokens, mcp: { sessions: mcpSessions(), port: () => null }, bgJobs: () => jobs, lastSaid: agentd.lastSaid, data })
 
   const ask: DaemonBox['ask'] = async (method, path, o = {}) => {
     const url = new URL(path, 'http://dominusd')
@@ -70,6 +82,8 @@ export async function daemonBox({ settings = {}, rules = {}, prepare = () => {} 
     const reply = await r.handler({ method, path: url.pathname, query: url.searchParams, params: paramsAt(r, url.pathname), headers: {}, scopes: new Set(), caller: o.caller ?? null, body: async () => o.body ?? {}, raw: async () => Buffer.from('') })
     return reply as unknown as Answer
   }
+  const { readState, stateFolder, writeStateFile } = await import('../backend/core/state-file.ts')
+  const inFolder = (path: string) => /\/(?:approvals|notes|viewed|flags|drafts)\/[^/]+$/.test(path)
   const show = (agents: readonly Agent[]) => hub.setState({ at: Date.now(), isListed: true, agents: [...agents] })
   return {
     w,
@@ -95,6 +109,16 @@ export async function daemonBox({ settings = {}, rules = {}, prepare = () => {} 
     },
     show,
     file: (...parts) => [w.box.state, ...parts].join('/'),
+    saved: <T>(...parts: string[]) => {
+      const path = [w.box.state, ...parts].join('/')
+      const r = inFolder(path) ? stateFolder(dirname(path)).read(basename(path)) : readState(path)
+      return (r.found ? r.value : null) as T
+    },
+    save: (value, ...parts) => {
+      const path = [w.box.state, ...parts].join('/')
+      if (inFolder(path)) stateFolder(dirname(path)).write(basename(path), value)
+      else writeStateFile(path, value)
+    },
     jobs: () => module.jobs,
   }
 }

@@ -1,11 +1,9 @@
 import { spawn } from 'node:child_process'
-import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { readJsonFile } from '../core/json.ts'
-import { errCode, logger, onceLogger, warnOnce } from '../core/log.ts'
+import { errCode, logger, warnOnce } from '../core/log.ts'
 import { file } from '../core/contract.ts'
-import { withFileLock } from '../core/state-file.ts'
+import { jsonNames, stateFolder, withFileLock } from '../core/state-file.ts'
 import { alivePid, ofProcess, procStart, readStat } from '../core/procfs.ts'
 import type { RunResult, Runner } from '../core/proc.ts'
 
@@ -103,27 +101,22 @@ export const readApprovals = (dir = APPROVALS): Proposal[] => readProposals(dir)
 
 export function readProposalFile(id: string, dir = APPROVALS): Proposal | null {
   if (!/^[\w.-]+$/.test(id)) return null
-  let p: unknown
-  try {
-    p = JSON.parse(readFileSync(join(dir, `${id}.json`), 'utf8'))
-  } catch (err) {
-    warnOnce(log, 'approval unreadable', err, { id })
+  const r = stateFolder(dir).read(`${id}.json`)
+  if (!r.found) {
+    warnOnce(log, 'approval unreadable', r.err, { id })
     return null
   }
+  const p = r.value
   return isRecordValue(p) && p.id === id && typeof p.kind === 'string' && typeof p.status === 'string' ? cleanProposal(p as Proposal) : null
 }
 
 export function readProposals(dir = APPROVALS): Proposal[] {
-  let files: string[] = []
-  try {
-    files = readdirSync(dir).filter(f => f.endsWith('.json'))
-  } catch (err) {
-    warnOnce(log, 'approvals folder unreadable', err, { path: dir })
-    return []
-  }
+  const folder = stateFolder(dir)
   const out: Proposal[] = []
-  for (const f of files.sort()) {
-    const p = readJsonFile(join(dir, f), onceLogger(log), 'approval skipped')
+  for (const f of jsonNames(folder, err => warnOnce(log, 'approvals folder unreadable', err, { path: dir }))) {
+    const r = folder.read(f)
+    if (!r.found && !r.missing) warnOnce(log, 'approval skipped', r.err, { path: join(dir, f) })
+    const p = r.found ? r.value : null
     if (!isProposal(p)) continue
     if (f !== `${p.id}.json`) {
       warnOnce(log, 'approval skipped', new Error('file not named for its id'), { path: join(dir, f), id: p.id })

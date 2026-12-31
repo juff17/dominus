@@ -1,9 +1,9 @@
-import { readdirSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { file } from '../../core/contract.ts'
 import { text } from '../../core/coerce.ts'
-import { isRecord, readJsonFile, str, writeAtomic } from '../../core/json.ts'
-import { logger, onceLogger, warnOnce } from '../../core/log.ts'
+import { isRecord, str } from '../../core/json.ts'
+import { logger, warnOnce } from '../../core/log.ts'
+import { jsonNames, stateFolder } from '../../core/state-file.ts'
 import { load as settings } from '../../settings/settings.ts'
 
 const log = logger('notes')
@@ -41,39 +41,38 @@ export function writeNote(title: string, message: string, to: NoteFor, more: Not
     pane: to.pane,
     ...(to.tmux === undefined ? {} : { tmux: to.tmux }),
   }
-  writeAtomic(join(dir, `${id}.json`), JSON.stringify(note))
+  stateFolder(dir).write(`${id}.json`, note)
   return { file: id, ...note }
 }
 
 export function editNote(id: string, title: string, message: string, detail = '', dir = notesDir(), now = Date.now()): boolean {
-  const path = join(dir, `${id}.json`)
-  const had = readJsonFile(path, onceLogger(log), 'note not changed')
-  if (!isRecord(had)) return false
-  const { detail: _, ...rest } = had
+  const folder = stateFolder(dir)
+  const r = folder.read(`${id}.json`)
+  if (!r.found && !r.missing) warnOnce(log, 'note not changed', r.err, { path: join(dir, `${id}.json`) })
+  if (!r.found || !isRecord(r.value)) return false
+  const { detail: _, ...rest } = r.value
   const more = oneLine(detail).slice(0, DETAIL_MOST)
-  writeAtomic(path, JSON.stringify({ ...rest, title: oneLine(title).slice(0, TITLE_MOST), message: oneLine(message).slice(0, MESSAGE_MOST), ...(more ? { detail: more } : {}), at: now }))
+  folder.write(`${id}.json`, { ...rest, title: oneLine(title).slice(0, TITLE_MOST), message: oneLine(message).slice(0, MESSAGE_MOST), ...(more ? { detail: more } : {}), at: now })
   return true
 }
 
 export function readNotes(now = Date.now(), dir = notesDir()): Note[] {
-  let files: string[] = []
-  try {
-    files = readdirSync(dir).filter(f => f.endsWith('.json'))
-  } catch (err) {
-    warnOnce(log, 'notes folder unreadable', err, { path: dir })
-    return []
-  }
+  const folder = stateFolder(dir)
   const notes: Note[] = []
   const most = settings()['tray.noteMins'] * 60 * 1000
-  for (const file of files.sort()) {
+  for (const file of jsonNames(folder, err => warnOnce(log, 'notes folder unreadable', err, { path: dir }))) {
     const path = join(dir, file)
-    const n = readJsonFile(path, onceLogger(log), 'note skipped')
-    if (n === undefined) continue
+    const r = folder.read(file)
+    if (!r.found) {
+      if (!r.missing) warnOnce(log, 'note skipped', r.err, { path })
+      continue
+    }
+    const n = r.value
     try {
       if (typeof n !== 'object' || n === null) throw new Error('not a note')
       const { title, message, detail, url, session, pane, tmux, at, isKept }: Partial<Record<keyof Note | 'isKept', unknown>> = n
       const when = Number(text(at)) || 0
-      if (now - when > (isKept === true ? KEPT_MS : most)) unlinkSync(path)
+      if (now - when > (isKept === true ? KEPT_MS : most)) folder.remove(file)
       else
         notes.push({
           file: file.replace(/\.json$/, ''),
@@ -95,7 +94,7 @@ export function readNotes(now = Date.now(), dir = notesDir()): Note[] {
 
 export const dropNote = (id: string, dir = notesDir()): void => {
   try {
-    unlinkSync(join(dir, `${id}.json`))
+    if (!stateFolder(dir).remove(`${id}.json`)) log.debug('note already gone', { id })
   } catch (err) {
     warnOnce(log, 'note not removed', err, { id })
   }

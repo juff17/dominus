@@ -1,35 +1,30 @@
 import { createHash } from 'node:crypto'
-import { readFileSync, statSync } from 'node:fs'
 import { lstat, readFile, readlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import { writeAtomic } from '../../../core/json.ts'
+import { isRecord } from '../../../core/json.ts'
 import { errCode, logger, warnOnce } from '../../../core/log.ts'
+import { stateFolder } from '../../../core/state-file.ts'
 import type { Git } from './diff.ts'
 
 const log = logger('dominusd')
 
 export type Viewed = Record<string, string>
 
-const fileOf = (dir: string, id: string): string => join(dir, `${id}.json`)
+const nameOf = (id: string): string => `${id}.json`
 
 export function viewedOf(dir: string, id: string): Viewed {
-  try {
-    const v: unknown = JSON.parse(readFileSync(fileOf(dir, id), 'utf8'))
-    const marks: Viewed = Object.create(null)
-    if (!v || typeof v !== 'object' || Array.isArray(v)) return marks
-    for (const [path, sig] of Object.entries(v)) if (typeof sig === 'string') marks[path] = sig
-    return marks
-  } catch (err) {
-    if (errCode(err) !== 'ENOENT') warnOnce(log, 'viewed marks unreadable', err, { path: fileOf(dir, id) })
-    return Object.create(null)
-  }
+  const marks: Viewed = Object.create(null)
+  const r = stateFolder(dir).read(nameOf(id))
+  if (!r.found && !r.missing) warnOnce(log, 'viewed marks unreadable', r.err, { path: join(dir, nameOf(id)) })
+  if (r.found && isRecord(r.value)) for (const [path, sig] of Object.entries(r.value)) if (typeof sig === 'string') marks[path] = sig
+  return marks
 }
 
 export function viewedAt(dir: string, id: string): number {
   try {
-    return statSync(fileOf(dir, id)).mtimeMs
+    return stateFolder(dir).at(nameOf(id)) ?? 0
   } catch (err) {
-    if (errCode(err) !== 'ENOENT') warnOnce(log, 'viewed marks unreadable', err, { path: fileOf(dir, id) })
+    warnOnce(log, 'viewed marks unreadable', err, { path: join(dir, nameOf(id)) })
     return 0
   }
 }
@@ -40,7 +35,7 @@ export function markAllViewed(dir: string, id: string, sigs: ReadonlyMap<string,
     if (sig === null) delete marks[path]
     else marks[path] = sig
   }
-  writeAtomic(fileOf(dir, id), `${JSON.stringify(marks)}\n`)
+  stateFolder(dir).write(nameOf(id), marks)
 }
 
 const MAX_HASHED = 8 * 1024 * 1024

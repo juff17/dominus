@@ -70,7 +70,7 @@ test('a push’s viewed and reviewed marks too', async () => {
   assert.equal((await put('/v1/proposals/nope/viewed', { path: 'x' })).status, 404)
 
   assert.equal((await call('PATCH', '/v1/settings', { 'approvals.flags': true })).status, 200)
-  w.box.write(join(w.env.XDG_STATE_HOME, 'agent-hub', 'flags', 's-mon.json'), { at: 1, files: {}, flags: [{ path: 'log.js', start: 1, end: 1, kind: 'rule', why: 'Logs a message', text: kept.trimEnd() }] })
+  await w.save('agent-hub/flags/s-mon.json', { at: 1, files: {}, flags: [{ path: 'log.js', start: 1, end: 1, kind: 'rule', why: 'Logs a message', text: kept.trimEnd() }] })
   const { id } = (await get(`${push}/diff`)).body.files.find(f => f.path === 'log.js').review.flags[0]
   assert.deepEqual((await put(`${push}/flags/reviewed`, { id })).body, { id, reviewed: true })
   assert.deepEqual((await put('/v1/agents/s-mon/flags/reviewed', { id, reviewed: false })).body, { id, reviewed: false })

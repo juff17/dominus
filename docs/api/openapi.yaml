@@ -266,6 +266,130 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '413': { $ref: '#/components/responses/TooLarge' }
         '422': { $ref: '#/components/responses/Invalid' }
+  /v1/data:
+    get:
+      operationId: getData
+      x-scope: local
+      summary: Where Dominus keeps its own records, and what is wrong with them
+      tags: [ Data ]
+      responses:
+        '200':
+          description: The database, or the files when it could not be used
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  isInDatabase: { type: boolean }
+                  why: { type: string, description: Why it still saves to files. Empty when it uses the database }
+                  path: { type: string }
+                  size: { type: integer, description: Bytes }
+                  records:
+                    type: array
+                    items: { type: object, properties: { what: { type: string }, n: { type: integer } }, required: [ what, n ], additionalProperties: false }
+                  backups:
+                    type: array
+                    items:
+                      type: object
+                      properties: { name: { type: string }, at: { type: number }, size: { type: integer } }
+                      required: [ name, at, size ]
+                      additionalProperties: false
+                    description: Newest first
+                  unread:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path: { type: string }
+                        err: { type: string }
+                        copy: { type: string, description: Where a copy of the damaged file is. Empty when there is none }
+                      required: [ path, err, copy ]
+                      additionalProperties: false
+                    description: Saved files that could not be read
+                  differences:
+                    type: array
+                    items:
+                      type: object
+                      properties: { kind: { type: string }, words: { type: string, description: 'What it is, in words' }, id: { type: string }, at: { type: number } }
+                      required: [ kind, words, id, at ]
+                      additionalProperties: false
+                    description: Records an older version of Dominus changed as well, which wait for the user to pick a side
+                required: [ isInDatabase, why, path, size, records, backups, unread, differences ]
+                additionalProperties: false
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/data/check:
+    post:
+      operationId: checkData
+      x-scope: local
+      summary: Look the database over, and take in what an older version of Dominus saved to files
+      tags: [ Data ]
+      responses:
+        '200':
+          description: What was found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  problems: { type: array, items: { type: string }, description: Damage. Empty when the database is well }
+                  tookIn:
+                    type: object
+                    properties: { added: { type: integer }, updated: { type: integer }, removed: { type: integer }, differ: { type: integer } }
+                    required: [ added, updated, removed, differ ]
+                    additionalProperties: false
+                required: [ problems, tookIn ]
+                additionalProperties: false
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/data/export:
+    post:
+      operationId: exportData
+      x-scope: local
+      summary: Write every record to files in a new folder, as Dominus kept them before the database
+      tags: [ Data ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { folder: { type: string, pattern: \S, description: A path from the root. It must be empty or not exist yet } }
+              required: [ folder ]
+              additionalProperties: false
+      responses:
+        '200':
+          description: How many files were written
+          content:
+            application/json: { schema: { type: object, properties: { files: { type: integer } }, required: [ files ], additionalProperties: false } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /v1/data/differences:
+    post:
+      operationId: settleDifferences
+      x-scope: local
+      summary: Pick which side to keep of the records two versions of Dominus changed
+      description: The other side is kept in the database too, out of use.
+      tags: [ Data ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { keep: { type: string, enum: [ database, files ] } }, required: [ keep ], additionalProperties: false }
+      responses:
+        '200':
+          description: How many were settled
+          content: { application/json: { schema: { type: object, properties: { n: { type: integer } }, required: [ n ], additionalProperties: false } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Invalid' }
   /v1/agents/restart-stopped:
     post:
       operationId: restartStoppedAgents
