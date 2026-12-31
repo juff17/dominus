@@ -1,9 +1,9 @@
-import { ApiError, AuthError, parseRemote } from '../../core/forge.ts'
-import { NO_FSMONITOR } from '../../core/git.ts'
-import { logger } from '../../core/log.ts'
+import { ApiError, AuthError, parseRemote } from '../../../core/forge.ts'
+import { NO_FSMONITOR } from '../../../core/git.ts'
+import { logger } from '../../../core/log.ts'
 import { type Forge, callFor } from './forge.ts'
-import { ShapeError } from '../../agents/watching/reply.ts'
-import { isSystemError } from '../../agents/watching/shared.ts'
+import { ShapeError } from '../../../agents/watching/reply.ts'
+import { isSystemError } from '../../../agents/watching/shared.ts'
 
 const LOG = logger('watch_pr')
 

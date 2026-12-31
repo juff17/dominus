@@ -1,14 +1,14 @@
 import { readFileSync, readdirSync, unlinkSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
-import { isFinal, runningNow, withProposalLock } from '../../agents/proposals.ts'
-import { file } from '../../core/contract.ts'
-import { writeAtomic } from '../../core/json.ts'
-import { LockHeld, withLockSync } from '../../core/lock.ts'
-import { errCode, errorMessage, logger, warnOnce } from '../../core/log.ts'
+import { isFinal, runningNow, withProposalLock } from '../../../agents/proposals.ts'
+import { file } from '../../../core/contract.ts'
+import { writeAtomic } from '../../../core/json.ts'
+import { LockHeld, withLockSync } from '../../../core/lock.ts'
+import { errCode, errorMessage, logger, warnOnce } from '../../../core/log.ts'
 import type { Forge } from './forge.ts'
-import { type Dict, ShapeError, filled, isDict, items, need, opt, show, textIn } from '../../agents/watching/reply.ts'
-import { cacheBase, errFields, isSystemError, stampSession } from '../../agents/watching/shared.ts'
+import { type Dict, ShapeError, filled, isDict, items, need, opt, show, textIn } from '../../../agents/watching/reply.ts'
+import { cacheBase, errFields, isSystemError, stampSession } from '../../../agents/watching/shared.ts'
 
 const LOG = logger('approval')
 

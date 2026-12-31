@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, test } from 'node:test'
 
 import { Usage } from '../../../agents/watching/args.ts'
-import { FIXTURES } from '../../watchers/fixtures/box.ts'
+import { FIXTURES } from '../../monitors/watchers/fixtures/box.ts'
 import { type DockerDeps, type DockerState, DockerError, dockerState, watchContainer, watchContainerOrSay } from './logs-docker.ts'
 import { FLOOD_WINDOW, Filter, type FilterArgs, type Limits, TIMING, lineOut, parseSince, stamp, stampMs } from './logs-filter.ts'
 import { Replays, feedPrefixed, runK8s } from './logs-k8s.ts'

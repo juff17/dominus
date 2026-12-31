@@ -8,7 +8,7 @@ import { TREES, treeAt } from '../core/repos.ts'
 import { t } from '../core/text.ts'
 import { App, find } from '../settings/automations.ts'
 import type { Settings } from '../settings/catalog.ts'
-import { type Git, whatWouldBeLost } from './merge-cleanup.ts'
+import { type Git, whatWouldBeLost } from './monitors/merge-cleanup.ts'
 import { type Result, Tone } from '../core/result.ts'
 import { branchAt, holdsTrees, isSessionTree } from './approvals/public.ts'
 

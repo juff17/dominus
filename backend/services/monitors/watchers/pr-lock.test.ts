@@ -30,7 +30,7 @@ async function heldByAnother(t: TestContext, script: string) {
 }
 
 test('the same session takes its lock back by stopping its old watcher', async t => {
-  const { base, child } = await heldByAnother(t, 'services/watchers/pr.ts')
+  const { base, child } = await heldByAnother(t, 'services/monitors/watchers/pr.ts')
   const gone = once(child, 'exit')
   const lock = await takeLock(base, 's1')
   t.after(() => lock?.release())
@@ -40,7 +40,7 @@ test('the same session takes its lock back by stopping its old watcher', async t
 })
 
 test('another session never takes the lock, and stops nothing', async t => {
-  const { base, child, answers } = await heldByAnother(t, 'services/watchers/pr.ts')
+  const { base, child, answers } = await heldByAnother(t, 'services/monitors/watchers/pr.ts')
   assert.equal(await takeLock(base, 's2', () => assert.fail('it waited for the lock')), null)
   assert.equal(await answers(), true)
   assert.equal(JSON.parse(readFileSync(`${base}.lock-holder`, 'utf8')).pid, child.pid)

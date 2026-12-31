@@ -1,7 +1,7 @@
-import { gitSync } from '../../core/git.ts'
-import { errFields, settings } from '../../agents/watching/shared.ts'
+import { gitSync } from '../../../core/git.ts'
+import { errFields, settings } from '../../../agents/watching/shared.ts'
 import { type Git, type MergedPr, cleanBabysitWorktree, worktreeLine } from '../merge-cleanup.ts'
-import type { Logger } from '../../core/log.ts'
+import type { Logger } from '../../../core/log.ts'
 
 export type CleanupArgs = {
   pr: MergedPr

@@ -1,8 +1,8 @@
 import { readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { errCode, logger, warnOnce } from '../../core/log.ts'
-import { babysitNotes } from '../merge-cleanup.ts'
-import { type Notes, loadNotes } from '../watchers/babysit.ts'
+import { babysitNotes } from './merge-cleanup.ts'
+import { type Notes, loadNotes } from './watchers/babysit.ts'
 import { cacheBase } from '../../agents/watching/shared.ts'
 import { parsePrUrl } from '../../core/pr-url.ts'
 

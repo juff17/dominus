@@ -25,7 +25,7 @@ export async function open(root) {
   const { main: todo } = await import('../../../backend/bin/lib/todo-cli.ts')
   const { main: env } = await import('../../../backend/bin/lib/env-cli.ts')
   const { testEnvDir } = await import('../../../backend/agents/test-env.ts')
-  const { main: watch } = await import('../../../backend/services/watchers/watch.ts')
+  const { main: watch } = await import('../../../backend/services/monitors/watchers/watch.ts')
   const { parseLogs } = await import('../../../backend/services/logs/watch/logs.ts')
   const { parseSince } = await import('../../../backend/services/logs/watch/logs-filter.ts')
   const { Usage } = await import('../../../backend/agents/watching/args.ts')

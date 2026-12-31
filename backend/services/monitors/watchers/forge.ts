@@ -1,10 +1,10 @@
-import { type Call, type ForgeKind, type Repo, api, cliCall, commitParents, onPath, pages, projectPath, quote, testsHead } from '../../core/forge.ts'
-import type { Logger } from '../../core/log.ts'
-import { run as runProgram } from '../../core/proc.ts'
-import { JobState, githubJobState, gitlabJobState } from '../../clients/forge/pipelines.ts'
+import { type Call, type ForgeKind, type Repo, api, cliCall, commitParents, onPath, pages, projectPath, quote, testsHead } from '../../../core/forge.ts'
+import type { Logger } from '../../../core/log.ts'
+import { run as runProgram } from '../../../core/proc.ts'
+import { JobState, githubJobState, gitlabJobState } from '../../../clients/forge/pipelines.ts'
 
 export { JobState }
-import { apiTime, filled, items, need, opt, show } from '../../agents/watching/reply.ts'
+import { apiTime, filled, items, need, opt, show } from '../../../agents/watching/reply.ts'
 
 const CALL_S = 90
 

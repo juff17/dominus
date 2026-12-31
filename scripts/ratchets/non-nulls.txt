@@ -1,7 +1,7 @@
 backend/agents/control.ts 3
 backend/agents/tick.ts 4
-backend/daemon/monitors.ts 1
 backend/services/monitors/model.ts 1
+backend/services/monitors/routes.ts 1
 plugins/diagram-pane/hooks/log.ts 2
 plugins/diagram-pane/hooks/mermaid.ts 1
 plugins/diagram-pane/hooks/pane.tsx 1

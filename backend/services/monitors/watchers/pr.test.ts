@@ -2,24 +2,24 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, test } from 'node:test'
-import { aRule, rulesWith } from '../../settings/rule-fixtures.test.ts'
+import { aRule, rulesWith } from '../../../settings/rule-fixtures.test.ts'
 
-import { Usage } from '../../agents/watching/args.ts'
-import { withProposalLock } from '../../agents/proposals.ts'
-import { withFileLock } from '../../core/state-file.ts'
+import { Usage } from '../../../agents/watching/args.ts'
+import { withProposalLock } from '../../../agents/proposals.ts'
+import { withFileLock } from '../../../core/state-file.ts'
 import { WARNED, babysits, loadNotes, notesPath, outcomes, prBase, setNotes } from './babysit.ts'
 import { type Box, GH_SHA, GH_URL, GL_PROJ, GL_SHA, GL_URL, box, capture, fixture } from './fixtures/box.ts'
-import { ApiError, AuthError, loginHint } from '../../core/forge.ts'
+import { ApiError, AuthError, loginHint } from '../../../core/forge.ts'
 import type { Job } from './forge.ts'
-import type { HostResult, Pr } from '../../clients/forge/prs.ts'
-import { recordHandoff } from '../monitors/handoff.ts'
+import type { HostResult, Pr } from '../../../clients/forge/prs.ts'
+import { recordHandoff } from '../handoff.ts'
 import { type PrForge, type Snap, LOG, PrGitHub, PrGitLab } from './pr-forge.ts'
 import { type PrDeps, type PrState, TOLD, UPGRADED, approvalOutcomes, loadPrState, main, report, savePrState } from './pr.ts'
 import { isWatcher, takeLock } from './pr-lock.ts'
 import { findRemote } from './pr-remote.ts'
-import { ShapeError } from '../../agents/watching/reply.ts'
-import { emitter } from '../../agents/watching/shared.ts'
-import { CLONE_URL, GROUP_PROJECT, PROJECT, pullUrl } from '../../../tests/fixtures/names.ts'
+import { ShapeError } from '../../../agents/watching/reply.ts'
+import { emitter } from '../../../agents/watching/shared.ts'
+import { CLONE_URL, GROUP_PROJECT, PROJECT, pullUrl } from '../../../../tests/fixtures/names.ts'
 
 const URL = pullUrl(91)
 const down = (): ApiError => new ApiError('down', 'failed', ['gh', 'api'], 1)
@@ -816,10 +816,11 @@ describe('the forge side', () => {
   })
 
   test('only a watcher of this PR for the session is taken over', () => {
-    assert.equal(isWatcher(1, 's1', () => ['node', '/x/backend/services/watchers/pr.ts', 'u', '--session', 's1']), true)
+    assert.equal(isWatcher(1, 's1', () => ['node', '/x/backend/services/monitors/watchers/pr.ts', 'u', '--session', 's1']), true)
+    assert.equal(isWatcher(1, 's1', () => ['node', '/x/backend/services/watchers/watch.ts', 'u', '--session', 's1']), true, 'one a version before this file moved still runs')
     assert.equal(isWatcher(1, 's1', () => ['python3', '/x/watch_pr.py', 'u', '--session=s1']), true)
-    assert.equal(isWatcher(1, 's1', () => ['node', '/x/backend/services/watchers/watch.ts', 'u', '--session', 's1']), true)
-    assert.equal(isWatcher(1, 's1', () => ['node', '/x/backend/services/watchers/pr.ts', 'u', '--session', 's2']), false)
+    assert.equal(isWatcher(1, 's1', () => ['node', '/x/backend/services/monitors/watchers/watch.ts', 'u', '--session', 's1']), true)
+    assert.equal(isWatcher(1, 's1', () => ['node', '/x/backend/services/monitors/watchers/pr.ts', 'u', '--session', 's2']), false)
     assert.equal(isWatcher(1, 's1', () => ['sleep', '60']), false)
     const gh = new PrGitHub('github.com', PROJECT, LOG)
     assert.equal(loginHint(gh.cli, gh.host).includes('gh auth login --hostname github.com'), true)

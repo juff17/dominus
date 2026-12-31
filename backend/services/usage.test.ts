@@ -28,8 +28,8 @@ const PROCS = [
   proc(44, 40, 'zsh -c grep mcp notes'),
   proc(45, 44, 'grep mcp notes'),
   proc(50, 30, 'claude --session-id b'),
-  proc(51, 50, 'zsh -c node /app/backend/services/watchers/watch.ts https://x/pull/1'),
-  proc(52, 51, 'node /app/backend/services/watchers/watch.ts https://x/pull/1'),
+  proc(51, 50, 'zsh -c node /app/backend/services/monitors/watchers/watch.ts https://x/pull/1'),
+  proc(52, 51, 'node /app/backend/services/monitors/watchers/watch.ts https://x/pull/1'),
   proc(60, 30, 'claude --session-id c'),
   proc(70, 1, 'firefox'),
 ]

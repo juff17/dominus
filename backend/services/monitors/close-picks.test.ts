@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
-import { rulesWith } from '../settings/rule-fixtures.test.ts'
+import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 import { closePicks, closesByRule } from './close-picks.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'close-picks-'))

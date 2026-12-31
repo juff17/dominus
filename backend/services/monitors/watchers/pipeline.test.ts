@@ -3,12 +3,12 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, test } from 'node:test'
 
-import { Usage } from '../../agents/watching/args.ts'
+import { Usage } from '../../../agents/watching/args.ts'
 import { type Box, box, capture } from './fixtures/box.ts'
 import { GitHub } from './forge.ts'
 import { LOG, SetupError, basePath, isPipelineTarget, parseTarget, sessionState } from './pipeline.ts'
 import { main } from './watch.ts'
-import { takeLock } from '../../agents/watching/shared.ts'
+import { takeLock } from '../../../agents/watching/shared.ts'
 
 const SHA = 'c0ffee0011223344556677889900aabbccddeeff'
 const GH_URL = 'https://github.com/o/app/actions/runs/7001'

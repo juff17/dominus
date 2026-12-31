@@ -1,8 +1,8 @@
-import { ForgeKind, parsePrUrl, quote } from '../../core/forge.ts'
-import { logger } from '../../core/log.ts'
+import { ForgeKind, parsePrUrl, quote } from '../../../core/forge.ts'
+import { logger } from '../../../core/log.ts'
 import { type Forge, type Job, type Make, GitHub, GitLab, JobState, ageMinutes, forgeFor } from './forge.ts'
 import type { MergeRun } from './pr-after.ts'
-import { ShapeError, filled, items, need, opt, parseJson, show, textIn } from '../../agents/watching/reply.ts'
+import { ShapeError, filled, items, need, opt, parseJson, show, textIn } from '../../../agents/watching/reply.ts'
 
 export const LOG = logger('watch_pr')
 export type Comment = { id: unknown; author: unknown; where: unknown; body: unknown; url: unknown; resolved: unknown; thread?: unknown }

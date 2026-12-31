@@ -1,6 +1,6 @@
-import type { Logger } from '../../core/log.ts'
-import { errFields } from '../../agents/watching/shared.ts'
-import { type NoteMore, writeNote } from '../workspace/public.ts'
+import type { Logger } from '../../../core/log.ts'
+import { errFields } from '../../../agents/watching/shared.ts'
+import { type NoteMore, writeNote } from '../../workspace/public.ts'
 
 export function trayNote(title: string, message: string, log: Logger, more: NoteMore = {}): boolean {
   try {

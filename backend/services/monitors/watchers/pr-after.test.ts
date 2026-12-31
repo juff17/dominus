@@ -2,15 +2,15 @@ import assert from 'node:assert/strict'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
-import { rulesWith } from '../../settings/rule-fixtures.test.ts'
-import { openEngine } from '../approvals/kinds.ts'
+import { rulesWith } from '../../../settings/rule-fixtures.test.ts'
+import { openEngine } from '../../approvals/kinds.ts'
 import { approvalsDir, every, loadNotes, notesPath, prBase } from './babysit.ts'
 import { type Box, box, capture } from './fixtures/box.ts'
 import type { MergeRun } from './pr-after.ts'
 import type { PrForge, Snap } from './pr-forge.ts'
 import { type PrDeps, main } from './pr.ts'
 import type { Job } from './forge.ts'
-import { PROJECT, pullUrl } from '../../../tests/fixtures/names.ts'
+import { PROJECT, pullUrl } from '../../../../tests/fixtures/names.ts'
 
 const URL = pullUrl(91)
 const HEAD = 'a'.repeat(40)

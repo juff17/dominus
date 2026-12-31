@@ -24,7 +24,7 @@ const { buildSnapshot } = await import('../snapshot.ts')
 const { NO_LINKS } = await import('../session-links.ts')
 const { openedTickets } = await import('../tickets/view.ts')
 const { agentTickets } = await import('../tickets/open.ts')
-const { mergeCleanup } = await import('../merge-cleanup.ts')
+const { mergeCleanup } = await import('./merge-cleanup.ts')
 const { reviewedUrls } = await import('../tickets/trail.ts')
 
 const parent = { id: 'a1', kind: 'bg', title: 'parent', jobId: 'job-1', cwd: root, branch: '', repo: '', monitors: [], state: 'idle' } as unknown as Agent
