@@ -14,15 +14,17 @@ export function useFlash(): [lit: string, flash: (which: string) => void] {
 }
 
 type Save = (v: unknown) => Promise<boolean>
-export function useCaughtUp(value: unknown, change: Save): [isBehind: boolean, put: Save] {
-  const [from, setFrom] = useState<unknown>(null)
+export function useSaving(change: Save): [isSaving: boolean, put: Save] {
+  const [isSaving, setSaving] = useState(false)
   const put: Save = async v => {
-    setFrom(value)
-    const took = await change(v)
-    if (!took) setFrom(null)
-    return took
+    setSaving(true)
+    try {
+      return await change(v)
+    } finally {
+      setSaving(false)
+    }
   }
-  return [from !== null && from === value, put]
+  return [isSaving, put]
 }
 
 function Rich({ text }: { text: string }) {

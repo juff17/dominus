@@ -8,7 +8,7 @@ import { RoleTag } from './roles.tsx'
 import { type Column, Phase, ROLE_NAME, type Role } from './ticket-model.ts'
 import { type Agent, Screen, State, ago, go, useLive, useNav } from '../api.ts'
 import type { Ticket, Tickets as Board } from '../../../../backend/services/tickets/api.ts'
-import { actOn, useGot } from '../endpoints.ts'
+import { actOn, useGot, useGotCurrent } from '../endpoints.ts'
 import { Badge, Banner, Ink, Pill, Tabs } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { type Look, STATE, Tone, lookOf } from '../states.ts'
@@ -43,13 +43,14 @@ export const inColumn = (column: string, c: Column): boolean => column === c.id 
 export function Tickets() {
   const { route } = useNav()
   const { snapshot } = useLive()
-  const { data, error } = useGot('GET /v1/tickets')
+  const { data, error } = useGotCurrent('GET /v1/tickets')
   const [picking, setPicking] = useState(false)
   const { columnOf, isMoving, isOver, cardProps, columnProps } = useTicketMoves<Lane>()
   const [creating, setCreating] = useState(false)
   const [q, setQ] = useState('')
-  const drafts = useDrafts().data
-  const openDrafts = drafts?.drafts.filter(d => d.state !== DraftState.Filed).length ?? 0
+  const drafts = useGot('GET /v1/tickets/drafts')
+  const listed = useDrafts().data
+  const openDrafts = listed?.drafts.filter(d => d.state !== DraftState.Filed).length ?? 0
   const tab = route.tab === 'drafts' || route.tab === 'history' ? route.tab : 'board'
   useBoardRefresh(!!data?.board && tab === 'board', data?.fetchedAt ?? 0)
   if (!data) return error ? <ReadError what="the board" why={error} /> : <Empty>Reading the board…</Empty>
@@ -100,7 +101,7 @@ export function Tickets() {
         )}
         {data.fetch.state === FetchState.Failed && !data.missing.length && <Banner tone={Tone.Danger}>Couldn’t read the board: {data.fetch.err ?? data.fetch.why ?? 'Jira did not answer.'}</Banner>}
         {data.board && inDrafts ? (
-          <Drafts history={tab === 'history'} chosen={route.id} />
+          <Drafts history={tab === 'history'} chosen={route.id} read={drafts} />
         ) : data.board && q.trim() && !matching.length ? (
           <Empty>No ticket matches “{q.trim()}”.</Empty>
         ) : data.board ? (

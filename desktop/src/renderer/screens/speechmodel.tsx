@@ -1,12 +1,12 @@
 import { useOnce } from '../api.ts'
-import { actOn, useGot } from '../endpoints.ts'
+import { actOn, useGotCurrent } from '../endpoints.ts'
 import { Badge, Banner } from '../parts.tsx'
 import { Tone } from '../states.ts'
 import { SettingRow } from './settingrow.tsx'
 import { Button } from '../button.tsx'
 
 export function SpeechModelRow({ label, sub }: { label: string; sub: string }) {
-  const { data } = useGot('GET /v1/dictation')
+  const { data } = useGotCurrent('GET /v1/dictation')
   const [busy, once] = useOnce()
   const model = data?.model
   const isGetting = model?.state === 'downloading' || model?.state === 'unpacking'

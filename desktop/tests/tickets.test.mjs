@@ -427,6 +427,8 @@ test('a palette row keeps the focus when tickets load in above it', async () => 
     })
   })
   try {
+    await page.reload()
+    await page.getByTestId('connection').filter({ hasText: 'live' }).waitFor()
     await nav('board')
     await page.keyboard.press('Control+k')
     const dialog = page.getByRole('dialog', { name: 'Search or run' })

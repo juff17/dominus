@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { Screen, ago, go, useOnce } from '../api.ts'
-import { actOn, useGot } from '../endpoints.ts'
+import { actOn, useGot, useGotCurrent, useGotLast } from '../endpoints.ts'
 import { useWhileShown } from '../effects.ts'
 import { Dialog, Tag, Badge } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
@@ -12,7 +12,7 @@ import { DraftCard } from './draft-card.tsx'
 import { neighboursOf } from './draft-paging.ts'
 import { Button } from '../button.tsx'
 
-export const useDrafts = () => useGot('GET /v1/tickets/drafts')
+export const useDrafts = () => useGotLast('GET /v1/tickets/drafts')
 
 export function useUnseenDrafts(): number {
   return useDrafts().data?.unseen ?? 0
@@ -34,8 +34,9 @@ function useLayout(): [DraftsLayout, (v: DraftsLayout) => void] {
 
 const tagsOf = (d: Draft): string[] => [d.repo.split('/').pop() ?? '', d.images.length ? `${d.images.length} image${d.images.length === 1 ? '' : 's'}` : '', d.notes.length ? `${d.notes.length} note${d.notes.length === 1 ? '' : 's'}` : ''].filter(Boolean)
 
-export function Drafts({ history, chosen }: { history: boolean; chosen?: string }) {
-  const { data, error } = useDrafts()
+type Read = Pick<ReturnType<typeof useDrafts>, 'data' | 'error'>
+
+export function Drafts({ history, chosen, read: { data, error } }: { history: boolean; chosen?: string; read: Read }) {
   const [layout, setLayout] = useLayout()
   if (!data) return error ? <ReadError what="the drafts" why={error} /> : <Empty>Reading the drafts…</Empty>
   const open = data.drafts.filter(d => d.state !== DraftState.Filed)
@@ -131,7 +132,7 @@ export function TicketForm({ typed = '', onTyped, onWritten, close }: { typed?: 
     setAskState(next)
     onTyped?.(next)
   }
-  const settings = useGot('GET /v1/settings').data
+  const settings = useGotCurrent('GET /v1/settings').data
   const row = settings?.sections.flatMap(s => s.rows).find(r => r.key === 'tickets.write.skill')
   const [skill, setSkill] = useState('')
   const [repo, setRepo] = useState('')

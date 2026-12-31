@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks'
 import { type Agent, ago, ask, onlyOne, openAgent, useLive, useNav, useOnce } from '../api.ts'
 import { timeOf } from '../clock.ts'
-import { type Got, actOn, send, useGot } from '../endpoints.ts'
+import { useWhileShown } from '../effects.ts'
+import { type Got, actOn, send, useGotCurrent, useSettings } from '../endpoints.ts'
 import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
 import { Check, Pill, RowBox, Tag } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
@@ -27,7 +28,7 @@ export type GroupBy = (typeof GroupBy)[keyof typeof GroupBy]
 export function TodoScreen() {
   const { snapshot } = useLive()
   const { route, lastAgent } = useNav()
-  const { data, error } = useGot('GET /v1/todos')
+  const { data, error, confirmed } = useGotCurrent('GET /v1/todos')
   const [busy, once] = useOnce()
   const [by, setBy] = useState<GroupBy>('category')
   const [text, setText] = useState('')
@@ -35,10 +36,15 @@ export function TodoScreen() {
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [where, setWhere] = useState<TodoPlace | null>(null)
   const [filing, addOnce] = useOnce()
-  const settings = useGot('GET /v1/settings')
-  const handoffWhere = settings.data?.sections.flatMap(x => x.rows).find(r => r.key === 'todo.handoff.branch')?.value === 'branch' ? 'branch' : 'worktree'
+  const settings = useSettings().data
+  const handoffWhere = settings?.sections.flatMap(x => x.rows).find(r => r.key === 'todo.handoff.branch')?.value === 'branch' ? 'branch' : 'worktree'
   const [showDone, setShowDone] = useState(false)
   const [form, setForm] = useState<'add' | Editable | null>(null)
+  const [opening, setOpening] = useState('')
+  const answered = useWhileShown((t: Editable | undefined) => {
+    setOpening('')
+    if (t) setForm(t)
+  })
   if (!data) return error ? <ReadError what="the list" why={error} /> : <Empty>Reading the list…</Empty>
   const here = snapshot?.agents.find(a => a.id === (route.agentId ?? lastAgent))?.cwd ?? snapshot?.agents.find(a => !a.isWatcher)?.cwd ?? ''
   const holds = (t: Todo) => t.root && (here === t.root || (t.repo !== 'none' && here.startsWith(`${t.root}/`)))
@@ -75,6 +81,10 @@ export function TodoScreen() {
       const went = (id: string) => (now.body?.todos?.find(t => t.id === id)?.handoff?.at ?? 0) >= began
       setSel(s => new Set([...s].filter(id => !went(id))))
     })
+  }
+  const edit = async (id: string) => {
+    setOpening(id)
+    answered((await confirmed())?.todos.find(t => t.id === id))
   }
   const drop = async (t: Todo) => {
     if (await ask(`Discard “${t.title}”? It isn’t filed yet, so this deletes it.`, 'Discard', true)) await onlyOne(`drop:${t.id}`, () => actOn('DELETE /v1/todos/{todoId}', { todoId: t.id, ifFiling: true }))
@@ -116,8 +126,8 @@ export function TodoScreen() {
             </Button>
           )}
           {!t.filing && (
-            <Button size="small" onClick={() => setForm(t)}>
-              Edit
+            <Button size="small" disabled={opening === t.id} onClick={() => void edit(t.id)}>
+              {opening === t.id ? 'Opening…' : 'Edit'}
             </Button>
           )}
           {!t.filing && (

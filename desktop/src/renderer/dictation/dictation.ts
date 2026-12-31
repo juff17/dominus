@@ -2,7 +2,7 @@ import type { RefObject } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Heard } from '../../../../backend/services/workspace/dictation/session.ts'
 import { type Reply, messageOf } from '../api.ts'
-import { type Got, send as sendTo, upload, useGot } from '../endpoints.ts'
+import { type Got, send as sendTo, upload, useGotCurrent } from '../endpoints.ts'
 import { type Mic, openMic } from './mic.ts'
 import { clearSound, hearSound } from './wave.ts'
 import { type Spot, caretAfter, movedSpot, revealed, writeAt } from './spot.ts'
@@ -43,7 +43,7 @@ const heardFrom = (r: Reply<Got<'POST /v1/dictation/sessions/{dictationId}/finis
 }
 
 export function useDictation(box: RefObject<HTMLTextAreaElement | null>, onChange: (text: string) => void, isDisabled: boolean): Dictation {
-  const { data } = useGot('GET /v1/dictation')
+  const { data } = useGotCurrent('GET /v1/dictation')
   const isOn = data?.isOn === true && data.model.state === 'ready'
   const [shown, setShown] = useState({ phase: Phase.Off as Phase, problem: '', isLoud: false })
   const mine = useRef<Run | null>(null)

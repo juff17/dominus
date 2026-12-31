@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { holds } from '../../../../backend/core/find.ts'
 import { isGitLab, prRef } from '../../../../backend/core/pr-label.ts'
 import { Dialog, MonitorState, Screen, ago, ask, go, openAgent, openDialog, say, useLive } from '../api.ts'
-import { actOn, useGot } from '../endpoints.ts'
+import { actOn, useGotLast, useSettings } from '../endpoints.ts'
 import { STATE, Tone } from '../states.ts'
 import { Ink } from '../parts.tsx'
 import { Glyph, ICON, Icon } from '../icons.tsx'
@@ -40,10 +40,10 @@ export function Palette() {
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => autoFocus(input.current), [])
-  const prs = useGot('GET /v1/prs')
-  const todos = useGot('GET /v1/todos', { done: false })
-  const tickets = useGot('GET /v1/tickets')
-  const settings = useGot('GET /v1/settings')
+  const prs = useGotLast('GET /v1/prs')
+  const todos = useGotLast('GET /v1/todos', { done: false })
+  const tickets = useGotLast('GET /v1/tickets')
+  const settings = useSettings().data
   const past = usePast(q)
   const chats = useChats(q)
   const agentOf = useChatAgent()
@@ -114,7 +114,7 @@ export function Palette() {
     ],
     [
       'Settings',
-      (settings.data?.sections ?? []).flatMap(s => s.rows.filter(r => r.key && r.label && ql && has(r.label, s.name)).map(r => ({ id: `${s.id}:${r.key}`, glyph: <Icon d={ICON.settings} size={14} width={2} />, tone: Tone.Quiet, text: `Settings › ${s.name} › ${r.label}`, sub: '', run: () => go({ screen: Screen.Settings, id: s.id }) }))),
+      (settings?.sections ?? []).flatMap(s => s.rows.filter(r => r.key && r.label && ql && has(r.label, s.name)).map(r => ({ id: `${s.id}:${r.key}`, glyph: <Icon d={ICON.settings} size={14} width={2} />, tone: Tone.Quiet, text: `Settings › ${s.name} › ${r.label}`, sub: '', run: () => go({ screen: Screen.Settings, id: s.id }) }))),
     ],
     ['Past agents', ended.map(p => ({ id: p.id, glyph: <Glyph mark={HOW[p.how].glyph} />, tone: HOW[p.how].tone, text: p.title, sub: [p.repo, p.worktree, ago(p.endedAt)].filter(Boolean).join(' · '), run: () => go({ screen: Screen.Session, agentId: p.id }) }))],
     [

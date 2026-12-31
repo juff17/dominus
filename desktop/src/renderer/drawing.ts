@@ -43,22 +43,19 @@ export const MERMAID_CONFIG = {
 
 let loading: Promise<Mermaid> | undefined
 
-function loadMermaid(): Promise<Mermaid> {
-  loading ??= new Promise<Mermaid>((resolve, reject) => {
-    const script = document.createElement('script')
-    script.src = 'mermaid.min.js'
-    script.onload = () => {
-      const mermaid = (window as { mermaid?: Mermaid }).mermaid
-      if (!mermaid) return reject(new Error('mermaid.js didn’t load'))
+const LIBRARY = './mermaid/mermaid.esm.min.mjs'
+
+export function loadMermaid(): Promise<Mermaid> {
+  loading ??= import(LIBRARY).then(
+    ({ default: mermaid }: { default: Mermaid }) => {
       mermaid.initialize(MERMAID_CONFIG)
-      resolve(mermaid)
-    }
-    script.onerror = () => reject(new Error('mermaid.js didn’t load'))
-    document.head.append(script)
-  }).catch(err => {
-    loading = undefined
-    throw err
-  })
+      return mermaid
+    },
+    (err: unknown) => {
+      loading = undefined
+      throw err
+    },
+  )
   return loading
 }
 

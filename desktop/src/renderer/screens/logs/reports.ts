@@ -1,5 +1,5 @@
 import type { LogReport, LogWatcher } from '../../../../../backend/services/logs/watchers-api.ts'
-import { type Got, useGot } from '../../endpoints.ts'
+import { type Got, useGotCurrent } from '../../endpoints.ts'
 import { fenced, lineText, unfenced } from '../../../../../backend/services/logs/say.ts'
 import { clock, nameOf, pathOf } from './model.ts'
 
@@ -112,7 +112,7 @@ export function handoff(r: Report, others: readonly Report[]): string {
   ].join('\n')
 }
 
-export const useWatchers = () => useGot('GET /v1/watchers')
+export const useWatchers = () => useGotCurrent('GET /v1/watchers')
 export function useWatching(): { needs: number; running: number } {
   const { data } = useWatchers()
   if (!data) return { needs: 0, running: 0 }

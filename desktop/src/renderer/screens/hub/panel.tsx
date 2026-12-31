@@ -2,8 +2,8 @@ import { Component, type ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { PopTab } from '../../../main/popaddress.ts'
 import { mainTab, useAgentView } from '../../agentpane.ts'
-import { type Agent, D, Screen, go, openAgent, useLive } from '../../api.ts'
-import { useGot, useGotIf } from '../../endpoints.ts'
+import { type Agent, D, First, Screen, go, openAgent, useLive } from '../../api.ts'
+import { useGotCurrent, useGotFirst } from '../../endpoints.ts'
 import { CloseButton, Tabs } from '../../parts.tsx'
 import { Tone } from '../../states.ts'
 import { useClickAway, useEscape } from '../../ui.tsx'
@@ -116,7 +116,7 @@ function AgentPeek({ a, close }: { a: Agent; close: () => void }) {
 }
 
 function MonitorPeek({ id, close }: { id: string; close: () => void }) {
-  const { data, error, reload } = useGot('GET /v1/monitors')
+  const { data, error, reload } = useGotCurrent('GET /v1/monitors')
   const m = data?.monitors.find(x => x.key === id)
   if (!m) {
     if (data) return <Gone close={close} text="This monitor is gone." />
@@ -149,7 +149,7 @@ function WatcherPeek({ id, agents, close }: { id: string; agents: readonly Agent
 
 function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => void; close: () => void }) {
   const { snapshot } = useLive()
-  const tickets = useGotIf(peek.kind === PeekKind.Ticket, 'GET /v1/tickets')
+  const tickets = useGotFirst(First.Current, peek.kind === PeekKind.Ticket, 'GET /v1/tickets')
   if (!snapshot) return <Gone close={close} text="Connecting to dominusd…" />
   if (peek.kind === PeekKind.Approval) {
     const list = snapshot.proposals.filter(p => p.isOnApprovals)

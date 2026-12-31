@@ -1,28 +1,35 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { useApi } from './api.ts'
+import { First, useApi } from './api.ts'
 import { useSync } from './effects.ts'
 import { PAGE, canPage } from './fold.ts'
 
-const SEARCH_MS = 200
+const SEARCH_MS = 50
+const MOST_WAITED_MS = 1000
 const AHEAD_PX = 400
 
-export function useDebounced(value: string): string {
-  const [late, setLate] = useState(value)
+type Search<T> = ReturnType<typeof useApi<T>> & { asked: string }
+export function useSearch<T>(typed: string, urlOf: (asked: string) => string | null): Search<T> {
+  const [asked, setAsked] = useState(typed)
+  const url = urlOf(asked)
+  const read = useApi<T>(url, [], asked ? First.Reply : First.Last)
+  const isBusy = url !== null && read.isLoading
   useSync(() => {
-    const timer = setTimeout(() => setLate(value), SEARCH_MS)
+    if (typed === asked) return null
+    const timer = setTimeout(() => setAsked(typed), isBusy ? MOST_WAITED_MS : SEARCH_MS)
     return () => clearTimeout(timer)
-  }, [value])
-  return late
+  }, [typed, asked, isBusy])
+  return { ...read, asked }
 }
 
 type Older = { loaded: number; isLoading: boolean; hasFailed: boolean; load: () => void }
 type Paged<T> = { page: T | null; q: string; error: string | null; isLoading: boolean; older: Older | null }
 
 type Page = { limit: number; q?: string }
-export function usePaged<T extends { total: number }>(urlOf: (page: Page) => string, q: string, rowsOf: (page: T) => readonly unknown[]): Paged<T> {
-  const [grown, setGrown] = useState({ q, limit: PAGE })
-  const limit = grown.q === q ? grown.limit : PAGE
-  const { data, error, isLoading, reload } = useApi<T>(urlOf({ limit, q: q || undefined }))
+export function usePaged<T extends { total: number }>(urlOf: (page: Page) => string, typed: string, rowsOf: (page: T) => readonly unknown[]): Paged<T> {
+  const [grown, setGrown] = useState({ q: typed, limit: PAGE })
+  const limitOf = (q: string) => (grown.q === q ? grown.limit : PAGE)
+  const { asked: q, data, error, isLoading, reload } = useSearch<T>(typed, asked => urlOf({ limit: limitOf(asked), q: asked || undefined }))
+  const limit = limitOf(q)
   const last = useRef<{ page: T; q: string } | null>(null)
   if (data) last.current = { page: data, q }
   const held = last.current
