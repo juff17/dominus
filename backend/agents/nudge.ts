@@ -15,7 +15,7 @@ export type NudgeWorld = {
   tabs: Tmux
   hidden: Tmux
   host?: Host
-  claude: string
+  claude: () => string
   isMoving: (id: string) => boolean
   sentMs?: number
   readyMs?: number
@@ -52,7 +52,7 @@ const isSent = (w: NudgeWorld, id: string): Promise<boolean> => isSoon(w.sentMs 
 
 async function inClient(w: Clients, a: Reached, args: string[], use: (pane: string) => Promise<Nudged>): Promise<Nudged> {
   const name = `carry-on-${randomBytes(4).toString('hex')}`
-  const made = await w.hidden('-f', '/dev/null', 'new-session', '-d', '-s', name, ...CLIENT, ...(a.cwd ? ['-c', a.cwd] : []), '--', w.claude, ...args)
+  const made = await w.hidden('-f', '/dev/null', 'new-session', '-d', '-s', name, ...CLIENT, ...(a.cwd ? ['-c', a.cwd] : []), '--', w.claude(), ...args)
   if (!made.ok) return failed(brief(made.err))
   try {
     return await use(`=${name}:`)

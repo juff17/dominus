@@ -10,7 +10,7 @@ const RUN_MS = 30_000
 const HIDDEN_SOCKET = 'dominus-carry-on'
 const run: Runner = (args, opts) => runProc(args, { timeout: RUN_MS, ...opts })
 
-export type AgentClients = { run: Runner; tabs: Tmux; hidden: Tmux; host: Host; claude: string; start: Start }
+export type AgentClients = { run: Runner; tabs: Tmux; hidden: Tmux; host: Host; claude: () => string; start: Start }
 
 export function agentClients(log: Logger): AgentClients {
   const tmux = (socket?: string): Tmux => tmuxOf({ log, run, ...(socket ? { socket } : {}) }).tabs
@@ -20,9 +20,7 @@ export function agentClients(log: Logger): AgentClients {
     tabs: tmux(),
     hidden: tmux(HIDDEN_SOCKET),
     host,
-    get claude() {
-      return claudeBin()
-    },
+    claude: () => claudeBin(),
     start: (plan, cwd, what) => starter({ spawn, claude: claudeBin(), host, log })(plan, cwd, what),
   }
 }

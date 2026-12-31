@@ -28,7 +28,7 @@ function world(agents: Agent[], answer: (call: Call) => RunResult | undefined = 
     run: async (args: string[]) => record(['run', ...args]),
     tabs: async (...args: string[]) => record(['tabs', ...args]),
     start: () => assert.fail('nothing is started'),
-    claude: '/bin/claude',
+    claude: () => '/bin/claude',
     claudeDir,
     agents: () => agents,
     now: () => 0,

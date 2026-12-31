@@ -18,7 +18,7 @@ function claude(before: number[], after: number[], answer = 'Reconnected to plug
     const box = `${RULE}\n❯ ${isRun ? '' : typed}\n${RULE}\n`
     return { ok: true, out: args[0] === 'capture-pane' ? `${isRun ? answer : ''}\n${box}` : '', err: '', exit: 0 }
   }
-  const w = { tabs: hidden, hidden, claude: 'claude', sentMs: 1, readyMs: 1 }
+  const w = { tabs: hidden, hidden, claude: () => 'claude', sentMs: 1, readyMs: 1 }
   return { reload: () => reloadPlaywright(w, caller, () => (isRun ? after : before).map(server)), typed: () => typed }
 }
 

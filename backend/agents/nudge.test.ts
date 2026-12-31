@@ -16,7 +16,7 @@ function world(shown = '', isMoving = true, isMade = true) {
     const ok = isMade || !args.includes('new-session')
     return { ok, out: args[0] === 'capture-pane' ? shown : '', err: ok ? '' : 'no tmux here', exit: ok ? 0 : 1 }
   }
-  return { calls, w: { tabs: tmux('tabs'), hidden: tmux('hidden'), claude: '/bin/claude', isMoving: () => isMoving, sentMs: 1 } }
+  return { calls, w: { tabs: tmux('tabs'), hidden: tmux('hidden'), claude: () => '/bin/claude', isMoving: () => isMoving, sentMs: 1 } }
 }
 
 test('only an empty prompt box counts as empty', () => {
@@ -74,7 +74,7 @@ function typing(o: { draft?: string; answer?: string } = {}) {
     }
     return { ok: true, out: args[0] === 'capture-pane' ? `${said}\n${screen(typed)}` : '', err: '', exit: 0 }
   }
-  return { calls, w: { tabs: tmux('tabs'), hidden: tmux('hidden'), claude: '/bin/claude', sentMs: 1, readyMs: 1 } }
+  return { calls, w: { tabs: tmux('tabs'), hidden: tmux('hidden'), claude: () => '/bin/claude', sentMs: 1, readyMs: 1 } }
 }
 const isDone = (shown: string) => shown.includes('Done')
 

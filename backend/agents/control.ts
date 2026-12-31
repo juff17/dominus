@@ -22,7 +22,7 @@ export type AgentWorld = {
   tabs: Tmux
   host?: Host
   start: Start
-  claude: string
+  claude: () => string
   claudeDir: string
   agents: () => Agent[]
   now: () => number
@@ -174,7 +174,7 @@ export function agentServices(w: AgentWorld): AgentServices {
     }
     const jobId = a.jobId as string
     const words = { place, title: a.title, resume: a.coder ? `agy --conversation ${a.id}` : w.host?.has(jobId) ? `claude --resume ${a.id}` : `claude attach ${jobId}` }
-    const stopJob = () => (w.host?.has(jobId) ? w.host.stop(jobId) : w.run([w.claude, 'stop', jobId]))
+    const stopJob = () => (w.host?.has(jobId) ? w.host.stop(jobId) : w.run([w.claude(), 'stop', jobId]))
     const killTab = () => closeTab(w, a.pane?.window ?? '')
     const dropTerm = async () => {
       const name = `term-${termAgent(a)}`
@@ -193,7 +193,7 @@ export function agentServices(w: AgentWorld): AgentServices {
       return done(r, t('hub.notes.closedTab', words))
     }
     if (a.failed) {
-      const rm = await (w.host?.has(jobId) ? w.host.remove(jobId) : w.run([w.claude, 'rm', jobId]))
+      const rm = await (w.host?.has(jobId) ? w.host.remove(jobId) : w.run([w.claude(), 'rm', jobId]))
       if (rm.ok) await dropTerm()
       return done(rm, t(a.coder ? 'hub.notes.removedAgyJob' : 'hub.notes.removedJob', words))
     }
@@ -204,7 +204,7 @@ export function agentServices(w: AgentWorld): AgentServices {
 
   async function respawn(a: Agent): Promise<RunResult> {
     const jobId = a.jobId as string
-    const r = await respawnOnce(jobId, () => (w.host?.has(jobId) ? w.host.restart(jobId) : w.run([w.claude, 'respawn', jobId], { timeout: RESPAWN_MS })))
+    const r = await respawnOnce(jobId, () => (w.host?.has(jobId) ? w.host.restart(jobId) : w.run([w.claude(), 'respawn', jobId], { timeout: RESPAWN_MS })))
     w.log.info('agent restarted', { id: a.jobId, title: a.title, ok: r.ok, ...(r.ok ? {} : { err: r.err }) })
     return r
   }

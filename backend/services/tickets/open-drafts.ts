@@ -33,7 +33,7 @@ export function openDrafts(ctx: Context, k: Tickets, close: (a: Agent) => Promis
     now: Date.now,
     agents: () => agentsOf(ctx),
     start: (spec, again, title) => clients.start(launch(spec), spec.cwd, { id: spec.id, kind: BgWhatKind.Agent, title, again, fields: { model: spec.model, effort: spec.effort } }),
-    stop: jobId => (clients.host.has(jobId) ? clients.host.stop(jobId) : clients.run([clients.claude, 'stop', jobId], { timeout: STOP_MS })),
+    stop: jobId => (clients.host.has(jobId) ? clients.host.stop(jobId) : clients.run([clients.claude(), 'stop', jobId], { timeout: STOP_MS })),
     tell: (a, prompt) => {
       const at = Date.now()
       const isMoving = (id: string): boolean => {

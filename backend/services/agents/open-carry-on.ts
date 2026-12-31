@@ -35,7 +35,7 @@ export function openCarryOn(ctx: Pick<Context, 'state' | 'agent'>, listed: () =>
     isOnline: () => isOnline(),
     wasCut: s => wasCut(transcripts.read(s), Number.POSITIVE_INFINITY),
     nudge: (a, prompt) => nudge({ ...clients, isMoving }, a, prompt),
-    restart: jobId => respawnOnce(jobId, () => (clients.host.has(jobId) ? clients.host.restart(jobId) : clients.run([clients.claude, 'respawn', jobId], { timeout: RESPAWN_MS }))),
+    restart: jobId => respawnOnce(jobId, () => (clients.host.has(jobId) ? clients.host.restart(jobId) : clients.run([clients.claude(), 'respawn', jobId], { timeout: RESPAWN_MS }))),
     note: (title, message, session) => void writeNote(title, message, { session, pane: '', pid: process.pid }),
     file: join(STATE, 'in-work.json'),
     now: Date.now,
