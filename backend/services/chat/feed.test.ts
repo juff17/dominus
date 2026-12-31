@@ -123,6 +123,36 @@ test('a queued message waits, then joins the talk once', async t => {
   assert.deepEqual([now.queued, brief(now.items)], [[], [['you', 'Go'], ['you', 'Also this']]])
 })
 
+const pasted = (s: string, id = '8dfd') => `\n\n<pasted_content id="${id}">\n${s}\n</pasted_content id="${id}">\n`
+
+test('pasted words show as you sent them, with no tags', async t => {
+  const c = talk(
+    t,
+    user(pasted('one\ntwo')),
+    user(`Look:${pasted('a log', 'a1')}${pasted('<b>more</b>', 'b2')}\n what broke?`),
+    user([text(pasted('with a picture')), { type: 'image' }]),
+    user([text('<command-name>/check</command-name>\n<command-args>ENG-1</command-args>'), { type: 'image' }]),
+    user(`<command-name>/check</command-name>\n<command-args>ENG-1 a < b${pasted('the log')}</command-args>`),
+    user('<pasted_content id="1">\nnever closed'),
+  )
+  const said = (await c.page()).items.map(i => i.kind === 'you' && [i.command, i.text, i.images])
+  assert.deepEqual(said, [['', 'one\ntwo', 0], ['', 'Look:a log<b>more</b> what broke?', 0], ['', 'with a picture', 1], ['/check', 'ENG-1', 1], ['/check', 'ENG-1 a < bthe log', 0], ['', '<pasted_content id="1">\nnever closed', 0]])
+})
+
+test('pasted words that waited leave the queue when they join the talk', async t => {
+  const c = talk(t, user('Go'), { type: 'queue-operation', operation: 'enqueue', timestamp: at, content: 'one\ntwo' })
+  assert.deepEqual((await c.page()).queued, [{ text: 'one\ntwo', images: 0 }])
+  c.add({ type: 'attachment', timestamp: at, attachment: { type: 'queued_command', prompt: pasted('one\ntwo') } })
+  const now = await c.page()
+  assert.deepEqual([now.queued, brief(now.items)], [[], [['you', 'Go'], ['you', 'one\ntwo']]])
+})
+
+test('a message from another agent never waits as one of yours', async t => {
+  const waits = (content: string) => ({ type: 'queue-operation', operation: 'enqueue', timestamp: at, content })
+  const c = talk(t, waits('<agent-message from="a1">\nDone\n</agent-message>'), waits('<cross-session-message from="b2">\nHi\n</cross-session-message>'), waits('<b>mine</b>'))
+  assert.deepEqual((await c.page()).queued, [{ text: '<b>mine</b>', images: 0 }])
+})
+
 test('images sent with no text are counted, both in the queue and in the talk', async t => {
   const content = imagesPrompt('[Image #1] is /tmp/a.png, [Image #2] is /tmp/b.png')
   const c = talk(t, user(content), { type: 'queue-operation', operation: 'enqueue', timestamp: at, content })

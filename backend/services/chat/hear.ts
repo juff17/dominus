@@ -3,7 +3,7 @@ import type { HookedId } from '../../agents/coders/coder.ts'
 import type { Line } from '../../agents/lines.ts'
 import { plainScreen } from '../../agents/screen.ts'
 import { entriesOf } from '../../agents/tail.ts'
-import { parseNotification, typedText } from '../../agents/transcript.ts'
+import { parseNotification, typedText, withoutPasteTags } from '../../agents/transcript.ts'
 import { list, time } from '../../core/coerce.ts'
 import { withoutImagesLine } from '../../core/images.ts'
 import { type JsonRecord, isRecord, maybeNum, rec, records, str } from '../../core/json.ts'
@@ -214,8 +214,8 @@ function hearUser(f: Feed, e: JsonRecord, at: number): void {
   const texts = blocks.flatMap(b => (b.type === 'text' ? [str(b.text)] : []))
   if (texts.some(s => s.startsWith('[Request interrupted'))) closeTools(f)
   const images = blocks.filter(b => b.type === 'image').length
-  const typed = texts.filter(s => typedText(s) !== null)
-  if (typed.length || images) you(f, at, typed.join('\n').trim(), images, typed.some(s => s.includes('<command-name>')))
+  const typed = texts.flatMap(s => typedText(s) ?? [])
+  if (typed.length || images) you(f, at, typed.join('\n').trim(), images, texts.some(s => s.includes('<command-name>')))
   else for (const s of texts) hearText(f, at, s)
 }
 
@@ -247,7 +247,8 @@ function hearSystem(f: Feed, e: JsonRecord, at: number): void {
 }
 
 function sentText(f: Feed, text: string): void {
-  const i = f.queued.indexOf(text)
+  const said = withoutPasteTags(text).trim()
+  const i = f.queued.findIndex(q => q.trim() === said)
   if (i < 0) return
   f.queued.splice(i, 1)
   f.rev++
