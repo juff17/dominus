@@ -163,10 +163,10 @@ test('what is acted on waits for an answer heard since the page opened', async (
   assert.deepEqual([got, await page.confirmed()], [{ todos: ['two'] }, { todos: ['two'] }])
 })
 
-test('nothing is acted on from memory while this window changes something, unless it only marks what was seen', async () => {
+test('nothing is acted on from memory while this window changes something, unless it only marks what was seen or asks for news', async () => {
   await visited(TODOS, { todos: ['one'] })
   const first = () => open(TODOS, First.Current).drawn[0]?.data
-  const seen = ['/v1/agents/a1/marks', '/v1/agents/a1/chat/messages', '/v1/logs/chats/local/view'].map(path => call('PUT', path))
+  const seen = ['/v1/agents/a1/marks', '/v1/agents/a1/chat/messages', '/v1/logs/chats/local/view', '/v1/tickets/refresh?fresh=false', '/v1/prs/refresh?wait=true'].map(path => call('PUT', path))
   assert.deepEqual(first(), { todos: ['one'] })
   const change = call('POST', '/v1/todos/t1/retry')
   assert.equal(first(), null)

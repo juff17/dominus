@@ -61,7 +61,7 @@ export type Ended<K extends Name> = Read<Exclude<Replies<K>[keyof Replies<K>], {
 export type Reply<T = unknown> = { status: number; type: string; body: T }
 
 export const pages = memory({ entries: 60, size: 2_000_000, each: 400_000, settleMs: 1000 })
-const CHANGES_NOTHING_KEPT = /^\/v1\/(agents\/[^/]+\/(marks|chat)|logs\/chats\/[^/]+\/view)\b/
+const CHANGES_NOTHING_KEPT = /^\/v1\/(agents\/[^/]+\/(marks|chat)|logs\/chats\/[^/]+\/view|(tickets|prs)\/refresh)\b/
 
 export function call<T = unknown>(method: string, path: string, body?: unknown, key?: string): Promise<Reply<T>> {
   const reply = D().call(method, path, body, key) as Promise<Reply<T>>
