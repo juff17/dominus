@@ -46,7 +46,8 @@ h2, h3 { margin: 0; }
 :is(.card, .hw-box, .split-pane, .dialog, .menu, .toast, .update-notice, .banner, .auto-card, .drawer, .termpanel, .over, .panel, .todo-item, .pipe-card, .env-panel, .cd-head, .ap-place, .chat-ask, .chat-says, .prompt-box > *) { --control: var(--border); --control-hover: var(--border-strong); }
 .card.lifted { --control: var(--border-strong); --control-hover: var(--faint); }
 .glyph.lead { margin-right: 5px; }
+.grow > .shimmer { display: block; width: fit-content; max-width: 100%; }
 @media (prefers-reduced-motion: no-preference) {
   .glyph.turns:not(:is(h2, h3, .side-group-head, .toggle-pill, .hub-counts, .queue-btn, .events) *) { animation: spin 1s linear infinite; }
-  .shimmer, .badge:not(:is(h2, h3, .side-group-head, .toggle-pill, .hub-counts, .queue-btn, .events) *) > .turns + .ellipsis { background: linear-gradient(100deg, currentColor 40%, var(--fg) 50%, currentColor 60%) 0 0 / 250% 100% text; -webkit-text-fill-color: transparent; animation: shimmer 2s linear infinite; }
+  .shimmer, .badge:not(:is(h2, h3, .side-group-head, .toggle-pill, .hub-counts, .queue-btn, .events) *) > .ellipsis:is(.turns + *, :has(> .turns)) { background: linear-gradient(100deg, currentColor 40%, var(--fg) 50%, currentColor 60%) 0 0 / 250% 100% text; -webkit-text-fill-color: transparent; animation: shimmer 2s linear infinite; }
 }

@@ -8,7 +8,7 @@ import { IconButton } from './button.tsx'
 
 const GAP = 14
 
-export type Pane = { name: string; sub?: ComponentChildren; count?: number; last: string; dot?: Tone; body: ComponentChildren }
+export type Pane = { name: string; sub?: ComponentChildren; isWorking?: boolean; count?: number; last: string; dot?: Tone; body: ComponentChildren }
 
 function Head({ p, isAlone, onAlone }: { p: Pane; isAlone: boolean; onAlone: () => void }) {
   const label = isAlone ? 'Show both' : `${p.name} only`
@@ -17,7 +17,9 @@ function Head({ p, isAlone, onAlone }: { p: Pane; isAlone: boolean; onAlone: () 
       {p.dot && <Dot tone={p.dot} />}
       <h2>{p.name}</h2>
       {Boolean(p.count) && <Pill>{p.count}</Pill>}
-      <span class="ellipsis grow sub">{p.sub}</span>
+      <span class="ellipsis grow sub">
+        <span class={p.isWorking ? 'ellipsis shimmer' : undefined}>{p.sub}</span>
+      </span>
       <IconButton icon={isAlone ? ICON.shrink : ICON.grow} label={label} onClick={onAlone} />
     </header>
   )
