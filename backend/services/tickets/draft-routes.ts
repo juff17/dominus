@@ -1,77 +1,20 @@
-import { join } from 'node:path'
 
-import { launch } from '../../agents/launch.ts'
 import { mainCheckoutOf } from '../../agents/main-checkout.ts'
-import { type Agent, AgentState } from '../../agents/classify.ts'
-import { findTranscript } from '../../agents/tail.ts'
 import { Kind, imagesDir } from '../../core/images.ts'
 import { errorMessage } from '../../core/log.ts'
 import { t } from '../../core/text.ts'
-import { CLAUDE_DIR, expandHome } from '../../core/paths.ts'
-import { installedSkills } from '../../core/skills.ts'
-import { closable } from '../../agents/control.ts'
-import { nudge } from '../../agents/nudge.ts'
-import { BgWhatKind } from '../../agents/start.ts'
-import { closeFiledWriters } from './filed-cleanup.ts'
-import { type DraftsService, type Written, draftsService } from './draft-service.ts'
-import { DRAFT_ID, type Draft, type DraftFields, DraftRefused, DraftState, NOTE_MOST, current, draftStore } from './drafts.ts'
+import { expandHome } from '../../core/paths.ts'
+import type { DraftsService, Written } from './draft-service.ts'
+import { DRAFT_ID, type DraftFields, DraftRefused, DraftState, NOTE_MOST, current } from './drafts.ts'
 import { isCustomId } from '../../clients/jira/field-values.ts'
-import { ticketsDir } from './ticket-world.ts'
-import { defaultFolder, load as settings } from '../../settings/settings.ts'
-import { agentClients } from '../../agents/clients.ts'
 import type { Context } from '../../server/context.ts'
 import { Why } from '../../clients/jira/tracker.ts'
 import { Problem, conflict, flag, invalid, none, notFound, objectBody, ok, route, str, strings } from '../../server/http.ts'
-import type { Tickets } from './routes.ts'
-import { type Result, Tone } from '../../core/result.ts'
+import { Tone } from '../../core/result.ts'
 import { RouteScope } from '../../server/auth.ts'
 import { picture, typeOf } from '../../core/pictures.ts'
-import { type Module, type Part, resource } from '../../server/module.ts'
-import { writeNote } from '../workspace/public.ts'
-
-const CLOSE_TICK_MS = 2000
-const NOTES_TICK_MS = 2000
-const STOP_MS = 20_000
-
-const agentsOf = (ctx: Context) => (ctx.state() ? ctx.agents() : null)
-
-export function openDrafts(ctx: Context, k: Tickets, close: (a: Agent) => Promise<Result>): Partial<Module> & { drafts: DraftsService } {
-  const store = draftStore(join(ticketsDir(), 'drafts'))
-  const clients = agentClients(ctx.log)
-  const drafts = draftsService({
-    store,
-    now: Date.now,
-    agents: () => agentsOf(ctx),
-    start: (spec, again, title) => clients.start(launch(spec), spec.cwd, { id: spec.id, kind: BgWhatKind.Agent, title, again, fields: { model: spec.model, effort: spec.effort } }),
-    stop: jobId => (clients.host.has(jobId) ? clients.host.stop(jobId) : clients.run([clients.claude, 'stop', jobId], { timeout: STOP_MS })),
-    tell: (a, prompt) => {
-      const at = Date.now()
-      const isMoving = (id: string): boolean => {
-        const now = ctx.agent(id)
-        return !!now && !now.stopped && (now.state === AgentState.Working || now.state === AgentState.Needs || now.since > at)
-      }
-      return nudge({ ...clients, isMoving }, a, prompt)
-    },
-    hasSession: (session, cwd) => findTranscript(join(CLAUDE_DIR, 'projects'), { sessionId: session, cwd }) !== null,
-    writer: board => k.svc.writer(board),
-    board: () => (k.m.board ? { id: k.m.board.id, name: k.m.board.name, sprint: k.m.board.sprint } : null),
-    provider: 'jira',
-    settings,
-    folder: () => {
-      const v = settings()
-      return v['tickets.folder'] ? expandHome(v['tickets.folder']) : defaultFolder(v)
-    },
-    installed: skill => installedSkills().some(s => s.id === skill),
-  })
-  const filed = { store, settings, agents: () => agentsOf(ctx), closable, close, now: Date.now, log: ctx.log }
-  return {
-    drafts,
-    jobs: [
-      { name: 'close filed writers', everyMs: CLOSE_TICK_MS, run: () => closeFiledWriters(filed) },
-      { name: 'wake draft writers', everyMs: NOTES_TICK_MS, run: drafts.wakeWriters },
-    ],
-  }
-}
+import { type Part, resource } from '../../server/module.ts'
+import { noteReady } from './open-drafts.ts'
 
 const REFUSED: Record<string, number> = { 'not-found': 404, 'not-yours': 403, stale: 409, filed: 409, filing: 409, writing: 409, invalid: 422, 'not-set-up': 422 }
 
@@ -118,14 +61,6 @@ const versionOf = (o: Record<string, unknown>): number => {
 
 const notAgent = (req: { caller: unknown }): void => {
   if (req.caller) throw new Problem(403, 'forbidden', 'Only the user changes a draft this way: the writer saves with save_ticket_draft')
-}
-
-function noteReady(ctx: Context, d: Draft, caller: Agent): void {
-  try {
-    writeNote('Ticket draft ready to review', current(d)?.title ?? d.id, { session: caller.id, pane: caller.pane?.pane ?? '', pid: caller.pid })
-  } catch (err) {
-    ctx.log.warn('draft note not written', { id: d.id, err: errorMessage(err) })
-  }
 }
 
 const writtenOf = (o: Record<string, unknown>): Omit<Written, 'repo'> => {

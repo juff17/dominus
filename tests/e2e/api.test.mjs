@@ -148,7 +148,7 @@ test('start an agent: claude --bg with New agent’s options, then it is on the 
   assert.match(bg.args.at(-1), /Add a health check/)
   assert.ok(!bg.args.includes('--name'), bg.args.join(' '))
   assert.match(r.body.jobId, /^[0-9a-f]{8}$/)
-  const started = await until('the new agent', async () => (await snapshot()).agents.find(a => a.jobId === r.body.jobId))
+  const started = await until('the new agent', async () => (await snapshot()).agents.find(a => a.jobId === r.body.jobId && a.title !== 'New session'))
   assert.equal(started.title, 'Add a health check', 'its prompt until Claude Code titles it, never the session file’s copy of it')
   assert.ok((await get('/v1/folders')).body.folders.some(f => f.path === folder))
   assert.ok((await get('/v1/folders?q=API')).body.folders.length >= 1)

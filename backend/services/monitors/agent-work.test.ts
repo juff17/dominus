@@ -10,8 +10,8 @@ import type { HostResult } from '../../clients/forge/prs.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 import type { PrMark } from '../tickets/trail.ts'
-import type { Tickets } from '../tickets/routes.ts'
 import { LOGIN, ticketUrl } from '../../../tests/fixtures/names.ts'
+import type { Tickets } from '../tickets/open.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'opened-'))
 after(() => rmSync(root, { recursive: true, force: true }))
@@ -22,7 +22,8 @@ process.env.AGENT_HUB_LOG_DIR ??= root
 const { agentPrs } = await import('./agent-work.ts')
 const { buildSnapshot } = await import('../snapshot.ts')
 const { NO_LINKS } = await import('../session-links.ts')
-const { agentTickets, openedTickets } = await import('../tickets/routes.ts')
+const { openedTickets } = await import('../tickets/view.ts')
+const { agentTickets } = await import('../tickets/open.ts')
 const { mergeCleanup } = await import('../merge-cleanup.ts')
 const { reviewedUrls } = await import('../tickets/trail.ts')
 

@@ -18,7 +18,6 @@ import { openCarryOn } from './carry-on.ts'
 import { changeRoutes } from './changes.ts'
 import { closePickRoutes, closesWhenMergedOf, openClosePicks } from './close-picks.ts'
 import { type Hub, createHub } from './context.ts'
-import { draftRoutes, openDrafts } from '../services/tickets/draft-routes.ts'
 import { flagRoutes } from './flags.ts'
 import { historyRoutes, openHistory, reopenWorld } from './history.ts'
 import type { McpAccess } from './mcp-sessions.ts'
@@ -27,8 +26,10 @@ import { ownRoutes } from './own-routes.ts'
 import { type Approvals, openApprovals, proposalRoutes } from './proposals.ts'
 import { type OpenSessionLinks, openSessionLinks } from './session-links.ts'
 import { openSettings } from '../services/settings/module.ts'
-import { type Tickets, followTicketPrs, openTickets, ticketRoutes } from '../services/tickets/routes.ts'
 import { openLogsModule } from '../services/logs/module.ts'
+import { type TicketsModule, openTicketsModule } from '../services/tickets/module.ts'
+import { Where, reopen, reopenRefusal } from '../services/history.ts'
+import { attachedMonitors } from '../services/monitors/attached.ts'
 import { openWorkspace } from '../services/workspace/module.ts'
 import { recordUsage } from './usage.ts'
 
@@ -74,24 +75,33 @@ export function connect({ log, tokens, mcp, bgJobs, lastSaid }: Outside): Connec
   const monitored = openMonitors(hub, { prs, picks, close })
   const approvals: Approvals = openApprovals(hub, prsOf)
   const past = openHistory(hub)
-  const tickets: Tickets = openTickets(hub, openedBy)
-  const trail = { hosts, running: () => monitored.monitors.running(), past, openedBy }
-  const drafting = openDrafts(hub, tickets, close)
   const carrying = openCarryOn(hub, bgJobs)
   const logging = openLogsModule(hub, { agents, isCut: carrying.carryOn.isWaiting })
   const workspace = openWorkspace(hub, { past, noteDismissed: logging.noteDismissed })
-  const sessionLinks: OpenSessionLinks & Partial<Module> = openSessionLinks(hub, { approved: approvals.history, links: () => tickets.m.links, hosts, prsOf, snapshot: () => hub.snapshot({ revs: false }) })
+  const sessionLinks: OpenSessionLinks & Partial<Module> = openSessionLinks(hub, { approved: approvals.history, links: () => tickets.links(), hosts, prsOf, snapshot: () => hub.snapshot({ revs: false }) })
   const reopening = { ...reopenWorld(hub), onReopen: sessionLinks.carry }
+  const tickets: TicketsModule = openTicketsModule(hub, {
+    hosts,
+    monitorsNow: () => {
+      const running = monitored.monitors.running()
+      return url => attachedMonitors(running, url)
+    },
+    past,
+    openedBy,
+    reopenRefused: p => reopenRefusal(p, Where.Same),
+    reopen: p => reopen(reopening, p, Where.Same),
+    closeWriter: close,
+  })
 
   const modules: readonly Module[] = [
     joined(ownRoutes(hub, tokens, mcp)),
     joined(agentRoutes(hub, agents, lastSaid), closePickRoutes(hub, picks, closesWhenMerged), changeRoutes(hub), flagRoutes(hub)),
     joined(proposalRoutes(hub, approvals, prsOf), approvalHistoryRoutes(approvals.history)),
     joined(monitored, monitorRoutes(hub, monitored.monitors, { retrying: approvals.engine, closeSession: a => agents.close(a, '', { whileBusy: true, isAsked: true }) })),
-    joined(drafting, draftRoutes(hub, drafting.drafts), followTicketPrs(hub, tickets, trail), ticketRoutes(hub, tickets, trail, reopening)),
+    tickets,
     openSettings(hub, hosts),
     workspace,
-    openAutomations(hub, { hosts, clones: () => monitored.monitors.data.checkouts, board: () => tickets.m.board }),
+    openAutomations(hub, { hosts, clones: () => monitored.monitors.data.checkouts, board: tickets.board }),
     logging,
     joined(carrying, sessionLinks, recordUsage(hub), historyRoutes(hub, past, { of: sessionLinks.of, version: sessionLinks.version, ticketUrl: tickets.url }, reopening)),
   ]

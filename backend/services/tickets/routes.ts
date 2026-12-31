@@ -1,6 +1,4 @@
-import type { History, Past } from '../../agents/history.ts'
-import { type Agent, MonitorState } from '../../agents/classify.ts'
-import { agentClients } from '../../agents/clients.ts'
+import type { Past } from '../../agents/history.ts'
 import { ROLES, Role } from '../../agents/launch.ts'
 import { SCOPES, isTesting } from '../../core/scope.ts'
 import { errorMessage, logger } from '../../core/log.ts'
@@ -9,144 +7,19 @@ import { fileVersion } from '../../core/versions.ts'
 import { JIRA_KEYS, type JiraKey, type JiraValues, KeyringMove, jiraLogin, moveToKeyring } from '../../settings/env.ts'
 import { SaveRefusal, saveLogin } from '../../clients/jira/login.ts'
 import { load as settings } from '../../settings/settings.ts'
-import { type TicketsService, ticketsService } from './service.ts'
-import { prefsOf, setupOf, world } from './ticket-world.ts'
 import type { BoardChoice } from '../../clients/jira/tracker.ts'
-import { STARTING_MS, type TicketsModel, agentsOf, missing, relinked, startModel, ticketOf, ticketsOfAgents } from './board.ts'
+import { STARTING_MS, agentsOf, missing, relinked, ticketOf } from './board.ts'
 import { CONTEXT_MAX } from './context.ts'
-import { type PrMonitor, type TrailWorld, endedOf, liveOf, pastOf, prView, reviewedUrls } from './trail.ts'
+import { endedOf, liveOf, pastOf, prView } from './trail.ts'
 import { ticketTexts } from '../../clients/jira/ticket-text.ts'
-import { followPrs } from './follow.ts'
-import { checkoutRemotes, type RemotesOf } from '../../clients/forge/agent-prs.ts'
-import type { HostResult } from '../../clients/forge/prs.ts'
-import type { RunRow } from '../monitors/rows.ts'
-import { type ReopenWorld, Where, reopen, reopenRefusal } from '../history.ts'
 import { actionBody, agentsPart, type Context } from '../../server/context.ts'
 import { Problem, bool, conflict, flag, invalid, notFound, objectBody, ok, oneOf, route, str } from '../../server/http.ts'
 import { RouteScope } from '../../server/auth.ts'
-import { sameUrl } from '../../core/pr-label.ts'
-import { forgeCall } from '../../clients/forge/call.ts'
-import { type Module, type Part, resource } from '../../server/module.ts'
-import type { Job } from '../../core/jobs.ts'
-import type { Opened } from '../approval-history.ts'
+import { type Part, resource } from '../../server/module.ts'
+import { type Tickets, onBoardOf, pastsMemo, type TicketNeeds } from './open.ts'
+import { openedTickets, ticketsView } from './view.ts'
 
 const log = logger('dominusd')
-
-type OpenedBy = (session: string) => readonly Opened[]
-export type Tickets = { m: TicketsModel; svc: TicketsService; envFile: string; isOpened: boolean; reviewedBy: (a: Agent) => readonly string[]; ofAgents: () => Record<string, string[]>; url: (key: string) => string }
-
-type TrailSources = { hosts: () => readonly HostResult[]; running: () => readonly RunRow[]; past: History; remotes?: RemotesOf }
-
-const FOLLOW_TICK_MS = 5000
-
-function attachedMonitors(running: readonly RunRow[], url: string): PrMonitor[] {
-  const u = sameUrl(url)
-  return running.filter(r => r.pr && sameUrl(r.pr.url) === u && r.m.state !== MonitorState.Ended && !r.standIn).map(r => ({ key: r.key, kind: r.kind, state: r.m.state }))
-}
-
-function pastsMemo(past: History): (onBoard: ReadonlySet<string>) => Past[] {
-  let key = ''
-  let pasts: Past[] = []
-  return onBoard => {
-    const next = `${past.version()}|${[...onBoard].sort().join(',')}`
-    if (next !== key) {
-      pasts = past.list(onBoard)
-      key = next
-    }
-    return pasts
-  }
-}
-
-const onBoardOf = (agents: readonly { id: string }[]): Set<string> => new Set(agents.map(a => a.id))
-
-function trailWorld(ctx: Pick<Context, 'agents'>, src: TrailSources, remotes: RemotesOf, pasts = pastsMemo(src.past)): TrailWorld {
-  const agents = ctx.agents()
-  return { live: liveOf(agents), pasts: pasts(onBoardOf(agents)), hosts: src.hosts(), remotes, now: Date.now() }
-}
-
-export function followTicketPrs(ctx: Context, k: Tickets, src: TrailSources): Partial<Module> {
-  const remotes = src.remotes ?? checkoutRemotes()
-  const pasts = pastsMemo(src.past)
-  const follow = followPrs({
-    links: () => k.m.links,
-    tickets: () => (k.m.board ? [...k.m.board.unassigned, ...k.m.board.mine].map(x => x.key) : []),
-    setLinks: links => k.svc.setLinks(links),
-    trail: () => trailWorld(ctx, src, remotes, pasts),
-    call: forgeCall(),
-    log,
-    now: Date.now,
-  })
-  let seen: readonly HostResult[] | null = null
-  const jobs: Job[] = [
-    {
-      name: 'follow ticket prs',
-      everyMs: FOLLOW_TICK_MS,
-      run: async () => {
-        const hosts = src.hosts()
-        if (hosts === seen || !Object.keys(k.m.links).length) return
-        seen = hosts
-        if (await follow.step()) ctx.publish()
-      },
-    },
-  ]
-  return { jobs }
-}
-
-export function openTickets(ctx: Context, openedBy: OpenedBy): Tickets {
-  const w = world(() => ctx.agents(), agentClients(logger('tickets')).start)
-  const m = startModel(setupOf(w), prefsOf(settings()))
-  const svc = ticketsService(m, w)
-  svc.load()
-  return { m, svc, envFile: w.envFile, isOpened: false, reviewedBy: a => reviewedUrls(m.links, a), ofAgents: () => agentTickets(m.links, ctx.agents(), openedBy), url: svc.url }
-}
-
-export function agentTickets(links: TicketsModel['links'], agents: readonly Agent[], openedBy: OpenedBy): Record<string, string[]> {
-  const linked = ticketsOfAgents({ links, agents: [...agents] })
-  return Object.fromEntries(
-    agents.flatMap(({ id }) => {
-      const keys = [...new Set([linked[id]?.key ?? '', ...openedBy(id).map(o => o.ticket)].filter(Boolean))]
-      return keys.length ? [[id, keys]] : []
-    }),
-  )
-}
-
-type SessionTicket = { key: string; url: string | null }
-
-export function openedTickets(k: Pick<Tickets, 'm' | 'svc'>, agents: readonly { id: string }[], openedBy: OpenedBy): Record<string, SessionTicket[]> {
-  const linked = ticketsOfAgents(k.m)
-  return Object.fromEntries(
-    agents.flatMap(({ id }) => {
-      const keys = new Set(openedBy(id).map(o => o.ticket).filter(key => key && key !== linked[id]?.key))
-      return keys.size ? [[id, [...keys].sort().map(key => ({ key, url: k.svc.url(key) || null }))]] : []
-    }),
-  )
-}
-
-function ticketsView(k: Tickets, opened: Record<string, SessionTicket[]>, trail: { world: Pick<TrailWorld, 'live' | 'pasts' | 'hosts'>; monitors: (url: string) => PrMonitor[] }) {
-  k.svc.agents()
-  const { m } = k
-  const tickets = m.board ? [...m.board.unassigned.map(x => ({ ...x, lane: 'unassigned' as const })), ...m.board.mine.map(x => ({ ...x, lane: 'mine' as const }))] : []
-  return {
-    missing: missing(m.setup),
-    setup: { env: m.setup.env, envFile: k.envFile, board: m.setup.board, boardName: m.setup.boardName, mcp: m.setup.mcp, check: m.setup.check },
-    fetch: m.fetch,
-    fetchedAt: m.fetchedAt,
-    me: m.me,
-    showDone: settings()['tickets.showDone'],
-    board: m.board ? { id: m.board.id, name: m.board.name, sprint: m.board.sprint, next: m.board.next ?? null, others: m.board.others, columns: m.board.columns } : null,
-    links: m.links,
-    sessions: Object.fromEntries(Object.entries(ticketsOfAgents(m)).map(([id, x]) => [id, { ...x, url: k.svc.url(x.key) || null }])),
-    opened,
-    tickets: tickets.map(x => ({
-      ...x,
-      isMoving: !!m.moving[x.key],
-      startFailed: m.failed[x.key] ?? null,
-      agents: Object.fromEntries(ROLES.map(r => [r, null as string | null]).concat(agentsOf(m, x.key).map(({ role, agent }) => [role, agent.id]))),
-      pr: prView(m.links[x.key], trail.world.hosts, trail.monitors),
-      ended: endedOf(m.links[x.key], trail.world),
-    })),
-  }
-}
 
 const FIELDS: Record<string, JiraKey> = { site: 'JIRA_SITE', email: 'JIRA_EMAIL', token: 'JIRA_API_TOKEN', kind: 'JIRA_TOKEN_KIND' }
 
@@ -169,19 +42,18 @@ const loginView = (file: string) => {
   return { ...v, fromEnv: v.fromEnv.map(key => Object.keys(FIELDS).find(f => FIELDS[f] === key) ?? key) }
 }
 
-export function ticketRoutes(ctx: Context, k: Tickets, src: TrailSources & { openedBy: OpenedBy }, reopenIn: ReopenWorld): Part {
+export function ticketRoutes(ctx: Context, k: Tickets, src: Omit<TicketNeeds, 'closeWriter'>): Part {
   const found = new Map<string, BoardChoice>()
   const agentsShown = agentsPart(ctx, a => [a.id, a.kind, a.title, a.state])
   const columns = () => (k.m.board ? [...k.m.board.unassigned, ...k.m.board.mine].map(x => x.column) : [])
   const pasts = pastsMemo(src.past)
   const trail = () => {
     const agents = ctx.agents()
-    const running = src.running()
-    return { world: { live: liveOf(agents), pasts: pasts(onBoardOf(agents)), hosts: src.hosts() }, monitors: (url: string) => attachedMonitors(running, url) }
+    return { world: { live: liveOf(agents), pasts: pasts(onBoardOf(agents)), hosts: src.hosts() }, monitors: src.monitorsNow() }
   }
   const trailShown = () => {
-    const t = trail()
     if (!k.m.board) return null
+    const t = trail()
     return [...k.m.board.unassigned, ...k.m.board.mine].map(x => [prView(k.m.links[x.key], t.world.hosts, t.monitors), endedOf(k.m.links[x.key], t.world)])
   }
   const opened = () => openedTickets(k, ctx.agents(), src.openedBy)
@@ -293,10 +165,10 @@ export function ticketRoutes(ctx: Context, k: Tickets, src: TrailSources & { ope
       const link = k.m.links[key]?.[role]
       const p: Past | undefined = link && pastOf(link, src.past.list(onBoardOf(ctx.agents())))
       if (!p) throw notFound(t('desktop.history.gone'))
-      const refused = reopenRefusal(p, Where.Same)
+      const refused = src.reopenRefused(p)
       if (refused) throw conflict(refused.code, refused.message)
       return ctx.act(req, 'reopen ticket agent', { id: key, role, past: p.id }, async () => {
-        const r = await reopen(reopenIn, p, Where.Same)
+        const r = await src.reopen(p)
         const jobId = r.data?.jobId ?? ''
         const links = r.isOk && jobId ? relinked(k.m.links, key, role, jobId, Date.now()) : null
         if (links) k.svc.setLinks(links)
