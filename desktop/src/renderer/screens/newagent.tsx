@@ -1,6 +1,6 @@
 import { useRef, useState } from 'preact/hooks'
 import { Dialog, currentNav, home, openDialog, openWhenListed, useIdempotencyKey, useLive, useNav } from '../api.ts'
-import { type Got, actOnce, useGot, useGotIf } from '../endpoints.ts'
+import { type Got, actOnce, useGot, useGotCurrent, useGotIf } from '../endpoints.ts'
 import { FolderField } from './folderfield.tsx'
 import { useAdjust, useSync } from '../effects.ts'
 import { Check, Dialog as Frame } from '../parts.tsx'
@@ -28,7 +28,7 @@ type Branch = (typeof Branch)[keyof typeof Branch]
 export function NewAgent() {
   const { newAgent } = useNav()
   const { snapshot } = useLive()
-  const settings = useGot('GET /v1/settings')
+  const settings = useGotCurrent('GET /v1/settings')
   const folders = useGot('GET /v1/folders', { limit: 8 })
   const [prompt, setPrompt] = useState(newAgent?.prompt ?? '')
   const pictures = usePasted(ImageFor.Agent)
@@ -63,7 +63,7 @@ export function NewAgent() {
     setEffort(fitEffort(startModel, mine.effort ?? v('newAgent.task.effort', 'medium')))
     setSkill(mine.skill ?? v<string | null>('agents.skill', null))
     setBranch(mine.branch ?? v('newAgent.task.branch', Branch.Worktree))
-  }, [settings.data])
+  }, [settings.data], { isAtStart: true })
   useAdjust(() => {
     if (!folder && folders.data?.folders[0]) setFolder(home(folders.data.folders[0].path))
   }, [folders.data])

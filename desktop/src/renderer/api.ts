@@ -4,6 +4,7 @@ import { PopKind, popOfHash } from '../main/popaddress.ts'
 import { type ChangeMessage, covers } from '../../../backend/core/changes.ts'
 import { type Stale, type Whole, followState } from '../../../backend/core/follow-state.ts'
 import { changes, useSync } from './effects.ts'
+import type { Ask } from './memory.ts'
 import { followOlder, isFromOlder } from '../older/state.ts'
 import { backTo, sessionLeft } from './lastsession.ts'
 import { CallOutcome, outcomeOf } from './outcome.ts'
@@ -12,7 +13,7 @@ import { wholeState } from './wholestate.ts'
 import { watchesWithSession } from '../../../backend/agents/coders/coder.ts'
 import type { Snapshot } from '../../../backend/daemon/api.ts'
 import type { Agent, Monitor } from '../../../backend/services/agents/api.ts'
-import { D, type Got, type Reply, call, send, split, urlOf, waiting } from './request.ts'
+import { D, type Got, type Reply, call, pages, send, split, urlOf, waiting } from './request.ts'
 
 export type { Agent, AgentPr, Brings, Monitor, PastMonitor, UntrustedRepo } from '../../../backend/services/agents/api.ts'
 export type { PastAgent } from '../../../backend/services/agents/history-api.ts'
@@ -71,6 +72,7 @@ const following = followState<Snapshot>({
     return whole
   },
   onState: (snap, stale) => {
+    if (isOlderShown || stale === 'all') pages.clear()
     readAgain(isOlderShown ? 'all' : stale)
     isOlderShown = false
     show(snap)
@@ -82,7 +84,7 @@ const older = followOlder<Snapshot>({
     isOlderShown = true
     show(snap)
   },
-  readAgain: isStale => again(r => isStale(r.path)),
+  readAgain: again,
 })
 const isNumbered = (): boolean => following.held() !== null && !isOlderShown
 
@@ -97,12 +99,14 @@ export function startLive(): void {
     else if (e.type === 'actionResult' && !isNumbered()) readAgain('all')
     else if (e.type === 'connection') {
       const { isUp } = e.data as { isUp: boolean }
+      if (!isUp) pages.clear()
       emit({ isUp, isDown: !isUp })
     }
   })
   void following.ask()
 }
 
+export const currentLive = (): Live => live
 export function useLive(): Live {
   liveChanges.useChanges()
   return live
@@ -232,10 +236,11 @@ export function useOnce(): [boolean, <T>(f: () => Promise<T>) => Promise<T | und
 
 type OnScreen = { path: string; again: () => void }
 const onScreen = new Set<OnScreen>()
-function again(isStale: (r: OnScreen) => boolean): void {
-  for (const r of [...onScreen]) if (isStale(r)) r.again()
+function again(isStale: (path: string) => boolean): void {
+  pages.changed(isStale)
+  for (const r of [...onScreen]) if (isStale(r.path)) r.again()
 }
-const readAgain = (stale: Stale): void => again(r => stale === 'all' || stale.some(read => covers(read, r.path)))
+const readAgain = (stale: Stale): void => again(path => stale === 'all' || stale.some(read => covers(read, path)))
 
 export type Failure = { path: string; message: string }
 const failures = new Map<symbol, Failure>()
@@ -252,40 +257,83 @@ export function useFailures(): Failure[] {
   return [...new Map([...failures.values()].map(f => [f.path, f])).values()]
 }
 
-const sharing = new Map<string, Promise<Reply>>()
-function sharedGet<T>(path: string): Promise<Reply<T>> {
-  const was = sharing.get(path)
-  if (was) return was as Promise<Reply<T>>
-  const p = call<T>('GET', path).catch((err: unknown): Reply<T> => ({ status: 0, type: '', body: { title: err instanceof Error ? err.message : String(err) } as T }))
-  sharing.set(path, p)
+export const First = { Reply: 'reply', Last: 'last', Current: 'current', Once: 'once' } as const
+export type First = (typeof First)[keyof typeof First]
+const isToldOfChanges = (): boolean => live.isUp && isNumbered()
+const currentOf = (path: string): unknown => (isToldOfChanges() ? pages.current(path) : null)
+
+type Flight = { reply: Promise<Reply>; ask: Ask; isNew: boolean; isKept: boolean }
+const flights = new Map<string, Flight>()
+const isStillRight = ({ ask, isNew }: Flight, first: First): boolean => isNew || (first === First.Once && isToldOfChanges() && pages.isSettled() && ask.isCurrent && !ask.isDropped)
+async function fly(path: string, isKept: () => boolean, ask: Ask): Promise<Reply> {
+  const r = await call('GET', path).catch((err: unknown): Reply => ({ status: 0, type: '', body: { title: err instanceof Error ? err.message : String(err) } }))
+  if (outcomeOf(r) !== CallOutcome.Ok) pages.failed(ask)
+  else if (isKept()) return { ...r, body: pages.heard(ask, r.body) }
+  else pages.leave(ask)
+  return r
+}
+function sharedGet<T>(path: string, first: First): Promise<Reply<T>> {
+  const was = flights.get(path)
+  const isKept = first !== First.Reply
+  if (was && isStillRight(was, first)) {
+    was.isKept ||= isKept
+    return was.reply as Promise<Reply<T>>
+  }
+  const ask = pages.ask(path)
+  const mine: Flight = { ask, isNew: true, isKept, reply: fly(path, () => mine.isKept, ask) }
+  flights.set(path, mine)
   setTimeout(() => {
-    if (sharing.get(path) === p) sharing.delete(path)
+    mine.isNew = false
   }, 0)
-  return p
+  void mine.reply.then(() => {
+    if (flights.get(path) === mine) flights.delete(path)
+  })
+  return mine.reply as Promise<Reply<T>>
 }
 
+export const readAhead = <T>(path: string): Promise<Reply<T>> => sharedGet<T>(path, First.Current)
+
 type Read<T> = { data: T | null; error: string | null; notApplicable: string | null; isLoading: boolean }
-export function useApi<T>(path: string | null, deps: unknown[] = []): Read<T> & { reload: () => void } {
+type Seen<T> = Read<T> & { path: string | null }
+function firstSeen<T>(path: string | null, first: First): Seen<T> {
+  const body = !path || first === First.Reply ? null : first === First.Last ? pages.last(path) : currentOf(path)
+  return { path, data: body as T | null, error: null, notApplicable: null, isLoading: body === null }
+}
+
+export function useApi<T>(path: string | null, deps: unknown[] = [], first: First = First.Reply): Read<T> & { reload: () => void; confirmed: () => Promise<T | null> } {
   const owner = useRef(Symbol('useApi')).current
-  const [state, setState] = useState<Read<T> & { path: string | null }>({ path: null, data: null, error: null, notApplicable: null, isLoading: true })
+  const [state, setState] = useState(() => firstSeen<T>(path, first))
   const [n, setN] = useState(0)
   const latest = useRef(0)
+  const heard = useRef<{ path: string; data: T | null } | null>(null)
+  const waiting = useRef<((data: T | null) => void)[]>([])
   const { isUp } = useLive()
+  const at = state.path === path ? state : firstSeen<T>(path, first)
+  if (at !== state) setState(at)
+  const settle = (data: T | null) => {
+    for (const done of waiting.current) done(data)
+    waiting.current = []
+  }
   const read = () => {
     if (!path) return
     const mine = ++latest.current
-    setState(s => ({ ...s, isLoading: true }))
-    void sharedGet<T>(path).then(r => {
+    setState(s => (s.isLoading || (first !== First.Reply && s.data !== null && !s.error) ? s : { ...s, isLoading: true }))
+    void sharedGet<T>(path, first).then(r => {
       if (mine !== latest.current) return
       const outcome = outcomeOf(r)
       if (outcome !== CallOutcome.Failed) {
-        setState({ path, data: outcome === CallOutcome.Ok ? r.body : null, error: null, notApplicable: outcome === CallOutcome.Ok ? null : messageOf(r).message, isLoading: false })
+        const data = outcome === CallOutcome.Ok ? r.body : null
+        const notApplicable = outcome === CallOutcome.Ok ? null : messageOf(r).message
+        heard.current = { path, data }
+        setState(s => (s.path === path && s.data === data && data !== null && !s.error && !s.isLoading ? s : { path, data, error: null, notApplicable, isLoading: false }))
         setFailure(owner, null)
-        return
+        return settle(data)
       }
       const message = r.status === 0 ? 'dominusd isn’t answering' : messageOf(r).message
-      setState(s => ({ path, data: s.path === path ? s.data : null, error: message, notApplicable: null, isLoading: false }))
+      const isHeard = heard.current?.path === path
+      setState(s => ({ path, data: isHeard && s.path === path ? s.data : null, error: message, notApplicable: null, isLoading: false }))
       setFailure(owner, { path: path.split('?')[0] ?? path, message })
+      settle(null)
     })
   }
   useSync(() => {
@@ -295,19 +343,25 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): Read<T> & 
     return () => void onScreen.delete(mine)
   }, [path])
   useEffect(() => {
-    if (path) read()
-    else setFailure(owner, null)
+    if (!path) setFailure(owner, null)
+    else if (first !== First.Once || n > 0 || at.data === null || currentOf(path) !== at.data) read()
     return () => {
       latest.current++
     }
-  }, [path, n, isUp && state.error !== null, ...deps])
-  useEffect(() => () => setFailure(owner, null), [])
-  const isThis = state.path === path
-  return { data: isThis ? state.data : null, error: isThis ? state.error : null, notApplicable: isThis ? state.notApplicable : null, isLoading: !isThis || state.isLoading, reload: () => setN(x => x + 1) }
+  }, [path, n, isUp && at.error !== null, ...deps])
+  useEffect(
+    () => () => {
+      setFailure(owner, null)
+      settle(null)
+    },
+    [],
+  )
+  const confirmed = (): Promise<T | null> => (heard.current?.path === path ? Promise.resolve(heard.current.data) : new Promise(done => void waiting.current.push(done)))
+  return { data: at.data, error: at.error, notApplicable: at.notApplicable, isLoading: at.isLoading, reload: () => setN(x => x + 1), confirmed }
 }
 
 export function useSetting(key: string): unknown {
-  const { data } = useApi<Got<'GET /v1/settings'>>(urlOf('GET /v1/settings'))
+  const { data } = useApi<Got<'GET /v1/settings'>>(urlOf('GET /v1/settings'), [], First.Once)
   return data?.sections.flatMap(x => x.rows).find(r => r.key === key)?.value
 }
 

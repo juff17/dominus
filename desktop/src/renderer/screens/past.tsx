@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { holds } from '../../../../backend/core/find.ts'
 import { type PastAgent, Screen, ago, ask, currentNav, go, home, messageOf, pin, useLive } from '../api.ts'
-import { type Got, actOn, send, urlOf, useGot, useGotIf } from '../endpoints.ts'
+import { type Got, actOn, send, urlOf, useGotIf, useGotLast } from '../endpoints.ts'
 import { useRetry } from '../effects.ts'
 import { countOf } from '../fold.ts'
-import { ShowOlder, useDebounced, usePaged } from '../paging.tsx'
+import { ShowOlder, useLate, usePaged } from '../paging.tsx'
 import { SideGroup } from '../sidegroup.tsx'
 import { timeOf } from '../clock.ts'
 import { Banner, Ink, Row } from '../parts.tsx'
@@ -37,7 +37,7 @@ export function usePast(q: string) {
     localStorage.setItem(HELPERS, on ? 'on' : 'off')
     setHelpers(on)
   }
-  return { ql, typed: q.trim(), isHelpers, showHelpers, ...usePaged<Got<'GET /v1/history'>>(page => urlOf('GET /v1/history', { ...page, helpers: isHelpers ? '1' : undefined }), useDebounced(ql), p => p.agents) }
+  return { ql, typed: q.trim(), isHelpers, showHelpers, ...usePaged<Got<'GET /v1/history'>>(page => urlOf('GET /v1/history', { ...page, helpers: isHelpers ? '1' : undefined }), ql, p => p.agents) }
 }
 
 export function usePastAgent(id: string | undefined, listed: readonly PastAgent[]): { past: PastAgent | undefined; isLoading: boolean } {
@@ -50,6 +50,7 @@ export const pastFound = ({ ql, page }: Pick<ReturnType<typeof usePast>, 'ql' | 
 
 export function PastGroup({ past, live, selected }: { past: ReturnType<typeof usePast>; live: ReadonlySet<string>; selected?: string }) {
   const { ql, typed, page, q, older, isHelpers, showHelpers } = past
+  const isLate = useLate(q !== ql)
   if (!page || (!ql && !q && !page.total && !page.helpers)) return null
   const rows = pastFound(past, live)
   const isFound = q === ql
@@ -60,7 +61,7 @@ export function PastGroup({ past, live, selected }: { past: ReturnType<typeof us
     </button>
   )
   return (
-    <SideGroup id="past" name="Past" rows={rows} count={countOf(total)} total={total} older={older && isFound && <ShowOlder older={older} />} foot={helpers} selected={selected} isSearching={Boolean(ql)} isShutOnRestart isTail first={NEWEST} more="older" empty={!isFound ? 'Reading the past agents…' : ql ? `No past agent matches “${typed}”.` : 'No past agents.'}>
+    <SideGroup id="past" name="Past" rows={rows} count={countOf(total)} total={total} older={older && isFound && <ShowOlder older={older} />} foot={helpers} selected={selected} isSearching={Boolean(ql)} isShutOnRestart isTail first={NEWEST} more="older" empty={!isFound ? (isLate ? 'Reading the past agents…' : '') : ql ? `No past agent matches “${typed}”.` : 'No past agents.'}>
       {p => <PastRow key={p.id} p={p} isSelected={p.id === selected} />}
     </SideGroup>
   )
@@ -102,7 +103,7 @@ export const Where = { Same: 'same', New: 'new' } as const
 export type Where = (typeof Where)[keyof typeof Where]
 export function PastView({ p }: { p: PastAgent }) {
   const h = HOW[p.how]
-  const links = useGot('GET /v1/history/{agentId}/links', { agentId: p.id }).data
+  const links = useGotLast('GET /v1/history/{agentId}/links', { agentId: p.id }).data
   const [details, setDetails] = useState(false)
   const [busy, setBusy] = useState(false)
   const isNewOnly = !p.hasFolder && p.worktree !== ''

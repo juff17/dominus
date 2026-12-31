@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import { prRef } from '../../../../../backend/core/pr-label.ts'
 import { Whose, say } from '../../api.ts'
-import { actOn, useGot } from '../../endpoints.ts'
+import { actOn, useGotCurrent } from '../../endpoints.ts'
 import { useWhileShown } from '../../effects.ts'
 import { Banner, Check } from '../../parts.tsx'
 import { Tone } from '../../states.ts'
@@ -13,7 +13,7 @@ import { WatchForm } from '../logs/menus.tsx'
 import { AttachForm, PipeWatch } from '../monitor-attach.tsx'
 
 export function NewMonitor({ onStarted }: { onStarted: () => void }) {
-  const { data, error } = useGot('GET /v1/prs')
+  const { data, error } = useGotCurrent('GET /v1/prs')
   const [whose, setWhose] = useState<Whose>(Whose.Mine)
   const [q, setQ] = useState('')
   const [marked, setMarked] = useState<readonly string[]>([])

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { modelName } from '../../../../backend/settings/models.ts'
-import { type Agent, ago, home, messageOf, Need, pin, popped, useLive, useNav, useOnce, usePinned } from '../api.ts'
+import { type Agent, First, ago, home, messageOf, Need, pin, popped, useLive, useNav, useOnce, usePinned } from '../api.ts'
 import { useAdjust, useRetry, useSync } from '../effects.ts'
 import { Check, Tabs } from '../parts.tsx'
 import { STATE } from '../states.ts'
 import { Empty, HIGH_CONTEXT, useEscape } from '../ui.tsx'
 import { ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { type ChangeView, ChangesTab, seenAs } from './changes.tsx'
-import { type Got, actOn, send, useGot, useGotIf, useGotOn } from '../endpoints.ts'
+import { type Got, actOn, send, useGotCurrent, useGotFirst, useGotOn } from '../endpoints.ts'
 import { isAgentView } from '../agentview.ts'
 import { mainTab, tabAt, useAgentView } from '../agentpane.ts'
 import { AgentView } from '../../../../backend/settings/agent-view.ts'
@@ -128,7 +128,7 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
   useEscape(() => setDetails(false))
   useAdjust(() => setDetails(false), [tab])
   const isDocked = tab !== 'changes' && tab !== 'diagrams'
-  const diagrams = useGotIf(!ended, 'GET /v1/diagrams', { agentId: a.id })
+  const diagrams = useGotFirst(First.Current, !ended, 'GET /v1/diagrams', { agentId: a.id })
   const s = a.isStopped ? STATE.stopped : ended ? STATE.ended : STATE[a.state]
   const drawnLast = useRef<Diagram[] | null>(null)
   const now = diagrams.data ? diagrams.data.sessions.flatMap(x => x.diagrams) : null
@@ -336,7 +336,7 @@ function CloseWhenMerged({ id, isOn }: { id: string; isOn: boolean }) {
 
 function Details({ a, ended }: { a: Agent; ended: boolean }) {
   const ctx = Math.round(ctxPct(a))
-  const terminal = useGot('GET /v1/terminal').data
+  const terminal = useGotCurrent('GET /v1/terminal').data
   const tree = a.worktree?.split('/').at(-1)
   return (
     <>

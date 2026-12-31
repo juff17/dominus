@@ -1,9 +1,9 @@
 import { useRef } from 'preact/hooks'
-import { fromHit } from '../../../../backend/core/find.ts'
-import { type Agent, ago, useApi, useLive } from '../api.ts'
+import { fromHit, holds } from '../../../../backend/core/find.ts'
+import { type Agent, ago, useLive } from '../api.ts'
 import { type Got, urlOf } from '../endpoints.ts'
 import { Glyph } from '../icons.tsx'
-import { useDebounced } from '../paging.tsx'
+import { useLate, useSearch } from '../paging.tsx'
 import { Ink, Row } from '../parts.tsx'
 import { couldntRead } from '../read-names.ts'
 import { SideGroup } from '../sidegroup.tsx'
@@ -23,13 +23,15 @@ const READING = 'Reading older chats. The first time can take a minute.'
 export function useChats(q: string): Chats {
   const typed = q.trim()
   const wanted = typed.slice(0, MOST_ASKED).trim()
-  const asked = useDebounced(wanted)
-  const { data, error, isLoading } = useApi<Got<'GET /v1/search'>>(asked ? urlOf('GET /v1/search', { q: asked }) : null)
+  const { asked, data, error } = useSearch<Got<'GET /v1/search'>>(wanted, q => (q ? urlOf('GET /v1/search', { q }) : null))
   const last = useRef<Got<'GET /v1/search'> | null>(null)
   if (data) last.current = data
   const held = typed && !error ? last.current : null
-  const note = error ? couldntRead('your chats', error) : held?.isReading ? READING : isLoading || asked !== wanted ? 'Searching chats…' : `No other chat says “${typed}”.`
-  return { chats: held?.chats ?? [], isReading: held?.isReading ?? false, hasFailed: error !== null, note }
+  const isFound = data !== null && asked === wanted
+  const isLate = useLate(wanted !== '' && !isFound)
+  const note = error ? couldntRead('your chats', error) : held?.isReading ? READING : isFound ? `No other chat says “${typed}”.` : isLate ? 'Searching chats…' : ''
+  const chats = (held?.chats ?? []).filter(c => isFound || holds(typed, [c.title, c.said]))
+  return { chats, isReading: held?.isReading ?? false, hasFailed: error !== null, note }
 }
 
 export function useChatAgent(): (c: FoundChat) => { agent: Agent | undefined; look: Look } {

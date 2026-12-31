@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, D, Screen, ask, go, messageOf, openAgent, opened, say, useLive, useNav, useOnce } from '../api.ts'
 import type { Diagram, DiagramSession } from '../../../../backend/services/workspace/diagrams/api.ts'
-import { actOn, send, useGot } from '../endpoints.ts'
+import { actOn, send, useGotCurrent } from '../endpoints.ts'
 import { drawSource, pngOf } from '../drawing.ts'
 import { useRetry } from '../effects.ts'
 import { withFont } from '../fonts.ts'
@@ -28,7 +28,7 @@ async function remove(session: string, d: Diagram): Promise<void> {
 export function Diagrams() {
   const { snapshot } = useLive()
   const { route } = useNav()
-  const { data, error } = useGot('GET /v1/diagrams')
+  const { data, error } = useGotCurrent('GET /v1/diagrams')
   if (!data) return error ? <ReadError what="the diagrams" why={error} /> : <Empty>Reading the diagrams…</Empty>
   const all = data.sessions.map((s): Group => {
     const agent = snapshot?.agents.find(a => a.id === s.id)

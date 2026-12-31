@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { MonitorState, ReviewAgentState, Screen, Whose, ago, go, useLive, useNav } from '../api.ts'
-import { actOn, useGot } from '../endpoints.ts'
+import { actOn, useGotCurrent } from '../endpoints.ts'
 import type { Pipeline, Pr, PrList } from '../../../../backend/services/monitors/api.ts'
 import { Badge, Check, Ink, Tabs, Tag } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
@@ -30,9 +30,9 @@ const TABS = [
 export function Monitors() {
   const { route } = useNav()
   const tab = (route.tab as (typeof TABS)[number][0]) ?? 'running'
-  const running = useGot('GET /v1/monitors')
-  const prs = useGot('GET /v1/prs')
-  const pipes = useGot('GET /v1/pipelines')
+  const running = useGotCurrent('GET /v1/monitors')
+  const prs = useGotCurrent('GET /v1/prs')
+  const pipes = useGotCurrent('GET /v1/pipelines')
   const { snapshot } = useLive()
   const live = runningOf(running.data?.monitors ?? [])
   const gates = pipes.data?.waiting ?? 0

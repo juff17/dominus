@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, State, messageOf, say, useLive, useSetting } from '../../api.ts'
 import type { LogChat } from '../../../../../backend/services/logs/api.ts'
-import { actOn, sendWaiting, useGot } from '../../endpoints.ts'
+import { actOn, sendWaiting, useGotCurrent } from '../../endpoints.ts'
 import { changes, useAdjust } from '../../effects.ts'
 import { STATE, type Tone } from '../../states.ts'
 import { Dot } from '../../parts.tsx'
@@ -28,7 +28,7 @@ function setQueue(env: string, change: (q: readonly Waiting[]) => readonly Waiti
 export const sendTo = (env: string, text: string, isSent: boolean): void => setQueue(env, q => (q.some(x => x.text === text) ? q : [...q, { text, isSent }]))
 
 export function useChat(env: string): ChatHandle {
-  const { data } = useGot('GET /v1/logs/chats')
+  const { data } = useGotCurrent('GET /v1/logs/chats')
   const { snapshot } = useLive()
   const [startingEnv, setStarting] = useState('')
   const typer = useRef<{ env: string; type: Typer } | null>(null)

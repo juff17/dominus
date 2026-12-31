@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { build } from 'esbuild'
 
@@ -27,5 +27,6 @@ await Promise.all([
 for (const font of ['NotoSans', 'JetBrainsMono']) copyFileSync(join(HERE, `src/renderer/fonts/${font}-OFL.txt`), join(OUT, `fonts/${font}-OFL.txt`))
 copyFileSync(join(HERE, 'src/renderer/index.html'), join(OUT, 'index.html'))
 copyFileSync(join(HERE, 'node_modules/@xterm/xterm/css/xterm.css'), join(OUT, 'xterm.css'))
-copyFileSync(join(HERE, 'node_modules/mermaid/dist/mermaid.min.js'), join(OUT, 'mermaid.min.js'))
+const MERMAID = join(HERE, 'node_modules/mermaid/dist')
+for (const part of ['mermaid.esm.min.mjs', 'chunks/mermaid.esm.min']) cpSync(join(MERMAID, part), join(OUT, 'mermaid', part), { recursive: true, filter: from => !from.endsWith('.map') })
 copyFileSync(join(HERE, 'src/main/ptybridge.py'), join(OUT, 'ptybridge.py'))

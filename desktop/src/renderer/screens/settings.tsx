@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { Screen, ask, go, messageOf, say, useNav } from '../api.ts'
 import type { SettingsRow } from '../../../../backend/services/settings/api.ts'
-import { actOn, send, useGot } from '../endpoints.ts'
+import { actOn, send, useGot, useGotCurrent } from '../endpoints.ts'
 import { useAdjust } from '../effects.ts'
 import { Banner, Check, RemoveButton, Row } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
@@ -31,7 +31,7 @@ const withoutBareHeads = (rows: Item[]): Item[] => rows.filter((r, i) => !r.head
 
 export function Settings() {
   const { route } = useNav()
-  const { data, error } = useGot('GET /v1/settings')
+  const { data, error } = useGotCurrent('GET /v1/settings')
   const [q, setQ] = useState('')
   const [closed, setClosed] = useState<Record<string, boolean>>({})
   if (!data) return error ? <ReadError what="the settings" why={error} /> : <Empty>Reading the settings…</Empty>

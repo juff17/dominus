@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { COLS, type Cell, type Change, Drag, GAP_PX, type Grid, type Layout, MAX_UNDO, MAX_WIDGETS, Pick, START, WIDGETS, WidgetGroup, type WidgetType, addWidget, cellsOf, defaultOption, defaultSpan, editLayout, gridOf, isArrow, kindOf, nudge, pitchPx, placeAll, removeWidget, sameLayout, setOption, setSpan, sizeFor } from '../../../../../backend/services/workspace/hub/layout.ts'
 import { State, go, messageOf, say, useLive } from '../../api.ts'
-import { type Got, send as sendHub, useGot } from '../../endpoints.ts'
+import { type Got, send as sendHub, useGotCurrent } from '../../endpoints.ts'
 import { useAdjust } from '../../effects.ts'
 import { Badge, Banner } from '../../parts.tsx'
 import { type Look, STATE, Tone, needsYou } from '../../states.ts'
@@ -47,7 +47,7 @@ function useSize(): [(el: HTMLElement | null) => void, { width: number; height: 
 }
 
 export function Hub() {
-  const read = useGot('GET /v1/hub')
+  const read = useGotCurrent('GET /v1/hub')
   const { snapshot } = useLive()
   const [layout, setLayout] = useState<Layout | null>(null)
   const [editing, setEditing] = useState(false)
@@ -95,7 +95,7 @@ export function Hub() {
     if (text === seen.current) return
     seen.current = text
     setLayout(got)
-  }, [read.data])
+  }, [read.data], { isAtStart: true })
 
   const fail = (message: string, retry: () => void) => {
     isFailed.current = true

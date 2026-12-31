@@ -1,6 +1,6 @@
 import { AgentView } from '../../../backend/settings/agent-view.ts'
 import { PopTab } from '../main/popaddress.ts'
-import { useGot } from './endpoints.ts'
+import { useSettings } from './endpoints.ts'
 
 const KEY = 'general.agentView'
 const isView = (v: unknown): v is AgentView => v === AgentView.Chat || v === AgentView.Terminal
@@ -8,7 +8,7 @@ const isView = (v: unknown): v is AgentView => v === AgentView.Chat || v === Age
 let last: AgentView | null = null
 
 export function useAgentView(): AgentView | null {
-  const { data, error } = useGot('GET /v1/settings')
+  const { data, error } = useSettings()
   const saved = data?.sections.flatMap(s => s.rows).find(r => r.key === KEY)?.value
   if (isView(saved)) last = saved
   return last ?? (error || data ? AgentView.Terminal : null)

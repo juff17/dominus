@@ -719,7 +719,6 @@ test('diagrams: the one the finished agent drew, drawn again from its Mermaid so
   await img.waitFor()
   await until('the image to load', async () => (await img.evaluate(i => i.naturalWidth)) > 0)
   assert.ok((await img.evaluate(i => i.naturalWidth)) > 1, 'mermaid.js drew it, not the 1px PNG')
-  assert.equal(await page.evaluate(() => typeof window.mermaid?.render), 'function')
   await page.getByRole('button', { name: 'Zoom in' }).click()
   const row = page.locator('.dia-side .x-row').first()
   const remove = row.locator('button.row-x')

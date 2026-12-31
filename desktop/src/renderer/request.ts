@@ -19,6 +19,7 @@ import type { DICTATION_API } from '../../../backend/services/workspace/dictatio
 import type { HUB_API } from '../../../backend/services/workspace/hub/api.ts'
 import type { TODO_API } from '../../../backend/services/workspace/todos/api.ts'
 import type { Dominus } from '../preload.ts'
+import { memory } from './memory.ts'
 
 declare global {
   interface Window {
@@ -59,7 +60,13 @@ export type Got<K extends Name> = Read<Replies<K>[keyof Replies<K>]>
 export type Ended<K extends Name> = Read<Exclude<Replies<K>[keyof Replies<K>], { ref: 'Accepted' }>>
 export type Reply<T = unknown> = { status: number; type: string; body: T }
 
-export const call = <T = unknown>(method: string, path: string, body?: unknown, key?: string): Promise<Reply<T>> => D().call(method, path, body, key) as Promise<Reply<T>>
+export const pages = memory({ entries: 60, size: 2_000_000, each: 400_000, settleMs: 1000 })
+const CHANGES_NOTHING_KEPT = /^\/v1\/(agents\/[^/]+\/(marks|chat)|logs\/chats\/[^/]+\/view)\b/
+
+export function call<T = unknown>(method: string, path: string, body?: unknown, key?: string): Promise<Reply<T>> {
+  const reply = D().call(method, path, body, key) as Promise<Reply<T>>
+  return method === 'GET' || CHANGES_NOTHING_KEPT.test(path) ? reply : pages.wrote(reply)
+}
 
 export function split(name: Name, given: Readonly<Record<string, unknown>> = {}): [method: string, url: string] {
   const [method, path] = name.split(' ')

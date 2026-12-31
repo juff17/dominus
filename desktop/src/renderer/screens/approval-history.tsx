@@ -1,9 +1,9 @@
 import { useState } from 'preact/hooks'
 import { Screen, go, openAgent, useLive, useNav, useSetting } from '../api.ts'
-import { type Got, urlOf, useGot, useGotIf } from '../endpoints.ts'
+import { type Got, urlOf, useGotIf, useGotLast } from '../endpoints.ts'
 import { countOf } from '../fold.ts'
 import { GlyphBox, Row, Tabs } from '../parts.tsx'
-import { ShowOlder, useDebounced, usePaged } from '../paging.tsx'
+import { ShowOlder, usePaged } from '../paging.tsx'
 import { ReadError } from '../readerror.tsx'
 import { type Look, STATE, Tone, lookOf } from '../states.ts'
 import { Chevron, ICON } from '../icons.tsx'
@@ -27,7 +27,7 @@ export const ApprovalsTab = { Waiting: 'waiting', History: 'history' } as const
 export type ApprovalsTab = (typeof ApprovalsTab)[keyof typeof ApprovalsTab]
 export function ApprovalsHead({ tab, children }: { tab: ApprovalsTab; children?: string }) {
   const { snapshot } = useLive()
-  const { data } = useGot('GET /v1/approval-history', { limit: 1 })
+  const { data } = useGotLast('GET /v1/approval-history', { limit: 1 })
   const waiting = snapshot?.counts.proposals ?? 0
   return (
     <>
@@ -53,8 +53,7 @@ export function ApprovalsHead({ tab, children }: { tab: ApprovalsTab; children?:
 export function ApprovalHistory() {
   const { route } = useNav()
   const [q, setQ] = useState('')
-  const needle = useDebounced(q.trim())
-  const { page, error, older } = usePaged<Got<'GET /v1/approval-history'>>(page => urlOf('GET /v1/approval-history', { ...page, whole: true }), needle, p => p.approvals)
+  const { page, q: needle, error, older } = usePaged<Got<'GET /v1/approval-history'>>(page => urlOf('GET /v1/approval-history', { ...page, whole: true }), q.trim(), p => p.approvals)
   const order = orderOf(useSetting('approvals.groupBy'))
   const list = timelines(page?.approvals ?? [], order)
   const chosen = list.find(t => t.key === route.id) ?? list[0]
