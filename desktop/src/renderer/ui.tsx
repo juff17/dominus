@@ -141,8 +141,8 @@ export function Search({ label, value, onInput, placeholder, width, isFocused }:
   )
 }
 
-export function Empty({ children, isSmall }: { children: ComponentChildren; isSmall?: boolean }) {
-  return <div class={isSmall ? 'empty small' : 'empty'}>{children}</div>
+export function Empty({ children, isSmall, isLate }: { children: ComponentChildren; isSmall?: boolean; isLate?: boolean }) {
+  return <div class={`empty${isSmall ? ' small' : ''}${isLate ? ' late' : ''}`}>{children}</div>
 }
 
 export function Hit({ text, q }: { text: string; q: string }) {
