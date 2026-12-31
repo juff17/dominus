@@ -756,7 +756,14 @@ paths:
                   items: { type: array, items: { $ref: '#/components/schemas/ChatItem' } }
                   hasOlder: { type: boolean, description: There are items before the first one here. Read it when isWhole is true or before was given }
                   running: { type: array, items: { $ref: '#/components/schemas/ChatItem' }, description: Tool calls that began but are not in the conversation yet }
-                  queued: { type: array, items: { type: string }, description: Messages that wait for the agent’s step to end }
+                  queued:
+                    type: array
+                    items:
+                      type: object
+                      properties: { text: { type: string }, images: { type: integer } }
+                      required: [ text, images ]
+                      additionalProperties: false
+                    description: Messages that wait for the agent’s step to end
                   problem: { type: string, description: 'Why the conversation can’t be read, or empty' }
                   mode: { type: string, description: 'The permission mode, such as auto, or empty when unknown' }
                 required: [ version, isWhole, items, hasOlder, running, queued, problem, mode ]
@@ -779,7 +786,7 @@ paths:
             schema:
               type: object
               properties:
-                text: { type: string, maxLength: 100000, pattern: \S }
+                text: { type: string, maxLength: 100000, description: May be empty when there are images }
                 images: { type: array, items: { $ref: '#/components/schemas/Image' } }
                 denies:
                   description: The id of the permission, or the prompt of the question, that the user sees and that this message turns down. Without it, an agent that asks something gets no message

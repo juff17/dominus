@@ -123,7 +123,7 @@ export function useTalk(a: Agent, isShown: boolean): Talking {
       paged({ isLoading: false, hasFailed: r.status !== 200 })
     },
     say: async (text, images, denies) => {
-      const one: Sending = { id: ++lastId.current, text, after: live.current.items.at(-1)?.n ?? -1 }
+      const one: Sending = { id: ++lastId.current, text, images: images.length, after: live.current.items.at(-1)?.n ?? -1 }
       setSending(list => [...list, one])
       settle('', '')
       const r = await send('POST /v1/agents/{agentId}/chat', { agentId: a.id }, { text, images: images.map(({ n, path }) => ({ n, path })), ...(denies ? { denies } : {}) })

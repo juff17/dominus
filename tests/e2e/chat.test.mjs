@@ -65,6 +65,15 @@ test('a message is typed into the agent’s own prompt, whole, also a skill on s
   assert.equal((await call('POST', '/v1/agents/s-done/chat', { text: ' ' })).status, 422)
 })
 
+test('images go out with no text, and an empty message without one is refused', async () => {
+  chatIn(w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Done.')] })
+  const images = [{ n: 3, path: '/tmp/shot.png' }]
+  assert.equal((await call('POST', '/v1/agents/s-done/chat', { text: '', images })).body.isOk, true)
+  const last = await until('the message', async () => (await items('s-done')).find(i => i.kind === 'you'))
+  assert.deepEqual([last.text, last.images], ['', 1])
+  assert.equal((await call('POST', '/v1/agents/s-done/chat', { text: '', images: [] })).status, 422)
+})
+
 test('a command that opens a menu says so, and text left in the terminal is not sent', async () => {
   chatIn(w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Done.')] })
   assert.equal((await call('POST', '/v1/agents/s-done/chat', { text: '/model' })).body.isMenu, true)

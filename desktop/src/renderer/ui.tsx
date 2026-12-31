@@ -162,9 +162,11 @@ export function Hit({ text, q }: { text: string; q: string }) {
 }
 
 export type Pasted = { n: number; path: string; url: string }
-export type Pictures = { images: readonly Pasted[]; isAdding: boolean; paste: (e: ClipboardEvent) => Promise<Pasted[]>; add: (files: readonly File[]) => Promise<Pasted[]>; remove: (n: number) => void; clear: () => void }
+export type Pictures = { images: readonly Pasted[]; isAdding: boolean; paste: (e: ClipboardEvent) => Promise<Pasted[]>; add: (files: readonly File[]) => Promise<Pasted[]>; remove: (n: number) => void; clear: () => void; take: () => readonly Pasted[]; putBack: (images: readonly Pasted[]) => void }
 
 export const numbered = (images: readonly Pasted[]): { n: number; path: string }[] => images.map(({ path }, i) => ({ n: i + 1, path }))
+
+export const forget = (images: readonly Pasted[]): void => images.forEach(i => URL.revokeObjectURL(i.url))
 
 export const ImageFor = { Agent: 'agent', Todo: 'todo', Ticket: 'ticket', Comment: 'comment' } as const
 export type ImageFor = (typeof ImageFor)[keyof typeof ImageFor]
@@ -194,7 +196,7 @@ export function usePasted(forWhat: ImageFor): Pictures {
   const last = useRef(0)
   const live = useRef(images)
   live.current = images
-  useEffect(() => () => live.current.forEach(i => URL.revokeObjectURL(i.url)), [])
+  useEffect(() => () => forget(live.current), [])
   const keep = (got: readonly { path: string; url: string }[]): Pasted[] => {
     const added = got.map((g, k) => ({ ...g, n: last.current + k + 1 }))
     last.current += got.length
@@ -216,11 +218,13 @@ export function usePasted(forWhat: ImageFor): Pictures {
     if (gone) URL.revokeObjectURL(gone.url)
     setImages(i => i.filter(x => x.n !== n))
   }
-  const clear = () => {
-    live.current.forEach(i => URL.revokeObjectURL(i.url))
+  const take = () => {
     setImages([])
+    return live.current
   }
-  return { images, isAdding: adding > 0, paste, add, remove, clear }
+  const clear = () => forget(take())
+  const putBack = (taken: readonly Pasted[]) => setImages(i => [...taken, ...i])
+  return { images, isAdding: adding > 0, paste, add, remove, clear, take, putBack }
 }
 
 export function Thumbs({ images, remove }: { images: readonly Pasted[]; remove: (n: number) => void }) {

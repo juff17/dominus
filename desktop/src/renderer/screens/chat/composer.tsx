@@ -6,7 +6,7 @@ import { useAdjust, useDom } from '../../effects.ts'
 import { useGot } from '../../endpoints.ts'
 import { ICON, Icon } from '../../icons.tsx'
 import { Tag } from '../../parts.tsx'
-import { ImageFor, type Pasted, usePasted } from '../../ui.tsx'
+import { ImageFor, type Pasted, forget, usePasted } from '../../ui.tsx'
 import { isTyping } from '../terminal.tsx'
 import { type Found, findCommands, hintFor, piecesOf, slashIn } from './commands.ts'
 import { modeName } from './model.ts'
@@ -77,11 +77,13 @@ export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop
   }
   const submit = () => {
     const sent = text.trim()
-    if (!sent || pictures.isAdding) return
+    if ((!sent && !pictures.images.length) || pictures.isAdding) return
+    const images = pictures.take()
     setText('')
-    void onSend(sent, pictures.images).then(how => {
-      if (how !== Said.Refused) for (const i of pictures.images) pictures.remove(i.n)
-      else addToDraft(a.id, sent, true)
+    void onSend(sent, images).then(how => {
+      if (how !== Said.Refused) return forget(images)
+      pictures.putBack(images)
+      addToDraft(a.id, sent, true)
     })
   }
   const onKey = (e: KeyboardEvent): boolean => {

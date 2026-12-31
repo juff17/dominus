@@ -34,10 +34,10 @@ test('a group says what it did, a file read twice once', () => {
 })
 
 test('a message has arrived once it is queued or in the talk after it was sent', () => {
-  const sent = { id: 1, text: '/check ENG-1', after: 2 }
+  const sent = { id: 1, text: '/check ENG-1', images: 0, after: 2 }
   assert.equal(isArrived(sent, { ...NO_TALK, items: [you(1, 'ENG-1', '/check')] }), false, 'the same words from before don’t count')
   assert.equal(isArrived(sent, { ...NO_TALK, items: [you(3, 'ENG-1', '/check')] }), true)
-  assert.equal(isArrived(sent, { ...NO_TALK, queued: ['/check ENG-1'] }), true)
+  assert.equal(isArrived(sent, { ...NO_TALK, queued: [{ text: '/check ENG-1', images: 0 }] }), true)
 })
 
 test('one answer replaces the other, several add up, and your own words count once written', () => {
