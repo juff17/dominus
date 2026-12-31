@@ -133,7 +133,7 @@ test('whatever stops or replaces dominusd knows it by the command its launcher r
   assert.ok(existsSync(join(CONF, launcher)), 'backend/bin/dominusd starts a file that isn’t there')
   const readers = {
     'backend/release/dominusd.ts': /const isDominusd = .*includes\('([^']+)'\)/,
-    'backend/daemon/dominusd.ts': /readCmdline\(p\)\)\?\.includes\('([^']+)'\)/,
+    'backend/daemon/before.ts': /readCmdline\(p\)\)\?\.includes\('([^']+)'\)/,
     'install/links.sh': /cmdline" 2>\/dev\/null \| grep -q '([^']+)'/,
     'scripts/release-test/passes.sh': /pgrep -f (\S+)/,
   }

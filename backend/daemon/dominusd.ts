@@ -19,7 +19,7 @@ import { Level, errCode, logger } from '../core/log.ts'
 import { LockHeld, lock } from '../core/lock.ts'
 import { t } from '../core/text.ts'
 import { CLAUDE_DIR, CONF, REVIEWED, RUN, STOPPED, VIEWED } from '../core/paths.ts'
-import { alivePid, ofProcess, readCmdline } from '../core/procfs.ts'
+import { alivePid } from '../core/procfs.ts'
 import { mcpApi } from '../mcp/client.ts'
 import { type HttpMcp, httpMcp } from '../mcp/http.ts'
 import { type Connected, connect } from './connect.ts'
@@ -39,6 +39,7 @@ import { moveCheckoutEnv } from '../settings/checkout-env.ts'
 import { moveOldStoreOnce, writeNote } from '../services/workspace/public.ts'
 import { type Data, startData } from '../services/data/public.ts'
 import { refuse } from './refuse.ts'
+import { SENDING, isDominusd, stillSending, waitFor } from './before.ts'
 import { loginId } from '../core/login-id.ts'
 import { reviewChecker } from '../services/approvals/public.ts'
 import { monitorsDir } from '../services/monitors/public.ts'
@@ -46,7 +47,6 @@ import { noteLostStarts } from '../services/agents/public.ts'
 
 const START_LOCK_MS = 8000
 const CLAIM_WAIT_MS = 4000
-const SENDING = join(RUN, 'dominusd.sending')
 const TRY_AGAIN_MS = 15_000
 
 const log = logger('dominusd')
@@ -199,10 +199,6 @@ async function readAgents(): Promise<unknown> {
 
 const once = async (): Promise<void> => void process.stdout.write(`${JSON.stringify((await askedAgents()) ?? (await readAgents()), null, 2)}\n`)
 
-function isDominusd(pid: number): boolean {
-  return alivePid(pid) && (ofProcess(pid, p => readCmdline(p))?.includes('daemon/dominusd.ts') ?? false)
-}
-
 async function main(): Promise<void> {
   logCrashes(log)
   if (process.argv.includes('--once')) return once()
@@ -259,6 +255,11 @@ async function main(): Promise<void> {
       starting()
       startDominusd(inUse, StartedBy.Itself)
       return
+    }
+    const before = stillSending()
+    if (before) {
+      starting()
+      await waitFor(before, s => listen(s, sock), log)
     }
     retireAgentd()
     carryOver()

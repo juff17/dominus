@@ -2,7 +2,8 @@
 
 The tag that `scripts/release.sh` pushes starts `.github/workflows/release.yml`, which builds the
 release on GitHub and publishes that build only after `scripts/release-test.sh` passes on it. That test
-installs the build on a clean Ubuntu, upgrades to it from the previous release, rolls back and
+installs the build on a clean Ubuntu, upgrades to it from the previous release, opens the app beside
+the previous dominusd, rolls back and
 upgrades again, with changed settings, todos and a `.env` in place. To run it on the working tree, with Docker running:
 
 ```bash

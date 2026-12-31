@@ -413,6 +413,7 @@ app.whenReady().then(() => {
 process.on('SIGTERM', () => app.quit())
 
 app.on('browser-window-focus', () => {
+  checkCode()
   if (notices.now().warning?.kind === 'plugin' && installedPlugin() === app.getVersion()) notices.settle('plugin')
 })
 

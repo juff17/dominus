@@ -144,3 +144,29 @@ test('a dominusd that isn’t the version in use never opens the data: it starts
   assert.equal(existsSync(join(own.env.XDG_STATE_HOME, 'dominus', 'dominus.db')), false)
   assert.deepEqual(running(), [])
 })
+
+for (const how of ['marks that it is sending', 'is from before the database, and only its approval says so'])
+  test(`one that ends but still sends, which ${how}, is waited for: the next opens no data beside it, and says why`, async t => {
+    const { w: own, run, running } = await fresh(t)
+    const old = join(own.root, 'old', 'daemon')
+    mkdirSync(old, { recursive: true })
+    writeFileSync(join(old, 'dominusd.ts'), 'setInterval(() => {}, 1000)\n')
+    const before = spawn(process.execPath, [join(old, 'dominusd.ts')], { env: own.env, stdio: 'ignore' })
+    await once(before, 'spawn')
+    if (how.startsWith('marks')) {
+      mkdirSync(run, { recursive: true })
+      writeFileSync(join(run, 'dominusd.sending'), String(before.pid))
+    } else {
+      const approval = join(own.env.XDG_STATE_HOME, 'dominus', 'approvals', `${PUSH}.json`)
+      writeFileSync(approval, JSON.stringify({ ...JSON.parse(readFileSync(approval, 'utf8')), running: { pid: before.pid, at: Date.now(), by: 'user' } }))
+    }
+    const next = spawn(process.execPath, [DAEMON, '--stay'], { env: own.env, stdio: 'ignore' })
+    const d = client(own.sock)
+    const said = await until('the next one to answer', () => d.get('/v1/snapshot').catch(() => null))
+    assert.equal(said.status, 503)
+    assert.match(said.body.detail, /ran before is still finishing something/)
+    assert.equal(existsSync(join(own.env.XDG_STATE_HOME, 'dominus', 'dominus.db')), false)
+    before.kill('SIGKILL')
+    await until('the next one to serve', async () => (await d.get('/v1/data').catch(() => ({ status: 0 }))).status === 200)
+    assert.deepEqual(running(), [next.pid])
+  })
