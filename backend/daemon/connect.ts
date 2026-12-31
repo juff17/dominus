@@ -13,7 +13,7 @@ import { type SnapshotLinks, buildSnapshot } from '../services/snapshot.ts'
 import type { Tokens } from '../server/auth.ts'
 import { agentRoutes, openAgentServices } from './agents.ts'
 import { approvalHistoryRoutes } from './approval-history.ts'
-import { automationRoutes } from '../services/automations/routes.ts'
+import { openAutomations } from '../services/automations/module.ts'
 import { openCarryOn } from './carry-on.ts'
 import { changeRoutes } from './changes.ts'
 import { closePickRoutes, closesWhenMergedOf, openClosePicks } from './close-picks.ts'
@@ -91,7 +91,7 @@ export function connect({ log, tokens, mcp, bgJobs, lastSaid }: Outside): Connec
     joined(drafting, draftRoutes(hub, drafting.drafts), followTicketPrs(hub, tickets, trail), ticketRoutes(hub, tickets, trail, reopening)),
     openSettings(hub, hosts),
     workspace,
-    joined(automationRoutes(hub, { hosts, clones: () => monitored.monitors.data.checkouts, board: () => tickets.m.board })),
+    openAutomations(hub, { hosts, clones: () => monitored.monitors.data.checkouts, board: () => tickets.m.board }),
     logging,
     joined(carrying, sessionLinks, recordUsage(hub), historyRoutes(hub, past, { of: sessionLinks.of, version: sessionLinks.version, ticketUrl: tickets.url }, reopening)),
   ]
