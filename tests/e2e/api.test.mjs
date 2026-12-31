@@ -243,10 +243,10 @@ test('the last message of an agent comes whole, as it was written', async () => 
 })
 
 test('changes: the files an agent changed, one file’s diff, and what is refused', async () => {
-  const file = join(w.root, 'projects', 'api', 'login.js')
+  const file = join(w.root, 'projects', 'web', 'login.js')
   writeFileSync(file, 'export const path = "/"\n')
   try {
-    const c = (await get('/v1/agents/s-done/changes')).body
+    const c = (await get('/v1/agents/s-work/changes')).body
     assert.equal(c.base, 'work')
     assert.equal(c.main, null)
     assert.deepEqual(
@@ -254,31 +254,31 @@ test('changes: the files an agent changed, one file’s diff, and what is refuse
       [['login.js', 'A', 1]],
     )
     assert.deepEqual(c.counts, { work: 1, branch: null })
-    const d = (await get('/v1/agents/s-done/changes/diff?path=login.js&space=true&full=true')).body
+    const d = (await get('/v1/agents/s-work/changes/diff?path=login.js&space=true&full=true')).body
     assert.match(d.diff, /^\+export const path = "\/"$/m)
     const { rev } = c.files.find(f => f.path === 'login.js')
-    assert.equal((await get(`/v1/agents/s-done/changes/diff?path=login.js&rev=${rev}`)).body.rev, rev, 'the diff is the one the list saw')
-    assert.equal((await get('/v1/agents/s-done/changes/diff?path=login.js&rev=gone')).body.rev, null)
-    assert.equal((await get('/v1/agents/s-done/changes/diff?path=../web/x')).body.diff, '')
-    assert.equal((await get('/v1/agents/s-done/changes?base=branch')).status, 422)
-    assert.equal((await get('/v1/agents/s-done/changes?base=--output=/tmp/x')).status, 422, 'A base or commit id shaped like an option or a range was accepted. Check it with isCommit, because git would read it as an option or a range.')
-    assert.equal((await get('/v1/agents/s-done/changes/diff')).status, 422)
+    assert.equal((await get(`/v1/agents/s-work/changes/diff?path=login.js&rev=${rev}`)).body.rev, rev, 'the diff is the one the list saw')
+    assert.equal((await get('/v1/agents/s-work/changes/diff?path=login.js&rev=gone')).body.rev, null)
+    assert.equal((await get('/v1/agents/s-work/changes/diff?path=../api/x')).body.diff, '')
+    assert.equal((await get('/v1/agents/s-work/changes?base=branch')).status, 422)
+    assert.equal((await get('/v1/agents/s-work/changes?base=--output=/tmp/x')).status, 422, 'A base or commit id shaped like an option or a range was accepted. Check it with isCommit, because git would read it as an option or a range.')
+    assert.equal((await get('/v1/agents/s-work/changes/diff')).status, 422)
     assert.equal((await get('/v1/agents/nobody/changes')).status, 404)
 
     assert.equal(c.files[0].viewed, false)
-    assert.deepEqual((await put('/v1/agents/s-done/changes/viewed', { path: 'login.js' })).body, { path: 'login.js', viewed: true })
-    assert.equal((await get('/v1/agents/s-done/changes')).body.files[0].viewed, true)
+    assert.deepEqual((await put('/v1/agents/s-work/changes/viewed', { path: 'login.js' })).body, { path: 'login.js', viewed: true })
+    assert.equal((await get('/v1/agents/s-work/changes')).body.files[0].viewed, true)
     writeFileSync(file, 'export const path = "/login"\n')
-    assert.equal((await get('/v1/agents/s-done/changes')).body.files[0].viewed, false)
-    await put('/v1/agents/s-done/changes/viewed', { path: 'login.js', base: 'work' })
-    assert.deepEqual((await put('/v1/agents/s-done/changes/viewed', { path: 'login.js', viewed: false })).body, { path: 'login.js', viewed: false })
-    assert.equal((await get('/v1/agents/s-done/changes')).body.files[0].viewed, false)
-    for (const bad of [{ path: '../web/x' }, {}, { path: 'login.js', base: '--output=/tmp/x' }, { paths: ['login.js', '../web/x'] }, { paths: [] }, { path: 'login.js', paths: ['login.js'] }]) assert.equal((await put('/v1/agents/s-done/changes/viewed', bad)).status, 422, JSON.stringify(bad))
-    assert.equal((await get('/v1/agents/s-done/changes')).body.files[0].viewed, false)
-    assert.deepEqual((await put('/v1/agents/s-done/changes/viewed', { paths: ['login.js'] })).body, { paths: ['login.js'], viewed: true })
-    assert.equal((await get('/v1/agents/s-done/changes')).body.files[0].viewed, true)
-    assert.deepEqual((await put('/v1/agents/s-done/changes/viewed', { paths: ['login.js'], viewed: false })).body, { paths: ['login.js'], viewed: false })
-    assert.equal((await get('/v1/agents/s-done/changes')).body.files[0].viewed, false)
+    assert.equal((await get('/v1/agents/s-work/changes')).body.files[0].viewed, false)
+    await put('/v1/agents/s-work/changes/viewed', { path: 'login.js', base: 'work' })
+    assert.deepEqual((await put('/v1/agents/s-work/changes/viewed', { path: 'login.js', viewed: false })).body, { path: 'login.js', viewed: false })
+    assert.equal((await get('/v1/agents/s-work/changes')).body.files[0].viewed, false)
+    for (const bad of [{ path: '../api/x' }, {}, { path: 'login.js', base: '--output=/tmp/x' }, { paths: ['login.js', '../api/x'] }, { paths: [] }, { path: 'login.js', paths: ['login.js'] }]) assert.equal((await put('/v1/agents/s-work/changes/viewed', bad)).status, 422, JSON.stringify(bad))
+    assert.equal((await get('/v1/agents/s-work/changes')).body.files[0].viewed, false)
+    assert.deepEqual((await put('/v1/agents/s-work/changes/viewed', { paths: ['login.js'] })).body, { paths: ['login.js'], viewed: true })
+    assert.equal((await get('/v1/agents/s-work/changes')).body.files[0].viewed, true)
+    assert.deepEqual((await put('/v1/agents/s-work/changes/viewed', { paths: ['login.js'], viewed: false })).body, { paths: ['login.js'], viewed: false })
+    assert.equal((await get('/v1/agents/s-work/changes')).body.files[0].viewed, false)
   } finally {
     rmSync(file)
   }
