@@ -8,7 +8,7 @@ import type { Past } from '../agents/history.ts'
 import type { AgentdState } from '../agents/tick.ts'
 import type { HostResult } from '../clients/forge/prs.ts'
 import type { OpenSessionLinks } from './session-links.ts'
-import type { LinkedPr, Opened } from '../services/approval-history.ts'
+import type { LinkedPr, Opened } from '../services/approvals/history.ts'
 import { APP_PROJECT, pullUrl } from '../../tests/fixtures/names.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'session-links-daemon-'))

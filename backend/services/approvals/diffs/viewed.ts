@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
 import { lstat, readFile, readlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import { writeAtomic } from '../core/json.ts'
-import { errCode, logger, warnOnce } from '../core/log.ts'
+import { writeAtomic } from '../../../core/json.ts'
+import { errCode, logger, warnOnce } from '../../../core/log.ts'
 import type { Git } from './diff.ts'
 
 const log = logger('dominusd')

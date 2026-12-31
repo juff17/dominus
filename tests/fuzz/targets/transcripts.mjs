@@ -61,7 +61,7 @@ export async function open(root) {
   const { sessions } = await import('../../../backend/agents/sessions.ts')
   const { listHostJobs } = await import('../../../backend/agents/coders/jobs.ts')
   const { draftOf } = await import('../../../backend/services/tickets/drafts.ts')
-  const { checkOf } = await import('../../../backend/services/flags.ts')
+  const { checkOf } = await import('../../../backend/services/approvals/diffs/flags.ts')
   const todo = await import('../../../backend/services/workspace/todos/store.ts')
   const { show } = await import('../../../backend/bin/lib/todo-cli.ts')
   const { load } = await import('../../../backend/settings/settings.ts')

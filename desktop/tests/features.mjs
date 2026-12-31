@@ -172,7 +172,7 @@ export const FEATURES = [
   {
     id: 'approvals',
     does: 'Everything agents want to send under the user’s name, whole, before it goes: pushes and new PRs with their diff and screenshots, replies, comments, jobs. Nothing is sent until the user approves or a rule allows it.',
-    code: ['desktop/src/renderer/screens/approvals.tsx', 'backend/services/proposals/', 'backend/daemon/proposals.ts'],
+    code: ['desktop/src/renderer/screens/approvals.tsx', 'backend/services/approvals/', 'backend/services/approvals/routes.ts'],
     routes: ['/v1/proposals', '/v1/proposals/{proposalId}/diff', '/v1/proposals/{proposalId}/approve', '/v1/proposals/{proposalId}/reject', '/v1/approval-history'],
     tests: ['desktop/tests/app.test.mjs', 'desktop/tests/approval-description.test.mjs', 'tests/e2e/api.test.mjs', 'tests/e2e/attachments.test.mjs', 'tests/e2e/approval-history.test.mjs'],
     tasks: [

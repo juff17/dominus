@@ -100,8 +100,8 @@ const KILLED = STEPS.map(([step, when, kill, expected]) => ({
     expected === 'unclear'
       ? [SETTLES_CUT]
       : expected === 'finished'
-        ? [{ file: '/services/proposals/engine.ts', from: 'saveSettled(p)\n    } catch (err) {\n      if (!was)', to: '} catch (err) {\n      if (!was)', says: /timed out waiting for dominusd to die/ }]
-        : [{ file: '/services/proposals/engine.ts', from: 'w.store.save(p)\n    return { p, kind, handed, wasCutOff }', to: 'return { p, kind, handed, wasCutOff }', says: /was pushed before it was marked as running/ }],
+        ? [{ file: '/services/approvals/engine.ts', from: 'saveSettled(p)\n    } catch (err) {\n      if (!was)', to: '} catch (err) {\n      if (!was)', says: /timed out waiting for dominusd to die/ }]
+        : [{ file: '/services/approvals/engine.ts', from: 'w.store.save(p)\n    return { p, kind, handed, wasCutOff }', to: 'return { p, kind, handed, wasCutOff }', says: /was pushed before it was marked as running/ }],
   run: async h => {
     h.faults({ kill })
     const first = await h.start()
@@ -140,7 +140,7 @@ const ASKED_AGAIN = [
   {
     name: 'agent-asks-again-after-crash',
     says: 'an agent whose own approval was cut off after it went out asks again, and nothing goes out twice',
-    gaps: [{ file: '/services/proposals/engine.ts', from: 'if (a.by !== undefined && a.by !== By.User && (p.result', to: 'if (!a && (p.result', says: /it went out twice/ }],
+    gaps: [{ file: '/services/approvals/engine.ts', from: 'if (a.by !== undefined && a.by !== By.User && (p.result', to: 'if (!a && (p.result', says: /it went out twice/ }],
     run: async h => {
       const first = await h.start()
       const rules = (await first.get('/v1/automations')).body.rules.filter(x => x.app === 'gitlab' && x.event === 'flaky')
@@ -192,7 +192,7 @@ const DISK = [
   {
     name: 'disk-full-before-approval',
     says: 'an approval that can’t be marked as running sends nothing and still waits',
-    gaps: [{ file: '/services/proposals/engine.ts', from: 'w.store.save(p)\n    return { p, kind, handed, wasCutOff }', to: 'return { p, kind, handed, wasCutOff }', says: /pushed with no mark/ }],
+    gaps: [{ file: '/services/approvals/engine.ts', from: 'w.store.save(p)\n    return { p, kind, handed, wasCutOff }', to: 'return { p, kind, handed, wasCutOff }', says: /pushed with no mark/ }],
     run: async h => {
       const api = await h.start()
       h.faults({ full: [h.approvals] })
@@ -210,7 +210,7 @@ const DISK = [
     name: 'disk-full-after-send',
     says: 'an outcome a full disk refused is told, never sent again, and saved once there is room',
     isSlow: true,
-    gaps: [{ file: '/services/proposals/engine.ts', from: 'unsaved.set(p.id, { p, running: was })', to: '', says: /timed out waiting for the outcome/ }],
+    gaps: [{ file: '/services/approvals/engine.ts', from: 'unsaved.set(p.id, { p, running: was })', to: '', says: /timed out waiting for the outcome/ }],
     run: async h => {
       const hook = join(h.w.origin, 'hooks', 'post-receive')
       const filled = join(h.w.root, 'chaos-full.json')

@@ -67,9 +67,9 @@ export async function open() {
   const { duration, progress, stages } = await import('../../../backend/services/watchers/forge.ts')
   const { emitter, isRetryable } = await import('../../../backend/agents/watching/shared.ts')
   const { parsePipelineUrl, parsePrUrl, parseRemote } = await import('../../../backend/core/forge.ts')
-  const { parseNameStatus, parseNumstat } = await import('../../../backend/services/diff.ts')
-  const { excerpt, keptLine } = await import('../../../backend/services/proposals/review.ts')
-  const { weakened } = await import('../../../backend/services/weakened.ts')
+  const { parseNameStatus, parseNumstat } = await import('../../../backend/services/approvals/diffs/diff.ts')
+  const { excerpt, keptLine } = await import('../../../backend/services/approvals/review.ts')
+  const { weakened } = await import('../../../backend/services/approvals/diffs/weakened.ts')
   const { parseStatus } = await import('../../../backend/services/settings/logins.ts')
   const notes = { prs: 0, pipelines: 0, watched: 0, links: 0, git: 0 }
   let shown = ''

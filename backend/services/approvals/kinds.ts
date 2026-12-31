@@ -1,5 +1,5 @@
 import { logger } from '../../core/log.ts'
-import { APPROVAL_HISTORY, type ApprovalHistory, approvalHistory } from '../approval-history.ts'
+import { APPROVAL_HISTORY, type ApprovalHistory, approvalHistory } from './history.ts'
 import { type Engine, engine, realWorld } from './engine.ts'
 import { BABYSIT_KINDS } from './babysit.ts'
 import { follow } from './follow.ts'

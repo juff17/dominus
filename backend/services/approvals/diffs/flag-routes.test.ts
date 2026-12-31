@@ -12,15 +12,15 @@ process.env.XDG_STATE_HOME = TMP
 process.env.AGENT_HUB_SETTINGS = SETTINGS
 after(() => rmSync(TMP, { recursive: true, force: true }))
 
-const { logger } = await import('../core/log.ts')
-const { changeRoutes } = await import('./changes.ts')
-const { flagRoutes, uncheckedOf } = await import('./flags.ts')
-const { gitAsync } = await import('../services/diff.ts')
-const { Problem } = await import('../server/http.ts')
+const { logger } = await import('../../../core/log.ts')
+const { changeRoutes } = await import('./change-routes.ts')
+const { flagRoutes, uncheckedOf } = await import('./flag-routes.ts')
+const { gitAsync } = await import('./diff.ts')
+const { Problem } = await import('../../../server/http.ts')
 
-type Agent = import('../agents/classify.ts').Agent
-type Context = import('../server/context.ts').Context
-type Request = import('../server/http.ts').Request
+type Agent = import('../../../agents/classify.ts').Agent
+type Context = import('../../../server/context.ts').Context
+type Request = import('../../../server/http.ts').Request
 
 const setFlags = (on: boolean) => writeFileSync(SETTINGS, JSON.stringify({ 'approvals.flags': on }))
 

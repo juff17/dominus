@@ -1409,7 +1409,7 @@ paths:
         posted. `drop` leaves those commits out of a push. `always` approves this
         kind from now on, as the Approve always button does.
 
-        dominusd runs the kind's action itself (`backend/services/proposals/`).
+        dominusd runs the kind's action itself (`backend/services/approvals/`).
         A proposal a Python skill's approval.py wrote (it names a `script`) is
         still settled by that script, until stage 7 of the Dominus MCP spec.
       tags: [Proposals]

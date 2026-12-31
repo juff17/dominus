@@ -1,7 +1,7 @@
-import { count } from '../core/coerce.ts'
-import { NO_FSMONITOR } from '../core/git.ts'
-import { keeper } from '../core/keeper.ts'
-import { Level, errorMessage, logger } from '../core/log.ts'
+import { count } from '../../../core/coerce.ts'
+import { NO_FSMONITOR } from '../../../core/git.ts'
+import { keeper } from '../../../core/keeper.ts'
+import { Level, errorMessage, logger } from '../../../core/log.ts'
 import { execFile } from 'node:child_process'
 
 const log = logger('dominusd')

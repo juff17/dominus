@@ -3,11 +3,11 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import type { Proposal } from '../agents/proposals.ts'
-import type { Rule } from '../settings/automations.ts'
-import { aRule, rulesWith } from '../settings/rule-fixtures.test.ts'
-import { type ProposalWorld, alwaysRules, canAlways, proposalServices } from './proposals.ts'
-import { PROJECT } from '../../tests/fixtures/names.ts'
+import type { Proposal } from '../../agents/proposals.ts'
+import type { Rule } from '../../settings/automations.ts'
+import { aRule, rulesWith } from '../../settings/rule-fixtures.test.ts'
+import { type ProposalWorld, alwaysRules, canAlways, proposalServices } from './decisions.ts'
+import { PROJECT } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'proposals-'))
 

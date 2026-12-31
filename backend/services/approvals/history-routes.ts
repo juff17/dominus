@@ -1,12 +1,12 @@
-import { type ApprovalHistory, settledOf } from '../services/approval-history.ts'
-import { By, type Engine, fileStore } from '../services/proposals/engine.ts'
-import type { Stored } from '../services/proposals/types.ts'
-import { summary } from '../services/snapshot.ts'
-import type { PrsOf } from '../clients/forge/agent-prs.ts'
-import type { Context } from '../server/context.ts'
-import { flag, limitOf, ok, route } from '../server/http.ts'
-import { type Part, resource } from '../server/module.ts'
-import { RouteScope } from '../server/auth.ts'
+import { type ApprovalHistory, settledOf } from './history.ts'
+import { By, type Engine, fileStore } from './engine.ts'
+import type { Stored } from './types.ts'
+import { summary } from '../snapshot.ts'
+import type { PrsOf } from '../../clients/forge/agent-prs.ts'
+import type { Context } from '../../server/context.ts'
+import { flag, limitOf, ok, route } from '../../server/http.ts'
+import { type Part, resource } from '../../server/module.ts'
+import { RouteScope } from '../../server/auth.ts'
 
 const DEFAULT_LIMIT = 500
 const MOST = 5000

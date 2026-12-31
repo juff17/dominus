@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
 import { lstat, open, readlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import { LIST_FILTERS, withoutRepoFilters } from '../core/git.ts'
-import { type Keeper, keeper } from '../core/keeper.ts'
-import { Level, errorMessage, logger } from '../core/log.ts'
+import { LIST_FILTERS, withoutRepoFilters } from '../../../core/git.ts'
+import { type Keeper, keeper } from '../../../core/keeper.ts'
+import { Level, errorMessage, logger } from '../../../core/log.ts'
 import { type DiffFile, type Git, PATCH, type Patch, WHOLE_FILE, isGitFailure, parseNameStatus, parseNumstat, partOf, readPatch } from './diff.ts'
 import { sigOf } from './viewed.ts'
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { type Change, isWatched, weakened } from './weakened.ts'
-import { cpuMs } from '../../tests/cpu.ts'
+import { cpuMs } from '../../../../tests/cpu.ts'
 
 const change = (path: string, before: string[] | null, after: string[] | null): Change => ({ path, before: before?.join('\n') ?? null, after: after?.join('\n') ?? null })
 const says = (...changes: Change[]): string[] => weakened(changes).map(w => `${w.path}${w.start ? `:${w.start}` : ''} ${w.why.replace('Dominus: ', '')}`)

@@ -4,12 +4,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
-import type { Agent } from '../agents/classify.ts'
-import { rec } from '../core/json.ts'
-import { logger } from '../core/log.ts'
-import { changeRoutes } from './changes.ts'
-import type { Context } from '../server/context.ts'
-import { Problem, type Request } from '../server/http.ts'
+import type { Agent } from '../../../agents/classify.ts'
+import { rec } from '../../../core/json.ts'
+import { logger } from '../../../core/log.ts'
+import { changeRoutes } from './change-routes.ts'
+import type { Context } from '../../../server/context.ts'
+import { Problem, type Request } from '../../../server/http.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'changes-routes-'))
 after(() => rmSync(root, { recursive: true, force: true }))

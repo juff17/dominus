@@ -1,5 +1,5 @@
 import type { Proposal } from '../../agents/proposals.ts'
-import type { Opened } from '../approval-history.ts'
+import type { Opened } from '../approvals/history.ts'
 import type { HostResult } from '../../clients/forge/prs.ts'
 import { sameUrl } from '../../core/pr-label.ts'
 

@@ -1,5 +1,5 @@
-import type { Review, ReviewChecker, ToReview } from '../agents/classify.ts'
-import { Level, logger, warnOnce } from '../core/log.ts'
+import type { Review, ReviewChecker, ToReview } from '../../../agents/classify.ts'
+import { Level, logger, warnOnce } from '../../../core/log.ts'
 import { ChangesError, ChangesErrorType, reviewFiles } from './changes.ts'
 import { type Git, gitAsync } from './diff.ts'
 import { sigOf, viewedAt, viewedOf } from './viewed.ts'

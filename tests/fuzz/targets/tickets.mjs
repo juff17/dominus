@@ -42,7 +42,7 @@ export async function open() {
   const { fieldSpecs, issueBody, missingRequired, sprintField } = await import('../../../backend/clients/jira/jira-writer.ts')
   const { fieldValue, refusedFields } = await import('../../../backend/clients/jira/field-values.ts')
   const { isBoard, scoutText, handoffFacts, factLines } = await import('../../../backend/clients/jira/tracker.ts')
-  const { ticketKey } = await import('../../../backend/services/proposals/jira.ts')
+  const { ticketKey } = await import('../../../backend/services/approvals/jira.ts')
 const { wiki } = await import('../../../backend/clients/jira/wiki.ts')
   const { blocks } = await fromDesktop('renderer/markdown.ts')
   const notes = { client: 0, documents: 0, fields: 0 }

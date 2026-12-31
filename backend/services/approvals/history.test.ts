@@ -3,14 +3,14 @@ import { chmodSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { pullUrl, REPO_NAME } from '../../tests/fixtures/names.ts'
+import { pullUrl, REPO_NAME } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'approval-history-'))
 
-const { KEEP_MS, approvalHistory, settledOf } = await import('./approval-history.ts')
-const { summary } = await import('./snapshot.ts')
-type SettledApproval = import('./approval-history.ts').SettledApproval
-type Stored = import('./proposals/types.ts').Stored
+const { KEEP_MS, approvalHistory, settledOf } = await import('./history.ts')
+const { summary } = await import('../snapshot.ts')
+type SettledApproval = import('./history.ts').SettledApproval
+type Stored = import('./types.ts').Stored
 
 const NOW = 1_800_000_000_000
 const log = { warn: () => {}, info: () => {} }

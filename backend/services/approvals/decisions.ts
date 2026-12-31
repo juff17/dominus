@@ -1,11 +1,11 @@
-import { type Proposal, ProposalStatus } from '../agents/proposals.ts'
-import { errorMessage, logger } from '../core/log.ts'
-import { t } from '../core/text.ts'
-import { Gate, type Rule, ruleName } from '../settings/automations.ts'
-import { load as loadSettings, set as setSetting } from '../settings/settings.ts'
-import { By, type Engine, type Settled } from './proposals/engine.ts'
-import { decide } from './proposals/policy.ts'
-import { type Result, bad, ok } from '../core/result.ts'
+import { type Proposal, ProposalStatus } from '../../agents/proposals.ts'
+import { errorMessage, logger } from '../../core/log.ts'
+import { t } from '../../core/text.ts'
+import { Gate, type Rule, ruleName } from '../../settings/automations.ts'
+import { load as loadSettings, set as setSetting } from '../../settings/settings.ts'
+import { By, type Engine, type Settled } from './engine.ts'
+import { decide } from './policy.ts'
+import { type Result, bad, ok } from '../../core/result.ts'
 
 const log = logger('approvals')
 

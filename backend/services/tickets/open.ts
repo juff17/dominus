@@ -15,7 +15,7 @@ import type { Context } from '../../server/context.ts'
 import { forgeCall } from '../../clients/forge/call.ts'
 import type { Module } from '../../server/module.ts'
 import type { Job } from '../../core/jobs.ts'
-import type { Opened } from '../approval-history.ts'
+import type { Opened } from '../approvals/history.ts'
 import type { PrMonitor } from '../monitors/attached.ts'
 
 const log = logger('dominusd')
