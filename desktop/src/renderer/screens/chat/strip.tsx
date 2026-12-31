@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks'
-import { type Subagent, SubagentState, type Task, TaskState } from '../../../../../backend/services/chat/items.ts'
+import type { Subagent, Task } from '../../../../../backend/services/chat/items.ts'
+import { SubagentState, TaskState } from '../../../../../backend/services/chat/kinds.ts'
 import { Chevron, Glyph } from '../../icons.tsx'
 import { Ink } from '../../parts.tsx'
 import { STATE, counted } from '../../states.ts'

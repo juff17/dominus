@@ -6,6 +6,7 @@ if ! declare -F find_node >/dev/null || ! find_node >&2 || [[ -z ${NODE:-} ]]; t
   exit 2
 fi
 
+keep_node_code
 "$NODE" "$@"
 status=$?
 ((status == 0)) && exit 0

@@ -1,5 +1,5 @@
 import { op } from './ops.ts'
-import { type Args, POLL_MS, type ToolContext, type ToolResult, WAIT_MOST_S, enc, pretty, reply } from './tool-kit.ts'
+import { type Args, POLL_MS, type ToolContext, type ToolResult, WAIT_MOST_S, enc, textOf, reply } from './tool-kit.ts'
 
 export const GET_PROPOSAL = op('GET /v1/proposals/{proposalId}', 'getProposal')
 
@@ -8,7 +8,7 @@ type Settled = { id: string; outcome: string; message: string; url: string }
 async function goneOr(id: string, cx: ToolContext): Promise<ToolResult> {
   const r = await cx.api.call('GET', `/v1/approval-history?q=${enc(id)}&limit=1`)
   const [last] = r.status === 200 ? (r.body as { approvals: Settled[] }).approvals : []
-  if (last?.id === id && last.outcome !== 'failed') return { text: pretty({ id, status: last.outcome, result: { message: last.message, url: last.url } }) }
+  if (last?.id === id && last.outcome !== 'failed') return { text: textOf({ id, status: last.outcome, result: { message: last.message, url: last.url } }) }
   const tried = last?.id === id ? ` Its last try failed: ${last.message}` : ''
   return { text: `Proposal ${id} is gone: withdrawn, dismissed by the user, or replaced by a newer one.${tried}`, isError: true }
 }
@@ -24,8 +24,8 @@ export async function waitFor(args: Args, cx: ToolContext): Promise<ToolResult> 
     if (r.status === 404) return goneOr(id, cx)
     if (r.status !== 200) return reply(r, GET_PROPOSAL)
     const p = r.body as { status?: string; isRunning?: boolean }
-    if (p.status !== 'pending' && !p.isRunning) return { text: pretty(r.body) }
-    if (cx.now() + POLL_MS > end) return { text: `Still ${p.isRunning ? 'being approved' : 'waiting for the user'} after ${Math.round(most / 1000)} s:\n${pretty(r.body)}` }
+    if (p.status !== 'pending' && !p.isRunning) return { text: textOf(r.body) }
+    if (cx.now() + POLL_MS > end) return { text: `Still ${p.isRunning ? 'being approved' : 'waiting for the user'} after ${Math.round(most / 1000)} s:\n${textOf(r.body)}` }
     // ast-grep-ignore: await-in-loop
     await cx.sleep(POLL_MS)
   }

@@ -15,7 +15,7 @@ export type StartedBy = (typeof StartedBy)[keyof typeof StartedBy]
 
 const START_WAIT_MS = 5000
 const HEALTH_MS = 5000
-const ASK_EVERY_MS = 100
+const ASK_EVERY_MS = 25
 const RETRY_START_MS = 10_000
 const MAX_RETRY_MS = 60_000
 type Failed = { n: number; at: number }

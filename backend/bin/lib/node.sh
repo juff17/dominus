@@ -2,6 +2,10 @@
 
 DOMINUS_NODE_MIN=24.15
 
+keep_node_code() {
+  export NODE_COMPILE_CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/dominus/node
+}
+
 node_probe() {
   "$1" -p '(["strip", "transform"].includes(String(process.features.typescript)) ? "ts " : "no-ts ") + process.versions.node' 2>/dev/null
 }

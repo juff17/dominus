@@ -4,7 +4,7 @@ import { type Server, type ServerResponse, createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
-import { type ApiEvent, call, events } from './api.ts'
+import { type ApiEvent, call, events, heardLately } from './api.ts'
 import { StartedBy, ensureApi } from './start.ts'
 
 const { listening, socketsBlocked }: { listening(server: Server, path: string): Promise<void>; socketsBlocked(): Promise<string | false> } = await import(new URL('../../tests/harness.mjs', import.meta.url).href)
@@ -129,6 +129,39 @@ test('events: up, each event whole even split across writes, then down when it d
     assert.ok(await until(() => ups() === 2, 5000), 'connected again')
   } finally {
     stop()
+    await f.stop()
+  }
+})
+
+test('events: a stream that held is opened again at once, after asking whether the backend is still there, and one that never held waits first', sockets, async () => {
+  const sock = join(TMP, 'again.sock')
+  const f = fake(sock)
+  await f.ready
+  const dropped = async (steadyMs: number) => {
+    const n = f.streams.length
+    const isTrusted: boolean[] = []
+    const down = Promise.withResolvers<void>()
+    const ensure = () => {
+      isTrusted.push(heardLately(sock))
+      return answers(sock)()
+    }
+    const stop = events(e => void ((e.data as { isUp: boolean }).isUp || down.resolve()), sock, { ensure, steadyMs })
+    try {
+      assert.ok(await until(() => f.streams.length === n + 1))
+      f.streams[n].destroy()
+      await down.promise
+      await new Promise(r => setImmediate(r))
+      const isTriedAtOnce = isTrusted.length === 2
+      assert.ok(await until(() => f.streams.length === n + 2, 10_000), 'connected again')
+      return { isTriedAtOnce, isTrusted: isTrusted[1] }
+    } finally {
+      stop()
+    }
+  }
+  try {
+    assert.deepEqual(await dropped(0), { isTriedAtOnce: true, isTrusted: false })
+    assert.equal((await dropped(60_000)).isTriedAtOnce, false)
+  } finally {
     await f.stop()
   }
 })

@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks'
-import { type Subagent, SubagentState } from '../../../../../backend/services/chat/items.ts'
+import type { Subagent } from '../../../../../backend/services/chat/items.ts'
+import { SubagentState } from '../../../../../backend/services/chat/kinds.ts'
 import { ago } from '../../api.ts'
 import { Glyph, ICON, Icon } from '../../icons.tsx'
 import { Ink } from '../../parts.tsx'

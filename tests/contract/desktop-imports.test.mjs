@@ -14,7 +14,7 @@ const RENDERER = 'desktop/src/renderer/'
 const PRELOAD = 'desktop/src/preload.ts'
 
 const FIX_BACKEND = `The app talks to dominusd over its API (desktop/src/main/api.ts). Electron's side may share ${MAIN_MAY.join(', ')}, and pages may also share types and small pure modules of agents and services. Move what both need down there. The types of dominusd’s own endpoints, in ${SHAPES}, are fine in a page with import type.`
-const FIX_PAGE = "A page runs in the browser, where Node and Electron don't exist. For a type, write import type { … }, because import { type … } still loads the module. For a value, split the pure part into its own file and import that, as backend/clients/forge/tally.ts does. For work only the main process can do, call it through desktop/src/preload.ts."
+const FIX_PAGE = "A page runs in the browser, where Node and Electron don't exist. For a type, write import type { … }, because import { type … } still loads the module. For a value, split the pure part into its own file and import that, as backend/clients/forge/tally.ts does, and backend/services/chat/kinds.ts for a file that needs zod. For work only the main process can do, call it through desktop/src/preload.ts."
 const FIX_MAIN = "The main process and the preload import nothing from the renderer, not even types. Move what both need to desktop/src/main, in a file that needs no Node or Electron, as desktop/src/main/popaddress.ts is, and import it from there on both sides."
 
 const STATIC = /(?:^|[\n;])\s*(?:import|export)\s*(type\b(?!\s*(?:,|from\b))\s*)?(?:(?:[\w$]+\s*,?\s*)?(?:\{[^}]*\}|\*(?:\s*as\s+[\w$]+)?)?\s*from\s*)?['"]([^'"]+)['"]/g
@@ -44,7 +44,10 @@ function pagesReachingNode(root) {
       for (const { to, isType } of importsOf(join(root, file))) {
         if (isType) continue
         if (isBuiltin(to) || (/^electron(\/|$)/.test(to) && !(page === PRELOAD && file === PRELOAD))) bad.push(`${trail.join(' → ')} needs ${to}`)
-        if (!to.startsWith('.')) continue
+        if (!to.startsWith('.')) {
+          if (!isBuiltin(to) && file.startsWith('backend/')) bad.push(`${trail.join(' → ')} brings ${to} into the window`)
+          continue
+        }
         const next = sourceOf(root, targetOf(root, file, to))
         if (!next) bad.push(`${trail.join(' → ')} imports ${to}, and no such file was found`)
         if (!next || !CODE.test(next) || next.startsWith(RENDERER) || seen.has(next)) continue
@@ -89,7 +92,7 @@ test('the desktop app uses no module of dominusd, the MCP server or the commands
   assert.deepEqual(bad, [], failure(FIX_BACKEND, bad))
 })
 
-test('a page only runs modules that need no Node or Electron', () => {
+test('a page only runs modules that need no Node, Electron or library of the backend', () => {
   const bad = pagesReachingNode(REPO)
   assert.deepEqual(bad, [], failure(FIX_PAGE, bad))
 })
@@ -103,6 +106,7 @@ const SHARED = {
   'backend/core/disk.ts': "import { readFileSync } from 'node:fs'\nexport type Disk = string\nexport const read = () => readFileSync('x')\n",
   'backend/core/bare.ts': "import fs, { existsSync } from 'fs/promises'\n",
   'backend/core/deep.ts': "export { read } from './disk.ts'\n",
+  'backend/core/checked.ts': "import * as z from 'zod'\nexport const State = { On: 'on' }\nexport const Row = z.object({})\n",
   'backend/core/pure.ts': "import type { Disk } from './disk.ts'\nexport const twice = (d: Disk) => d + d\n",
   'theme/load.mjs': "import { readFileSync } from 'node:fs'\n",
   'desktop/src/preload.ts': "import { contextBridge } from 'electron'\nexport const CHANNEL = 'api'\n",
@@ -114,6 +118,7 @@ test('a page that reaches Node or Electron is caught however it imports it', t =
     "import { read } from '../../../backend/core/disk.ts'": 'backend/core/disk.ts needs node:fs',
     "import { read } from '../../../backend/core/disk'": 'backend/core/disk.ts needs node:fs',
     "import { type Disk } from '../../../backend/core/disk.ts'": 'backend/core/disk.ts needs node:fs',
+    "import { State } from '../../../backend/core/checked.ts'": 'backend/core/checked.ts brings zod into the window',
     "import '../../../backend/core/bare.ts'": 'backend/core/bare.ts needs fs/promises',
     "import { read } from '../../../backend/core/deep.ts'": 'backend/core/deep.ts → backend/core/disk.ts needs node:fs',
     "export * from '../../../backend/core/disk.ts'": 'backend/core/disk.ts needs node:fs',

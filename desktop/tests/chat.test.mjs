@@ -222,6 +222,26 @@ test('the ring turns while an agent works, and holds still on a count and with r
   assert.equal(await turning(t.page.getByRole('button', { name: /^\d+ working$/ })), 'none')
 })
 
+test('the ring and the shimmer move in steps of a tenth of a second, not on every frame', async () => {
+  await open('s-work')
+  const status = chat().getByRole('status').filter({ hasText: 'Working' })
+  const movesInSteps = async (part, moves) => {
+    const seen = []
+    await until(`${part} to move`, async () => {
+      seen.push(
+        await status.locator(part).evaluate((n, prop) => {
+          const [a] = n.getAnimations()
+          return { state: a.playState, at: a.currentTime, place: getComputedStyle(n)[prop] }
+        }, moves),
+      )
+      return new Set(seen.map(x => x.place)).size > 3
+    })
+    assert.deepEqual(seen.filter(x => x.state !== 'paused' || x.at % 100), [])
+  }
+  await movesInSteps('.glyph.turns', 'transform')
+  await movesInSteps('.shimmer', 'backgroundPosition')
+})
+
 test('the words shimmer while an agent works, and hold still on a heading and with reduced motion', async () => {
   const LIGHT = ['shimmer', 'text', 'linear-gradient']
   const STILL = ['none', 'border-box', 'none']

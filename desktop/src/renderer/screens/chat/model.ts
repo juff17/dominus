@@ -1,4 +1,5 @@
-import { type ChatItem, type Subagent, SubagentState, type Task, TaskState } from '../../../../../backend/services/chat/items.ts'
+import type { ChatItem, Subagent, Task } from '../../../../../backend/services/chat/items.ts'
+import { SubagentState, TaskState } from '../../../../../backend/services/chat/kinds.ts'
 import type { Got } from '../../endpoints.ts'
 
 export type Page = Got<'GET /v1/agents/{agentId}/chat'>

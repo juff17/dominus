@@ -1,11 +1,5 @@
 import * as z from 'zod'
-
-export const ItemKind = { You: 'you', Agent: 'agent', Tool: 'tool', Notice: 'notice' } as const
-export const ToolState = { Running: 'running', Done: 'done', Failed: 'failed' } as const
-export const SubagentState = { Working: 'working', Done: 'done', Failed: 'failed', Stopped: 'stopped' } as const
-export type SubagentState = (typeof SubagentState)[keyof typeof SubagentState]
-export const TaskState = { Todo: 'todo', Doing: 'doing', Done: 'done' } as const
-export type TaskState = (typeof TaskState)[keyof typeof TaskState]
+import { ItemKind, SubagentState, TaskState, ToolState } from './kinds.ts'
 
 const n = z.int().describe('Its place in the conversation. A later item has a higher one, not always by 1, and a tool call keeps its place when its result comes')
 const at = z.number()
