@@ -3,6 +3,7 @@ import { useRef, useState } from 'preact/hooks'
 import { useDom, useSync } from '../effects.ts'
 import { ICON } from '../icons.tsx'
 import { type Dictation, Phase, useDictation } from './dictation.ts'
+import { WAVE, useSound, wavePath } from './wave.ts'
 import { IconButton } from '../button.tsx'
 
 export const SubmitOn = { Enter: 'enter', ModEnter: 'modEnter' } as const
@@ -25,7 +26,7 @@ type Props = {
   onCancel?: () => void
   onPaste?: (e: ClipboardEvent) => void
   onKey?: (e: KeyboardEvent) => boolean
-  foot?: (mic: ComponentChildren) => ComponentChildren
+  foot?: (mic: ComponentChildren, wave: ComponentChildren) => ComponentChildren
   children?: ComponentChildren
 }
 
@@ -56,7 +57,7 @@ export function PromptBox({ label, value, onChange, rows = 1, id, placeholder, m
           ref={el}
           id={id}
           aria-label={label}
-          placeholder={placeholder}
+          placeholder={foot && dictation.phase !== Phase.Off ? HEARS[dictation.phase] : placeholder}
           maxLength={maxLength}
           disabled={isDisabled}
           rows={rows}
@@ -67,9 +68,9 @@ export function PromptBox({ label, value, onChange, rows = 1, id, placeholder, m
           style={{ minHeight: rows * 20 }}
         />
         {children}
-        {foot ? foot(mic) : mic}
+        {foot ? foot(mic, dictation.phase !== Phase.Off && <Wave />) : mic}
       </div>
-      <Said d={dictation} />
+      <Said d={dictation} isBrief={!!foot} />
     </div>
   )
 }
@@ -85,14 +86,24 @@ function MicButton({ d }: { d: Dictation }) {
 
 const SAYS: Record<Phase, string> = { off: '', starting: 'Starting the microphone…', listening: 'Recording', finishing: 'Transcribing…' }
 
-function Said({ d }: { d: Dictation }) {
+const HEARS: Record<Phase, string> = { off: '', starting: 'Starting the microphone…', listening: 'Listening…', finishing: 'Transcribing…' }
+
+const Wave = () => (
+  <span class="prompt-wave" role="status" aria-label="Recording">
+    <svg width={WAVE.width} height={WAVE.height} aria-hidden="true">
+      <path d={wavePath(useSound())} />
+    </svg>
+  </span>
+)
+
+function Said({ d, isBrief }: { d: Dictation; isBrief: boolean }) {
   if (d.problem)
     return (
       <span class="prompt-said bad" role="alert">
         {d.problem}
       </span>
     )
-  if (d.phase === Phase.Off) return null
+  if (d.phase === Phase.Off || (isBrief && !d.isLoud)) return null
   return (
     <span class="prompt-said">
       <span role="status">{SAYS[d.phase]}</span>

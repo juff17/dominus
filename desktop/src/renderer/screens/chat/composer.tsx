@@ -135,16 +135,17 @@ export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop
         onSubmit={submit}
         onKey={onKey}
         onPaste={e => uploads(paste(e))}
-        foot={mic => (
+        foot={(mic, wave) => (
           <div class="chat-acts">
             <IconButton icon={ICON.clip} label="Attach an image" onClick={() => files.current?.click()} />
+            {wave || <span class="sub small grow">{modeName(mode)}</span>}
             {mic}
-            <span class="sub small grow">{modeName(mode)}</span>
-            {isBusy && !text.trim() ? (
+            {isBusy && !wave && !text.trim() && (
               <Button class="chat-send" aria-label="Stop this turn" title="Stop this turn (Esc)" onClick={onStop}>
                 <Icon d={ICON.stop} size={13} width={2.2} />
               </Button>
-            ) : (
+            )}
+            {(wave || text.trim()) && (
               <Button kind="main" class="chat-send" aria-label="Send" title="Send (Enter)" disabled={!text.trim() || adding > 0} onClick={submit}>
                 <Icon d={ICON.stepUp} size={15} width={2} />
               </Button>

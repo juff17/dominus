@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Heard } from '../../../../backend/services/dictation/session.ts'
 import { D, type Reply, call, messageOf, useApi } from '../api.ts'
 import { type Mic, openMic } from './mic.ts'
+import { clearSound, hearSound } from './wave.ts'
 import { type Spot, caretAfter, movedSpot, revealed, writeAt } from './spot.ts'
 
 export const Phase = { Off: 'off', Starting: 'starting', Listening: 'listening', Finishing: 'finishing' } as const
@@ -139,13 +140,17 @@ export function useDictation(box: RefObject<HTMLTextAreaElement | null>, onChang
     const run: Run = { phase: Phase.Starting, isGone: false, isFull: false, mic: null, id: '', queue: [], sent: null, spot: { start: el.selectionEnd, text: '' }, seen: el.value, heard: '', shown: '', isRevealing: false, stop: () => stop(run) }
     active = run
     mine.current = run
+    clearSound()
     setShown({ phase: Phase.Starting, problem: '', isLoud: false })
     try {
       const r = await call<{ id: string }>('POST', SESSIONS)
       if (r.status !== 201) return end(run, messageOf(r).message)
       run.id = r.body.id
       if (run.isGone) return void call('DELETE', `${SESSIONS}/${run.id}`)
-      const mic = await openMic({ audio: pcm => void run.queue.push(pcm), ended: () => void stop(run).then(() => setShown(s => ({ ...s, problem: 'The microphone was disconnected.' }))) })
+      const mic = await openMic({ audio: pcm => {
+        run.queue.push(pcm)
+        hearSound(pcm)
+      }, ended: () => void stop(run).then(() => setShown(s => ({ ...s, problem: 'The microphone was disconnected.' }))) })
       if (run.isGone) return mic.close()
       run.mic = mic
       show(run, Phase.Listening)

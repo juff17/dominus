@@ -59,6 +59,21 @@ test('chat: / filters the skills as you type, Tab picks one, and its hint shows 
   await box().fill('')
 })
 
+test('chat: Send shows once there is text, and Stop takes its place while the agent works', async () => {
+  const send = () => chat().getByRole('button', { name: 'Send', exact: true })
+  const stop = () => chat().getByRole('button', { name: 'Stop this turn' })
+  await open('s-work')
+  await stop().waitFor()
+  assert.equal(await send().count(), 0)
+  await box().fill('And the tests')
+  await send().waitFor()
+  assert.equal(await stop().count(), 0)
+  await box().fill('')
+  await send().waitFor({ state: 'detached' })
+  await open('s-perm')
+  assert.deepEqual([await send().count(), await stop().count()], [0, 0])
+})
+
 test('chat: a permission prompt is answered from its card', async () => {
   await open('s-perm')
   const card = chat().getByRole('region', { name: 'Permission' })

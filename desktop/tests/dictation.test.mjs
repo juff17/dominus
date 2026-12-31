@@ -175,7 +175,7 @@ test('the other boxes have the same mic', async () => {
 test('Settings turns it on and shows the model', async () => {
   await nav('settings')
   await page.locator('[data-section=dictation]').click()
-  await page.getByText('Installed').waitFor()
+  await page.getByText('Installed', { exact: true }).waitFor()
   await shot('dictation-settings')
   const list = page.getByRole('table', { name: 'Words to replace' })
   assert.equal(await list.count(), 0)
@@ -190,12 +190,18 @@ test('Settings turns it on and shows the model', async () => {
   await list.getByRole('row', { name: /cube control/ }).waitFor({ state: 'detached' })
 })
 
-test('the chat has the mic beside its image button while dictation is on, and sends only when you do', async () => {
+test('the chat has the mic beside Send while dictation is on, and sends only when you do', async () => {
   await set(true)
   const chat = await openChat()
   const box = chat.getByRole('textbox', { name: /^Message/ })
   await chat.getByRole('button', { name: 'Dictate' }).click()
   await chat.locator('[data-dictation=listening]').waitFor()
+  const send = chat.getByRole('button', { name: 'Send', exact: true })
+  await chat.getByRole('status', { name: 'Recording' }).waitFor()
+  await until('the sound to move', async () => /v[1-9]/.test((await chat.locator('.prompt-wave path').getAttribute('d')) ?? ''))
+  const right = async at => (await at.boundingBox()).x
+  assert.ok((await right(chat.locator('.prompt-wave'))) < (await right(mic(chat))) && (await right(mic(chat))) < (await right(send)))
+  await shot('dictation-listening')
   await until('dictated words', async () => (await box.inputValue()) !== '')
   await shot('dictation-chat')
   await page.keyboard.press('Escape')
