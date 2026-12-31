@@ -7,7 +7,7 @@ import { ENVIRONMENT_TOOLS } from './environment-tools.ts'
 import { FLAG_TOOLS } from './flag-tools.ts'
 import { LOG_TOOLS } from './log-tools.ts'
 import { op, proposed, sent } from './ops.ts'
-import { type Args, type Op, PIPELINE_URL, PR_URL, type Schema, type Tool, type ToolContext, type ToolResult, WAIT_MOST_S, apiTool, enc, obj, pretty, problemText, prop, reply, some } from './tool-kit.ts'
+import { type Args, type Op, PIPELINE_URL, PR_URL, type Schema, type Tool, type ToolContext, type ToolResult, WAIT_MOST_S, apiTool, enc, obj, textOf, problemText, prop, reply, some } from './tool-kit.ts'
 import { OPEN_IMAGES, POSTED_FILES, POSTED_IMAGES, PR_BODY, PUSH_BODY, PUSH_IMAGES } from './posted.ts'
 import { GET_PROPOSAL, waitFor } from './wait.ts'
 import { jsonSchema } from '../server/endpoint.ts'
@@ -92,7 +92,7 @@ async function listNotes(_args: Args, cx: ToolContext): Promise<ToolResult> {
   const r = await cx.api.call(OPS.getSnapshot.method, OPS.getSnapshot.path)
   if (r.status !== 200) return reply(r, OPS.getSnapshot)
   const { notes } = r.body as { notes: Note[] }
-  return { text: pretty({ notes: notes.map(n => ({ id: n.file, ...some(n, ['title', 'message', 'detail', 'url', 'at']) })) }) }
+  return { text: textOf({ notes: notes.map(n => ({ id: n.file, ...some(n, ['title', 'message', 'detail', 'url', 'at']) })) }) }
 }
 
 const ID_RE = new RegExp(String(ID.pattern))
@@ -457,7 +457,7 @@ export const TOOLS: readonly Tool[] = [
     run: async args => {
       try {
         const found = await changeMarkers(String(args.folder), args.base === undefined ? undefined : String(args.base))
-        return { text: found.length ? pretty(found) : 'The branch adds no log calls.' }
+        return { text: found.length ? textOf(found) : 'The branch adds no log calls.' }
       } catch (err) {
         if (err instanceof MarkerError) return { text: err.message, isError: true }
         throw err

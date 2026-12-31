@@ -24,7 +24,7 @@ export const prop = (description: string, extra: Schema = {}): Schema => ({ type
 export const PR_URL = prop('The GitHub or GitLab PR link', { format: 'uri' })
 export const PIPELINE_URL = prop('The GitLab pipeline or GitHub Actions run link, for a pipeline outside a PR (give it instead of prUrl)', { format: 'uri' })
 
-export const pretty = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v, null, 2))
+export const textOf = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v))
 
 type Problem = { type?: string; title?: string; detail?: string; errors?: { field: string; message: string }[] }
 
@@ -35,7 +35,7 @@ export function problemText(r: ApiReply, op: Op): string {
   return [`${p.title ?? `dominusd answered ${r.status}`}${p.type ? ` (${r.status} ${p.type})` : ''}`, p.detail, ...errors].filter(Boolean).join('\n')
 }
 
-export const reply = (r: ApiReply, op: Op): ToolResult => (r.status >= 200 && r.status < 300 ? { text: r.status === 204 ? 'Done.' : pretty(r.body) } : { text: problemText(r, op), isError: true })
+export const reply = (r: ApiReply, op: Op): ToolResult => (r.status >= 200 && r.status < 300 ? { text: r.status === 204 ? 'Done.' : textOf(r.body) } : { text: problemText(r, op), isError: true })
 
 export const enc = encodeURIComponent
 

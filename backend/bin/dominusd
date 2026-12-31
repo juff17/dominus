@@ -2,4 +2,5 @@
 source "$(dirname "$(readlink -f "$0")")/dominus-lib.sh"
 
 find_node || exit 127
-NODE_COMPILE_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/dominus/node" exec "$NODE" "$DOMINUS_BACKEND/daemon/dominusd.ts" "$@"
+keep_node_code
+exec "$NODE" "$DOMINUS_BACKEND/daemon/dominusd.ts" "$@"

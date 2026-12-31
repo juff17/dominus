@@ -32,6 +32,7 @@ import { diagramsAhead } from './ahead.ts'
 import { useSync } from './effects.ts'
 import { loadFonts } from './fonts.ts'
 import { Banner, CloseButton } from './parts.tsx'
+import { moveInSteps } from './motion.ts'
 import { readName } from './read-names.ts'
 import { Tips } from './tips.tsx'
 import { useTold } from './readerror.tsx'
@@ -216,6 +217,7 @@ if (!popped)
         if (isThere) showSent(route)
       }),
   )
+moveInSteps()
 startLive()
 startWindows()
 if (!(await loadFonts())) say({ isOk: false, message: 'Couldn’t load the app’s fonts, so text may look different.' })

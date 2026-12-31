@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, readdirSync, symlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 
@@ -64,6 +64,16 @@ test('a hook that crashes exits 2, the only exit code that makes Claude Code ref
   const env = { ...box.env, PATH: `${dirname(process.execPath)}:${box.env.PATH}`, AGENT_HUB_LOG_DIR: join(box.root, 'logs') }
   const r = spawnSync(join(REPO, 'backend', 'bin', 'dominus-hook'), [box.write('boom.ts', 'process.exit(1)\n')], { env, encoding: 'utf8', timeout: 30_000 })
   assert.equal(r.status, 2, r.stderr)
+})
+
+test('a hook keeps its converted code for the next call, and still refuses with it', t => {
+  const { box, run } = installed(t)
+  const token = box.write(join(box.runtime, 'agent-hub', 'api.token'), 'not-real')
+  for (let i = 0; i < 2; i++) {
+    assert.ok(run('Read', { file_path: token }).some(isDenied))
+    const kept = readdirSync(join(box.cache, 'dominus', 'node'), { recursive: true, withFileTypes: true }).filter(f => f.isFile())
+    assert.ok(kept.length > 5, `${kept.length} files kept`)
+  }
 })
 
 test('a session start prints nothing and saves the claude link itself', t => {

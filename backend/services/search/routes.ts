@@ -16,12 +16,15 @@ import { type Chat, type ChatIndex, type Found, chatIndex, isDamaged, removeInde
 const serve = serving(SEARCH_API)
 const WAIT_MS = 300
 const MOST = 60
+const FIRST_READ_MS = 15_000
+const READ_EVERY_MS = 10 * 60_000
 
 const isChat = (a: Agent): boolean => !a.watcher && !a.draftWriter && !isHiddenRole(a.role)
 
-export function searchRoutes(ctx: Context, past: Pick<History, 'list' | 'version'>, claudeDir = CLAUDE_DIR, file = join(STATE, 'chats.db'), waitMs = WAIT_MS): Part {
+export function searchRoutes(ctx: Context, past: Pick<History, 'list' | 'readAhead' | 'version'>, claudeDir = CLAUDE_DIR, file = join(STATE, 'chats.db'), waitMs = WAIT_MS): Part {
   let index: ChatIndex | null = null
   let isReading = false
+  let isAhead = false
   let reads = 0
 
   const opened = (): ChatIndex => {
@@ -37,6 +40,16 @@ export function searchRoutes(ctx: Context, past: Pick<History, 'list' | 'version
     index = null
     removeIndex(file)
     return true
+  }
+
+  function openedWhole(): ChatIndex {
+    const before = index
+    try {
+      return opened()
+    } catch (err) {
+      if (!healed(err, before)) throw err
+      return opened()
+    }
   }
 
   async function finish(work: Promise<void>, used: ChatIndex): Promise<void> {
@@ -69,18 +82,36 @@ export function searchRoutes(ctx: Context, past: Pick<History, 'list' | 'version
     }
   }
 
+  function allChats() {
+    const live = ctx.agents()
+    const listed = [
+      ...live.filter(isChat).map(a => ({ id: a.id, title: a.title, repo: a.repo, cwd: a.cwd, coder: a.coder, how: null })),
+      ...past.list(new Set(live.map(a => a.id))).filter(p => p.kind === PastKind.Agent),
+    ]
+    return listed.flatMap(a => {
+      const path = findTranscript(projectsOf(claudeDir), { sessionId: a.id, cwd: a.cwd, coder: a.coder })
+      return path ? [{ id: a.id, path, coder: a.coder, title: a.title, repo: a.repo, how: a.how }] : []
+    })
+  }
+
+  async function readAhead(): Promise<void> {
+    if (!ctx.state() || isReading || isAhead) return
+    isAhead = true
+    try {
+      await past.readAhead(new Set(ctx.agents().map(a => a.id)))
+      const used = openedWhole()
+      if (!isReading) await finish(used.sync(allChats()), used)
+    } catch (err) {
+      ctx.log.warn('chats not read ahead', { err })
+    } finally {
+      isAhead = false
+    }
+  }
+
   const routes = [
     serve('GET /v1/search', async ({ query, answer }) => {
       if (!query.q.trim() || !ctx.state()) return answer(200, { chats: [], isReading: false })
-      const live = ctx.agents()
-      const listed = [
-        ...live.filter(isChat).map(a => ({ id: a.id, title: a.title, repo: a.repo, cwd: a.cwd, coder: a.coder, how: null })),
-        ...past.list(new Set(live.map(a => a.id))).filter(p => p.kind === PastKind.Agent),
-      ]
-      const chats = listed.flatMap(a => {
-        const path = findTranscript(projectsOf(claudeDir), { sessionId: a.id, cwd: a.cwd, coder: a.coder })
-        return path ? [{ id: a.id, path, coder: a.coder, title: a.title, repo: a.repo, how: a.how }] : []
-      })
+      const chats = allChats()
       const byId = new Map(chats.map(c => [c.id, c]))
       const found = (await search(chats, query.q)).flatMap(({ id, said }) => {
         const c = byId.get(id)
@@ -89,5 +120,6 @@ export function searchRoutes(ctx: Context, past: Pick<History, 'list' | 'version
       return answer(200, { chats: found, isReading })
     }),
   ]
-  return { routes, resources: [resource('search', () => [reads, past.version(), ctx.agents().map(a => a.id).sort()])] }
+  const jobs = [{ name: 'read chats for search', everyMs: READ_EVERY_MS, firstMs: FIRST_READ_MS, run: () => void readAhead() }]
+  return { routes, jobs, resources: [resource('search', () => [reads, past.version(), ctx.agents().map(a => a.id).sort()])] }
 }

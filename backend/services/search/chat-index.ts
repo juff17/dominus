@@ -1,5 +1,6 @@
 import { createReadStream, mkdirSync, rmSync, statSync } from 'node:fs'
 import { dirname } from 'node:path'
+import { setImmediate as othersTurn } from 'node:timers/promises'
 import type { HookedId } from '../../agents/coders/coder.ts'
 import { type Database, openCache } from '../../core/database.ts'
 import { wordsOf } from '../../core/find.ts'
@@ -144,6 +145,8 @@ export function chatIndex(w: ChatIndexWorld): ChatIndex {
         if (isDatabaseError(err)) throw err
         warnOnce(w.log, 'chat not indexed', err, { id: chat.id, path: chat.path })
       }
+      // ast-grep-ignore: await-in-loop
+      await othersTurn()
     }
     if (n) w.log.info('chats indexed', { n, of: chats.length, ms: Math.round(performance.now() - started) })
   }

@@ -61,9 +61,10 @@ export function call(method: string, path: string, body?: unknown, socketPath = 
 
 export type ApiEvent = { type: string; data: unknown }
 const SILENT_MS = 60_000
+const STEADY_MS = 2000
 
-export type EventsFrom = { path?: string; headers?: () => Record<string, string>; ensure: (socketPath: string) => Promise<boolean> }
-export function events(onEvent: (e: ApiEvent) => void, socketPath: string, { path = '/v1/events', headers = authHeader, ensure }: EventsFrom): () => void {
+export type EventsFrom = { path?: string; headers?: () => Record<string, string>; ensure: (socketPath: string) => Promise<boolean>; steadyMs?: number }
+export function events(onEvent: (e: ApiEvent) => void, socketPath: string, { path = '/v1/events', headers = authHeader, ensure, steadyMs = STEADY_MS }: EventsFrom): () => void {
   let stopped = false
   let current: ReturnType<typeof request> | null = null
   void (async () => {
@@ -71,6 +72,7 @@ export function events(onEvent: (e: ApiEvent) => void, socketPath: string, { pat
     while (!stopped) {
       let err = ''
       let status = 0
+      let upAt = Number.POSITIVE_INFINITY
       if (await ensure(socketPath)) {
         if (stopped) return
         err = await new Promise<string>(done => {
@@ -87,6 +89,7 @@ export function events(onEvent: (e: ApiEvent) => void, socketPath: string, { pat
             onEvent({ type: 'connection', data: { isUp: true } })
             log.debug('events connected', { path: socketPath })
             wait = 500
+            upAt = performance.now()
             let buf = ''
             let silent = setTimeout(() => req.destroy(new Error('no word from dominusd')), SILENT_MS)
             res.on('close', () => clearTimeout(silent))
@@ -131,8 +134,11 @@ export function events(onEvent: (e: ApiEvent) => void, socketPath: string, { pat
         })
       } else err = 'it didn’t start'
       if (stopped) return
-      log.warn('events dropped', { path: socketPath, err, ms: wait })
+      const wasSteady = performance.now() - upAt >= steadyMs
+      if (wasSteady) forgetHeard(socketPath)
+      log.warn('events dropped', { path: socketPath, err, ms: wasSteady ? 0 : wait })
       onEvent({ type: 'connection', data: { isUp: false, err, status } })
+      if (wasSteady) continue
       await sleep(wait)
       wait = Math.min(wait * 2, 10_000)
     }

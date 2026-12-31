@@ -134,6 +134,12 @@ test('each proposal kind goes to POST /v1/proposals with its kind and fields, th
   )
 })
 
+test('an answer comes as JSON without padding, because an agent pays for every space', async () => {
+  const body = { todos: [{ id: 'a', title: 'Two  spaces stay' }] }
+  const { content } = await callTool(fakeApi({ 'GET /v1/todos': { status: 200, body } }), 'list_todos', {})
+  assert.equal(content[0]?.text, JSON.stringify(body))
+})
+
 test('propose_open gives every PR body the same headings in order, unless the repo has a template', () => {
   const said = toolNamed('propose_open')?.description ?? ''
   const headings = [...said.matchAll(/`## ([^`]+)`/g)].map(m => m[1])
@@ -398,7 +404,7 @@ test('wait_for_proposal polls until settled, says when it is gone, and gives up 
   const api = fakeApi({ 'GET /v1/proposals/1-a': () => ({ status: 200, body: states[Math.min(n++, 2)] }) })
   const done = await callTool(api, 'wait_for_proposal', { id: '1-a' })
   assert.equal(done.isError, false)
-  assert.match(done.content[0].text, /"status": "done"/)
+  assert.match(done.content[0].text, /"status":"done"/)
   assert.equal(api.calls.length, 3)
 
   const gone = await callTool(fakeApi(), 'wait_for_proposal', { id: '2-b' })
@@ -416,7 +422,7 @@ test('wait_for_proposal tells the outcome of one its watcher cleared first', asy
   const past = (outcome: string) => fakeApi({ 'GET /v1/approval-history?q=1-a&limit=1': { status: 200, body: { approvals: [{ id: '1-a', outcome, message: 'Pushed 2 commits', url: '' }], total: 1 } } })
   const done = await callTool(past('done'), 'wait_for_proposal', { id: '1-a' })
   assert.equal(done.isError, false)
-  assert.match(done.content[0].text, /"status": "done"[\s\S]*Pushed 2 commits/)
+  assert.match(done.content[0].text, /"status":"done"[\s\S]*Pushed 2 commits/)
   const failed = await callTool(past('failed'), 'wait_for_proposal', { id: '1-a' })
   assert.deepEqual([failed.isError, /is gone.*last try failed/.test(failed.content[0].text)], [true, true])
 })

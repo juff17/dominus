@@ -1,5 +1,6 @@
 import { type JsonRecord, rec, records, str } from '../../core/json.ts'
-import { type Task, TaskState } from './items.ts'
+import type { Task } from './items.ts'
+import { TaskState } from './kinds.ts'
 
 const STATES: Record<string, TaskState> = { pending: TaskState.Todo, in_progress: TaskState.Doing, completed: TaskState.Done }
 

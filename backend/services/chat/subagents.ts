@@ -6,7 +6,8 @@ import { bytesNow } from '../../agents/lines.ts'
 import { plain, short } from '../../agents/text.ts'
 import { type JsonRecord, isRecord, readJsonFile, rec, records, str } from '../../core/json.ts'
 import { errCode, logger, onceLogger, warnOnce } from '../../core/log.ts'
-import { type Subagent, SubagentState } from './items.ts'
+import type { Subagent } from './items.ts'
+import { SubagentState } from './kinds.ts'
 
 const log = logger('chat')
 
