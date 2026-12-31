@@ -1,9 +1,8 @@
-import { closeSync, createReadStream, mkdirSync, openSync, rmSync, statSync } from 'node:fs'
+import { createReadStream, mkdirSync, rmSync, statSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import type { HookedId } from '../../agents/coders/coder.ts'
+import { type Database, openCache } from '../../core/database.ts'
 import { wordsOf } from '../../core/find.ts'
-import { isRecord, num } from '../../core/json.ts'
 import { type Logger, errCode, warnOnce } from '../../core/log.ts'
 
 const VERSION = 1
@@ -14,6 +13,8 @@ const AFTER = 130
 const MOST_PLACES = 50
 const SHORTEST = 2
 const LINE_END = 10
+
+export { isDamaged } from '../../core/database.ts'
 
 export type Chat = { id: string; path: string; coder?: HookedId }
 export type Found = { id: string; said: string }
@@ -35,44 +36,17 @@ const SCHEMA = `
   DROP TABLE IF EXISTS said;
   CREATE TABLE chats (n INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, path TEXT NOT NULL, inode TEXT NOT NULL, read INTEGER NOT NULL);
   CREATE VIRTUAL TABLE said USING fts5(text, tokenize = 'unicode61');
-  PRAGMA user_version = ${VERSION};
 `
 
-const DAMAGE: ReadonlySet<number> = new Set([11, 26])
 const isDatabaseError = (err: unknown): boolean => errCode(err) === 'ERR_SQLITE_ERROR'
-export const isDamaged = (err: unknown): boolean => isDatabaseError(err) && isRecord(err) && DAMAGE.has(num(err.errcode) & 0xff)
 
 export function removeIndex(file: string): void {
   for (const end of ['', '-wal', '-shm']) rmSync(`${file}${end}`, { force: true })
 }
 
-function atOnce(db: DatabaseSync, work: () => void): void {
-  db.exec('BEGIN IMMEDIATE')
-  try {
-    work()
-    db.exec('COMMIT')
-  } catch (err) {
-    if (db.isTransaction) db.exec('ROLLBACK')
-    throw err
-  }
-}
-
-function open(file: string): DatabaseSync {
+function open(file: string): Database {
   mkdirSync(dirname(file), { recursive: true })
-  closeSync(openSync(file, 'a', 0o600))
-  const db = new DatabaseSync(file)
-  const isCurrent = () => db.prepare('PRAGMA user_version').get()?.user_version === VERSION
-  try {
-    db.exec(`PRAGMA busy_timeout = ${BUSY_MS}; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;`)
-    if (!isCurrent())
-      atOnce(db, () => {
-        if (!isCurrent()) db.exec(SCHEMA)
-      })
-    return db
-  } catch (err) {
-    db.close()
-    throw err
-  }
+  return openCache(file, VERSION, SCHEMA, BUSY_MS)
 }
 
 const searched = (q: string): string[] => wordsOf(q.replace(/\p{Cc}/gu, ' ')).filter(w => /[\p{L}\p{N}]/u.test(w))
@@ -123,25 +97,15 @@ async function readFrom(w: ChatIndexWorld, chat: Chat, start: number, size: numb
 
 export function chatIndex(w: ChatIndexWorld): ChatIndex {
   const db = open(w.file)
-  const keptOf = db.prepare('SELECT n, path, inode, read FROM chats WHERE id = ?')
-  const textOf = db.prepare('SELECT text FROM said WHERE rowid = ?')
-  const addChat = db.prepare('INSERT INTO chats (id, path, inode, read) VALUES (?, ?, ?, ?)')
-  const setChat = db.prepare('UPDATE chats SET path = ?, inode = ?, read = ? WHERE n = ?')
-  const addSaid = db.prepare('INSERT INTO said (rowid, text) VALUES (?, ?)')
-  const dropSaid = db.prepare('DELETE FROM said WHERE rowid = ?')
-  const dropChat = db.prepare('DELETE FROM chats WHERE n = ?')
-  const all = db.prepare('SELECT n, id FROM chats')
-  const find = db.prepare('SELECT rowid AS n FROM said WHERE said MATCH ? ORDER BY rank LIMIT ?')
-  const idOf = db.prepare('SELECT id FROM chats WHERE n = ?')
-
+  const textOf = (n: number): string => String(db.get('SELECT text FROM said WHERE rowid = ?', n)?.text ?? '')
   function dropGone(chats: readonly Chat[]): void {
     const here = new Set(chats.map(c => c.id))
-    const gone = all.all().filter(r => !here.has(String(r.id)))
+    const gone = db.all('SELECT n, id FROM chats').filter(r => !here.has(String(r.id)))
     if (!gone.length) return
-    atOnce(db, () => {
+    db.together(() => {
       for (const { n } of gone) {
-        dropSaid.run(n)
-        dropChat.run(n)
+        db.run('DELETE FROM said WHERE rowid = ?', Number(n))
+        db.run('DELETE FROM chats WHERE n = ?', Number(n))
       }
     })
   }
@@ -150,19 +114,19 @@ export function chatIndex(w: ChatIndexWorld): ChatIndex {
     const st = statSync(chat.path, { throwIfNoEntry: false })
     if (!st) return false
     const inode = `${st.dev}:${st.ino}`
-    const had = keptOf.get(chat.id) as Kept | undefined
+    const had = db.get('SELECT n, path, inode, read FROM chats WHERE id = ?', chat.id) as Kept | undefined
     if (had && had.path === chat.path && had.inode === inode && had.read === st.size) return false
     const isLonger = had !== undefined && had.path === chat.path && had.inode === inode && had.read < st.size
     const start = isLonger ? had.read : 0
     const { text, read } = st.size > start ? await readFrom(w, chat, start, st.size) : { text: '', read: 0 }
     if (isLonger && read === had.read) return false
-    atOnce(db, () => {
-      const before = isLonger ? String(textOf.get(had.n)?.text ?? '') : ''
-      const n = had ? had.n : addChat.run(chat.id, chat.path, inode, read).lastInsertRowid
-      if (had) setChat.run(chat.path, inode, read, had.n)
+    db.together(() => {
+      const before = isLonger ? textOf(had.n) : ''
+      const n = had ? had.n : Number(db.get('INSERT INTO chats (id, path, inode, read) VALUES (?, ?, ?, ?) RETURNING n', chat.id, chat.path, inode, read)?.n)
+      if (had) db.run('UPDATE chats SET path = ?, inode = ?, read = ? WHERE n = ?', chat.path, inode, read, had.n)
       if (isLonger && !text) return
-      dropSaid.run(n)
-      addSaid.run(n, [before, text].filter(Boolean).join('\n'))
+      db.run('DELETE FROM said WHERE rowid = ?', n)
+      db.run('INSERT INTO said (rowid, text) VALUES (?, ?)', n, [before, text].filter(Boolean).join('\n'))
     })
     return true
   }
@@ -172,7 +136,7 @@ export function chatIndex(w: ChatIndexWorld): ChatIndex {
     let n = 0
     dropGone(chats)
     for (const chat of chats) {
-      if (!db.isOpen) return
+      if (!db.isOpen()) return
       try {
         // ast-grep-ignore: await-in-loop
         if (await readChat(chat)) n++
@@ -195,7 +159,7 @@ export function chatIndex(w: ChatIndexWorld): ChatIndex {
     search(q, limit) {
       const match = matchOf(q)
       if (!match) return []
-      return find.all(match, limit).map(({ n }) => ({ id: String(idOf.get(n)?.id), said: passage(String(textOf.get(n)?.text), q) }))
+      return db.all('SELECT rowid AS n FROM said WHERE said MATCH ? ORDER BY rank LIMIT ?', match, limit).map(({ n }) => ({ id: String(db.get('SELECT id FROM chats WHERE n = ?', Number(n))?.id), said: passage(textOf(Number(n)), q) }))
     },
     close: () => db.close(),
   }

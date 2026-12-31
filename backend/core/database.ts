@@ -12,6 +12,7 @@ export type Database = {
   problems: () => string[]
   copyTo: (path: string) => Promise<void>
   close: () => void
+  isOpen: () => boolean
 }
 
 const MAGIC = 'SQLite format 3\0'
@@ -96,6 +97,7 @@ function wrapped(db: DatabaseSync): Database {
       closeSync(openSync(path, 'wx', 0o600))
       await backup(db, path, { rate: PAGES_A_STEP })
     },
+    isOpen: () => db.isOpen,
     close: () => {
       made.clear()
       db.close()
@@ -121,6 +123,24 @@ export function openDatabase(path: string): Database {
   try {
     db.exec('PRAGMA locking_mode = EXCLUSIVE; PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; BEGIN IMMEDIATE; COMMIT')
     return wrapped(db)
+  } catch (err) {
+    db.close()
+    throw err
+  }
+}
+
+export function openCache(path: string, version: number, tables: string, busyMs: number): Database {
+  closeSync(openSync(path, 'a', 0o600))
+  const db = new DatabaseSync(path)
+  try {
+    db.exec(`PRAGMA busy_timeout = ${busyMs}; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;`)
+    const cache = wrapped(db)
+    const isCurrent = () => layoutOf(cache) === version
+    if (!isCurrent())
+      cache.together(() => {
+        if (!isCurrent()) db.exec(`${tables} PRAGMA user_version = ${version};`)
+      })
+    return cache
   } catch (err) {
     db.close()
     throw err

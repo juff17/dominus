@@ -27,5 +27,6 @@ export const SEARCH_API = {
         schema: z.object({ chats: z.array(FoundChat), isReading: z.boolean().describe('Chats are still being read, so more may match; this path’s version changes when it ends') }),
       },
     },
+    refuses: [422],
   },
 } as const satisfies Api
