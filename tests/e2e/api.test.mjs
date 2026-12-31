@@ -278,7 +278,7 @@ test('changes: the files an agent changed, one file’s diff, and what is refuse
 const WATCHED = [
   '/v1/agents/*/diagrams', '/v1/approval-history', '/v1/automations', '/v1/diagrams', '/v1/dictation', '/v1/environments', '/v1/history', '/v1/history/*/links', '/v1/hub',
   '/v1/jira', '/v1/logins', '/v1/logs/chats', '/v1/logs/comments', '/v1/monitors', '/v1/pipelines', '/v1/prompts', '/v1/proposals', '/v1/prs',
-  '/v1/reports', '/v1/repos', '/v1/settings', '/v1/terminal', '/v1/tickets', '/v1/tickets/drafts', '/v1/todos', '/v1/watchers',
+  '/v1/reports', '/v1/repos', '/v1/search', '/v1/settings', '/v1/terminal', '/v1/tickets', '/v1/tickets/drafts', '/v1/todos', '/v1/watchers',
 ]
 
 test('the snapshot still versions each resource for an older app, and a change moves its version', async () => {

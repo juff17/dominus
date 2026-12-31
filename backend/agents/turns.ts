@@ -54,9 +54,9 @@ function turnsIn(e: unknown, cwd: string): Turn[] {
 const mayHoldText = (line: string): boolean => (line.includes('"type":"assistant"') ? line.includes('"type":"text"') : line.includes('"type":"user"') && !line.includes(',"toolUseResult":'))
 
 function saidIn(e: unknown): string[] {
-  if (!isObj(e) || e.isSidechain === true || e.isMeta === true || !isObj(e.message)) return []
+  if (!isRecord(e) || e.isSidechain === true || e.isMeta === true || !isRecord(e.message)) return []
   const { content } = e.message
-  const texts = typeof content === 'string' ? [content] : Array.isArray(content) ? content.flatMap(b => (isObj(b) && b.type === 'text' && typeof b.text === 'string' ? [b.text] : [])) : []
+  const texts = typeof content === 'string' ? [content] : Array.isArray(content) ? content.flatMap(b => (isRecord(b) && b.type === 'text' && typeof b.text === 'string' ? [b.text] : [])) : []
   if (e.type === 'assistant') return texts
   return e.type === 'user' ? texts.flatMap(text => typedText(text) ?? []) : []
 }

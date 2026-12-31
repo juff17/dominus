@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import type { History, Past } from '../../agents/history.ts'
-import type { HubWorld } from '../../daemon/context.ts'
 import type { Module } from '../../server/module.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'search-'))
@@ -36,7 +35,7 @@ test('while old chats are still being read the answer says so, and a new version
   const claudeDir = join(root, 'claude')
   const chats = pastChats(claudeDir)
   const modules: Module[] = []
-  const ctx = createHub({ log: logger('dominusd'), modules: () => modules, snapshot: ({ revs }) => ({ revs: revs() }) as unknown as ReturnType<HubWorld['snapshot']> })
+  const ctx = createHub({ log: logger('dominusd'), modules: () => modules, snapshot: ({ revs }) => ({ revs: revs() }) as unknown as ReturnType<Parameters<typeof createHub>[0]['snapshot']> })
   const past: Pick<History, 'list' | 'version'> = { list: () => chats, version: () => 'v1' }
   const part = searchRoutes(ctx, past, claudeDir, join(root, 'chats.db'), 0)
   modules.push(joined(part))

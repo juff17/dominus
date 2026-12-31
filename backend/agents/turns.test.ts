@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { saidOn } from './transcript.ts'
+import { saidOn } from './turns.ts'
 
 const line = (type: string, content: unknown, more: object = {}) => saidOn(JSON.stringify({ type, message: { role: type, content }, ...more }), '/t.jsonl')
 const text = { type: 'text', text: 'It retries twice' }
