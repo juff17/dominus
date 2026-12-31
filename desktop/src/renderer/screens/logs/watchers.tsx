@@ -133,7 +133,7 @@ function Item({ w, reports, agent, isOn }: { w: Watcher; reports: readonly Repor
         <Dot size={8} tone={w.problems.length ? Tone.Danger : MOOD[w.mood]} />
         <span class="log-itemtext">
           <b class="ellipsis">{w.name}</b>
-          <span class="ellipsis small in-tone" data-tone={w.problems.length ? Tone.Danger : w.mood === Mood.Needs ? Tone.Warn : Tone.Quiet}>
+          <span class={`ellipsis small in-tone${isBusy && !w.problems.length ? ' shimmer' : ''}`} data-tone={w.problems.length ? Tone.Danger : w.mood === Mood.Needs ? Tone.Warn : Tone.Quiet}>
             {last}
           </span>
         </span>
@@ -359,7 +359,7 @@ export function One({ w, agent, reports }: { w: Watcher; agent: Agent | undefine
             {w.name}
           </h1>
           <span class="ellipsis sub small">
-            {places} · <Ink tone={MOOD[w.mood]}>{w.say}</Ink> · {w.endedAt ? `ended ${moment(w.endedAt)}` : `since ${moment(w.startedAt)}`}
+            {places} · <Ink class={w.mood === Mood.Busy ? 'shimmer' : undefined} tone={MOOD[w.mood]}>{w.say}</Ink> · {w.endedAt ? `ended ${moment(w.endedAt)}` : `since ${moment(w.startedAt)}`}
           </span>
         </span>
         <Button icon={ICON.panel} aria-expanded={isDetails} onClick={() => setDetails(d => !d)}>

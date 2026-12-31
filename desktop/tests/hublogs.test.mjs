@@ -106,8 +106,12 @@ test('Hub: Log watchers shows a finding, opens it in the side panel, and hands i
   const a = await asAgent(t.w, d, r.body.jobId)
   procs.push(a.proc)
   await d.call('PATCH', '/v1/watchers/me', { name: 'Upload rollout', reads: [STORE_WORKER] }, a.headers)
+  await d.call('PATCH', '/v1/watchers/me', { doing: 'Comparing lines' }, a.headers)
+  const motion = at => at.evaluate(n => getComputedStyle(n).animationName)
+  assert.equal(await motion(list.getByText('Comparing lines')), 'shimmer')
   await d.call('POST', '/v1/reports', { kind: 'needs_you', title: 'The rollout is stuck', why: 'tq7zz runs out of memory.', next: 'Raise the limit.' }, a.headers)
   await list.getByText('The rollout is stuck').waitFor()
+  assert.equal(await motion(list.getByText('The rollout is stuck')), 'none')
   await list.getByText('1 needs you').waitFor()
   await t.shot('hub-log-watchers')
 

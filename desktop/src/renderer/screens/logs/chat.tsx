@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Agent, messageOf, say, useLive, useSetting } from '../../api.ts'
+import { type Agent, State, messageOf, say, useLive, useSetting } from '../../api.ts'
 import type { LogChat } from '../../../../../backend/services/logs/api.ts'
 import { actOn, sendWaiting, useGot } from '../../endpoints.ts'
 import { changes, useAdjust } from '../../effects.ts'
@@ -101,7 +101,7 @@ const MIN_H = 140
 const DEFAULT_H = 260
 const heightOf = (key: string): number => Number(localStorage.getItem(`dominus.logs.${key}.height`)) || DEFAULT_H
 
-function Drawer({ name, isOpen, onToggle, says, children, id, dot, actions }: { name: string; isOpen: boolean; onToggle: () => void; says: string; children: preact.ComponentChildren; id: string; dot: Tone; actions?: preact.ComponentChildren }) {
+function Drawer({ name, isOpen, onToggle, says, isWorking, children, id, dot, actions }: { name: string; isOpen: boolean; onToggle: () => void; says: string; isWorking: boolean; children: preact.ComponentChildren; id: string; dot: Tone; actions?: preact.ComponentChildren }) {
   const [height, setHeight] = useState(() => heightOf(id))
   const me = useRef<HTMLElement>(null)
   const size = (h: number) => {
@@ -130,7 +130,9 @@ function Drawer({ name, isOpen, onToggle, says, children, id, dot, actions }: { 
         <button type="button" class="split-fold log-chatbar" aria-label={`Open ${name}`} aria-expanded={false} onClick={onToggle}>
           <Dot tone={dot} />
           <b>{name}</b>
-          <span class="ellipsis grow sub">{says}</span>
+          <span class="ellipsis grow sub">
+            <span class={isWorking ? 'ellipsis shimmer' : undefined}>{says}</span>
+          </span>
           <Icon d={ICON.up} size={14} width={2} />
         </button>
       )}
@@ -152,7 +154,9 @@ function Drawer({ name, isOpen, onToggle, says, children, id, dot, actions }: { 
         <header>
           <Dot tone={dot} />
           <h2>{name}</h2>
-          <span class="ellipsis grow sub">{says}</span>
+          <span class="ellipsis grow sub">
+            <span class={isWorking ? 'ellipsis shimmer' : undefined}>{says}</span>
+          </span>
           {actions}
           <IconButton icon={ICON.down} label={`Close ${name}`} title="Close" onClick={onToggle} />
         </header>
@@ -163,6 +167,7 @@ function Drawer({ name, isOpen, onToggle, says, children, id, dot, actions }: { 
 }
 
 const dotOf = (a: Agent | undefined): Tone => (a ? (a.isStopped ? STATE.stopped : STATE[a.state]) : STATE.ended).tone
+const isWorking = (a: Agent | undefined): boolean => !!a && !a.isStopped && a.state === State.Working
 
 export function LogsChat({ chat, isOpen, onToggle }: { chat: ChatHandle; isOpen: boolean; onToggle: () => void }) {
   const { agent, state, isStarting } = chat
@@ -184,7 +189,7 @@ export function LogsChat({ chat, isOpen, onToggle }: { chat: ChatHandle; isOpen:
     <IconButton icon={ICON.stop} isStop label={`Stop ${chat.name}`} title="Stop agent" onClick={() => void stopAgent(agent, askFirst)} />
   )
   return (
-    <Drawer id="chat" name={chat.name} isOpen={isOpen} onToggle={onToggle} says={agent && !agent.isStopped ? agent.cmd : 'Ask about these logs'} dot={dotOf(agent)} actions={end}>
+    <Drawer id="chat" name={chat.name} isOpen={isOpen} onToggle={onToggle} says={agent && !agent.isStopped ? agent.cmd : 'Ask about these logs'} isWorking={isWorking(agent)} dot={dotOf(agent)} actions={end}>
       {agent && live && !isLeft && (isOpen || chat.queued.size > 0 || isKept) && <AgentPane key={agent.id} a={agent} isShown={isOpen} onTyper={chat.onTyper} onLeft={() => setLeftFor(agent.id)} />}
       {live && isOpen && !isLeft ? null : (
         <div class="log-chat-empty">
@@ -232,5 +237,5 @@ function WatcherBody({ agent, missing }: { agent: Agent | undefined; missing: st
 
 export function watcherChat(agent: Agent | undefined, missing = 'This agent has ended') {
   const says = agent ? (agent.isStopped ? 'Stopped' : agent.cmd) : missing
-  return { name: 'Chat', sub: says, last: agent && !agent.isStopped && agent.last?.who === 'agent' ? agent.last.text : says, dot: dotOf(agent), body: <WatcherBody agent={agent} missing={missing} /> }
+  return { name: 'Chat', sub: says, isWorking: isWorking(agent), last: agent && !agent.isStopped && agent.last?.who === 'agent' ? agent.last.text : says, dot: dotOf(agent), body: <WatcherBody agent={agent} missing={missing} /> }
 }

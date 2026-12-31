@@ -43,7 +43,7 @@ function Row({ x, px, isOn: on, open }: { x: WatchRow; px: number; isOn: boolean
           <b class="ellipsis">{x.name}</b>
           {px >= SERVICE_FROM_PX && x.service && <span class="mono sub">{x.service}</span>}
         </span>
-        <Ink class="ellipsis" tone={x.isBad ? Tone.Danger : isHot ? Tone.Warn : Tone.Quiet}>
+        <Ink class={`ellipsis${x.mood === Mood.Busy && !x.isBad ? ' shimmer' : ''}`} tone={x.isBad ? Tone.Danger : isHot ? Tone.Warn : Tone.Quiet}>
           {x.say}
         </Ink>
       </span>

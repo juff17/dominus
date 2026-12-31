@@ -190,7 +190,7 @@ export function Board() {
                     <span class="age">{ago(ageOf(a))}</span>
                     <Ring pct={ctxPct(a)} />
                   </span>
-                  <span class="mono ellipsis card-doing">{a.cmd || 'Thinking…'}</span>
+                  <span class="mono ellipsis card-doing shimmer">{a.cmd || 'Thinking…'}</span>
                 </button>
               ))}
               {!working.length && <Empty>Nothing running.</Empty>}

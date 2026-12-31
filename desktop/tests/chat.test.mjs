@@ -65,6 +65,29 @@ test('the ring turns while an agent works, and holds still on a count and with r
   assert.equal(await turning(t.page.getByRole('button', { name: /^\d+ working$/ })), 'none')
 })
 
+test('the words shimmer while an agent works, and hold still on a heading and with reduced motion', async () => {
+  const LIGHT = ['shimmer', 'text', 'linear-gradient']
+  const STILL = ['none', 'border-box', 'none']
+  const moving = at =>
+    at.first().evaluate(n => {
+      const { animationName, backgroundClip, backgroundImage } = getComputedStyle(n)
+      return [animationName, backgroundClip, backgroundImage.split('(')[0]]
+    })
+  const line = () => chat().getByRole('status').getByText('Working ·')
+  const card = () => t.page.locator('section[aria-label=Working] [data-agent=s-work] .card-doing')
+  const badge = () => t.page.locator('.session-name .badge .ellipsis')
+  await open('s-work')
+  assert.deepEqual(await moving(line()), LIGHT)
+  assert.deepEqual(await moving(badge()), LIGHT)
+  await t.page.emulateMedia({ reducedMotion: 'reduce' })
+  assert.deepEqual(await moving(line()), STILL)
+  assert.deepEqual(await moving(badge()), STILL)
+  await t.page.emulateMedia({ reducedMotion: 'no-preference' })
+  await t.nav('board')
+  assert.deepEqual(await moving(card()), LIGHT)
+  assert.deepEqual(await moving(t.page.locator('section[aria-label=Working] h2 .badge .ellipsis')), STILL)
+})
+
 test('chat: / filters the skills as you type, Tab picks one, and its hint shows until you write', async () => {
   await open('s-work')
   const options = () => chat().getByRole('option')
