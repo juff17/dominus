@@ -19,17 +19,15 @@ import { changeRoutes } from './changes.ts'
 import { closePickRoutes, closesWhenMergedOf, openClosePicks } from './close-picks.ts'
 import { type Hub, createHub } from './context.ts'
 import { draftRoutes, openDrafts } from './drafts.ts'
-import { environmentRoutes, sweepTestRuns } from '../services/settings/environment-routes.ts'
 import { flagRoutes } from './flags.ts'
 import { historyRoutes, openHistory, reopenWorld } from './history.ts'
-import { loginRoutes, openLogins } from '../services/settings/login-routes.ts'
 import { logRoutes, openLogs } from './logs.ts'
 import type { McpAccess } from './mcp-sessions.ts'
 import { monitorRoutes, openMonitors } from './monitors.ts'
 import { ownRoutes } from './own-routes.ts'
 import { type Approvals, openApprovals, proposalRoutes } from './proposals.ts'
 import { type OpenSessionLinks, openSessionLinks } from './session-links.ts'
-import { settingsRoutes } from '../services/settings/routes.ts'
+import { openSettings } from '../services/settings/module.ts'
 import { type Tickets, followTicketPrs, openTickets, ticketRoutes } from './tickets.ts'
 import { openWorkspace } from '../services/workspace/module.ts'
 import { recordUsage } from './usage.ts'
@@ -92,7 +90,7 @@ export function connect({ log, tokens, mcp, bgJobs, lastSaid }: Outside): Connec
     joined(proposalRoutes(hub, approvals, prsOf), approvalHistoryRoutes(approvals.history)),
     joined(monitored, monitorRoutes(hub, monitored.monitors, { retrying: approvals.engine, closeSession: a => agents.close(a, '', { whileBusy: true, isAsked: true }) })),
     joined(drafting, draftRoutes(hub, drafting.drafts), followTicketPrs(hub, tickets, trail), ticketRoutes(hub, tickets, trail, reopening)),
-    joined(settingsRoutes(hub), environmentRoutes(hub), sweepTestRuns(hub), loginRoutes(hub, openLogins(hub), hosts)),
+    openSettings(hub, hosts),
     workspace,
     joined(automationRoutes(hub, { hosts, clones: () => monitored.monitors.data.checkouts, board: () => tickets.m.board })),
     joined(logging, logRoutes(hub, logging.logs), watcherRoutes(hub, logging.logs)),

@@ -21,14 +21,14 @@ import { type Result, Tone, bad, ok, warn } from '../../core/result.ts'
 import { type Link, type Links, type TicketsModel, CheckState, FetchState, STARTING_MS, agentOf, agentsOf, isLinked, linksOf, mergeLinks, missing, takeBoard, ticketOf, waitLeft } from './board.ts'
 import { ticketMoves } from './claim.ts'
 import { type ContextChip, contextChips, contextLine } from './context.ts'
-import { pickEnvironment } from '../settings/environment.ts'
 import { type Cache, readCache, readLinks } from './files.ts'
 import type { TicketIcon } from '../../clients/jira/icons.ts'
 import { browseUrl, configOf, siteUrl } from '../../clients/jira/jira.ts'
-import { agentName, moveRefused, roleSettings, roleSkill } from './roles.ts'
+import { agentName, moveRefused } from './roles.ts'
 import { type Rule, columnRules } from './rules.ts'
 import { type JiraTracker, type World, LINK_DAYS, isRepo, log, prefsOf, setupOf, writeJson } from './ticket-world.ts'
 import { type Board, type BoardChoice, type Result as TrackerResult, type Ticket, type TicketWriter, type Tracker, Why, factLines, handoffFacts, scoutText } from '../../clients/jira/tracker.ts'
+import { pickEnvironment, roleSettings, roleSkill } from '../settings/public.ts'
 
 const DAY = 24 * 3600 * 1000
 const ATLASSIAN_MCP = ['atlassian', 'plugin:atlassian:atlassian'] as const

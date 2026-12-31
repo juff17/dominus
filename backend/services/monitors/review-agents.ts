@@ -15,13 +15,12 @@ import { t } from '../../core/text.ts'
 import { type Rule, appOf, live } from '../../settings/automations.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import type { Result } from '../../core/result.ts'
-import { type EnvironmentWorld, pickEnvironment } from '../settings/environment.ts'
-import { roleSettings } from '../tickets/roles.ts'
 import { monitorsDir } from './attach.ts'
 import { remoteKey, repoKey } from '../../clients/forge/checkout.ts'
 import type { HostResult, Pr } from '../../clients/forge/prs.ts'
 import { DueAct, dueRule } from './autostart.ts'
 import { ForgeId } from '../../core/forge.ts'
+import { type EnvironmentWorld, pickEnvironment, roleSettings } from '../settings/public.ts'
 
 export const reviewAgentsFile = (): string => join(monitorsDir(), 'review-agents.json')
 
