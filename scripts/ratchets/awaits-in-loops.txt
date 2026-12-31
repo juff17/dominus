@@ -7,6 +7,8 @@ backend/agents/proposals.test.ts 1
 backend/agents/start.test.ts 3
 backend/agents/tick.test.ts 7
 backend/agents/tick.ts 1
+backend/agents/watching/shared.test.ts 1
+backend/agents/watching/shared.ts 2
 backend/agents/worktree.ts 2
 backend/bin/lib/env-cli.ts 1
 backend/bin/lib/mcp-headers.ts 3
@@ -29,11 +31,9 @@ backend/core/windows.ts 4
 backend/core/work.ts 1
 backend/daemon/automations.test.ts 4
 backend/daemon/context.ts 1
-backend/daemon/diagrams.test.ts 1
 backend/daemon/dominusd.test.ts 1
 backend/daemon/flags.ts 1
 backend/daemon/monitor-cleanup.ts 1
-backend/daemon/todos.ts 1
 backend/mcp/http.test.ts 3
 backend/mcp/logs.ts 2
 backend/mcp/server.test.ts 1
@@ -44,8 +44,6 @@ backend/services/agents.ts 2
 backend/services/carry-on.test.ts 9
 backend/services/changes.ts 5
 backend/services/close-cleanup.test.ts 1
-backend/services/dictation/session.test.ts 1
-backend/services/dictation/session.ts 3
 backend/services/flags.ts 6
 backend/services/logs/chat.ts 1
 backend/services/logs/follow-docker.ts 4
@@ -105,8 +103,10 @@ backend/services/watchers/pr-forge.ts 2
 backend/services/watchers/pr-lock.ts 1
 backend/services/watchers/pr.test.ts 2
 backend/services/watchers/pr.ts 3
-backend/services/watchers/shared.test.ts 1
-backend/services/watchers/shared.ts 2
+backend/services/workspace/diagrams/routes.test.ts 1
+backend/services/workspace/dictation/session.test.ts 1
+backend/services/workspace/dictation/session.ts 3
+backend/services/workspace/todos/routes.ts 1
 desktop/src/main/tray.test.ts 1
 desktop/src/main/windows.test.ts 1
 desktop/src/main/windows.ts 1

@@ -16,7 +16,7 @@ Agents run as the user, with no sandbox. Deny rules and the approval guard read 
 ## Privacy and permissions
 
 - `backend/services/logs/kube.ts`, `backend/services/logs/hub.ts`: kubectl runs with the user's login for any agent. Only run commands that read, and call `allowed()` first in a new entry point, because nothing below it checks the context.
-- `backend/services/dictation/`, `desktop/src/renderer/dictation/`: what someone says is private. Never write audio or words to disk, and never put them in an error message, because errors are logged and shown.
+- `backend/services/workspace/dictation/`, `desktop/src/renderer/dictation/`: what someone says is private. Never write audio or words to disk, and never put them in an error message, because errors are logged and shown.
 - `desktop/src/main/main.ts`, `desktop/src/main/permissions.ts`: Electron allows every permission request that has no handler. A feature that needs another permission allows it for the app's own page only, with a test.
 - `desktop/src/main/popaddress.ts`, `desktop/src/main/windows.ts`: a window opens only an address built from a fixed list, never a URL, a path or a hash a page sends, because any page it loads can call the main process.
 - `plugins/dominus/lib/ts/guard-searches.ts`, `plugins/dominus/lib/ts/guard-words.ts`: the guard reads a command's text, never the files it names. Only the `Read()` deny rules in `backend/agents/claude-settings.json` cover those, so never loosen them because the guard covers a path.

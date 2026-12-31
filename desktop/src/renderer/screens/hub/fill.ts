@@ -1,4 +1,4 @@
-import { type Cell, GAP_PX, ROW_PX } from '../../../../../backend/services/hub/layout.ts'
+import { type Cell, GAP_PX, ROW_PX } from '../../../../../backend/services/workspace/hub/layout.ts'
 
 const STACK_BELOW_PX = 640
 const MIN_UNIT_PX = 16

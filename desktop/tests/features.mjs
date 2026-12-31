@@ -86,7 +86,7 @@ export const FEATURES = [
   {
     id: 'hub',
     does: 'The home screen: a grid of widgets the user adds, moves and resizes, each a small live copy of another screen. A row opens its item in the side panel.',
-    code: ['desktop/src/renderer/screens/hub/', 'backend/services/hub/'],
+    code: ['desktop/src/renderer/screens/hub/', 'backend/services/workspace/hub/'],
     routes: ['/v1/hub', '/v1/snapshot'],
     tests: ['desktop/tests/tasks.test.mjs', 'desktop/tests/hubpanel.test.mjs', 'desktop/tests/hublogs.test.mjs', 'tests/e2e/hub.test.mjs'],
     tasks: [
@@ -206,7 +206,7 @@ export const FEATURES = [
   {
     id: 'todo',
     does: 'The user’s own list across repos. A todo can be handed to a new agent.',
-    code: ['desktop/src/renderer/screens/todo.tsx', 'backend/services/todos/'],
+    code: ['desktop/src/renderer/screens/todo.tsx', 'backend/services/workspace/todos/'],
     routes: ['/v1/todos', '/v1/todos/handoff'],
     tests: ['desktop/tests/app.test.mjs', 'desktop/tests/layout.test.mjs'],
     tasks: [
@@ -217,7 +217,7 @@ export const FEATURES = [
   {
     id: 'diagrams',
     does: 'The pictures agents draw with the diagram-pane plugin, by session, with zoom and the source.',
-    code: ['desktop/src/renderer/screens/diagrams.tsx', 'backend/services/diagrams.ts'],
+    code: ['desktop/src/renderer/screens/diagrams.tsx', 'backend/services/workspace/diagrams/diagrams.ts'],
     routes: ['/v1/diagrams', '/v1/agents/{agentId}/diagrams/{diagramId}/image'],
     tests: ['desktop/tests/app.test.mjs', 'tests/e2e/diagrams.test.mjs', 'desktop/tests/layout.test.mjs'],
     tasks: [

@@ -8,8 +8,8 @@ import { openEngine, openHistory } from '../proposals/kinds.ts'
 import { loadProposal, removeProposal } from './babysit.ts'
 import type { Job } from './forge.ts'
 import { blockingOf, reportChecks } from './pr-checks.ts'
-import { type Dict, filled, isDict, show } from './reply.ts'
-import { type Emit, type State, settings } from './shared.ts'
+import { type Dict, filled, isDict, show } from '../../agents/watching/reply.ts'
+import { type Emit, type State, settings } from '../../agents/watching/shared.ts'
 
 const Phase = { Ask: 'ask', Follow: 'follow', Over: 'over' } as const
 type Phase = (typeof Phase)[keyof typeof Phase]

@@ -1,6 +1,6 @@
 import { Component, type ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Widget, type WidgetKind, defaultOption, listRows } from '../../../../../backend/services/hub/layout.ts'
+import { type Widget, type WidgetKind, defaultOption, listRows } from '../../../../../backend/services/workspace/hub/layout.ts'
 import { D, ago, useApi } from '../../api.ts'
 import { Ink, Pill } from '../../parts.tsx'
 import { Tone } from '../../states.ts'

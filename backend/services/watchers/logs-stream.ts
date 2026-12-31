@@ -4,9 +4,9 @@ import { constants } from 'node:os'
 
 import { onPath } from '../../core/forge.ts'
 import { run as runProgram } from '../../core/proc.ts'
-import { Breaks, Lines } from './lines.ts'
+import { Breaks, Lines } from '../../agents/watching/lines.ts'
 import { type Filter, LOG, TIMING } from './logs-filter.ts'
-import { onExit } from './shared.ts'
+import { onExit } from '../../agents/watching/shared.ts'
 
 class NotInstalled extends Error {
   readonly code = 'ENOENT'

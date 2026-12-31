@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { CONF } from '../harness.mjs'
-import { APIS } from '../../backend/services/apis.ts'
+import { APIS } from '../../backend/daemon/apis.ts'
 import { operations } from './openapi.mjs'
 
 const routeFiles = () =>

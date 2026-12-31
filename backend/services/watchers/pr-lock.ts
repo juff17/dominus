@@ -3,8 +3,8 @@ import { basename } from 'node:path'
 import { writeAtomic } from '../../core/json.ts'
 import { logger, warnOnce } from '../../core/log.ts'
 import { ofProcess } from '../../core/procfs.ts'
-import { isDict } from './reply.ts'
-import { type Held, type Sleep, errFields, sleepS, takeLock as takePidLock } from './shared.ts'
+import { isDict } from '../../agents/watching/reply.ts'
+import { type Held, type Sleep, errFields, sleepS, takeLock as takePidLock } from '../../agents/watching/shared.ts'
 
 const LOG = logger('watch_pr')
 const ENTRIES = ['services/watchers/watch.ts', 'services/watchers/pr.ts']

@@ -7,8 +7,8 @@ import { writeAtomic } from '../../core/json.ts'
 import { LockHeld, withLockSync } from '../../core/lock.ts'
 import { errCode, errorMessage, logger, warnOnce } from '../../core/log.ts'
 import type { Forge } from './forge.ts'
-import { type Dict, ShapeError, filled, isDict, items, need, opt, show, textIn } from './reply.ts'
-import { cacheBase, errFields, isSystemError, stampSession } from './shared.ts'
+import { type Dict, ShapeError, filled, isDict, items, need, opt, show, textIn } from '../../agents/watching/reply.ts'
+import { cacheBase, errFields, isSystemError, stampSession } from '../../agents/watching/shared.ts'
 
 const LOG = logger('approval')
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ageS, chooseFollowed, kubeStatus, parseTable, readPods, readWorkload, selectorOf, shortPod, splitPrefix } from './kube.ts'
-import { parsePlace } from './place.ts'
+import { parsePlace } from '../../core/log-place.ts'
 import type { Unit } from './types.ts'
 
 const PODS = `NAME                               READY   STATUS              RESTARTS        AGE     POD-TEMPLATE-HASH   CONTROLLER-REVISION-HASH

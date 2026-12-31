@@ -1,8 +1,8 @@
 import { errorMessage } from '../../core/log.ts'
 import { type Clock, type Out, CLOCK, DOCKER_RETRY, type Filter, LOG, RECONNECT_FIRST, RECONNECT_MOST, TIMING, parseSince, stamp, stampMs } from './logs-filter.ts'
 import { type Run, run, stream } from './logs-stream.ts'
-import { cut, show } from './reply.ts'
-import { type Sleep, errFields, sleepS } from './shared.ts'
+import { cut, show } from '../../agents/watching/reply.ts'
+import { type Sleep, errFields, sleepS } from '../../agents/watching/shared.ts'
 
 export class DockerError extends Error {
   constructor(message: string) {

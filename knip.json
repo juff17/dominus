@@ -7,7 +7,7 @@
         "backend/mcp/server.ts",
         "backend/release/cli.ts",
         "backend/services/watchers/{logs,watch}.ts",
-        "backend/services/dictation/engine.ts",
+        "backend/services/workspace/dictation/engine.ts",
         "backend/bin/lib/todo-cli.ts",
         "backend/bin/lib/env-cli.ts",
         "backend/bin/lib/{logs-context,logs-gate,logs-wait,mcp-headers,session-hook}.ts",

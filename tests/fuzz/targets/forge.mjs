@@ -65,7 +65,7 @@ export async function open() {
   const { PrGitHub, PrGitLab } = await import('../../../backend/services/watchers/pr-forge.ts')
   const { report } = await import('../../../backend/services/watchers/pr.ts')
   const { duration, progress, stages } = await import('../../../backend/services/watchers/forge.ts')
-  const { emitter, isRetryable } = await import('../../../backend/services/watchers/shared.ts')
+  const { emitter, isRetryable } = await import('../../../backend/agents/watching/shared.ts')
   const { parsePipelineUrl, parsePrUrl, parseRemote } = await import('../../../backend/core/forge.ts')
   const { parseNameStatus, parseNumstat } = await import('../../../backend/services/diff.ts')
   const { excerpt, keptLine } = await import('../../../backend/services/proposals/review.ts')

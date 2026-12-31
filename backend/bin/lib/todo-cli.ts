@@ -14,8 +14,8 @@ import type { RunResult } from '../../core/proc.ts'
 import { tmuxSyncOf } from '../../core/tmux.ts'
 import { fitEffort } from '../../settings/models.ts'
 import { load as loadSettings } from '../../settings/settings.ts'
-import * as todo from '../../services/todos/store.ts'
-import { CATEGORIES, type CategoryName, DEFAULT_CATEGORY, ItemBy, TYPES, type TypeName, category, taskType } from '../../services/todos/words.ts'
+import * as todo from '../../services/workspace/todos/store.ts'
+import { CATEGORIES, type CategoryName, DEFAULT_CATEGORY, ItemBy, TYPES, type TypeName, category, taskType } from '../../services/workspace/todos/words.ts'
 
 const log = logger('todo')
 

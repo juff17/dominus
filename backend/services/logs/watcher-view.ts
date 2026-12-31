@@ -1,5 +1,5 @@
 import { type Agent, AgentState } from '../../agents/classify.ts'
-import { parsePlace, sayPath } from './place.ts'
+import { parsePlace, sayPath } from '../../core/log-place.ts'
 import { type Report, ReportKind } from './reports.ts'
 import { type Watcher, WatcherState } from './watchers.ts'
 

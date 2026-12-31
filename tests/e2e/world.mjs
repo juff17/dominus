@@ -568,7 +568,7 @@ export async function world({ pushesTo = '' } = {}) {
       throw new Error(`timed out waiting for ${what}`)
     },
     addTodos: async (...added) => {
-      const { update } = await import('../../backend/services/todos/store.ts')
+      const { update } = await import('../../backend/services/workspace/todos/store.ts')
       return update(items => ({ items: [...items, ...added] }), box.env.TODO_FILE)
     },
     sock,

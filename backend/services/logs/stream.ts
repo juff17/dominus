@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { Level, type LogLine, LogLineKind, isContinuation, isError, isExceptionLine, levelOf, parseFields } from '../../core/logline.ts'
-import { type Place, SourceId, textOf } from './place.ts'
+import { type Place, SourceId, textOf } from '../../core/log-place.ts'
 import { followDocker } from './follow-docker.ts'
 import { followKube } from './follow-kube.ts'
 import { Cursor, readStamp } from './stamp.ts'

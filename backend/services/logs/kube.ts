@@ -3,7 +3,7 @@ import { own } from '../../core/own.ts'
 import { onPath } from '../../core/forge.ts'
 import { isRecord, num, rec, records, str } from '../../core/json.ts'
 import { warnOnce } from '../../core/log.ts'
-import { Kind, type Place, kindSegment, nameOf, placeText, splitKind } from './place.ts'
+import { Kind, type Place, kindSegment, nameOf, placeText, splitKind } from '../../core/log-place.ts'
 import { type ClusterEvent, type Rollout, RolloutState, type Status, Tone, type Unit } from './types.ts'
 import { LogProblem, type LogWorld, lastLine } from './world.ts'
 

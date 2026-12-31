@@ -1,4 +1,4 @@
-import { defaultOption, defaultSpan } from '../../../../../backend/services/hub/layout.ts'
+import { defaultOption, defaultSpan } from '../../../../../backend/services/workspace/hub/layout.ts'
 import type { Chrome } from './frame.tsx'
 
 export const PeekKind = { Approval: 'approval', Note: 'note', Agent: 'agent', Ticket: 'ticket', Monitor: 'monitor', Watcher: 'watcher', NewMonitor: 'new-monitor', NewWatcher: 'new-watcher', NewTicket: 'new-ticket' } as const

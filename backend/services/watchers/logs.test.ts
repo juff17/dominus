@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, test } from 'node:test'
 
-import { Usage } from './args.ts'
+import { Usage } from '../../agents/watching/args.ts'
 import { FIXTURES } from './fixtures/box.ts'
 import { type DockerDeps, type DockerState, DockerError, dockerState, watchContainer, watchContainerOrSay } from './logs-docker.ts'
 import { FLOOD_WINDOW, Filter, type FilterArgs, type Limits, TIMING, lineOut, parseSince, stamp, stampMs } from './logs-filter.ts'
@@ -14,9 +14,9 @@ import { type Pod, kubectl, podKey, podStates, renewedContainers, reportPodChang
 import { run, startStream } from './logs-stream.ts'
 import { parseLogs } from './logs.ts'
 import { normalize } from '../../core/logline.ts'
-import { ShapeError } from './reply.ts'
-import { Exit } from './shared.ts'
-import { Lines } from './lines.ts'
+import { ShapeError } from '../../agents/watching/reply.ts'
+import { Exit } from '../../agents/watching/shared.ts'
+import { Lines } from '../../agents/watching/lines.ts'
 
 process.env.AGENT_HUB_SETTINGS = join(tmpdir(), 'dominus-no-such-dir', 'settings.json')
 

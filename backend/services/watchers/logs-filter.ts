@@ -1,8 +1,8 @@
 import { Level, logger } from '../../core/log.ts'
 import { isBenign, isContinuation, isError, isExceptionLine, normalize } from '../../core/logline.ts'
-import { Hit } from './lines.ts'
-import { cut, length } from './reply.ts'
-import { type Write, settings } from './shared.ts'
+import { Hit } from '../../agents/watching/lines.ts'
+import { cut, length } from '../../agents/watching/reply.ts'
+import { type Write, settings } from '../../agents/watching/shared.ts'
 
 export const LOG = logger('watch_logs')
 export const COMMAND = 'dominus-watch-logs'

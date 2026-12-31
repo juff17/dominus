@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { COLS, type Cell, GAP_PX, Grid, START, cellsOf } from '../../../../../backend/services/hub/layout.ts'
+import { COLS, type Cell, GAP_PX, Grid, START, cellsOf } from '../../../../../backend/services/workspace/hub/layout.ts'
 import { bottomOf, fill, isStacked, rowsIn, unitPx } from './fill.ts'
 
 const area = (cells: readonly Cell[]) => cells.reduce((n, c) => n + c.w * c.h, 0)

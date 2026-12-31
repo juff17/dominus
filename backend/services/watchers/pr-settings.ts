@@ -1,5 +1,5 @@
 import { ForgeApp, Gate, REST, type Rule, find, live, personOf } from '../../settings/automations.ts'
-import { settings } from './shared.ts'
+import { settings } from '../../agents/watching/shared.ts'
 
 const PUSHED: Record<string, string> = {
   ask: 'its push waits for approval',

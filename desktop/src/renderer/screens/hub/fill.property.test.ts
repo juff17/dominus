@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 
-import { COLS, cellsOf, check, placeAll } from '../../../../../backend/services/hub/layout.ts'
+import { COLS, cellsOf, check, placeAll } from '../../../../../backend/services/workspace/hub/layout.ts'
 import { editedLayout, grid } from '../../../../../tests/hub-layouts.ts'
 import { fc, holds } from '../../../../../tests/property.ts'
 import { bottomOf, fill } from './fill.ts'

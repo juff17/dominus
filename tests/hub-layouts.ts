@@ -1,4 +1,4 @@
-import { Arrow, Grid, type Layout, MAX_WIDGETS, START, WIDGETS, type WidgetType, addWidget, editLayout, normalize, nudge, removeWidget } from '../backend/services/hub/layout.ts'
+import { Arrow, Grid, type Layout, MAX_WIDGETS, START, WIDGETS, type WidgetType, addWidget, editLayout, normalize, nudge, removeWidget } from '../backend/services/workspace/hub/layout.ts'
 import { fc } from './property.ts'
 
 const TYPES = Object.keys(WIDGETS) as WidgetType[]

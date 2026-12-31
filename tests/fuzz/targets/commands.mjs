@@ -28,7 +28,7 @@ export async function open(root) {
   const { main: watch } = await import('../../../backend/services/watchers/watch.ts')
   const { parseLogs } = await import('../../../backend/services/watchers/logs.ts')
   const { parseSince } = await import('../../../backend/services/watchers/logs-filter.ts')
-  const { Usage } = await import('../../../backend/services/watchers/args.ts')
+  const { Usage } = await import('../../../backend/agents/watching/args.ts')
   const { main: dominus } = await import('../../../backend/release/cli.ts')
   const run = join(root, 'run', 'agent-hub')
   const notes = { todo: 0, env: 0, watch: 0, logs: 0, dominus: 0, scripts: 0 }

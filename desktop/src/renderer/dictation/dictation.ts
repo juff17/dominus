@@ -1,6 +1,6 @@
 import type { RefObject } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import type { Heard } from '../../../../backend/services/dictation/session.ts'
+import type { Heard } from '../../../../backend/services/workspace/dictation/session.ts'
 import { D, type Reply, call, messageOf, useSetting } from '../api.ts'
 import { type Mic, openMic } from './mic.ts'
 import { type Spot, caretAfter, movedSpot, writeAt } from './spot.ts'

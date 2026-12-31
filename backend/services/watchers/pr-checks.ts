@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { type Job, UNFINISHED, duration, progress, stages } from './forge.ts'
-import { filled, show } from './reply.ts'
-import { type Emit, type State, once } from './shared.ts'
+import { filled, show } from '../../agents/watching/reply.ts'
+import { type Emit, type State, once } from '../../agents/watching/shared.ts'
 
 const Result = { Passed: 'passed', Failed: 'failed', Canceled: 'canceled' } as const
 type Result = (typeof Result)[keyof typeof Result]

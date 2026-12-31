@@ -1,5 +1,5 @@
 import { LEVELS, type Level, type LogLine, type Query, QueryError, parseQuery } from '../core/logline.ts'
-import { type Place, PlaceError, envOf, parsePlace, placeText } from '../services/logs/place.ts'
+import { type Place, PlaceError, envOf, parsePlace, placeText } from '../core/log-place.ts'
 import { readWhen } from '../services/logs/say.ts'
 import { type Found, type SearchAsk, groupLines } from '../services/logs/search.ts'
 import { LogProblem } from '../services/logs/world.ts'

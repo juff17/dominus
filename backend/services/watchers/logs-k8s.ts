@@ -2,8 +2,8 @@ import { onPath } from '../../core/forge.ts'
 import { type Clock, type Out, CLOCK, type Filter, LOG, RECONNECT_FIRST, RECONNECT_MOST, REPLAY_KEEP, TIMING, parseSince, stamp } from './logs-filter.ts'
 import { type K8sArgs, type Pod, type Pods, kubectl, podKey, podOf, podStates, renewedContainers, reportPodChanges, resolveSelector } from './logs-pods.ts'
 import { type Run, type Streaming, run, startStream } from './logs-stream.ts'
-import { show } from './reply.ts'
-import { type Sleep, Exit, sleepS } from './shared.ts'
+import { show } from '../../agents/watching/reply.ts'
+import { type Sleep, Exit, sleepS } from '../../agents/watching/shared.ts'
 
 export class Replays {
   readonly keep: number

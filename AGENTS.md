@@ -24,7 +24,7 @@ Pre-commit runs the check and every unit and hub test. CI runs everything. Don't
 
 - `backend/` is layered, lowest first: core, settings, agents, services, then bin, daemon, mcp and release.
 - `desktop/src/main` is Electron, `desktop/src/renderer` is the app, and `docs/api/openapi.yaml` is the contract of the API between it and dominusd.
-- An endpoint is described once, with Zod, in the `api.ts` beside its service, as `backend/services/todos/api.ts` does. Its checks, its spec, the app's types and the agents' tool inputs come from there. Most endpoints aren't moved yet: write a new one this way, and leave the rest until their module moves.
+- An endpoint is described once, with Zod, in the `api.ts` beside its service, as `backend/services/workspace/todos/api.ts` does. Its checks, its spec, the app's types and the agents' tool inputs come from there. Most endpoints aren't moved yet: write a new one this way, and leave the rest until their module moves.
 - Every word a user reads is in `backend/core/text.json`, or in the component that shows it.
 - Colors, sizes and corners are in `theme/app.json`, buttons in `desktop/src/renderer/button.tsx`, icons in `icons.tsx`, other shared parts in `parts.tsx`, and styles in `styles/`. `docs/design.md` says how they fit together.
 - Hooks to use in place of `useEffect` are in `desktop/src/renderer/effects.ts`.

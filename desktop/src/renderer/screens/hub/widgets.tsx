@@ -1,5 +1,5 @@
 import type { ComponentChildren, FunctionComponent } from 'preact'
-import { BoardIdle, MonitorsShow, PipelinesShow, PrsShow, SessionsShow, TerminalSession, TicketsShow, type WidgetType } from '../../../../../backend/services/hub/layout.ts'
+import { BoardIdle, MonitorsShow, PipelinesShow, PrsShow, SessionsShow, TerminalSession, TicketsShow, type WidgetType } from '../../../../../backend/services/workspace/hub/layout.ts'
 import { type Agent, type Note, type ProposalSummary, RunGroup, Screen, State, enc, go, openAgent, useLive, useOnce } from '../../api.ts'
 import { type Got, actOn, urlOf } from '../../endpoints.ts'
 import { plainText } from '../../markdown.ts'

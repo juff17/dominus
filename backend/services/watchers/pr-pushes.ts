@@ -2,7 +2,7 @@ import type { Logger } from '../../core/log.ts'
 import { handoffEvents } from '../../core/prompts/monitor.ts'
 import { handoffsFile, readHandoffs } from '../monitors/handoff.ts'
 import { supersede } from './babysit.ts'
-import { type Emit, type State, errFields, isSystemError } from './shared.ts'
+import { type Emit, type State, errFields, isSystemError } from '../../agents/watching/shared.ts'
 
 export function supersedeOlder(key: string, head: string, emit: Emit, log: Logger): void {
   let gone: string[] = []

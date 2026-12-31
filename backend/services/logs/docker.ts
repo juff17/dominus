@@ -1,7 +1,7 @@
 import { count } from '../../core/coerce.ts'
 import { own } from '../../core/own.ts'
 import { onPath } from '../../core/forge.ts'
-import { type Place, LOOSE, PlaceError, placeText, sayPath } from './place.ts'
+import { type Place, LOOSE, PlaceError, placeText, sayPath } from '../../core/log-place.ts'
 import { type Origin, type Status, Tone, type Unit } from './types.ts'
 import { LogProblem, type LogWorld, lastLine } from './world.ts'
 

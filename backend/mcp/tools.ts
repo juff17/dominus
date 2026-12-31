@@ -10,8 +10,8 @@ import { type Args, type Op, PIPELINE_URL, PR_URL, type Schema, type Tool, type 
 import { OPEN_IMAGES, POSTED_FILES, POSTED_IMAGES, PR_BODY, PUSH_BODY, PUSH_IMAGES } from './posted.ts'
 import { GET_PROPOSAL, waitFor } from './wait.ts'
 import { jsonSchema } from '../server/endpoint.ts'
-import type { Note } from '../services/notes.ts'
-import { NewTodo } from '../services/todos/api.ts'
+import type { Note } from '../services/workspace/notes.ts'
+import { NewTodo } from '../services/workspace/todos/api.ts'
 import { LinkError, MarkerError, changeMarkers, fullLink, shortLink, timeRange } from './logs.ts'
 
 
