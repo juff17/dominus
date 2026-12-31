@@ -125,6 +125,7 @@ test('realpath climbs out of a folder that is missing and follows the links it m
   assert.equal(realpath(`${dir}/gone/a/../../link/x`), join(dir, 'real', 'x'))
   assert.equal(realpath(`${dir}/gone/../link`), join(dir, 'real'))
   assert.equal(realpath(`${dir}/gone/link/../b`), join(dir, 'gone', 'b'))
+  assert.equal(realpath(`${dir}/gone/x/../a\0b`), `${dir}/gone/a\0b`)
 })
 
 test('a very long path that does not exist is resolved at once', () => {

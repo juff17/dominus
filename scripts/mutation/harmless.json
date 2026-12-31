@@ -536,12 +536,6 @@
     "why": "The loop also ends when no name is left."
   },
   {
-    "file": "plugins/dominus/lib/ts/pypath.ts",
-    "was": "if (path.length < missing.length) missing = ''",
-    "now": "if (path.length <= missing.length) missing = ''",
-    "why": "At the same length the path is the missing folder itself. Nothing is in it, so looking there again finds the same."
-  },
-  {
     "file": "plugins/dominus/lib/ts/ticket-guard.ts",
     "was": "if (lines.at(-1) === '') lines.pop()",
     "now": "if (lines.at(-1) === '') ;",
