@@ -1,0 +1,7 @@
+id: no-loose-interval
+valid:
+  - "const jobs = [{ name: 'read prs', everyMs: 5000, run: poll }]"
+  - "setTimeout(done, 50)"
+invalid:
+  - "setInterval(() => poll(), 5000).unref()"
+  - "const timer = globalThis.setInterval(poll, 5000)"

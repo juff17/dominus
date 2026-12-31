@@ -1,0 +1,16 @@
+id: no-loose-interval
+language: Tsx
+severity: error
+message: Make this a job, and return it in the jobs of its module. The runner in backend/core/jobs.ts starts it, never runs it twice at once, and waits for it when dominusd stops.
+note: A timer started on its own goes on after a stop, and hides that it failed. Only a stream's heartbeat, which ends with its stream, may keep its own.
+files:
+  - backend/**
+ignores:
+  - "**/*.test.*"
+  - backend/core/jobs.ts
+  - backend/server/http.ts
+  - backend/mcp/http.ts
+rule:
+  any:
+    - pattern: setInterval($$$)
+    - pattern: $O.setInterval($$$)

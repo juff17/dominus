@@ -84,6 +84,8 @@ test('nothing a hook or a command runs loads Zod, because each one starts Node a
     for (const target of imports(file)) walk(target, file)
   }
   for (const f of modules.filter(f => f.startsWith('bin/') || f === 'release/cli.ts')) walk(f, '')
+  for (const f of readdirSync(join(CONF, 'bin'), { withFileTypes: true }).filter(e => e.isFile()))
+    for (const m of readFileSync(join(CONF, 'bin', f.name), 'utf8').matchAll(/\$DOMINUS_BACKEND\/(services\/[^"]+\.ts)/g)) walk(m[1], `bin/${f.name}`)
   for (const f of readdirSync(join(REPO, 'plugins/dominus'), { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts')))
     for (const m of readFileSync(join(REPO, 'plugins/dominus', f), 'utf8').matchAll(/from '(?:\.\.\/)+backend\/([^']+)'/g)) walk(m[1], f)
   const bad = [...seen].filter(([f]) => /['"]zod(?:\/[^'"]*)?['"]/.test(readFileSync(join(CONF, f), 'utf8'))).map(([f, from]) => `${f}, imported by ${from}`)
