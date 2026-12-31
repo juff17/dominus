@@ -189,6 +189,31 @@ test('chat: a note from Changes is refused, not added to unsent text in the term
   await t.page.getByText(/^Couldn’t type into login-bug’s terminal: There is unsent text/).waitFor()
 })
 
+test('chat: opening one shows nothing until its messages are here, and says it is reading only after a second', async () => {
+  chatIn(t.w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: [reply('The newest line.')] })
+  await t.nav('board')
+  const release = await t.holdReplies('/v1/agents/s-work/chat')
+  await open('s-work')
+  await release.isHeld()
+  const flow = chat().getByRole('log', { name: 'Chat' })
+  const atFirst = () =>
+    flow.locator('.chat-column > *').evaluateAll(all =>
+      all.map(el => {
+        el.style.animation = 'none'
+        void el.offsetWidth
+        el.style.animation = ''
+        return getComputedStyle(el).visibility
+      }),
+    )
+  assert.deepEqual(await atFirst(), ['hidden', 'hidden'], 'neither the reading line nor the Working line shows at once')
+  await flow.getByText('Reading the chat…').waitFor()
+  await flow.getByRole('status').filter({ hasText: 'Working' }).waitFor()
+  await release()
+  await flow.getByText('The newest line.').waitFor()
+  assert.equal(await flow.getByText('Reading the chat…').count(), 0)
+  assert.deepEqual(await atFirst(), ['visible', 'visible'], 'the Working line stays once the messages are here')
+})
+
 test('chat: scrolling up reads the older messages by itself, and holds your place', async () => {
   const lines = Array.from({ length: 200 }, (_, i) => reply(`Line ${i} of the talk.`))
   chatIn(t.w, { id: 's-work', job: 'job-work', folder: 'web', entries: lines })
