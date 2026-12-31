@@ -13,7 +13,7 @@ type Props<T extends { id: string }> = {
   name: string
   look?: Look
   rows: readonly T[]
-  count?: number | string
+  count?: number
   total?: number
   older?: ComponentChildren
   foot?: ComponentChildren

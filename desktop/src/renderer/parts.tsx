@@ -68,7 +68,7 @@ export const Chip = ({ color, title, children }: { color: string | undefined; ti
   </Ink>
 )
 
-type TabItem<T extends string> = { id: T; name: string; count?: number | string; tone?: Tone; title?: string; isOff?: boolean }
+type TabItem<T extends string> = { id: T; name: string; count?: number; tone?: Tone; title?: string; isOff?: boolean }
 type TabsProps<T extends string> = { label: string; at: T; tabs: readonly TabItem<T>[]; onPick: (id: T) => void; onClose?: (id: T) => void; class?: string }
 const TabName = ({ name }: { name: string }) => {
   const [, word, number] = /^(.+) (\d+)$/.exec(name) ?? [name, name]
@@ -113,7 +113,7 @@ export function Tabs<T extends string>({ label, at, tabs, onPick, onClose, class
   }
   const tab = (t: TabItem<T>) => (
     <button type="button" key={t.id} role="tab" class="tab" aria-selected={t.id === at} tabIndex={t.id === entry ? 0 : -1} data-tab={t.id} disabled={t.isOff} title={t.title ?? (onClose && t.name)} onClick={() => onPick(t.id)}>
-      {onClose ? <TabName name={t.name} /> : t.name} {t.count !== undefined && t.count !== '' && <Pill tone={t.tone}>{t.count}</Pill>}
+      {onClose ? <TabName name={t.name} /> : t.name} {t.count !== undefined && <Pill tone={t.tone}>{t.count}</Pill>}
     </button>
   )
   return (

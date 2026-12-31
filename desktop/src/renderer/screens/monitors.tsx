@@ -36,7 +36,11 @@ export function Monitors() {
   const { snapshot } = useLive()
   const live = runningOf(running.data?.monitors ?? [])
   const gates = pipes.data?.waiting ?? 0
-  const count = (id: string) => (id === 'running' ? String(running.data ? live.length : '') : id === 'prs' ? String(prs.data?.prs.filter(p => p.mine).length ?? '') : id === 'pipelines' ? (gates ? String(gates) : String(pipes.data?.pipelines.filter(p => !p.isAged).length ?? '')) : '')
+  const counts = {
+    running: running.data ? live.length : undefined,
+    prs: prs.data?.prs.filter(p => p.mine).length,
+    pipelines: gates || pipes.data?.pipelines.filter(p => !p.isAged).length,
+  }
   const toApprove = snapshot?.proposals.length ?? 0
   const fetched = Math.max(0, ...(prs.data?.hosts ?? []).map(h => h.at), ...(pipes.data?.hosts ?? []).map(h => h.at))
   const isRefreshing = prs.data?.isRefreshing || pipes.data?.isRefreshing
@@ -52,7 +56,7 @@ export function Monitors() {
         </span>
         <PopPageButton page="monitors" />
       </PageTools>
-      <Tabs label="Monitor views" at={tab} tabs={TABS.map(([id, name]) => ({ id, name, count: count(id), tone: id === 'pipelines' && gates ? Tone.Warn : undefined }))} onPick={id => go({ screen: Screen.Monitors, tab: id })} />
+      <Tabs label="Monitor views" at={tab} tabs={TABS.map(([id, name]) => ({ id, name, count: counts[id], tone: id === 'pipelines' && gates ? Tone.Warn : undefined }))} onPick={id => go({ screen: Screen.Monitors, tab: id })} />
       {tab === 'running' && (running.data ? <RunningView list={running.data.monitors} sel={route.id} /> : running.error ? <ReadError what="the monitors" why={running.error} /> : <Empty>Reading the monitors…</Empty>)}
       {tab === 'prs' && <PrsView data={prs.data} error={prs.error} confirmed={prs.confirmed} pipes={pipes.data?.pipelines ?? []} />}
       {tab === 'pipelines' && <PipelinesTab data={pipes.data} error={pipes.error} sel={route.id} titleOf={url => prs.data?.prs.find(p => p.url === url)?.title ?? ''} />}
