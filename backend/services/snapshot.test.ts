@@ -16,7 +16,7 @@ process.env.XDG_STATE_HOME = TMP
 process.env.AGENT_HUB_SETTINGS = join(TMP, 'settings.json')
 const { buildSnapshot, staleness } = await import('./snapshot.ts')
 const { summary } = await import('./approvals/summary.ts')
-const { NO_LINKS } = await import('./session-links.ts')
+const { NO_LINKS } = await import('./agents/session-links.ts')
 const { onApprovals } = await import('../agents/proposals.ts')
 
 const NONE: SnapshotLinks = { prsOf: () => [], listedPrsOf: () => [], ticketsOf: () => ({}), openersOf: () => [], prOf: () => null, linksOf: () => NO_LINKS, closesOf: () => null }

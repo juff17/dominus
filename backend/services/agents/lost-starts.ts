@@ -1,9 +1,9 @@
-import type { HeldStart, Holds } from '../agents/holds.ts'
-import { rec, records, str } from '../core/json.ts'
-import { type Logger, errorMessage } from '../core/log.ts'
-import { tilde } from '../core/paths.ts'
-import { readStateFile, writeStateFile } from '../core/state-file.ts'
-import { t } from '../core/text.ts'
+import type { HeldStart, Holds } from '../../agents/holds.ts'
+import { rec, records, str } from '../../core/json.ts'
+import { type Logger, errorMessage } from '../../core/log.ts'
+import { tilde } from '../../core/paths.ts'
+import { readStateFile, writeStateFile } from '../../core/state-file.ts'
+import { t } from '../../core/text.ts'
 
 const HELD_AGAIN_MS = 3 * 60_000
 

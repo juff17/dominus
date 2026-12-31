@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 
-import { bin } from '../core/paths.ts'
-import type { TimedProc } from '../core/procfs.ts'
+import { bin } from '../../core/paths.ts'
+import type { TimedProc } from '../../core/procfs.ts'
 import { Group, groupsOf, ticksSince, usageRecorder } from './usage.ts'
 
 type Roots = Parameters<typeof groupsOf>[1]

@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import type { Past } from '../agents/history.ts'
-import type { BgChild } from '../agents/launch.ts'
-import { starter } from '../agents/start.ts'
-import { run } from '../core/proc.ts'
+import type { Past } from '../../agents/history.ts'
+import type { BgChild } from '../../agents/launch.ts'
+import { starter } from '../../agents/start.ts'
+import { run } from '../../core/proc.ts'
 import { reopen, reopenRefusal, reopenSpec } from './history.ts'
 
 const log = { info: () => {}, warn: () => {}, error: () => {} }

@@ -3,13 +3,13 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
-import type { Agent } from '../agents/classify.ts'
-import type { Past } from '../agents/history.ts'
-import type { AgentdState } from '../agents/tick.ts'
-import type { HostResult } from '../clients/forge/prs.ts'
-import type { OpenSessionLinks } from './session-links.ts'
-import { APP_PROJECT, pullUrl } from '../../tests/fixtures/names.ts'
-import type { LinkedPr, Opened } from '../clients/forge/opened.ts'
+import type { Agent } from '../../agents/classify.ts'
+import type { Past } from '../../agents/history.ts'
+import type { AgentdState } from '../../agents/tick.ts'
+import type { HostResult } from '../../clients/forge/prs.ts'
+import type { OpenSessionLinks } from './open-session-links.ts'
+import { APP_PROJECT, pullUrl } from '../../../tests/fixtures/names.ts'
+import type { LinkedPr, Opened } from '../../clients/forge/opened.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'session-links-daemon-'))
 after(() => rmSync(root, { recursive: true, force: true }))
@@ -17,9 +17,9 @@ process.env.XDG_RUNTIME_DIR = root
 process.env.XDG_STATE_HOME = root
 process.env.AGENT_HUB_SETTINGS = join(root, 'settings.json')
 process.env.AGENT_HUB_LOG_DIR ??= root
-const { agentPrs } = await import('../services/monitors/agent-work.ts')
-const { buildSnapshot } = await import('../services/snapshot.ts')
-const { openSessionLinks } = await import('./session-links.ts')
+const { agentPrs } = await import('../monitors/agent-work.ts')
+const { buildSnapshot } = await import('../snapshot.ts')
+const { openSessionLinks } = await import('./open-session-links.ts')
 
 const url = (n: number) => pullUrl(n, APP_PROJECT)
 const agent = (id: string, o: Partial<Agent> = {}) => ({ id, kind: 'bg', title: id, jobId: `job-${id}`, cwd: root, branch: '', repo: '', prompt: '', monitors: [], state: 'idle', since: 1, ...o }) as unknown as Agent

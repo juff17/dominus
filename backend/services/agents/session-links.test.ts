@@ -3,11 +3,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
-import type { Agent } from '../agents/classify.ts'
-import type { HostResult } from '../clients/forge/prs.ts'
+import type { Agent } from '../../agents/classify.ts'
+import type { HostResult } from '../../clients/forge/prs.ts'
 import { ASK_AGAIN_MS, MOST_MONITORS, MOST_SESSIONS, NO_LINKS, type SessionLinks, keptPr, linksIn, mergedLinks, pastMonitors, sessionLinkStore, withApproved } from './session-links.ts'
-import type { Snapshot } from './snapshot.ts'
-import { APP_PROJECT, pullUrl } from '../../tests/fixtures/names.ts'
+import type { Snapshot } from '../snapshot.ts'
+import { APP_PROJECT, pullUrl } from '../../../tests/fixtures/names.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'session-links-'))
 after(() => rmSync(root, { recursive: true, force: true }))

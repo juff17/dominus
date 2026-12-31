@@ -38,6 +38,8 @@ backend/mcp/logs.ts 2
 backend/mcp/server.test.ts 1
 backend/mcp/tools.ts 3
 backend/release/cli.ts 1
+backend/services/agents/carry-on.test.ts 9
+backend/services/agents/close-cleanup.test.ts 1
 backend/services/approvals/attachments.test.ts 1
 backend/services/approvals/attachments.ts 2
 backend/services/approvals/babysit.test.ts 2
@@ -61,8 +63,6 @@ backend/services/approvals/ui-shots.test.ts 1
 backend/services/automations/people.test.ts 2
 backend/services/automations/people.ts 1
 backend/services/automations/routes.test.ts 4
-backend/services/carry-on.test.ts 9
-backend/services/close-cleanup.test.ts 1
 backend/services/logs/chat.ts 1
 backend/services/logs/follow-docker.ts 4
 backend/services/logs/follow-kube.ts 7

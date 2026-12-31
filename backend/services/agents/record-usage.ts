@@ -1,12 +1,12 @@
 import { dirname, join } from 'node:path'
 
-import { CONF, JOBS_SOCKET, STATE, TABS_SOCKET, realOf } from '../core/paths.ts'
-import { memoryOf } from '../core/proc-usage.ts'
-import { timedProcesses } from '../core/procfs.ts'
-import { usageRecorder } from '../services/usage.ts'
-import type { Context } from '../server/context.ts'
-import type { Job } from '../core/jobs.ts'
-import type { Module } from '../server/module.ts'
+import { CONF, JOBS_SOCKET, STATE, TABS_SOCKET, realOf } from '../../core/paths.ts'
+import { memoryOf } from '../../core/proc-usage.ts'
+import { timedProcesses } from '../../core/procfs.ts'
+import { usageRecorder } from './usage.ts'
+import type { Context } from '../../server/context.ts'
+import type { Job } from '../../core/jobs.ts'
+import type { Module } from '../../server/module.ts'
 
 const EVERY_MS = 5 * 60_000
 const FIRST_MS = 10_000

@@ -1,10 +1,10 @@
 import { spawn as nodeSpawn } from 'node:child_process'
 
-import type { Agent } from '../agents/classify.ts'
-import { errorMessage, logger } from '../core/log.ts'
-import { t } from '../core/text.ts'
-import { load } from '../settings/settings.ts'
-import { type Terminal, terminalOf } from '../settings/terminal.ts'
+import type { Agent } from '../../agents/classify.ts'
+import { errorMessage, logger } from '../../core/log.ts'
+import { t } from '../../core/text.ts'
+import { load } from '../../settings/settings.ts'
+import { type Terminal, terminalOf } from '../../settings/terminal.ts'
 
 const log = logger('tray')
 

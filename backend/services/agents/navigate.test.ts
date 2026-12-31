@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 
-import type { Terminal } from '../settings/terminal.ts'
+import type { Terminal } from '../../settings/terminal.ts'
 
 const TMP = mkdtempSync(join(tmpdir(), 'navigate-test-'))
 after(() => rmSync(TMP, { recursive: true, force: true }))

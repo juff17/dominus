@@ -1,11 +1,11 @@
-import type { Past } from '../agents/history.ts'
-import { ROLES } from '../agents/launch.ts'
-import { sameUrl } from '../core/pr-label.ts'
-import type { AgentPr } from '../clients/forge/agent-prs.ts'
+import type { Past } from '../../agents/history.ts'
+import { ROLES } from '../../agents/launch.ts'
+import { sameUrl } from '../../core/pr-label.ts'
+import type { AgentPr } from '../../clients/forge/agent-prs.ts'
 import { type KeptMonitor, type SessionLinks, mergedLinks, pastMonitors, withApproved } from './session-links.ts'
-import type { LinkedPr } from '../clients/forge/opened.ts'
-import type { Links } from './tickets/public.ts'
-import { FamilyState, type KeptPr, Part } from './monitors/public.ts'
+import type { LinkedPr } from '../../clients/forge/opened.ts'
+import type { Links } from '../tickets/public.ts'
+import { FamilyState, type KeptPr, Part } from '../monitors/public.ts'
 
 type PastPr = AgentPr & { state: FamilyState }
 export type PastLinks = { prs: PastPr[]; tickets: { key: string; url: string | null }[]; monitors: KeptMonitor[] }

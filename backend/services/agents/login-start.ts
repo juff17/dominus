@@ -1,9 +1,9 @@
 import { existsSync, realpathSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { writeAtomic } from '../core/json.ts'
-import { type Logger, errCode } from '../core/log.ts'
-import { bin, installRoot } from '../core/paths.ts'
+import { writeAtomic } from '../../core/json.ts'
+import { type Logger, errCode } from '../../core/log.ts'
+import { bin, installRoot } from '../../core/paths.ts'
 
 export const loginEntry = (env: NodeJS.ProcessEnv = process.env): string => join(env.XDG_CONFIG_HOME || join(env.HOME || homedir(), '.config'), 'autostart', 'dominusd.desktop')
 const installedDominusd = (env: NodeJS.ProcessEnv = process.env): string => join(installRoot(env), 'backend', 'bin', 'dominusd')

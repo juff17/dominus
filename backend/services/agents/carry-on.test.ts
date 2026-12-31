@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 
-import type { Agent } from '../agents/classify.ts'
-import type { Job } from '../agents/stopped.ts'
-import type { Logger } from '../core/log.ts'
+import type { Agent } from '../../agents/classify.ts'
+import type { Job } from '../../agents/stopped.ts'
+import type { Logger } from '../../core/log.ts'
 import { type CarryOnWorld, DEAD_MS, FRESH_MS, RESTED_MS, SETTLE_MS, WAITS_MS, carryOn } from './carry-on.ts'
-import { Nudged } from '../agents/nudge.ts'
+import { Nudged } from '../../agents/nudge.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'carry-on-'))
 after(() => rmSync(root, { recursive: true, force: true }))

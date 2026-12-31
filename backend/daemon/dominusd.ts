@@ -22,7 +22,7 @@ import { CLAUDE_DIR, CONF, REVIEWED, RUN, STOPPED, VIEWED, bin } from '../core/p
 import { alivePid, ofProcess, readCmdline } from '../core/procfs.ts'
 import { mcpApi } from '../mcp/client.ts'
 import { type HttpMcp, httpMcp } from '../mcp/http.ts'
-import { noteLostStarts } from '../services/lost-starts.ts'
+import { noteLostStarts } from '../services/agents/lost-starts.ts'
 import { type Connected, connect } from './connect.ts'
 import type { Hub } from './context.ts'
 import { forbidden } from './own-routes.ts'

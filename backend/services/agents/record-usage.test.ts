@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { isAppOf } from './usage.ts'
+import { isAppOf } from './record-usage.ts'
 
 test('only this install’s own app counts, not a test’s copy, its child processes or another Electron app', () => {
   const isApp = isAppOf('/opt/dominus')

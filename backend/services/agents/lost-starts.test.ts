@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 
-import { type Refused, createHolds } from '../agents/holds.ts'
+import { type Refused, createHolds } from '../../agents/holds.ts'
 import { noteLostStarts } from './lost-starts.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'lost-starts-'))

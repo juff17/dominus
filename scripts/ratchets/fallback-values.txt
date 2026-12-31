@@ -29,6 +29,7 @@ backend/core/skills.ts 2
 backend/core/windows.ts 1
 backend/daemon/mcp-sessions.ts 1
 backend/release/cli.ts 1
+backend/services/agents/session-links.ts 1
 backend/services/approvals/babysit.ts 1
 backend/services/approvals/diffs/changes.ts 1
 backend/services/approvals/diffs/flags.ts 2
@@ -49,7 +50,6 @@ backend/services/monitors/watchers/babysit.ts 2
 backend/services/monitors/watchers/pr-after.ts 1
 backend/services/monitors/watchers/pr-cleanup.ts 1
 backend/services/monitors/watchers/tray-note.ts 1
-backend/services/session-links.ts 1
 backend/services/tickets/follow.ts 1
 backend/services/workspace/diagrams/routes.ts 2
 backend/services/workspace/diagrams/store.ts 1

@@ -1,11 +1,11 @@
 import { appendFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
-import { watches } from '../agents/board.ts'
-import { type Agent, AgentState } from '../agents/classify.ts'
-import type { Logger } from '../core/log.ts'
-import type { Memory } from '../core/proc-usage.ts'
-import { TICKS_PER_S, type TimedProc } from '../core/procfs.ts'
+import { watches } from '../../agents/board.ts'
+import { type Agent, AgentState } from '../../agents/classify.ts'
+import type { Logger } from '../../core/log.ts'
+import type { Memory } from '../../core/proc-usage.ts'
+import { TICKS_PER_S, type TimedProc } from '../../core/procfs.ts'
 
 export const Group = {
   Daemon: 'daemon',

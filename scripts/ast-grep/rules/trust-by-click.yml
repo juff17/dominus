@@ -9,7 +9,7 @@ ignores:
   - "**/*.test.*"
   - backend/agents/trust.ts
   - backend/agents/holds.ts
-  - backend/daemon/agents.ts
+  - backend/services/agents/routes.ts
 rule:
   any:
     - pattern: trustFolder($$$)

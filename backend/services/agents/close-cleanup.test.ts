@@ -4,13 +4,13 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
-import { rulesWith } from '../settings/rule-fixtures.test.ts'
+import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 
-import type { Agent } from '../agents/classify.ts'
-import { runSync } from '../core/proc.ts'
-import type { Settings } from '../settings/catalog.ts'
+import type { Agent } from '../../agents/classify.ts'
+import { runSync } from '../../core/proc.ts'
+import type { Settings } from '../../settings/catalog.ts'
 import { type CloseWorld, agentsIn, cleanSessionTree, closeWithTree, sessionTree } from './close-cleanup.ts'
-import { ok } from '../core/result.ts'
+import { ok } from '../../core/result.ts'
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'close-cleanup-')))
 after(() => rmSync(root, { recursive: true, force: true }))
