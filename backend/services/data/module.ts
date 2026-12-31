@@ -14,13 +14,7 @@ const LOOK_FOR_BACKUP_MS = 60 * 60_000
 const serve = serving(DATA_API)
 
 export function openDataModule(ctx: Context, data: Data, say: Say): Module {
-  data.tell((title, message) => {
-    try {
-      say(title, message)
-    } catch (err) {
-      ctx.log.error('data note not written', { title, err })
-    }
-  })
+  data.tell(say)
   return {
     routes: [
       serve('GET /v1/data', ({ answer }) => answer(200, data.facts())),

@@ -12,7 +12,7 @@ const CANT_READ: ReadonlySet<string> = new Set(['EACCES', 'EPERM', 'ENOENT', 'EI
 
 export type Trouble = { path: string; err: string; copy: string }
 export type Imported = { counts: Map<string, number>; troubles: Trouble[] }
-export type ImportWorld = { at: Places; kinds: readonly Kind[]; log: Pick<Logger, 'debug' | 'info' | 'warn'>; now?: () => number; step?: (name: string) => void; finish?: (store: SavedStore) => void }
+export type ImportWorld = { at: Places; kinds: readonly Kind[]; log: Pick<Logger, 'debug' | 'info' | 'warn'>; now?: () => number; step?: (name: string) => void; finish?: (db: Database, store: SavedStore) => void }
 
 const copiesIn = (backups: string): string[] =>
   existsSync(backups)
@@ -29,7 +29,7 @@ export function dropHalfCopies({ backups }: Pick<Places, 'backups'>): void {
   for (const name of copiesIn(backups).filter(n => n.endsWith('.tmp'))) rmSync(join(backups, name), { recursive: true, force: true })
 }
 
-export function copyFiles(at: Places, kinds: readonly Kind[], log: Pick<Logger, 'debug'>, now = Date.now()): string {
+export function copyFiles(at: Places, kinds: readonly Kind[], log: Pick<Logger, 'warn'>, now = Date.now()): string {
   dropHalfCopies(at)
   const to = join(at.backups, `files-${stampOf(now)}`)
   const making = `${to}.tmp`
@@ -43,7 +43,7 @@ export function copyFiles(at: Places, kinds: readonly Kind[], log: Pick<Logger, 
         chmodSync(join(folder, basename(path)), 0o600)
       } catch (err) {
         if (!CANT_READ.has(String(errCode(err)))) throw err
-        log.debug('file not copied', { path, err })
+        if (errCode(err) !== 'ENOENT') log.warn('file not copied', { path, err })
       }
     }
   renameSync(making, to)
@@ -103,7 +103,7 @@ export function importFiles({ at, kinds, log, now = Date.now, step = () => {}, f
       }
       db.run("INSERT INTO facts (name, value) VALUES ('importedAt', ?)", String(now()))
       step('checked')
-      finish(store)
+      finish(db, store)
     })
     step('committed')
   } finally {

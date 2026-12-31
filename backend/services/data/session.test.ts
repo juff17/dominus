@@ -1,15 +1,19 @@
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { type TestContext, test } from 'node:test'
 import { setImmediate as turn } from 'node:timers/promises'
 import { hasStateFile, keepStateIn, readState, stateFolder, writeStateFile } from '../../core/state-file.ts'
+import { collection } from '../logs/store.ts'
+import { draftStore } from '../tickets/drafts.ts'
 import { backupsIn } from './backups.ts'
 import { type Box, box, quiet } from './old-state.test.ts'
+import { holdData } from './moving.ts'
 import { type Data, startData } from './session.ts'
 
 const PAGE = 4096
+const HOUR_MS = 3600_000
 type Told = [string, string][]
 
 async function started(t: TestContext, b: Box, more: Parameters<typeof startData>[0] = {}): Promise<{ data: Data; told: Told }> {
@@ -90,14 +94,39 @@ test('while an older watcher runs, each approval that changes is written to its 
   assert.deepEqual(b.read('dominus/approvals/1001-push.json'), { id: '1001-push', status: 'done' })
 })
 
-test('a backup is made when the last one is a day old, and one that can’t be used stops Dominus so it can mend itself', async t => {
+test('a backup is made once the last one is a day old, not before', async t => {
   const b = box(t)
   let damages = 0
   const { data } = await started(t, b, { onDamage: () => void damages++ })
   await data.backUp()
   await data.backUp()
   assert.deepEqual([backupsIn(b.at).length, damages], [1, 0])
+  const then = (Date.now() - 25 * HOUR_MS) / 1000
+  utimesSync(backupsIn(b.at)[0].path, then, then)
+  await turn()
+  await data.backUp()
+  assert.deepEqual([backupsIn(b.at).length, damages], [2, 0])
 })
+
+test('a new backup that turns out damaged is not kept, and stops Dominus once so it can mend itself', async t => {
+  const b = box(t)
+  b.write('agent-hub/history.json', { v: 1, agents: Object.fromEntries(Array.from({ length: 3000 }, (_, i) => [`s-${i}`, { id: `s-${i}`, cwd: '/w', name: 'x'.repeat(300) }])) })
+  ;(await started(t, b)).data.close()
+  breakAPage(b)
+  let damages = 0
+  const { data } = await started(t, b, { onDamage: () => void damages++ })
+  await data.backUp()
+  await data.backUp()
+  assert.deepEqual([backupsIn(b.at), damages], [[], 1])
+})
+
+function breakAPage(b: Box): void {
+  const bytes = readFileSync(b.at.database)
+  const look = new DatabaseSync(b.at.database, { readOnly: true })
+  const root = Number(look.prepare("SELECT rootpage AS n FROM sqlite_master WHERE name = 'sqlite_autoindex_records_1'").get()?.n)
+  look.close()
+  writeFileSync(b.at.database, bytes.fill(0x5a, (root - 1) * PAGE, (root - 1) * PAGE + 8))
+}
 
 test('a page that turns out damaged while Dominus runs has the next start look the database over and restore it', async t => {
   const b = box(t)
@@ -105,11 +134,7 @@ test('a page that turns out damaged while Dominus runs has the next start look t
   const first = await started(t, b)
   await first.data.backUp()
   first.data.close()
-  const bytes = readFileSync(b.at.database)
-  const look = new DatabaseSync(b.at.database, { readOnly: true })
-  const root = Number(look.prepare("SELECT rootpage AS n FROM sqlite_master WHERE name = 'sqlite_autoindex_records_1'").get()?.n)
-  look.close()
-  writeFileSync(b.at.database, bytes.fill(0x5a, (root - 1) * PAGE, (root - 1) * PAGE + 8))
+  breakAPage(b)
   let damages = 0
   const second = await started(t, b, { onDamage: () => void damages++ })
   const read = () => stateFolder(b.path('dominus/approvals')).read('1001-push.json')
@@ -126,9 +151,9 @@ test('a page that turns out damaged while Dominus runs has the next start look t
 
 test('a command that moves the data keeps dominusd from opening it', async t => {
   const b = box(t)
-  writeFileSync(b.at.busy, String(process.pid))
+  holdData(b.at)
   const s = await startData({ at: b.at, kinds: b.kinds, log: quiet().log })
-  assert.match('refused' in s ? s.refused : '', /being moved by a command/)
+  assert.match('refused' in s ? s.refused : '', /being moved by a command.*delete .*dominus\.db\.busy/)
   rmSync(b.at.busy)
   assert.equal(existsSync(join(b.at.folder, 'dominus.db')), false)
 })
@@ -153,4 +178,119 @@ test('once no older watcher is left, an old approval file the user deletes takes
   rmSync(b.path('dominus/approvals/1001-push.json'))
   await started(t, b)
   assert.equal(stateFolder(b.path('dominus/approvals')).read('1001-push.json').found, true)
+})
+
+const damage = (b: Box) => writeFileSync(b.at.database, 'hello')
+const approval = (b: Box, id: string) => {
+  const r = stateFolder(b.path('dominus/approvals')).read(`${id}.json`)
+  return (r.found ? r.value : {}) as { status?: string; result?: { isCutOff?: boolean } }
+}
+
+for (const how of ['given to an older watcher', 'left by an older version that ran without a rollback'])
+  test(`an approval only its file knows, ${how}, is not sent by itself after Dominus restored a backup`, async t => {
+    const b = box(t)
+    let pids = [123]
+    const { data } = await started(t, b, { watchers: () => pids })
+    await data.backUp()
+    const scheduled = { id: '3001-later', kind: 'retry', status: 'scheduled', at: 1 }
+    if (how.startsWith('given')) {
+      stateFolder(b.path('dominus/approvals')).write('3001-later.json', scheduled)
+      data.sweep()
+      pids = []
+      data.sweep()
+      stateFolder(b.path('dominus/approvals')).write('3001-later.json', { ...scheduled, status: 'done' })
+    }
+    data.close()
+    if (how.startsWith('left')) b.write('dominus/approvals/3001-later.json', scheduled)
+    assert.equal((b.read('dominus/approvals/3001-later.json') as { status: string }).status, 'scheduled')
+    damage(b)
+    const again = await started(t, b, { watchers: () => pids })
+    assert.deepEqual([approval(b, '3001-later').status, approval(b, '3001-later').result?.isCutOff], ['failed', true])
+    b.write('dominus/approvals/3002-new.json', { id: '3002-new', kind: 'retry', status: 'pending' })
+    again.data.check()
+    assert.equal(approval(b, '3002-new').status, 'pending', 'one made after the restore waits as usual')
+  })
+
+test('once the last older watcher has ended, its files say what the database says', async t => {
+  const b = box(t)
+  let pids = [123]
+  const { data } = await started(t, b, { watchers: () => pids })
+  data.sweep()
+  pids = []
+  stateFolder(b.path('dominus/approvals')).write('1001-push.json', { id: '1001-push', status: 'done' })
+  data.sweep()
+  assert.deepEqual(b.read('dominus/approvals/1001-push.json'), { id: '1001-push', status: 'done' })
+})
+
+test('a restore Dominus did by itself is told at a later start when the note could not be written, and told once', async t => {
+  const b = box(t)
+  const first = await started(t, b)
+  await first.data.backUp()
+  first.data.close()
+  damage(b)
+  const second = await startData({ at: b.at, kinds: b.kinds, log: quiet().log, watchers: () => [] })
+  assert.ok('data' in second)
+  second.data.tell(() => {
+    throw new Error('no room')
+  })
+  second.data.close()
+  const third = await started(t, b)
+  assert.deepEqual(third.told.map(([title]) => title), ['Your data was restored from a backup'])
+  third.data.close()
+  assert.deepEqual((await started(t, b)).told, [])
+})
+
+test('damage found while running stops Dominus even when the mark for the next start can’t be written', async t => {
+  const b = box(t)
+  ;(await started(t, b)).data.close()
+  breakAPage(b)
+  let damages = 0
+  await started(t, b, { onDamage: () => void damages++ })
+  mkdirSync(b.at.suspect)
+  assert.throws(() => stateFolder(b.path('dominus/approvals')).read('1001-push.json'), /malformed/)
+  assert.equal(damages, 1)
+})
+
+test('backups that keep failing are told once, when the newest is two days old, and are listed until one works', { skip: process.getuid?.() === 0 && 'root writes everywhere' }, async t => {
+  const b = box(t)
+  const { data, told } = await started(t, b)
+  await data.backUp()
+  const [{ path }] = backupsIn(b.at)
+  const then = (Date.now() - 49 * HOUR_MS) / 1000
+  utimesSync(path, then, then)
+  chmodSync(b.at.backups, 0o500)
+  await data.backUp()
+  await data.backUp()
+  assert.deepEqual(told.map(([title]) => title), ['Dominus can’t back up your data'])
+  assert.notEqual(data.facts().backupError, '')
+  chmodSync(b.at.backups, 0o700)
+  await data.backUp()
+  assert.equal(data.facts().backupError, '')
+  assert.equal(backupsIn(b.at).length, 2)
+})
+
+test('the side of the files the user keeps stays when the ticket drafts or saved log data are next saved', async t => {
+  const b = box(t)
+  const { data } = await started(t, b)
+  const quietly = { warn: () => {}, error: () => {} }
+  const names = ['watchers', 'reports', 'chats', 'comments'] as const
+  const open = (name: string) => collection(b.path(`agent-hub/log-center/${name}.json`), v => v as { id: string; said?: string }, quietly)
+  const lists = names.map(name => ({ name, list: open(name) }))
+  const drafts = draftStore(b.path('agent-hub/tickets/drafts'))
+  const draft = drafts.get('dabc123')
+  assert.ok(draft)
+  drafts.put({ ...draft, ask: 'Mine' })
+  b.write('agent-hub/tickets/drafts/dabc123.json', { ...draft, ask: 'Theirs' })
+  for (const { name, list } of lists) {
+    const [first] = list.all()
+    list.put({ ...first, said: 'Mine' })
+    const was = b.read(`agent-hub/log-center/${name}.json`) as { items: { id: string }[] }
+    b.write(`agent-hub/log-center/${name}.json`, { ...was, items: [{ ...first, said: 'Theirs' }, ...was.items.slice(1)] })
+  }
+  data.check()
+  assert.equal(data.settle('files'), 5)
+  for (const { list } of lists) list.put({ id: 'later' })
+  drafts.put({ ...draft, id: 'dabc999' })
+  assert.deepEqual(names.map(name => open(name).all()[0].said), names.map(() => 'Theirs'))
+  assert.deepEqual([drafts.get('dabc123')?.ask, draftStore(b.path('agent-hub/tickets/drafts')).get('dabc123')?.ask], ['Theirs', 'Theirs'])
 })

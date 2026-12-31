@@ -1,18 +1,20 @@
 import { existsSync, statSync, unlinkSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { Database } from '../../core/database.ts'
-import { isRecord, writeAtomic } from '../../core/json.ts'
+import { writeAtomic } from '../../core/json.ts'
 import { type Logger, errCode, warnOnce } from '../../core/log.ts'
 import { type OnDisk, type Stat, UNREAD, pathsOf, readOne, statOf } from './files.ts'
 import { type Trouble, noteTaken, setAside } from './import.ts'
 import { HEAD, type Kind, type Piece, isFolder, joined, sumOf } from './kinds.ts'
+import { held, sentOf } from './outgoing.ts'
 import type { Places } from './places.ts'
+import { Fact, dropFact, factOf } from './restored.ts'
 import type { SavedStore } from './store.ts'
 
 const Why = { Newer: 'an older version of Dominus changed it', Removed: 'an older version of Dominus removed it', Older: 'changed on both sides, and this one was not used', Gone: 'changed after it was removed here' } as const
 type Why = (typeof Why)[keyof typeof Why]
 
-export type Swept = { added: number; updated: number; removed: number; differ: number; troubles: Trouble[] }
+export type Swept = { added: number; updated: number; removed: number; differ: number; aside: number; troubles: Trouble[]; failed: string[] }
 export type Difference = { kind: string; words: string; id: string; at: number }
 export type Side = 'files' | 'database'
 
@@ -21,6 +23,7 @@ export type Late = {
   differences: () => Difference[]
   settle: (keep: Side) => number
   giveBack: (kind: Kind, id: string) => void
+  giveAllBack: (kind: Kind) => void
   forgetReplaced: () => void
 }
 
@@ -28,11 +31,6 @@ type LateWorld = { at: Places; db: Database; store: SavedStore; kinds: readonly 
 
 const SAME_TICK_MS = 100
 const REPLACED_KEPT_MS = 90 * 24 * 3600_000
-const OVER: ReadonlySet<unknown> = new Set(['done', 'rejected', 'handed'])
-const isOver = (body: string | null): boolean => {
-  const p: unknown = JSON.parse(body ?? 'null')
-  return isRecord(p) && (OVER.has(p.status) || Boolean(p.running))
-}
 const FOLLOWS_REMOVALS = 'approvals'
 
 export const textIn = (kind: Kind, value: unknown): string => `${JSON.stringify(value, null, kind.pretty ? 2 : undefined)}\n`
@@ -42,17 +40,24 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now, hasOldWat
 
   const takenSum = (kind: Kind, id: string): string | undefined => db.get('SELECT sum FROM taken WHERE kind = ? AND id = ?', kind.name, id)?.sum as string | undefined
   const stampOf = (path: string): string | undefined => db.get('SELECT stamp FROM files WHERE path = ?', path)?.stamp as string | undefined
+  const problemOf = (path: string): unknown => db.get('SELECT problem FROM files WHERE path = ?', path)?.problem
   const replace = (kind: Kind, id: string, why: Why, body: string | null): void => void db.run('INSERT INTO replaced (kind, id, at, why, body) VALUES (?, ?, ?, ?, ?)', kind.name, id, now(), why, body)
 
-  function differ(kind: Kind, piece: Piece, swept: Swept, ours: string | null): void {
-    if (kind.name === 'approvals' && isOver(ours)) return void replace(kind, piece.id, Why.Older, piece.body)
-    if (kind.name === 'approvals' && isOver(piece.body)) {
-      replace(kind, piece.id, Why.Newer, ours)
-      store.put(kind, piece, now())
-      swept.updated++
-      return
-    }
-    if (!kind.isAsked || (piece.id === HEAD && kind.shape.as !== 'whole')) return void replace(kind, piece.id, Why.Older, piece.body)
+  function keepAside(kind: Kind, id: string, why: Why, body: string | null, swept: Swept): void {
+    replace(kind, id, why, body)
+    swept.aside++
+  }
+
+  function takeOver(kind: Kind, piece: Piece, fileAt: number, swept: Swept, ours: string | null): void {
+    replace(kind, piece.id, Why.Newer, ours)
+    store.put(kind, piece, fileAt)
+    swept.updated++
+  }
+
+  function differ(kind: Kind, piece: Piece, fileAt: number, swept: Swept, ours: string | null): void {
+    const [here, there] = [sentOf(kind, ours), sentOf(kind, piece.body)]
+    if (there > here) return void takeOver(kind, piece, fileAt, swept, ours)
+    if (here || !kind.isAsked || (piece.id === HEAD && kind.shape.as !== 'whole')) return void keepAside(kind, piece.id, Why.Older, piece.body, swept)
     db.run('INSERT OR REPLACE INTO differences (kind, id, at, body) VALUES (?, ?, ?, ?)', kind.name, piece.id, now(), piece.body)
     swept.differ++
   }
@@ -72,17 +77,15 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now, hasOldWat
     if (sum === base) return
     const had = store.row(kind, piece.id)
     if (!had && base === undefined) {
-      store.put(kind, piece, fileAt)
+      store.put(kind, factOf(db, Fact.HoldLate) ? { ...piece, body: held(kind, piece.body, now()) } : piece, fileAt)
       swept.added++
       return
     }
-    if (!had) return void replace(kind, piece.id, Why.Gone, piece.body)
+    if (!had) return void keepAside(kind, piece.id, Why.Gone, piece.body, swept)
     const ours = sumOf(had.body)
     if (ours === sum) return
-    if (ours !== base) return void differ(kind, piece, swept, had.body)
-    replace(kind, piece.id, Why.Newer, had.body)
-    store.put(kind, piece, fileAt)
-    swept.updated++
+    if (ours !== base || sentOf(kind, had.body) > sentOf(kind, piece.body)) return void differ(kind, piece, fileAt, swept, had.body)
+    takeOver(kind, piece, fileAt, swept, had.body)
   }
 
   function takeLines(kind: Kind, pieces: readonly Piece[], fileAt: number, swept: Swept): void {
@@ -98,7 +101,7 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now, hasOldWat
   }
 
   function takeFile(kind: Kind, file: OnDisk, swept: Swept): void {
-    if (file.problem?.isDamage === false && stampOf(file.path) === UNREAD) return
+    if (file.problem && stampOf(file.path) === UNREAD && problemOf(file.path) === file.problem.err) return
     const trouble = setAside(at, file, log, now())
     if (trouble) swept.troubles.push(trouble)
     if (kind.shape.as === 'lines') takeLines(kind, file.pieces, file.at, swept)
@@ -120,10 +123,20 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now, hasOldWat
     }
   }
 
+  function seenStamp(path: string): string | undefined {
+    let stamp: string | undefined
+    try {
+      stamp = statOf(path)?.stamp
+    } catch (err) {
+      warnOnce(log, 'old file not looked at', err, { path })
+    }
+    return stamp
+  }
+
   function hasOlderRun(): boolean {
     if (hasOldWatcher()) return true
     return kinds.some(k => {
-      const stamp = isFolder(k) ? undefined : statOf(k.path)?.stamp
+      const stamp = isFolder(k) ? undefined : seenStamp(k.path)
       return stamp !== undefined && stamp !== stampOf(k.path)
     })
   }
@@ -169,10 +182,10 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now, hasOldWat
 
   function settleOne(kind: Kind, id: string, theirs: string | null, keep: Side): boolean {
     const ours = store.row(kind, id)
-    const isOurs = !ours || keep === 'database' || (kind.name === 'approvals' && isOver(ours.body))
-    if (isOurs) {
+    const here = ours ? sentOf(kind, ours.body) : 0
+    if (!ours || keep === 'database' || (here && here >= sentOf(kind, theirs))) {
       if (theirs !== null) replace(kind, id, ours ? Why.Older : Why.Gone, theirs)
-      return ours !== undefined
+      return ours !== undefined && keep === 'database'
     }
     replace(kind, id, Why.Older, ours.body)
     if (theirs === null) store.drop(kind, id)
@@ -180,21 +193,42 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now, hasOldWat
     return true
   }
 
+  function giveBack(kind: Kind, id: string): void {
+    const path = isFolder(kind) ? join(kind.path, id) : kind.path
+    const stat = statOf(path)
+    if (stat && stat.stamp !== stampOf(path)) return
+    const pieces = isFolder(kind) ? [store.row(kind, id)].filter(p => p !== undefined) : store.rows(kind)
+    if (!pieces.length) {
+      try {
+        unlinkSync(path)
+      } catch (err) {
+        if (errCode(err) !== 'ENOENT') throw err
+      }
+      db.run('DELETE FROM files WHERE path = ?', path)
+      return
+    }
+    writeAtomic(path, textIn(kind, isFolder(kind) ? JSON.parse(pieces[0].body ?? 'null') : joined(kind.shape, pieces)))
+    const written = statOf(path)
+    if (written) noteTaken(db, kind, { path, stamp: written.stamp, pieces })
+  }
+
   return {
     sweep: ({ which = () => true, isThorough = false } = {}) => {
       if (isThorough) looked.clear()
-      const swept: Swept = { added: 0, updated: 0, removed: 0, differ: 0, troubles: [] }
+      const swept: Swept = { added: 0, updated: 0, removed: 0, differ: 0, aside: 0, troubles: [], failed: [] }
       const isTheirs = hasOlderRun()
       for (const kind of kinds.filter(which)) {
         try {
           sweepKind(kind, swept, isTheirs)
         } catch (err) {
           looked.delete(kind.path)
+          swept.failed.push(kind.path)
           warnOnce(log, 'late files not taken in', err, { path: kind.path })
         }
       }
-      const { troubles, ...n } = swept
-      if (Object.values(n).some(Boolean)) log.info('late files taken in', { ...n, unread: troubles.length })
+      if (!swept.failed.length && kinds.every(which) && factOf(db, Fact.HoldLate)) dropFact(db, Fact.HoldLate)
+      const { troubles, failed, ...n } = swept
+      if (Object.values(n).some(Boolean)) log.info('late files taken in', { ...n, unread: troubles.length, failed: failed.length })
       return swept
     },
     differences: () => {
@@ -213,23 +247,11 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now, hasOldWat
         return n
       }),
     forgetReplaced: () => void db.run('DELETE FROM replaced WHERE at < ?', now() - REPLACED_KEPT_MS),
-    giveBack: (kind, id) => {
-      const path = isFolder(kind) ? join(kind.path, id) : kind.path
-      const stat = statOf(path)
-      if (stat && stat.stamp !== stampOf(path)) return
-      const pieces = isFolder(kind) ? [store.row(kind, id)].filter(p => p !== undefined) : store.rows(kind)
-      if (!pieces.length) {
-        try {
-          unlinkSync(path)
-        } catch (err) {
-          if (errCode(err) !== 'ENOENT') throw err
-        }
-        db.run('DELETE FROM files WHERE path = ?', path)
-        return
-      }
-      writeAtomic(path, textIn(kind, isFolder(kind) ? JSON.parse(pieces[0].body ?? 'null') : joined(kind.shape, pieces)))
-      const now = statOf(path)
-      if (now) noteTaken(db, kind, { path, stamp: now.stamp, pieces })
+    giveBack,
+    giveAllBack: kind => {
+      const files = db.all('SELECT path FROM files WHERE kind = ?', kind.name).map(r => basename(String(r.path)))
+      const ids = isFolder(kind) ? new Set([...store.rows(kind).map(r => r.id), ...files]) : [HEAD]
+      for (const id of ids) giveBack(kind, id)
     },
   }
 }

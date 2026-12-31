@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { basename } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { createDatabase } from '../../core/database.ts'
 import { backUp, backupsIn } from './backups.ts'
@@ -9,6 +10,8 @@ import { CantMove, holdData, isInDatabase, layoutOfData, restoreBackup, writeBac
 import { NAMES, box, closeQuietly, opened, quiet } from './old-state.test.ts'
 import { openData } from './open.ts'
 import { savedStore } from './store.ts'
+
+const isRoot = process.getuid?.() === 0
 
 const parsed = (path: string): unknown => {
   const text = readFileSync(path, 'utf8')
@@ -126,11 +129,13 @@ test('a backup that is damaged or not there is refused, and nothing changes', as
 test('while a command moves the data, no other command may, and one left by a crash is no bar', t => {
   const b = box(t)
   const letGo = holdData(b.at)
-  assert.throws(() => holdData(b.at), CantMove)
+  assert.throws(() => holdData(b.at), (err: Error) => err instanceof CantMove && err.message.includes(b.at.busy))
   letGo()
-  writeFileSync(b.at.busy, '999999999')
-  holdData(b.at)()
-  assert.equal(existsSync(b.at.busy), false)
+  for (const left of ['', '{}', JSON.stringify({ pid: 999_999_999, start: '1' }), JSON.stringify({ pid: process.pid, start: 'of another process' })]) {
+    writeFileSync(b.at.busy, left)
+    holdData(b.at)()
+    assert.equal(existsSync(b.at.busy), false, left)
+  }
 })
 
 test('an older database set aside twice over is not kept for ever', async t => {
@@ -179,4 +184,105 @@ test('a damaged database counts as one an older version can’t open, so nothing
   b.write('dominus/dominus.db', 'hello')
   assert.ok(layoutOfData(b.at) > 0)
   assert.throws(() => writeBackToFiles({ at: b.at, kinds: b.kinds, log: quiet().log }), /damaged/)
+})
+
+test('what is new since a file that could not be read is written beside it, never over it', { skip: isRoot && 'root reads everything' }, async t => {
+  const b = box(t)
+  const [hub, note] = [b.path('agent-hub/hub.json'), b.path('dominus/notes/old.json')]
+  const had = [hub, note].map(path => readFileSync(path, 'utf8'))
+  for (const path of [hub, note]) b.forbid(path, 0)
+  const { db } = await opened(t, b)
+  const store = savedStore(db, b.kinds)
+  store.whole(hub)?.write({ version: 1, widgets: [] })
+  store.folder(b.path('dominus/notes'))?.write('old.json', { title: 'New' })
+  db.close()
+  const { log, said } = quiet()
+  writeBackToFiles({ at: b.at, kinds: b.kinds, log })
+  assert.deepEqual([b.read('agent-hub/hub.json'), b.read('dominus/notes/old.json')], [{ version: 1, widgets: [] }, { title: 'New' }])
+  const aside = said.filter(([level, message]) => level === 'warn' && message === 'unread file kept aside').map(([, , fields]) => String((fields as { path: string }).path))
+  assert.equal(aside.length, 2)
+  for (const path of aside) b.forbid(path, 0o600)
+  assert.deepEqual(aside.map(path => readFileSync(path, 'utf8')).sort(), had.sort())
+})
+
+test('going back is refused while something saved can’t be looked at, so nothing of it is lost', { skip: isRoot && 'root reads everything' }, async t => {
+  const b = box(t)
+  ;(await opened(t, b)).db.close()
+  b.forbid(b.path('agent-hub/monitors'), 0)
+  assert.throws(() => writeBackToFiles({ at: b.at, kinds: b.kinds, log: quiet().log }), /couldn’t be read, so what they hold could get lost: .*monitors/)
+  assert.ok(existsSync(b.at.database))
+})
+
+test('a restore that fails, even of the oldest backup, leaves every backup and the database', async t => {
+  const b = box(t)
+  const { log } = quiet()
+  const { db } = await opened(t, b)
+  for (let i = 1; i <= 5; i++) {
+    // ast-grep-ignore: await-in-loop
+    await backUp(db, b.at, log, i * 100_000_000)
+  }
+  db.close()
+  const oldest = backupsIn(b.at)[4].name
+  mkdirSync(b.at.importing)
+  await assert.rejects(restoreBackup(oldest, { at: b.at, kinds: b.kinds, log }))
+  assert.ok(backupsIn(b.at).some(x => x.name === oldest), 'the backup asked for is gone')
+  assert.ok(existsSync(b.at.database))
+})
+
+for (const how of ['well', 'damaged'])
+  test(`notes left while a ${how} database was closed come in after a restore the user asked for`, async t => {
+    const b = box(t)
+    const { log } = quiet()
+    const { db } = await opened(t, b)
+    const { name } = await backUp(db, b.at, log)
+    savedStore(db, b.kinds).folder(b.path('dominus/notes'))?.remove('old.json')
+    db.close()
+    if (how === 'damaged') writeFileSync(b.at.database, 'hello')
+    b.write('dominus/notes/left.json', { title: 'Left by a watcher' })
+    const later = new Date(Date.now() + 60_000)
+    utimesSync(b.path('dominus/notes/left.json'), later, later)
+    await restoreBackup(name, { at: b.at, kinds: b.kinds, log })
+    const o = await opened(t, b)
+    const store = savedStore(o.db, b.kinds)
+    lateFiles({ at: b.at, db: o.db, store, kinds: b.kinds, log }).sweep({ isThorough: true })
+    assert.deepEqual(store.folder(b.path('dominus/notes'))?.read('left.json'), { found: true, value: { title: 'Left by a watcher' } })
+  })
+
+test('a restore the user asked for holds every approval and draft that may have gone out since', async t => {
+  const b = box(t)
+  const { log } = quiet()
+  const { db } = await opened(t, b)
+  const { name } = await backUp(db, b.at, log)
+  db.close()
+  await restoreBackup(name, { at: b.at, kinds: b.kinds, log })
+  const store = savedStore((await opened(t, b)).db, b.kinds)
+  const read = (dir: string, id: string) => {
+    const r = store.folder(b.path(dir))?.read(id)
+    return (r?.found ? r.value : {}) as { status?: string; state?: string; result?: { isCutOff?: boolean }; refused?: { by: string } }
+  }
+  const push = read('dominus/approvals', '1001-push.json')
+  const draft = read('agent-hub/tickets/drafts', 'dabc123.json')
+  assert.deepEqual([push.status, push.result?.isCutOff, draft.state, draft.refused?.by], ['failed', true, 'refused', 'unsure'])
+  assert.equal(read('dominus/approvals', '1002-reply.json').status, 'done')
+})
+
+test('a backup from a newer version is not restored, nor is anything put over a newer database', async t => {
+  const b = box(t)
+  const { log } = quiet()
+  const { db } = await opened(t, b)
+  const { path, name } = await backUp(db, b.at, log)
+  db.close()
+  const raise = (file: string) => {
+    const d = new DatabaseSync(file)
+    d.exec('PRAGMA user_version = 99')
+    d.close()
+  }
+  raise(b.at.database)
+  const had = readFileSync(b.at.database)
+  await assert.rejects(restoreBackup(name, { at: b.at, kinds: b.kinds, log }), /dominus\.db is from a newer version/)
+  assert.deepEqual(readFileSync(b.at.database), had)
+  rmSync(b.at.database)
+  raise(path)
+  await assert.rejects(restoreBackup(name, { at: b.at, kinds: b.kinds, log }), /is from a newer version/)
+  assert.equal(existsSync(b.at.database), false)
 })

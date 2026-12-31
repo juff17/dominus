@@ -7,6 +7,7 @@ import { createDatabase, openDatabase } from '../../core/database.ts'
 import { backUp, backupsIn } from './backups.ts'
 import { box, closeQuietly, opened, quiet } from './old-state.test.ts'
 import { openData } from './open.ts'
+import { Fact, factOf } from './restored.ts'
 import { savedStore } from './store.ts'
 
 const NFS = 0x6969
@@ -97,8 +98,10 @@ for (const [how, damage] of DAMAGE)
     damage(b.at.database)
     const damaged = readFileSync(b.at.database)
     const back = await opened(t, b)
-    assert.equal(back.restored?.backup?.name, backupsIn(b.at)[1].name)
-    assert.deepEqual(readFileSync(back.restored?.damaged ?? ''), damaged)
+    assert.equal(back.backup?.name, backupsIn(b.at)[1].name)
+    const told = JSON.parse(factOf(back.db, Fact.Restored) ?? 'null')
+    assert.equal(told.at, backupsIn(b.at)[1].at)
+    assert.deepEqual(readFileSync(told.damaged), damaged)
     assert.deepEqual(savedStore(back.db, b.kinds).whole(todos)?.read(), { found: true, value: { v: 1, items: ['backed up'] } })
   })
 
@@ -107,7 +110,7 @@ test('with no backup, a damaged database is kept aside and the old files go in a
   ;(await opened(t, b)).db.close()
   writeFileSync(b.at.database, 'hello')
   const o = await opened(t, b)
-  assert.equal(o.restored?.backup, null)
+  assert.deepEqual([o.backup, JSON.parse(factOf(o.db, Fact.Restored) ?? '{}').at], [undefined, null])
   assert.equal(o.imported?.counts.get('todos'), 7)
 })
 
@@ -119,7 +122,7 @@ test('a database that is gone comes back from its backup, not from the files of 
   db.close()
   rmSync(b.at.database)
   const o = await opened(t, b)
-  assert.ok(o.restored?.backup)
+  assert.ok(o.backup)
   assert.deepEqual(savedStore(o.db, b.kinds).whole(b.path('agent-hub/todos.json'))?.read(), { found: true, value: { v: 1, items: ['later'] } })
 })
 
@@ -210,6 +213,30 @@ test('a backup that is only busy is waited for, not passed over for the files of
   assert.equal((await openData(world(b))).in, 'nothing')
   busy.close()
   const o = await opened(t, b)
-  assert.ok(o.restored?.backup)
+  assert.ok(o.backup)
   assert.deepEqual(savedStore(o.db, b.kinds).whole(b.path('agent-hub/todos.json'))?.read(), { found: true, value: { v: 1, items: ['later'] } })
+})
+
+for (const at of ['marked stale', 'damaged set aside'])
+  test(`a start that is cut off while it mends a damaged database, once it is ${at}, never takes the old files for new`, async t => {
+    const b = box(t)
+    ;(await opened(t, b)).db.close()
+    writeFileSync(b.at.database, 'hello')
+    const died = await openData({ ...world(b), step: name => {
+      if (name === at) throw new Error('cut off')
+    } }).then(o => o.in, (err: Error) => err.message)
+    assert.match(died, /cut off|nothing/)
+    assert.equal(approvalsIn(b, (await opened(t, b)).db)['1001-push.json']?.status, 'failed')
+  })
+
+test('a mark left beside a database that opens is dropped, so it says nothing about a later one', async t => {
+  const b = box(t)
+  const { db } = await opened(t, b)
+  await backUp(db, b.at, quiet().log)
+  db.close()
+  writeFileSync(b.at.filesRule, '')
+  ;(await opened(t, b)).db.close()
+  assert.equal(existsSync(b.at.filesRule), false)
+  rmSync(b.at.database)
+  assert.ok((await opened(t, b)).backup, 'the old files came back in place of the backup')
 })

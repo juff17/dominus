@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { type Database, syncFolder, syncPath } from '../../core/database.ts'
 import { writeAtomic } from '../../core/json.ts'
@@ -6,9 +6,10 @@ import type { Logger } from '../../core/log.ts'
 import { pathsOf, readOne, statOf } from './files.ts'
 import { type Kind, joined, isFolder } from './kinds.ts'
 import { textIn } from './late.ts'
+import { stampOf } from './places.ts'
 import type { Saved, SavedStore } from './store.ts'
 
-type ExportWorld = { store: SavedStore; kinds: readonly Kind[]; log: Pick<Logger, 'info'>; step?: (name: string) => void }
+type ExportWorld = { store: SavedStore; kinds: readonly Kind[]; log: Pick<Logger, 'info' | 'warn'>; step?: (name: string) => void }
 
 function textOf(kind: Kind, rows: readonly Saved[]): string {
   if (kind.shape.as === 'lines') return rows.map(r => `${r.body}\n`).join('')
@@ -37,9 +38,17 @@ function verify(kind: Kind, rows: readonly Saved[]): void {
 }
 
 export function exportInPlace(db: Database, { store, kinds, log, step = () => {} }: ExportWorld): void {
-  const unread = new Set(db.all('SELECT path FROM files WHERE problem IS NOT NULL').map(r => String(r.path)))
+  const unread = new Map(db.all('SELECT path, copy FROM files WHERE problem IS NOT NULL').map(r => [String(r.path), String(r.copy ?? '')]))
+  const spare = (path: string): void => {
+    const copy = unread.get(path)
+    if (copy === undefined || (copy && existsSync(copy)) || !existsSync(path)) return
+    const to = `${path}.unread-${stampOf()}`
+    renameSync(path, to)
+    log.warn('unread file kept aside', { path: to })
+  }
   for (const kind of kinds) {
     const rows = store.rows(kind)
+    if (rows.length) for (const path of isFolder(kind) ? rows.map(r => join(kind.path, r.id)) : [kind.path]) spare(path)
     if (isFolder(kind)) {
       if (rows.length) writeFolder(kind, kind.path, rows)
       const names = new Set(rows.map(r => r.id))

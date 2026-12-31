@@ -38,7 +38,7 @@ export function problemsOf(path: string): string[] {
   }
 }
 
-export async function backUp(db: Database, at: Places, log: Pick<Logger, 'info'>, now = Date.now()): Promise<Backup> {
+export async function backUp(db: Database, at: Places, log: Pick<Logger, 'info'>, now = Date.now(), spare = ''): Promise<Backup> {
   const started = performance.now()
   mkdirSync(at.backups, { recursive: true, mode: 0o700 })
   const name = `dominus-${stampOf(now)}.db`
@@ -54,7 +54,7 @@ export async function backUp(db: Database, at: Places, log: Pick<Logger, 'info'>
     clearDatabase(making)
     throw err
   }
-  for (const old of backupsIn(at).slice(KEPT)) rmSync(old.path, { force: true })
+  for (const old of backupsIn(at).slice(KEPT)) if (old.name !== spare) rmSync(old.path, { force: true })
   const size = statSync(path).size
   log.info('data backed up', { path, size, ms: Math.round(performance.now() - started) })
   return { name, path, at: now, size }

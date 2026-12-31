@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { type TestContext, test } from 'node:test'
 import type { Database } from '../../core/database.ts'
 import { type Late, lateFiles } from './late.ts'
@@ -25,7 +25,7 @@ const valueIn = (s: Stand, dir: string, name: string): unknown => {
   const r = folder(s, dir).read(name)
   return r.found ? r.value : undefined
 }
-const NOTHING = { added: 0, updated: 0, removed: 0, differ: 0, troubles: [] }
+const NOTHING = { added: 0, updated: 0, removed: 0, differ: 0, aside: 0, troubles: [], failed: [] }
 
 test('right after the import there is nothing to take in', async t => {
   const s = await stand(t)
@@ -254,4 +254,72 @@ test('a pick that fails part way changes nothing, in the database or in what is 
   s.db.run("CREATE TRIGGER fails BEFORE DELETE ON differences BEGIN SELECT raise(ABORT, 'no room'); END")
   assert.throws(() => s.late.settle('files'), /no room/)
   assert.deepEqual(s.store.rows({ name: 'notes' }).map(r => JSON.parse(r.body ?? '').title), ['Mine', 'Mine'])
+})
+
+const MAY_BE_SENT = [
+  ['was cut off', { status: 'failed', result: { ok: false, isCutOff: true } }],
+  ['is left for the user to look at', { status: 'failed', result: { ok: false, isForUser: true } }],
+  ['is being sent', { status: 'pending', running: { pid: 1 } }],
+] as const
+
+for (const [how, sent] of MAY_BE_SENT)
+  for (const when of ['before the older version touched its file', 'after both were found to differ'])
+    test(`an approval that ${how} ${when} keeps saying so, whichever side is kept`, async t => {
+      const s = await stand(t)
+      const was = push(s)
+      const ours = { ...was, ...sent }
+      const approvals = folder(s, 'dominus/approvals')
+      if (when.startsWith('after')) approvals.write('1001-push.json', { ...was, title: 'Mine' })
+      else approvals.write('1001-push.json', ours)
+      s.write('dominus/approvals/1001-push.json', { ...was, title: 'Theirs' })
+      s.late.sweep({ isThorough: true })
+      approvals.write('1001-push.json', ours)
+      assert.equal(s.late.settle('files'), 0, 'nothing took the files’ side')
+      assert.deepEqual(valueIn(s, 'dominus/approvals', '1001-push.json'), ours)
+    })
+
+test('a ticket draft that was filed is never made to look unfiled by an older copy', async t => {
+  const s = await stand(t)
+  const was = s.read('agent-hub/tickets/drafts/dabc123.json') as object
+  const drafts = folder(s, 'agent-hub/tickets/drafts')
+  const state = () => (valueIn(s, 'agent-hub/tickets/drafts', 'dabc123.json') as { state: string }).state
+  drafts.write('dabc123.json', { ...was, ask: 'Mine' })
+  s.write('agent-hub/tickets/drafts/dabc123.json', { ...was, ask: 'Theirs' })
+  assert.equal(s.late.sweep({ isThorough: true }).differ, 1)
+  drafts.write('dabc123.json', { ...was, state: 'filed' })
+  assert.equal(s.late.settle('files'), 0)
+  assert.equal(state(), 'filed')
+  s.write('agent-hub/tickets/drafts/dabc123.json', { ...was, ask: 'Theirs again' })
+  assert.equal(s.late.sweep({ isThorough: true }).differ, 0)
+  assert.equal(state(), 'filed')
+})
+
+test('a kind that can’t be looked at is named, the others are taken in, and a folder that can’t be read stops nothing', { skip: process.getuid?.() === 0 && 'root reads everything' }, async t => {
+  const s = await stand(t, { hasOldWatcher: false })
+  s.write('dominus/notes/late.json', { title: 'Late' })
+  s.forbid(s.path('agent-hub/monitors'), 0)
+  const { added, failed } = s.late.sweep({ isThorough: true })
+  assert.equal(added, 1)
+  assert.ok(failed.includes(s.path('agent-hub/monitors/running.json')), failed.join())
+  s.forbid(s.path('agent-hub/monitors'), 0o700)
+  assert.deepEqual(s.late.sweep({ isThorough: true }), NOTHING)
+})
+
+test('a folder where a file should be is told once, not at every look', async t => {
+  const s = await stand(t)
+  rmSync(s.path('agent-hub/hub.json'))
+  mkdirSync(s.path('agent-hub/hub.json'))
+  assert.equal(s.late.sweep().troubles.length, 1)
+  assert.deepEqual([s.late.sweep().troubles, s.late.sweep({ isThorough: true }).troubles], [[], []])
+})
+
+test('giving a record back never writes over a file an older watcher has just changed', async t => {
+  const s = await stand(t)
+  const kind = s.kinds.find(k => k.name === 'approvals')
+  assert.ok(kind)
+  const theirs = { ...push(s), reported: true, title: 'Told' }
+  s.write('dominus/approvals/1001-push.json', theirs)
+  folder(s, 'dominus/approvals').write('1001-push.json', { ...push(s), title: 'Mine' })
+  s.late.giveBack(kind, '1001-push.json')
+  assert.deepEqual(s.read('dominus/approvals/1001-push.json'), theirs)
 })

@@ -3,7 +3,7 @@ import { dir } from '../../core/contract.ts'
 import { isRecord, num, rec, records, str } from '../../core/json.ts'
 import { Level, type Logger } from '../../core/log.ts'
 import { LEVELS, type LogLine, LogLineKind } from '../../core/logline.ts'
-import { isUnread, readStateFile, writeStateFile } from '../../core/state-file.ts'
+import { isUnread, readStateFile, stateVersion, writeStateFile } from '../../core/state-file.ts'
 
 export const DAY = 24 * 3600_000
 export const centerDir = (): string => join(dir('state'), 'log-center')
@@ -19,34 +19,54 @@ export type Collection<T extends { id: string }> = {
 }
 
 export function collection<T extends { id: string }>(file: string, parse: (v: Record<string, unknown>) => T | null, log: Pick<Logger, 'warn' | 'error'>): Collection<T> {
-  const saved = readStateFile({ file, parse: rec, log: { warn: log.error }, unreadable: 'saved logs data unreadable' })
-  const isBroken = isUnread(file)
-  let items = records(saved.items).flatMap(v => {
-    const item = parse(v)
-    return item ? [item] : []
-  })
-  let n = num(saved.next)
+  let items: T[] = []
+  let n = 0
   let version = 0
+  let seen: string | null = null
+  const current = (): T[] => {
+    const now = stateVersion(file)
+    if (now === seen) return items
+    const saved = readStateFile({ file, parse: rec, log: { warn: log.error }, unreadable: 'saved logs data unreadable' })
+    items = records(saved.items).flatMap(v => {
+      const item = parse(v)
+      return item ? [item] : []
+    })
+    n = Math.max(n, num(saved.next))
+    seen = now
+    version++
+    return items
+  }
+  current()
+  const isBroken = isUnread(file)
   const save = (next: T[]) => {
     writeStateFile(file, { next: n, items: next })
     items = next
+    seen = stateVersion(file)
     version++
   }
   return {
-    all: () => items,
-    get: id => items.find(x => x.id === id),
+    all: current,
+    get: id => current().find(x => x.id === id),
     put: item => {
-      const at = items.findIndex(x => x.id === item.id)
-      save(at < 0 ? [...items, item] : items.map((x, i) => (i === at ? item : x)))
+      const had = current()
+      const at = had.findIndex(x => x.id === item.id)
+      save(at < 0 ? [...had, item] : had.map((x, i) => (i === at ? item : x)))
       return item
     },
     keep: want => {
-      const left = items.filter(want)
-      if (left.length === items.length) return
+      const had = current()
+      const left = had.filter(want)
+      if (left.length === had.length) return
       save(left)
     },
-    next: () => ++n,
-    version: () => version,
+    next: () => {
+      current()
+      return ++n
+    },
+    version: () => {
+      current()
+      return version
+    },
     isBroken,
   }
 }

@@ -1,6 +1,6 @@
 import { readFileSync, rmSync, statSync } from 'node:fs'
 import { writeAtomic } from '../../core/json.ts'
-import { type Logger, errCode, logger, warnOnce } from '../../core/log.ts'
+import { type Logger, errCode, errorMessage, logger, warnOnce } from '../../core/log.ts'
 import { keepStateIn } from '../../core/state-file.ts'
 import { t } from '../../core/text.ts'
 import { type Backup, backUp, backupsIn, isBackupDue, problemsOf } from './backups.ts'
@@ -11,14 +11,15 @@ import { type Difference, type Late, type Side, type Swept, lateFiles } from './
 import { oldWatchers } from './old-watchers.ts'
 import { type OpenWorld, type Opened, isBeingMoved, openData } from './open.ts'
 import { type Places, places } from './places.ts'
+import { Fact, type RestoredFrom, dropFact, factOf, setFact } from './restored.ts'
 import { type SavedStore, savedStore } from './store.ts'
 
 export type Say = (title: string, message: string) => void
 type Watch = (dir: string, onChange: () => void) => { stop: () => void }
 
 type Records = { what: string; n: number }
-type DataFacts = { isInDatabase: boolean; why: string; path: string; size: number; records: Records[]; backups: Omit<Backup, 'path'>[]; unread: Trouble[]; differences: Difference[] }
-type Checked = { problems: string[]; tookIn: Omit<Swept, 'troubles'> }
+type DataFacts = { isInDatabase: boolean; why: string; path: string; size: number; records: Records[]; backups: Omit<Backup, 'path'>[]; backupError: string; unread: Trouble[]; differences: Difference[] }
+type Checked = { problems: string[]; failed: string[]; tookIn: Pick<Swept, 'added' | 'updated' | 'removed' | 'differ'> }
 
 export type Data = {
   facts: () => DataFacts
@@ -39,14 +40,17 @@ export type Started = { data: Data } | { refused: string }
 const WAITING: ReadonlySet<string> = new Set(['approvals', 'sent', 'approval-history', 'notes'])
 const isWaiting = (k: Kind): boolean => WAITING.has(k.name)
 const GIVEN_BACK: ReadonlySet<string> = new Set(['approvals', 'handoffs'])
-const NOTHING: Checked = { problems: [], tookIn: { added: 0, updated: 0, removed: 0, differ: 0 } }
+const NOTHING: Checked = { problems: [], failed: [], tookIn: { added: 0, updated: 0, removed: 0, differ: 0 } }
+
+const BACKUP_LATE_MS = 2 * 24 * 3600_000
+const dateOf = (at: number): string => new Date(at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })
 
 const noDatabase = (): never => {
   throw new Error(t('data.notes.filesTitle'))
 }
 
 function inFiles(at: Places, why: string, log: Logger): Data {
-  const facts: DataFacts = { isInDatabase: false, why, path: at.folder, size: 0, records: [], backups: backupsIn(at).map(({ path: _, ...b }) => b), unread: [], differences: [] }
+  const facts: DataFacts = { isInDatabase: false, why, path: at.folder, size: 0, records: [], backups: backupsIn(at).map(({ path: _, ...b }) => b), backupError: '', unread: [], differences: [] }
   return {
     facts: () => facts,
     check: () => NOTHING,
@@ -58,8 +62,8 @@ function inFiles(at: Places, why: string, log: Logger): Data {
     backUp: async () => {},
     tell: say => {
       if (toldBefore(at) === why) return
-      say(t('data.notes.filesTitle'), t('data.notes.files', { why }))
       try {
+        say(t('data.notes.filesTitle'), t('data.notes.files', { why }))
         writeAtomic(at.told, why)
       } catch (err) {
         log.warn('what was told not saved', { path: at.told, err })
@@ -81,22 +85,26 @@ function toldBefore(at: Places): string {
 
 type InDatabase = Extract<Opened, { in: 'database' }>
 
-function inDatabase({ db, imported, restored }: InDatabase, { at, kinds, log, onDamage, watchers }: { at: Places; kinds: readonly Kind[]; log: Logger; onDamage: () => void; watchers: () => number[] }): Data {
+function inDatabase({ db, imported }: InDatabase, { at, kinds, log, onDamage, watchers }: { at: Places; kinds: readonly Kind[]; log: Logger; onDamage: () => void; watchers: () => number[] }): Data {
   const damaged = (err: unknown): void => {
     if (isSuspect) return
     isSuspect = true
     log.error('database damaged while in use', { path: at.database, err })
-    writeAtomic(at.suspect, '')
+    try {
+      writeAtomic(at.suspect, '')
+    } catch (failed) {
+      log.error('damage not marked', { path: at.suspect, err: failed })
+    }
     onDamage()
   }
   let isSuspect = false
   let old: number[] = []
-  const mayHaveOld = (): boolean => db.get("SELECT value FROM facts WHERE name = 'oldWatchers'")?.value !== 'none'
+  const mayHaveOld = (): boolean => factOf(db, Fact.OldWatchers) !== 'none'
   const store: SavedStore = savedStore(db, kinds, { onDamage: damaged })
   const late: Late = lateFiles({ at, db, store, kinds, log, hasOldWatcher: () => old.length > 0 || mayHaveOld() })
-  const found: Trouble[] = [...(imported?.troubles ?? [])]
+  let found: Trouble[] = [...(imported?.troubles ?? [])]
   let say: Say | null = null
-  let isRestoreTold = false
+  let backupError = ''
   let isLooked = false
   let isClosed = false
   const back = new Map<string, () => void>()
@@ -121,6 +129,10 @@ function inDatabase({ db, imported, restored }: InDatabase, { at, kinds, log, on
       }
   }
 
+  function giveAllBack(): void {
+    for (const kind of kinds.filter(k => GIVEN_BACK.has(k.name))) late.giveAllBack(kind)
+  }
+
   function findWatchers(): void {
     if (isLooked && !old.length) return
     isLooked = true
@@ -128,7 +140,7 @@ function inDatabase({ db, imported, restored }: InDatabase, { at, kinds, log, on
     old = watchers()
     if (old.length !== had) log.info('older watchers running', { pids: old })
     if (had || !old.length) return
-    for (const kind of kinds.filter(k => GIVEN_BACK.has(k.name))) for (const r of store.rows(kind)) late.giveBack(kind, r.id)
+    giveAllBack()
   }
 
   function take(o: Parameters<Late['sweep']>[0] = {}): Swept {
@@ -138,25 +150,62 @@ function inDatabase({ db, imported, restored }: InDatabase, { at, kinds, log, on
     return swept
   }
 
+  function note(to: Say, [title, message]: readonly [string, string], after: () => void): void {
+    try {
+      to(title, message)
+      after()
+    } catch (err) {
+      log.error('data note not written', { title, err })
+    }
+  }
+
   function tellDifferences(to: Say): void {
     const differ = late.differences()
     const key = JSON.stringify(differ.map(d => [d.kind, d.id]))
-    const told = db.get("SELECT value FROM facts WHERE name = 'toldDiffer'")?.value ?? '[]'
-    if (key === told) return
-    if (differ.length) to(t('data.notes.differTitle', { n: differ.length }), t('data.notes.differ', { what: [...new Set(differ.map(d => d.words))].join(', ') }))
-    db.run("INSERT OR REPLACE INTO facts (name, value) VALUES ('toldDiffer', ?)", key)
+    if (key === (factOf(db, Fact.ToldDiffer) ?? '[]')) return
+    const what = [...new Set(differ.map(d => d.words))].join(', ')
+    if (!differ.length) return void setFact(db, Fact.ToldDiffer, key)
+    note(to, [t('data.notes.differTitle', { n: differ.length }), t('data.notes.differ', { what })], () => setFact(db, Fact.ToldDiffer, key))
+  }
+
+  function tellRestored(to: Say): void {
+    const saved = factOf(db, Fact.Restored)
+    if (!saved) return
+    const { at: when, damaged: aside } = JSON.parse(saved) as RestoredFrom
+    const from = when === null ? t('data.notes.restoredFiles') : t('data.notes.restored', { when: dateOf(when) })
+    note(to, [t('data.notes.restoredTitle'), [from, aside ? t('data.notes.kept', { path: aside }) : ''].filter(Boolean).join(' ')], () => dropFact(db, Fact.Restored))
   }
 
   function tellNow(to: Say): void {
-    if (restored && !isRestoreTold) {
-      isRestoreTold = true
-      const { backup, damaged } = restored
-      const said = backup ? t('data.notes.restored', { when: new Date(backup.at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) }) : t('data.notes.restoredFiles')
-      to(t('data.notes.restoredTitle'), [said, damaged ? t('data.notes.kept', { path: damaged }) : ''].filter(Boolean).join(' '))
-    }
-    const unread = found.splice(0)
-    if (unread.length) to(t('data.notes.unreadTitle', { n: unread.length }), t('data.notes.unread', { files: unread.map(x => x.path).join(', ') }))
+    tellRestored(to)
+    if (found.length)
+      note(to, [t('data.notes.unreadTitle', { n: found.length }), t('data.notes.unread', { files: found.map(x => x.path).join(', ') })], () => {
+        found = []
+      })
     tellDifferences(to)
+  }
+
+  function backupFailed(err: unknown): void {
+    backupError = errorMessage(err)
+    log.error('data not backed up', { path: at.backups, err })
+    const newest = backupsIn(at)[0]?.at ?? 0
+    const since = newest || Number(factOf(db, Fact.ImportedAt) ?? 0)
+    if (!say || Date.now() - since < BACKUP_LATE_MS || factOf(db, Fact.ToldBackup)) return
+    const message = newest ? t('data.notes.backup', { when: dateOf(newest), err: backupError }) : t('data.notes.backupNone', { err: backupError })
+    note(say, [t('data.notes.backupTitle'), message], () => setFact(db, Fact.ToldBackup, 'yes'))
+  }
+
+  async function backUpNow(): Promise<void> {
+    late.forgetReplaced()
+    const { path } = await backUp(db, at, log)
+    const problems = problemsOf(path)
+    if (problems.length) {
+      rmSync(path, { force: true })
+      damaged(new Error(problems[0]))
+      throw new Error(problems[0])
+    }
+    backupError = ''
+    dropFact(db, Fact.ToldBackup)
   }
 
   const words = new Map(kinds.map(k => [k.name, k.words]))
@@ -168,31 +217,34 @@ function inDatabase({ db, imported, restored }: InDatabase, { at, kinds, log, on
       size: statSync(at.database).size,
       records: [...store.counts()].map(([kind, n]) => ({ what: words.get(kind) ?? kind, n })),
       backups: backupsIn(at).map(({ path: _, ...b }) => b),
+      backupError,
       unread: db.all('SELECT path, problem, copy FROM files WHERE problem IS NOT NULL ORDER BY path').map(r => ({ path: String(r.path), err: String(r.problem), copy: String(r.copy ?? '') })),
       differences: late.differences(),
     }),
     check: () => {
-      const { troubles: _, ...tookIn } = take({ isThorough: true })
-      return { problems: db.problems(), tookIn }
+      const { added, updated, removed, differ, failed } = take({ isThorough: true })
+      return { problems: db.problems(), failed, tookIn: { added, updated, removed, differ } }
     },
     exportTo: folder => exportTo(folder, { store, kinds, log }),
     settle: late.settle,
     sweep: () => {
+      const had = factOf(db, Fact.OldWatchers)
       findWatchers()
       take()
       const now = old.length ? 'some' : 'none'
-      if ((now === 'none') === mayHaveOld()) db.run("INSERT OR REPLACE INTO facts (name, value) VALUES ('oldWatchers', ?)", now)
+      if (now === had) return
+      if (had === 'some') giveAllBack()
+      setFact(db, Fact.OldWatchers, now)
     },
     sweepAll: () => void take(),
     sweepWaiting: () => void take({ which: isWaiting }),
     backUp: async () => {
       if (!isBackupDue(at)) return
-      late.forgetReplaced()
-      const { path } = await backUp(db, at, log)
-      const problems = problemsOf(path)
-      if (!problems.length) return
-      rmSync(path, { force: true })
-      damaged(new Error(problems[0]))
+      try {
+        await backUpNow()
+      } catch (err) {
+        backupFailed(err)
+      }
     },
     tell: to => {
       say = to
@@ -218,7 +270,7 @@ function inDatabase({ db, imported, restored }: InDatabase, { at, kinds, log, on
 type StartWorld = Partial<OpenWorld> & { onDamage?: () => void; watchers?: () => number[] }
 
 export async function startData({ at = places(), kinds = allKinds(), log = logger('data'), onDamage = () => {}, watchers, ...rest }: StartWorld = {}): Promise<Started> {
-  if (isBeingMoved(at)) return { refused: t('data.why.moving') }
+  if (isBeingMoved(at)) return { refused: t('data.why.moving', { path: at.busy }) }
   const opened = await openData({ at, kinds, log, ...rest })
   if (opened.in === 'nothing') return { refused: opened.why }
   if (opened.in === 'files') {

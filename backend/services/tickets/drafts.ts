@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
 import { isRecord, num, records, str } from '../../core/json.ts'
-import { errCode, errorMessage, logger } from '../../core/log.ts'
-import { jsonNames, stateFolder } from '../../core/state-file.ts'
+import { errorMessage, logger, warnOnce } from '../../core/log.ts'
+import { stateFolder } from '../../core/state-file.ts'
 import type { Link } from './board.ts'
 import { NOTE_MOST } from './words.ts'
 
@@ -337,26 +337,44 @@ export type DraftStore = { all: () => Draft[]; get: (id: string) => Draft | unde
 
 export function draftStore(dir: string): DraftStore {
   const drafts = new Map<string, Draft>()
-  const files = jsonNames(stateFolder(dir), err => {
-    if (errCode(err) !== 'ENOENT') log.warn('drafts folder unreadable', { path: dir, err: errorMessage(err) })
-  })
-  for (const f of files) {
+  let seen: ReadonlyMap<string, string> = new Map()
+
+  function load(f: string): void {
     const r = stateFolder(dir).read(f)
     if (!r.found && !r.missing) log.warn('draft unreadable', { path: join(dir, f), err: errorMessage(r.err) })
     const d = draftOf(r.found ? r.value : undefined)
     if (d && `${d.id}.json` === f) drafts.set(d.id, d.state === DraftState.Filing ? filedRefused(d, RefusedBy.Stopped, 'Check the tracker before you submit it again.', Date.now()) : d)
     else log.warn('draft skipped', { path: join(dir, f) })
   }
+
+  function current(): Map<string, Draft> {
+    let now = seen
+    try {
+      now = stateFolder(dir).versions()
+    } catch (err) {
+      warnOnce(log, 'drafts folder unreadable', err, { path: dir })
+    }
+    for (const f of seen.keys()) if (!now.has(f)) drafts.delete(basename(f, '.json'))
+    for (const [f, version] of now) if (f.endsWith('.json') && seen.get(f) !== version) load(f)
+    seen = now
+    return drafts
+  }
+
+  current()
   return {
-    all: () => [...drafts.values()],
-    get: id => drafts.get(id),
+    all: () => [...current().values()],
+    get: id => current().get(id),
     put(d) {
+      current()
       stateFolder(dir).write(`${d.id}.json`, d)
       drafts.set(d.id, d)
+      seen = stateFolder(dir).versions()
     },
     remove(id) {
+      current()
       stateFolder(dir).remove(`${id}.json`)
       drafts.delete(id)
+      seen = stateFolder(dir).versions()
     },
   }
 }

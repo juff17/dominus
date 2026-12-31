@@ -295,6 +295,7 @@ paths:
                       required: [ name, at, size ]
                       additionalProperties: false
                     description: Newest first
+                  backupError: { type: string, description: Why the last try to back up failed. Empty when it worked }
                   unread:
                     type: array
                     items:
@@ -314,7 +315,7 @@ paths:
                       required: [ kind, words, id, at ]
                       additionalProperties: false
                     description: Records an older version of Dominus changed as well, which wait for the user to pick a side
-                required: [ isInDatabase, why, path, size, records, backups, unread, differences ]
+                required: [ isInDatabase, why, path, size, records, backups, backupError, unread, differences ]
                 additionalProperties: false
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -333,12 +334,16 @@ paths:
                 type: object
                 properties:
                   problems: { type: array, items: { type: string }, description: Damage. Empty when the database is well }
+                  failed:
+                    type: array
+                    items: { type: string }
+                    description: Old files and folders that could not be looked at, so what an older version saved there is not taken in
                   tookIn:
                     type: object
                     properties: { added: { type: integer }, updated: { type: integer }, removed: { type: integer }, differ: { type: integer } }
                     required: [ added, updated, removed, differ ]
                     additionalProperties: false
-                required: [ problems, tookIn ]
+                required: [ problems, failed, tookIn ]
                 additionalProperties: false
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
