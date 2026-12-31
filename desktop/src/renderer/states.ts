@@ -1,4 +1,5 @@
 import type { State } from './api.ts'
+import { countOf } from './fold.ts'
 import type { Mark } from './marks.ts'
 
 export const Tone = { Accent: 'accent', Danger: 'danger', Warn: 'warn', Caution: 'caution', Ok: 'ok', Info: 'info', Watch: 'watch', Note: 'note', Link: 'link', Merged: 'merged', Quiet: 'quiet' } as const
@@ -25,4 +26,4 @@ export const STATE: Record<State | Extra, Look> = {
 export const MONITORS: Look = { ...STATE.watching, name: 'Monitors' }
 
 export const counted = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`
-export const needsYou = (n: number): string => `${n} ${n === 1 ? 'needs' : 'need'} you`
+export const needsYou = (n: number): string => `${countOf(n)} ${n === 1 ? 'needs' : 'need'} you`

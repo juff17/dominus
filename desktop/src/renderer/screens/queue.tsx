@@ -4,7 +4,7 @@ import { popAgent, popClicks } from '../windows.ts'
 import { LANES, useAgentList, useStop } from '../agentlist.ts'
 import { type Agent, State, ago, openAgent, useLive, useSetting } from '../api.ts'
 import { IconButton } from '../button.tsx'
-import { groupMax } from '../fold.ts'
+import { countOf, groupMax } from '../fold.ts'
 import { Glyph, ICON } from '../icons.tsx'
 import { Badge, Ink, Pill, Row } from '../parts.tsx'
 import { SideGroup } from '../sidegroup.tsx'
@@ -111,7 +111,7 @@ export function QueueRail() {
         return (
           <button type="button" key={id} class="queue-btn in-tone" data-tone={tone} aria-label={`${name}: ${n}`} title={`${name}: ${n}`} aria-haspopup="dialog" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)}>
             <Glyph mark={glyph} />
-            <span>{n}</span>
+            <span>{countOf(n)}</span>
           </button>
         )
       })}

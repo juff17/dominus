@@ -3,6 +3,7 @@ import { prRef } from '../../../../../backend/core/pr-label.ts'
 import { Whose, say } from '../../api.ts'
 import { actOn, useGotCurrent } from '../../endpoints.ts'
 import { useWhileShown } from '../../effects.ts'
+import { countOf } from '../../fold.ts'
 import { Banner, Check } from '../../parts.tsx'
 import { Tone } from '../../states.ts'
 import { Empty, Search, Seg } from '../../ui.tsx'
@@ -30,7 +31,7 @@ export function NewMonitor({ onStarted }: { onStarted: () => void }) {
       <div class="hub-start-cols">
         <section aria-label="PRs without a monitor" class="hub-start-prs">
           <div class="hub-start-bar">
-            <Seg label="Whose" value={whose} options={[Whose.Mine, Whose.Reviewer] as const} names={data ? { mine: `Mine ${data.counts.mine}`, reviewer: `Reviewer ${data.counts.reviewer}` } : { mine: 'Mine', reviewer: 'Reviewer' }} onChange={setWhose} />
+            <Seg label="Whose" value={whose} options={[Whose.Mine, Whose.Reviewer] as const} names={data ? { mine: `Mine ${countOf(data.counts.mine)}`, reviewer: `Reviewer ${countOf(data.counts.reviewer)}` } : { mine: 'Mine', reviewer: 'Reviewer' }} onChange={setWhose} />
             <Search label="Filter PRs" value={q} onInput={setQ} width={220} />
           </div>
           {data?.hosts.filter(h => !h.isOk || h.isPartial).map(h => <HostBanner key={h.host} h={h} after={() => void actOn('POST /v1/prs/refresh')} />)}

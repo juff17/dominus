@@ -4,7 +4,7 @@ import { actOn, useGotCurrent } from '../endpoints.ts'
 import type { Pipeline, Pr, PrList } from '../../../../backend/services/monitors/api.ts'
 import { Badge, Check, Ink, Tabs, Tag } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
-import { counted, STATE, Tone } from '../states.ts'
+import { STATE, Tone } from '../states.ts'
 import { ICON, Icon, Marked } from '../icons.tsx'
 import { Empty, Search, Seg, useEscape } from '../ui.tsx'
 import { HostBanner, forgeName } from './logins.tsx'
@@ -19,6 +19,7 @@ import { runningOf } from './running-model.ts'
 import { tallyOfPr } from './wheel-model.ts'
 import { OpenIcon, Wheel } from './wheel.tsx'
 import { Button, IconButton } from '../button.tsx'
+import { countOf } from '../fold.ts'
 import { PageTools } from '../pagetools.tsx'
 
 const TABS = [
@@ -48,7 +49,7 @@ export function Monitors() {
   return (
     <main class="main" aria-label="Monitors">
       <PageTools>
-        {tab === 'pipelines' ? gates > 0 && <Badge tone={Tone.Warn} mark="⏸">{counted(gates, 'job')} {gates === 1 ? 'waits' : 'wait'} for you</Badge> : toApprove > 0 && <Badge tone={Tone.Warn} mark="▲">{toApprove} to approve</Badge>}
+        {tab === 'pipelines' ? gates > 0 && <Badge tone={Tone.Warn} mark="⏸">{countOf(gates)} {gates === 1 ? 'job waits' : 'jobs wait'} for you</Badge> : toApprove > 0 && <Badge tone={Tone.Warn} mark="▲">{countOf(toApprove)} to approve</Badge>}
         <span class="grow" />
         <span class="sub read-at">
           {isRefreshing ? 'reading…' : fetched ? `read ${ago(fetched)} ago` : ''}
@@ -112,7 +113,7 @@ function PrsView({ data, error, confirmed, pipes }: { data: PrList | null; error
     <div class="prs">
       <section aria-label="Your PRs">
         <div class="prs-bar">
-          <Seg label="Whose" value={whose} options={[Whose.Mine, Whose.Reviewer] as const} names={{ mine: `Mine ${data.counts.mine}`, reviewer: `Reviewer ${data.counts.reviewer}` }} onChange={setWhose} />
+          <Seg label="Whose" value={whose} options={[Whose.Mine, Whose.Reviewer] as const} names={{ mine: `Mine ${countOf(data.counts.mine)}`, reviewer: `Reviewer ${countOf(data.counts.reviewer)}` }} onChange={setWhose} />
           <Search label="Filter PRs" value={q} onInput={setQ} width={220} />
           <span class="grow" />
           {unread.length > 0 && <span class="sub">This list may be incomplete.</span>}

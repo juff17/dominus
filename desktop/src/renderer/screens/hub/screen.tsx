@@ -3,6 +3,7 @@ import { COLS, type Cell, type Change, Drag, GAP_PX, type Grid, type Layout, MAX
 import { State, go, messageOf, say, useLive } from '../../api.ts'
 import { type Got, send as sendHub, useGotCurrent } from '../../endpoints.ts'
 import { useAdjust } from '../../effects.ts'
+import { countOf } from '../../fold.ts'
 import { Badge, Banner } from '../../parts.tsx'
 import { type Look, STATE, Tone, needsYou } from '../../states.ts'
 import { ICON } from '../../icons.tsx'
@@ -323,7 +324,7 @@ export function Hub() {
 type Counts = ReturnType<typeof useNeedsCount>
 type HeadProps = { counts: Counts; editing: boolean; canUndo: boolean; edit: () => void; done: () => void; undo: () => void; reset: () => void; adding: boolean; setAdding: (v: boolean) => void; add: (type: WidgetType) => void; layout: Layout | null }
 
-const Tally = ({ look, n, words = `${n} ${look.name.toLowerCase()}` }: { look: Look; n?: number | string; words?: string }) => (
+const Tally = ({ look, n, words = `${typeof n === 'number' ? countOf(n) : n} ${look.name.toLowerCase()}` }: { look: Look; n?: number | string; words?: string }) => (
   <Badge look={look}>{words}</Badge>
 )
 

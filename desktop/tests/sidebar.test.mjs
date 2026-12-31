@@ -148,6 +148,12 @@ test('past 99, every count of the same agents reads 99+', async () => {
     await queue().getByRole('button', { name: 'Show 95 more' }).waitFor()
     await page.getByRole('button', { name: '100 need you' }).waitFor()
     await t.shot('sidebar-99')
+    await collapse().click()
+    assert.equal(await page.getByRole('button', { name: 'Needs you: 100' }).innerText(), '99+')
+    await expand().click()
+    await t.nav('hub')
+    await page.locator('.hub-counts').getByText('99+ need you', { exact: true }).waitFor()
+    await t.nav('board')
   } finally {
     await withAgents(EXTRA)
   }
