@@ -351,8 +351,40 @@ test('going back over many screenshots never holds other work up for all of them
   assert.ok(best < atOnce / 3, `held up for ${Math.round(best)} ms, and all at once takes ${Math.round(atOnce)}`)
 })
 
+async function isBeforeOthers(work: () => Promise<unknown>): Promise<boolean> {
+  let isOthersTurn = false
+  setImmediate(() => (isOthersTurn = true))
+  await work()
+  return !isOthersTurn
+}
+
+test('a small chat, what grew in one and a subagent of it are answered before any other work gets a turn', async t => {
+  const c = talk(t, ...steps(0, 100), starts('a1', 'helper'), isSent('a1'))
+  assert.ok(statSync(c.file).size > 1 << 20)
+  helper(c, 'agent-1', { toolUseId: 'a1', description: 'helper' }, ...steps(0, 100))
+  assert.equal(await isBeforeOthers(() => c.page()), true, 'the first time')
+  const { version } = await c.page()
+  assert.equal(await isBeforeOthers(() => c.page(version)), true, 'with nothing new')
+  c.add(...steps(100, 110))
+  assert.equal(await isBeforeOthers(() => c.page(version)), true, 'after it grew')
+  assert.equal(await isBeforeOthers(() => c.subagent('agent-1')), true, 'its subagent')
+  assert.equal((await c.page(version)).items.length, 40)
+})
+
+test('a small chat is read once, and an unchanged one is not opened again', { skip: IS_ROOT || (!existsSync('/proc/self/io') && 'needs /proc') }, async t => {
+  const c = talk(t, ...steps(0, 100))
+  const read = () => Number(/^rchar: (\d+)/m.exec(readFileSync('/proc/self/io', 'utf8'))?.[1])
+  const was = read()
+  const first = await c.page()
+  const times = (read() - was) / statSync(c.file).size
+  assert.ok(times > 0.9 && times < 1.2, `read ${times.toFixed(1)} times`)
+  chmodSync(c.file, 0)
+  const again = await c.page(first.version)
+  assert.deepEqual([again.version, again.problem], [first.version, ''])
+})
+
 test('other work gets its turn many times while a long chat is opened and read', async t => {
-  const c = talk(t, ...steps(0, 1200))
+  const c = talk(t, { type: 'permission-mode', timestamp: at, permissionMode: 'plan' }, ...steps(0, 1200))
   const most = statSync(c.file).size / (4 << 20)
   let turns = 0
   let isDone = false
@@ -361,8 +393,8 @@ test('other work gets its turn many times while a long chat is opened and read',
     if (!isDone) setImmediate(turn)
   }
   setImmediate(turn)
-  const { items } = await c.page()
-  await c.older(items[0].n)
+  await c.page()
+  await c.isSettled
   isDone = true
   assert.ok(turns > most, `${turns} turns for ${most * 4} MB`)
 })

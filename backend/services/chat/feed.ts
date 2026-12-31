@@ -1,9 +1,8 @@
 import { randomBytes } from 'node:crypto'
-import { existsSync } from 'node:fs'
-import type { FileHandle } from 'node:fs/promises'
+import { type Stats, existsSync, fstatSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { Agent } from '../../agents/classify.ts'
-import { IN_BACKGROUND, lineAt, lineStart, linesFrom, withFile } from '../../agents/lines.ts'
+import { IN_BACKGROUND, IN_ONE_GO, lineAt, lineStart, linesFrom, withFile } from '../../agents/lines.ts'
 import { findTranscript } from '../../agents/tail.ts'
 import { typedText } from '../../agents/transcript.ts'
 import { withoutImagesLine } from '../../core/images.ts'
@@ -18,7 +17,6 @@ import { taskList } from './tasks.ts'
 const log = logger('chat')
 
 const MOST_READ = 64 * 1024 * 1024
-const FIRST_READ = 2 << 20
 const MOST_KEPT = 12
 const KEEP_WHOLE = 240
 const PAGE = 80
@@ -38,7 +36,7 @@ export type Feeds = {
 
 const NOTHING: Page = { version: '', isWhole: true, items: [], hasOlder: false, running: [], queued: [], tasks: [], agents: [], mode: '', problem: '' }
 
-async function hearTo(f: Feed, file: FileHandle, size: number): Promise<void> {
+async function hearTo(f: Feed, file: number, size: number): Promise<void> {
   for await (const { lines, end } of linesFrom(file, f.end, size)) {
     hearLines(f, lines)
     f.end = end
@@ -55,7 +53,7 @@ function slim(f: Feed, from = 0): number {
   return to
 }
 
-async function lastOf(talker: Talker, file: FileHandle, base: number, size: number, span = FIRST_READ): Promise<{ feed: Feed; isAll: boolean }> {
+async function lastOf(talker: Talker, file: number, base: number, size: number, span = IN_ONE_GO): Promise<{ feed: Feed; isAll: boolean }> {
   const feed = newFeed(talker, await lineStart(file, Math.max(base, size - span)))
   await hearTo(feed, file, size)
   const isAll = size - span <= base
@@ -63,17 +61,14 @@ async function lastOf(talker: Talker, file: FileHandle, base: number, size: numb
   return isAll || length > PAGE ? { feed, isAll } : lastOf(talker, file, base, size, span * Math.max(2, Math.ceil((PAGE * 1.5) / Math.max(1, length))))
 }
 
-const idOf = async (file: FileHandle): Promise<{ id: string; size: number }> => {
-  const { dev, ino, size } = await file.stat()
-  return { id: `${dev}:${ino}`, size }
-}
+const idOf = ({ dev, ino }: Stats): string => `${dev}:${ino}`
 
 async function itemsOf(talk: Talk, entries: readonly Entry[]): Promise<ChatItem[]> {
   const places = [...new Set(entries.flatMap(e => (e.item ? [] : e.done < 0 ? [e.line] : [e.line, e.done])))].sort((a, b) => a - b)
   if (!places.length) return entries.flatMap(e => e.item ?? [])
   const again = newFeed(talk.talker)
   await withFile(talk.talker.path, async file => {
-    if ((await idOf(file)).id !== talk.file) return
+    if (idOf(fstatSync(file)) !== talk.file) return
     for (let i = 0; i < places.length; i += AT_ONCE) {
       // ast-grep-ignore: await-in-loop
       hearLines(again, await Promise.all(places.slice(i, i + AT_ONCE).map(at => lineAt(file, at))))
@@ -158,7 +153,7 @@ export function openFeeds({ claudeDir = CLAUDE_DIR, settled = () => {} }: { clau
     return done
   }
 
-  async function begin(talk: Talk, file: FileHandle, id: string, size: number): Promise<void> {
+  async function begin(talk: Talk, file: number, id: string, size: number): Promise<void> {
     const base = Math.max(0, size - MOST_READ)
     const { feed, isAll } = await lastOf(talk.talker, file, base, size)
     Object.assign(talk, { run: randomBytes(6).toString('hex'), subs: new Map(), file: id, base, isAll, feed, slimTo: slim(feed), rest: null })
@@ -168,8 +163,10 @@ export function openFeeds({ claudeDir = CLAUDE_DIR, settled = () => {} }: { clau
   async function follow(talk: Talk): Promise<void> {
     const { path } = talk.talker
     try {
-      await withFile(path, async file => {
-        const { id, size } = await idOf(file)
+      const seen = statSync(path)
+      if (talk.file !== idOf(seen) || talk.size !== seen.size) await withFile(path, async file => {
+        const now = fstatSync(file)
+        const [id, size] = [idOf(now), now.size]
         if (talk.file !== id || size < talk.feed.end) await begin(talk, file, id, size)
         else if (size !== talk.size) {
           await hearTo(talk.feed, file, size)
@@ -192,7 +189,7 @@ export function openFeeds({ claudeDir = CLAUDE_DIR, settled = () => {} }: { clau
     const isKept = () => talk.run === run && talks.get(talker.path) === talk
     if (!isKept()) return
     await withFile(talker.path, async file => {
-      if ((await idOf(file)).id !== talk.file) return
+      if (idOf(fstatSync(file)) !== talk.file) return
       const all = newFeed(talker, await lineStart(file, base))
       let slimTo = 0
       for await (const { lines, end } of linesFrom(file, all.start, talk.feed.end, IN_BACKGROUND)) {

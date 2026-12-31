@@ -1,12 +1,11 @@
-import { closeSync, existsSync, openSync, readSync, readdirSync, statSync } from 'node:fs'
-import { open } from 'node:fs/promises'
+import { closeSync, existsSync, fstatSync, openSync, readSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { isRecord, readJsonFile, str } from '../core/json.ts'
 import { logger, onceLogger, warnOnce } from '../core/log.ts'
 import { type Transcript, addEntry, emptyTranscript } from './transcript.ts'
 import type { HookedId } from './coders/coder.ts'
 import { hooked } from './coders/hooked.ts'
-import { IN_BACKGROUND, linesFrom } from './lines.ts'
+import { IN_BACKGROUND, linesFrom, withFile } from './lines.ts'
 import type { Session } from './sessions.ts'
 
 const log = logger('watch')
@@ -177,12 +176,8 @@ export async function readWhole(projects: string, s: SessionRef): Promise<Transc
   const t = emptyTranscript()
   const path = findTranscript(projects, s)
   if (!path) return t
-  const file = await open(path, 'r')
-  try {
-    const { size } = await file.stat()
-    for await (const { lines } of linesFrom(file, 0, size, IN_BACKGROUND)) for (const { text } of lines) readLines(t, text, path, s.coder)
-  } finally {
-    await file.close()
-  }
+  await withFile(path, async file => {
+    for await (const { lines } of linesFrom(file, 0, fstatSync(file).size, IN_BACKGROUND)) for (const { text } of lines) readLines(t, text, path, s.coder)
+  })
   return t
 }

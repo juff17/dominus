@@ -1,7 +1,8 @@
-import { readdir, stat } from 'node:fs/promises'
+import { closeSync, openSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { setImmediate as othersTurn } from 'node:timers/promises'
 import { toolParts } from '../../agents/classify.ts'
-import { bytesAt, withFile } from '../../agents/lines.ts'
+import { bytesNow } from '../../agents/lines.ts'
 import { plain, short } from '../../agents/text.ts'
 import { type JsonRecord, isRecord, readJsonFile, rec, records, str } from '../../core/json.ts'
 import { errCode, logger, onceLogger, warnOnce } from '../../core/log.ts'
@@ -23,18 +24,21 @@ export type Subagents = Map<string, Known>
 
 const logPath = (dir: string, id: string): string => join(dir, `${id}.jsonl`)
 
-const lastBytes = (path: string, size: number): Promise<string> =>
-  withFile(path, async file => {
+function lastBytes(path: string, size: number): string {
+  const file = openSync(path, 'r')
+  try {
     const length = Math.min(TAIL, size)
-    return (await bytesAt(file, size - length, length)).toString('utf8')
-  })
+    return bytesNow(file, size - length, length).toString('utf8')
+  } finally {
+    closeSync(file)
+  }
+}
 
 type Tail = { path: string; size: number; cwd: string }
 
-async function lastSteps({ path, size, cwd }: Tail): Promise<Pick<Known, 'tool' | 'said' | 'isCut'>> {
+function lastSteps({ path, size, cwd }: Tail): Pick<Known, 'tool' | 'said' | 'isCut'> {
   const steps = { tool: '', said: '', isCut: false }
-  const text = await lastBytes(path, size)
-  for (const line of text.split('\n').slice(size <= TAIL ? 0 : 1)) {
+  for (const line of lastBytes(path, size).split('\n').slice(size <= TAIL ? 0 : 1)) {
     let e: unknown
     try {
       e = JSON.parse(line)
@@ -63,39 +67,41 @@ async function lastSteps({ path, size, cwd }: Tail): Promise<Pick<Known, 'tool' 
   return steps
 }
 
-async function look(dir: string, id: string, was: Known | undefined, cwd: string): Promise<Known | null> {
+function look(dir: string, id: string, was: Known | undefined, cwd: string): Known | null {
   const path = logPath(dir, id)
-  const { size, mtimeMs } = await stat(path)
+  const { size, mtimeMs } = statSync(path)
   if (was?.isFinished && was.size === size) return was
   const meta = rec(readJsonFile(join(dir, `${id}${META}`), onceLogger(log), 'subagent meta unreadable'))
   const toolUseId = str(meta.toolUseId)
   if (!toolUseId) return null
   const about = { id, toolUseId, name: str(meta.description), type: str(meta.agentType), isFinished: meta.finished === true, size, endedAt: Math.round(mtimeMs) }
   if (was?.size === size) return { ...was, ...about }
-  const now = await lastSteps({ path, size, cwd })
+  const now = lastSteps({ path, size, cwd })
   return { ...about, tool: now.tool || (was?.tool ?? ''), said: now.said || (was?.said ?? ''), isCut: now.isCut }
 }
 
 export async function readSubagents(dir: string, known: Subagents, cwd: string): Promise<void> {
   let files: string[]
   try {
-    files = await readdir(dir)
+    files = readdirSync(dir)
   } catch (err) {
     if (errCode(err) !== 'ENOENT') warnOnce(log, 'subagents folder unreadable', err, { path: dir })
     return
   }
-  const readOne = async (id: string): Promise<void> => {
+  let read = 0
+  for (const id of files.filter(f => f.endsWith(META)).map(f => f.slice(0, -META.length))) {
     try {
-      const now = await look(dir, id, known.get(id), cwd)
+      const was = known.get(id)
+      const now = look(dir, id, was, cwd)
       if (now) known.set(id, now)
+      if (now && now.size !== was?.size) read++
     } catch (err) {
       if (errCode(err) !== 'ENOENT') warnOnce(log, 'subagent unreadable', err, { path: logPath(dir, id) })
     }
-  }
-  const ids = files.filter(f => f.endsWith(META)).map(f => f.slice(0, -META.length))
-  for (let i = 0; i < ids.length; i += AT_ONCE) {
+    if (read < AT_ONCE) continue
+    read = 0
     // ast-grep-ignore: await-in-loop
-    await Promise.all(ids.slice(i, i + AT_ONCE).map(readOne))
+    await othersTurn()
   }
 }
 

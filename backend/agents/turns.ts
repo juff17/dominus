@@ -1,9 +1,9 @@
-import { type FileHandle, open } from 'node:fs/promises'
+import { fstatSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Agent } from './classify.ts'
 import { describeTool } from './classify.ts'
 import type { HookedId } from './coders/coder.ts'
-import { IN_BACKGROUND, type Line, lineAt, linesBefore, linesFrom } from './lines.ts'
+import { IN_BACKGROUND, type Line, lineAt, linesBefore, linesFrom, withFile } from './lines.ts'
 import { entriesOf, findTranscript } from './tail.ts'
 import { typedText } from './transcript.ts'
 import { errorMessage, logger, warnOnce } from '../core/log.ts'
@@ -71,17 +71,13 @@ const OLD_CURSOR = /^\d{1,15}$/
 
 const cursorOf = (x: Placed): string => `${x.line}.${x.k}`
 
-async function reading<T>(path: string, none: T | null, read: (file: FileHandle, size: number) => Promise<T>): Promise<T> {
-  let file: FileHandle | undefined
+async function reading<T>(path: string, none: T | null, read: (file: number, size: number) => Promise<T>): Promise<T> {
   try {
-    file = await open(path, 'r')
-    return await read(file, (await file.stat()).size)
+    return await withFile(path, file => read(file, fstatSync(file).size))
   } catch (err) {
     log.warn('transcript unreadable', { path, err: errorMessage(err) })
     if (none === null) throw err
     return none
-  } finally {
-    await file?.close()
   }
 }
 
@@ -92,7 +88,7 @@ export async function transcriptPage(a: Pick<Agent, 'id' | 'cwd' | 'coder'>, cur
   if (!path) return NONE
   const placed = ({ at, text }: Line): Placed[] => turnsOf(text, path, a.cwd, a.coder).map((turn, k) => ({ turn, line: at, k }))
 
-  async function before(file: FileHandle, to: number, last: readonly Placed[]): Promise<TranscriptPage> {
+  async function before(file: number, to: number, last: readonly Placed[]): Promise<TranscriptPage> {
     const found = last.toReversed()
     for await (const lines of linesBefore(file, to)) {
       for (const line of lines.toReversed()) {
@@ -106,7 +102,7 @@ export async function transcriptPage(a: Pick<Agent, 'id' | 'cwd' | 'coder'>, cur
     return { turns: shown.map(x => x.turn), nextCursor: first && found.length > limit ? cursorOf(first) : null }
   }
 
-  async function beforeCount(file: FileHandle, size: number, count: number): Promise<TranscriptPage> {
+  async function beforeCount(file: number, size: number, count: number): Promise<TranscriptPage> {
     let left = count
     for await (const { lines } of linesFrom(file, 0, size)) {
       for (const line of lines) {

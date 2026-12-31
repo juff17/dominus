@@ -78,3 +78,11 @@ test('an older page that can’t be read is an error, not the start of the trans
 test('what the user typed comes in order, without what the agent said', async t => {
   assert.deepEqual(await typedTurns(past(t, steps(3)).file), ['Step 0', 'Step 1', 'Step 2'])
 })
+
+test('the first page of a past chat comes before any other work gets a turn', async t => {
+  const p = past(t, steps(500))
+  let isOthersTurn = false
+  setImmediate(() => (isOthersTurn = true))
+  assert.equal((await p.page(null)).turns.length, 200)
+  assert.equal(isOthersTurn, false)
+})
