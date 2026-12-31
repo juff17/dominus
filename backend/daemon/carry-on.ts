@@ -3,7 +3,7 @@ import { AgentState, wasCut } from '../agents/classify.ts'
 import { respawnOnce } from '../agents/respawn.ts'
 import type { Job } from '../agents/stopped.ts'
 import { transcriptReader } from '../agents/tail.ts'
-import { errorMessage, logger } from '../core/log.ts'
+import { logger } from '../core/log.ts'
 import { isOnline } from '../core/online.ts'
 import { CLAUDE_DIR, STATE } from '../core/paths.ts'
 import { type CarryOn, carryOn } from '../services/carry-on.ts'
@@ -16,7 +16,7 @@ import type { Context } from './context.ts'
 
 const STEP_MS = 1000
 
-export function openCarryOn(ctx: Pick<Context, 'state' | 'agent' | 'onAgentClosed'>, jobs: () => readonly Job[] | null): CarryOn {
+export function openCarryOn(ctx: Pick<Context, 'state' | 'agent' | 'onAgentClosed' | 'job'>, jobs: () => readonly Job[] | null): CarryOn {
   const log = logger('carry-on')
   const clients = openClients(log)
   const transcripts = transcriptReader(join(CLAUDE_DIR, 'projects'))
@@ -40,13 +40,18 @@ export function openCarryOn(ctx: Pick<Context, 'state' | 'agent' | 'onAgentClose
   })
   ctx.onAgentClosed(a => c.closed(a.id))
   let wasOn: boolean | null = null
-  setInterval(() => {
-    const on = isOn()
-    if (on !== wasOn) {
-      wasOn = on
-      startAtLogin(on, log)
-    }
-    c.step().catch(err => log.error('agents not carried on', { err: errorMessage(err) }))
-  }, STEP_MS).unref()
+  ctx.job({
+    name: 'follow sessions at work',
+    everyMs: STEP_MS,
+    run: () => {
+      const on = isOn()
+      if (on !== wasOn) {
+        wasOn = on
+        startAtLogin(on, log)
+      }
+      c.look()
+    },
+  })
+  ctx.job({ name: 'carry on', everyMs: STEP_MS, run: c.act })
   return c
 }

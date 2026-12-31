@@ -186,14 +186,13 @@ export function proposalRoutes(ctx: Context): Route[] {
   ctx.resource('/v1/proposals', () => filesVersion(file('approvals'), isProposalFile))
   treeUsersFrom(path => (ctx.state()?.isListed ? agentsIn(path, ctx.agents()) : null))
   eng.settleCutOff()
-  setInterval(() => {
-    eng
-      .tick()
-      .then(n => {
-        if (n) ctx.publish()
-      })
-      .catch((err: unknown) => log.error('scheduled approvals failed', { err: errorMessage(err) }))
-  }, SCHEDULE_TICK_MS).unref()
+  ctx.job({
+    name: 'run scheduled approvals',
+    everyMs: SCHEDULE_TICK_MS,
+    run: async () => {
+      if (await eng.tick()) ctx.publish()
+    },
+  })
   return [
     route('GET', '/v1/proposals', RouteScope.Read, req => {
       const { proposals, handed, scheduled } = ctx.snapshot({ revs: false })

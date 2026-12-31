@@ -3,7 +3,7 @@ import { type Agent, MonitorState } from '../agents/classify.ts'
 import { readProposals } from '../agents/proposals.ts'
 import { jsonCall } from '../core/forge.ts'
 import { gitSync } from '../core/git.ts'
-import { errorMessage, type logger } from '../core/log.ts'
+import type { logger } from '../core/log.ts'
 import { run } from '../core/proc.ts'
 import { closable } from '../services/agents.ts'
 import type { ClosePicks } from '../services/close-picks.ts'
@@ -50,16 +50,15 @@ export function watchMerges(ctx: Context, m: Monitors, picks: ClosePicks, log: R
     now: Date.now,
   })
   let seen: readonly HostResult[] | null = null
-  let busy = false
-  setInterval(() => {
-    if (busy) return
-    if (!cleanup.isWanted()) {
-      seen = null
-      return
-    }
-    const hosts = m.data.hosts
-    busy = true
-    const step = async () => {
+  ctx.job({
+    name: 'clean up merges',
+    everyMs: POLL_TICK_MS,
+    run: async () => {
+      if (!cleanup.isWanted()) {
+        seen = null
+        return
+      }
+      const hosts = m.data.hosts
       if (hosts !== seen) {
         seen = hosts
         cleanup.open(hosts.flatMap(h => (h.ok ? h.prs.map(p => p.url) : [])))
@@ -67,13 +66,8 @@ export function watchMerges(ctx: Context, m: Monitors, picks: ClosePicks, log: R
         merges.save()
       }
       await cleanup.tick()
-    }
-    step()
-      .catch(err => log.error('merge cleanup failed', { err: errorMessage(err) }))
-      .finally(() => {
-        busy = false
-      })
-  }, POLL_TICK_MS).unref()
+    },
+  })
 }
 
 export function closeEnded(ctx: Context, m: Monitors, log: ReturnType<typeof logger>): void {
@@ -89,14 +83,5 @@ export function closeEnded(ctx: Context, m: Monitors, log: ReturnType<typeof log
     now: Date.now,
     log,
   })
-  let busy = false
-  setInterval(() => {
-    if (busy) return
-    busy = true
-    step()
-      .catch(err => log.error('ended monitors not closed', { err: errorMessage(err) }))
-      .finally(() => {
-        busy = false
-      })
-  }, POLL_TICK_MS).unref()
+  ctx.job({ name: 'close ended monitors', everyMs: POLL_TICK_MS, run: step })
 }

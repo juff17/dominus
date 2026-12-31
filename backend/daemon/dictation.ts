@@ -19,7 +19,7 @@ export function dictationRoutes(ctx: Context): Route[] {
     return saved['dictation.replaceWords'] ? saved['dictation.words'] : []
   }
   const live = dictation({ engine, isOn, words, log: ctx.log })
-  setInterval(() => live.sweep(), SWEEP_MS).unref()
+  ctx.job({ name: 'end left dictations', everyMs: SWEEP_MS, run: live.sweep })
 
   const view = () => ({ isOn: isOn(), model: model.view() })
   ctx.resource('/v1/dictation', view)

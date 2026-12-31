@@ -68,16 +68,7 @@ export function openSessionLinks(ctx: Context, src: Sources): PastLinkReader & {
     if (await store.settle(hosts, new Set(snap.agents.map(a => a.id)))) ctx.publish()
   }
 
-  let busy = false
-  setInterval(() => {
-    if (busy) return
-    busy = true
-    step()
-      .catch(err => log.error('session links not kept', { err: errorMessage(err) }))
-      .finally(() => {
-        busy = false
-      })
-  }, TICK_MS).unref()
+  ctx.job({ name: 'keep session links', everyMs: TICK_MS, run: step })
 
   ctx.linksFrom(id => withApproved(store.of(id) ?? NO_LINKS, src.approved.linkedTo(id)))
 

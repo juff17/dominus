@@ -11,7 +11,6 @@ import { configuredHosts } from './cache.ts'
 import type { HostResult } from './forge.ts'
 import { JobState, githubJobState, gitlabJobState } from './pipelines.ts'
 
-const EVERY_MS = 5 * 60_000
 const SINCE_MS = 24 * 3600_000
 const KEEP_MS = 7 * SINCE_MS
 const MOST_JOBS = 3
@@ -79,7 +78,7 @@ type RedMainWorld = {
   log: Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>
 }
 
-type RedMain = { look: () => Promise<void>; start: () => () => void }
+type RedMain = { look: () => Promise<void> }
 
 export function redMain(w: RedMainWorld): RedMain {
   const branches = new Map<string, string>()
@@ -179,12 +178,5 @@ export function redMain(w: RedMainWorld): RedMain {
     return looking
   }
 
-  return {
-    look,
-    start: () => {
-      const timer = setInterval(() => void look(), EVERY_MS)
-      timer.unref()
-      return () => clearInterval(timer)
-    },
-  }
+  return { look }
 }

@@ -12,13 +12,17 @@ import { RouteScope } from './auth.ts'
 
 const SWEEP_MS = 60_000
 
-export function sweepTestRuns(ctx: Pick<Context, 'state'>): void {
+export function sweepTestRuns(ctx: Pick<Context, 'state' | 'job'>): void {
   mendSlots()
   const sweep = testRunSweeper()
-  setInterval(() => {
-    const state = ctx.state()
-    if (state) sweep(state.agents)
-  }, SWEEP_MS).unref()
+  ctx.job({
+    name: 'sweep test environments',
+    everyMs: SWEEP_MS,
+    run: () => {
+      const state = ctx.state()
+      if (state) sweep(state.agents)
+    },
+  })
 }
 
 function inputOf(body: unknown): EnvironmentInput {

@@ -137,18 +137,14 @@ export function openLogs(ctx: Context, svc: AgentServices, isCut: (session: stri
     }
   }
   ctx.onAgentClosed(a => watchers.closed(a.id, a.jobId))
-  let isStepping = false
-  setInterval(() => {
-    if (isStepping) return
-    isStepping = true
-    Promise.resolve()
-      .then(() => chats.settle())
-      .then(() => watchers.step())
-      .catch((err: unknown) => log.error('watchers not checked', { err }))
-      .finally(() => {
-        isStepping = false
-      })
-  }, Math.max(100, STEP_MS * pace)).unref()
+  ctx.job({
+    name: 'check log watchers',
+    everyMs: Math.max(100, STEP_MS * pace),
+    run: async () => {
+      chats.settle()
+      await watchers.step()
+    },
+  })
   ctx.resource('/v1/logs/chats', () => chats.version())
   ctx.resource('/v1/logs/comments', () => chats.version())
   ctx.resource('/v1/watchers', () => [watchers.version(), reports.version(), settings()['logs.maxWatchers']])

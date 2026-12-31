@@ -1,74 +1,10 @@
 import { type FSWatcher, readFileSync, statSync, watch } from 'node:fs'
 import { join } from 'node:path'
-import { Level, errCode, logger, warnOnce } from '../core/log.ts'
+import { errCode, logger, warnOnce } from '../core/log.ts'
 import { RUN } from '../core/paths.ts'
 import { alivePid, readCmdline } from '../core/procfs.ts'
-import { type Agentd, TICK_MS } from '../agents/tick.ts'
 
 const log = logger('watch')
-
-const REPEAT_ERROR_MS = 60_000
-
-export function stepper(agentd: Agentd): () => Promise<void> {
-  let lastFailure = { err: '', at: 0 }
-  return async () => {
-    const started = performance.now()
-    try {
-      const agents = await agentd.step()
-      lastFailure = { err: '', at: 0 }
-      if (log.enabled(Level.Debug)) log.debug('tick', { ms: Math.round(performance.now() - started), agents: agents.length })
-    } catch (err) {
-      const fields = { ms: Math.round(performance.now() - started), err }
-      const text = String(err instanceof Error ? err.message : err)
-      if (text === lastFailure.err && Date.now() - lastFailure.at < REPEAT_ERROR_MS) return log.debug('tick failed', fields)
-      lastFailure = { err: text, at: Date.now() }
-      log.error('tick failed', fields)
-    }
-  }
-}
-
-export type Ticker = { poke: () => void; stop: () => void; ended: Promise<void> }
-
-export function ticker(step: () => Promise<void>, everyMs = TICK_MS): Ticker {
-  let stopped = false
-  let isAsked = false
-  let wake = () => {}
-  let hurry = () => {}
-  const ended = (async () => {
-    while (!stopped) {
-      isAsked = false
-      hurry = () => {}
-      const started = performance.now()
-      await step()
-      if (stopped) break
-      const over = performance.now()
-      const rest = Math.min(everyMs, over - started)
-      await new Promise<void>(resolve => {
-        let t = setTimeout(resolve, isAsked ? rest : everyMs)
-        hurry = () => {
-          clearTimeout(t)
-          t = setTimeout(resolve, Math.max(0, over + rest - performance.now()))
-        }
-        wake = () => {
-          clearTimeout(t)
-          resolve()
-        }
-      })
-    }
-  })()
-  return {
-    poke: () => {
-      if (isAsked) return
-      isAsked = true
-      hurry()
-    },
-    stop: () => {
-      stopped = true
-      wake()
-    },
-    ended,
-  }
-}
 
 export const SOONEST_MS = 200
 

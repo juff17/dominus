@@ -5,8 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { stays } from '../../tests/stays.ts'
-import { atMostEvery, retireAgentd, ticker, watchFolder } from './watch.ts'
+import { atMostEvery, retireAgentd, watchFolder } from './watch.ts'
 
 async function sleeper(arg: string): Promise<ChildProcess> {
   const child = spawn(process.execPath, ['-e', "process.stdin.pipe(process.stdout); console.log('up')", arg], { stdio: ['pipe', 'pipe', 'ignore'] })
@@ -36,57 +35,12 @@ test('an agentd from before the merge is stopped; a pid that is something else n
   }
 })
 
-test('stopping the ticker lets the tick in hand finish, and starts no other', async () => {
-  let ticks = 0
-  const inHand = Promise.withResolvers<void>()
-  let isOver = false
-  const t = ticker(async () => {
-    ticks++
-    await inHand.promise
-  })
-  void t.ended.then(() => (isOver = true))
-  t.stop()
-  await new Promise(setImmediate)
-  assert.deepEqual([ticks, isOver], [1, false])
-  inHand.resolve()
-  await t.ended
-  assert.equal(ticks, 1)
-})
-
 const soon = async (isSo: () => boolean) => {
   const end = Date.now() + 5000
   // ast-grep-ignore: await-in-loop
   while (!isSo() && Date.now() < end) await new Promise(r => setTimeout(r, 5))
   assert.ok(isSo())
 }
-
-test('a poke runs the next tick at once, and one during a tick is not lost', async () => {
-  let ticks = 0
-  let hold: Promise<void> | null = null
-  const t = ticker(async () => {
-    ticks++
-    await hold
-  }, 60_000)
-  const inHand = Promise.withResolvers<void>()
-  try {
-    await soon(() => ticks === 1)
-    t.poke()
-    await soon(() => ticks === 2)
-    hold = inHand.promise
-    t.poke()
-    await soon(() => ticks === 3)
-    t.poke()
-    t.poke()
-    hold = null
-    inHand.resolve()
-    await soon(() => ticks === 4)
-    await stays('pokes during one tick ask for one more', () => ticks === 4, 50)
-  } finally {
-    inHand.resolve()
-    t.stop()
-  }
-  await t.ended
-})
 
 test('many asks run at once, then at most once in each gap, and none after a stop', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })

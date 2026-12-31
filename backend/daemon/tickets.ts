@@ -73,22 +73,16 @@ export function followTicketPrs(ctx: Context, k: Tickets, src: TrailSources): vo
     now: Date.now,
   })
   let seen: readonly HostResult[] | null = null
-  let busy = false
-  setInterval(() => {
-    const hosts = src.hosts()
-    if (busy || hosts === seen || !Object.keys(k.m.links).length) return
-    seen = hosts
-    busy = true
-    follow
-      .step()
-      .then(changed => {
-        if (changed) ctx.publish()
-      })
-      .catch(err => log.error('ticket prs not followed', { err: errorMessage(err) }))
-      .finally(() => {
-        busy = false
-      })
-  }, FOLLOW_TICK_MS).unref()
+  ctx.job({
+    name: 'follow ticket prs',
+    everyMs: FOLLOW_TICK_MS,
+    run: async () => {
+      const hosts = src.hosts()
+      if (hosts === seen || !Object.keys(k.m.links).length) return
+      seen = hosts
+      if (await follow.step()) ctx.publish()
+    },
+  })
 }
 
 export function openTickets(ctx: Context): Tickets {

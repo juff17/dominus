@@ -24,7 +24,6 @@ backend/daemon/dominusd.test.ts 1
 backend/daemon/flags.ts 1
 backend/daemon/monitor-cleanup.ts 1
 backend/daemon/todos.ts 1
-backend/daemon/watch.ts 2
 backend/mcp/http.test.ts 3
 backend/mcp/logs.ts 2
 backend/mcp/server.test.ts 1

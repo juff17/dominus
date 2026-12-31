@@ -13,7 +13,6 @@ import { githubPrNumber, githubStarted, gitlabPrNumber, gitlabStarted, minePath 
 import { parsePipeTarget, pipeKey } from './pipelines.ts'
 import { MonitorKind, type PrRef, RunGroup, type RunRow, parsePrUrl, sameUrl } from './rows.ts'
 
-const EVERY_MS = 2 * 60_000
 export const FRESH_MS = 30 * 60_000
 export const UNLISTED_MS = 5 * 60_000
 export const MOST_PER_LOOK = 5
@@ -143,7 +142,6 @@ export type AutoWatchWorld = {
 
 export type AutoWatcher = {
   look: () => Promise<string[]>
-  start: () => () => void
 }
 
 export function autoWatcher(w: AutoWatchWorld): AutoWatcher {
@@ -214,14 +212,7 @@ export function autoWatcher(w: AutoWatchWorld): AutoWatcher {
     return looking
   }
 
-  return {
-    look,
-    start: () => {
-      const timer = setInterval(() => void look(), EVERY_MS)
-      timer.unref()
-      return () => clearInterval(timer)
-    },
-  }
+  return { look }
 }
 
 export const forgeCall =

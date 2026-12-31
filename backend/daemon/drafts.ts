@@ -41,30 +41,8 @@ const agentsOf = (ctx: Context) => (ctx.state() ? ctx.agents() : null)
 
 function watchFiled(ctx: Context, store: DraftStore): void {
   const svc = servicesOf(ctx)
-  let busy = false
-  setInterval(() => {
-    if (busy) return
-    busy = true
-    closeFiledWriters({ store, settings, agents: () => agentsOf(ctx), closable, close: a => svc.close(a, ''), now: Date.now, log: ctx.log })
-      .catch(err => ctx.log.error('ticket writers not closed', { err: errorMessage(err) }))
-      .finally(() => {
-        busy = false
-      })
-  }, CLOSE_TICK_MS).unref()
-}
-
-function watchNotes(ctx: Context, drafts: DraftsService): void {
-  let busy = false
-  setInterval(() => {
-    if (busy) return
-    busy = true
-    drafts
-      .wakeWriters()
-      .catch(err => ctx.log.error('draft writers not woken', { err: errorMessage(err) }))
-      .finally(() => {
-        busy = false
-      })
-  }, NOTES_TICK_MS).unref()
+  const world = { store, settings, agents: () => agentsOf(ctx), closable, close: (a: Agent) => svc.close(a, ''), now: Date.now, log: ctx.log }
+  ctx.job({ name: 'close filed writers', everyMs: CLOSE_TICK_MS, run: () => closeFiledWriters(world) })
 }
 
 export function openDrafts(ctx: Context, k: Tickets): DraftsService {
@@ -98,7 +76,7 @@ export function openDrafts(ctx: Context, k: Tickets): DraftsService {
     },
     installed: skill => installedSkills().some(s => s.id === skill),
   })
-  watchNotes(ctx, drafts)
+  ctx.job({ name: 'wake draft writers', everyMs: NOTES_TICK_MS, run: drafts.wakeWriters })
   return drafts
 }
 

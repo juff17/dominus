@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
-import { codeBuild, onNewBuild } from './build.ts'
+import { codeBuild, newBuildCheck } from './build.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'build-'))
 after(() => rmSync(root, { recursive: true, force: true }))
@@ -38,20 +38,22 @@ test('the commit a checkout is on: a loose ref, a packed one, a detached head, a
   assert.equal(codeBuild(join(root, 'none')), '', 'no checkout')
 })
 
-test('onNewBuild says once that the commit moved, and never without one', t => {
-  t.mock.timers.enable({ apis: ['setInterval'] })
+test('a new build is told once, when the commit moved, and never without one', () => {
   let now = A
   const said: string[][] = []
-  onNewBuild((from, to) => said.push([from, to]), 5, () => now)
-  t.mock.timers.tick(20)
+  const check = newBuildCheck((from, to) => said.push([from, to]), () => now)
+  check()
   assert.deepEqual(said, [])
   now = B
-  t.mock.timers.tick(30)
+  check()
+  check()
   assert.deepEqual(said, [[A, B]])
-  let none = false
-  onNewBuild(() => void (none = true), 5, () => '')
-  t.mock.timers.tick(20)
-  assert.equal(none, false)
+  now = ''
+  let isTold = false
+  const none = newBuildCheck(() => void (isTold = true), () => now)
+  now = B
+  none()
+  assert.equal(isTold, false)
 })
 
 test('a release follows the current link: it moves when an update or dominus use moves it', async () => {

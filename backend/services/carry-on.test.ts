@@ -40,7 +40,8 @@ function hub(file = join(root, `in-work-${++files}.json`), o: Partial<CarryOnWor
   const show = async (agents: Agent[] | null, ms = 1000) => {
     seen.agents = agents
     seen.now += ms
-    await c.step()
+    c.look()
+    await c.act()
   }
   const wait = async (ms: number, stepMs = 1000) => {
     for (let left = ms; left > 0; left -= stepMs) await show(seen.agents, Math.min(left, stepMs))

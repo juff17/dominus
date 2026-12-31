@@ -5,7 +5,7 @@ import { readHostJob } from '../agents/coders/jobs.ts'
 import { monitorsOf } from '../agents/board.ts'
 import { markStopped } from '../agents/client.ts'
 import { file } from '../core/contract.ts'
-import { errorMessage, logger, warnOnce } from '../core/log.ts'
+import { errorMessage, logger } from '../core/log.ts'
 import { sharedEngine } from '../services/proposals/kinds.ts'
 import { processes } from '../core/procfs.ts'
 import { fileVersion, filesVersion } from '../core/versions.ts'
@@ -59,6 +59,9 @@ import { Problem, type Route, conflict, flag, imagesOf, invalid, isObj, none, no
 import { type Agent, MonitorState } from '../agents/classify.ts'
 import { RouteScope } from './auth.ts'
 
+const WATCH_PIPELINES_MS = 2 * 60_000
+const WATCH_MAIN_MS = 5 * 60_000
+
 export function openMonitors(ctx: Context, picks: ClosePicks): Monitors {
   const projects = join(CLAUDE_DIR, 'projects')
   const log = logger('monitors')
@@ -73,13 +76,7 @@ export function openMonitors(ctx: Context, picks: ClosePicks): Monitors {
   const m = monitors(monitorsWorld(), () => ctx.agents(), readProposals, authorLinesOf)
   m.findClones()
   ctx.prsFrom(() => m.data.hosts)
-  setInterval(() => {
-    try {
-      m.poll()
-    } catch (err) {
-      warnOnce(log, 'prs poll failed', err)
-    }
-  }, POLL_TICK_MS).unref()
+  ctx.job({ name: 'read prs', everyMs: POLL_TICK_MS, run: m.poll })
   sharedEngine().onSettled(p => {
     const settled = settledHandoff(p)
     if (!settled) return
@@ -103,7 +100,7 @@ export function openMonitors(ctx: Context, picks: ClosePicks): Monitors {
   closeEnded(ctx, m, log)
   resumeMonitors(ctx, log)
   ctx.onAgentClosed(a => disarm(m.data, watchedUrls(a), a.lastWatch?.endedAt ?? Date.now(), log))
-  autoWatcher({
+  const watcher = autoWatcher({
     settings,
     hosts: () => m.data.hosts,
     refreshPrs: m.refreshPrs,
@@ -118,8 +115,9 @@ export function openMonitors(ctx: Context, picks: ClosePicks): Monitors {
     file: join(monitorsDir(), 'autowatch.json'),
     now: Date.now,
     log,
-  }).start()
-  redMain({
+  })
+  ctx.job({ name: 'watch own pipelines', everyMs: WATCH_PIPELINES_MS, run: watcher.look })
+  const main = redMain({
     settings,
     hosts: () => m.data.hosts,
     checkouts: () => m.data.checkouts,
@@ -129,7 +127,8 @@ export function openMonitors(ctx: Context, picks: ClosePicks): Monitors {
     file: join(monitorsDir(), 'red-main.json'),
     now: Date.now,
     log,
-  }).start()
+  })
+  ctx.job({ name: 'watch main', everyMs: WATCH_MAIN_MS, run: main.look })
   return m
 }
 
@@ -158,7 +157,7 @@ function resumeMonitors(ctx: Context, log: ReturnType<typeof logger>): void {
     log,
   })
   ctx.onAgentClosed(a => resumer.closed(a.id))
-  setInterval(() => void resumer.step().catch(err => log.error('monitors not resumed', { err: errorMessage(err) })), POLL_TICK_MS).unref()
+  ctx.job({ name: 'resume monitors', everyMs: POLL_TICK_MS, run: resumer.step })
 }
 
 const hostView = (h: { forge: string; host: string; at: number; ms?: number; ok: boolean; me?: string; missed?: string[]; isPartial?: true; why?: unknown; err?: unknown; until?: number }) => ({

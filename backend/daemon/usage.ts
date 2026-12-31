@@ -1,6 +1,5 @@
 import { dirname, join } from 'node:path'
 
-import { errorMessage } from '../core/log.ts'
 import { CONF, JOBS_SOCKET, STATE, TABS_SOCKET, realOf } from '../core/paths.ts'
 import { memoryOf } from '../core/proc-usage.ts'
 import { timedProcesses } from '../core/procfs.ts'
@@ -20,9 +19,8 @@ export function isAppOf(root: string): (cmdline: string) => boolean {
 
 export function openUsage(ctx: Context): void {
   const isApp = isAppOf(dirname(CONF))
-  const dir = join(STATE, 'usage')
   const { record } = usageRecorder({
-    dir,
+    dir: join(STATE, 'usage'),
     roots: () => ({ daemon: process.pid, isApp, sockets: [JOBS_SOCKET, TABS_SOCKET], agents: ctx.agents() }),
     processes: () => timedProcesses(),
     memoryOf: pid => memoryOf(pid),
@@ -30,9 +28,5 @@ export function openUsage(ctx: Context): void {
     awakeMs: () => performance.now(),
     log: ctx.log,
   })
-  const step = (): void => {
-    record().catch((err: unknown) => ctx.log.error('usage not recorded', { path: dir, err: errorMessage(err) }))
-  }
-  setTimeout(step, FIRST_MS).unref()
-  setInterval(step, EVERY_MS).unref()
+  ctx.job({ name: 'record usage', everyMs: EVERY_MS, firstMs: FIRST_MS, run: record })
 }

@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { mock } from 'node:test'
 import type { Agent } from '../backend/agents/classify.ts'
-import type { Job } from '../backend/agents/stopped.ts'
+import type { Job as BgJob } from '../backend/agents/stopped.ts'
+import type { Job } from '../backend/core/jobs.ts'
 import type { Tokens } from '../backend/daemon/auth.ts'
 import type { Context } from '../backend/daemon/context.ts'
 import type { Problem, Route } from '../backend/daemon/http.ts'
@@ -26,6 +27,7 @@ export type DaemonBox = {
   look: () => Promise<Agent[]>
   show: (agents: readonly Agent[]) => void
   file: (...parts: string[]) => string
+  jobs: () => readonly Job[]
 }
 
 const { world }: { world(): Promise<World> } = await import(new URL('./e2e/world.mjs', import.meta.url).href)
@@ -54,7 +56,7 @@ export async function daemonBox({ settings = {}, rules = {}, prepare = () => {} 
   const ctx = createContext(logger('dominusd'))
   const { openCarryOn } = await import('../backend/daemon/carry-on.ts')
   const { openUsage } = await import('../backend/daemon/usage.ts')
-  let jobs: Job[] | null = null
+  let jobs: BgJob[] | null = null
   const agentd = createAgentd({ readOnly: true, onJobs: all => (jobs = all) })
   openCarryOn(ctx, () => jobs)
   openUsage(ctx)
@@ -92,6 +94,7 @@ export async function daemonBox({ settings = {}, rules = {}, prepare = () => {} 
     },
     show,
     file: (...parts) => [w.box.state, ...parts].join('/'),
+    jobs: ctx.jobs,
   }
 }
 
@@ -103,8 +106,13 @@ export async function until(isSo: () => boolean, why: string, ms = 15_000): Prom
   }
 }
 
-export type Clock = { pass: (ms: number) => void }
+export type Clock = { pass: (ms: number) => Promise<void> }
 export function fakeClock(): Clock {
   mock.timers.enable({ apis: ['setInterval', 'Date'], now: Date.now() })
-  return { pass: ms => mock.timers.tick(ms) }
+  return {
+    pass: async ms => {
+      mock.timers.tick(ms)
+      await new Promise(r => setImmediate(r))
+    },
+  }
 }

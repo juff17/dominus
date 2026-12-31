@@ -11,9 +11,10 @@ import { createAgentd } from '../agents/tick.ts'
 import { moveOld } from '../agents/marks.ts'
 import { startDominusd } from '../core/api.ts'
 import { packagesMissing } from '../release/packages.ts'
-import { buildVersion, onNewBuild, releaseBuild } from '../core/build.ts'
+import { buildVersion, newBuildCheck, releaseBuild } from '../core/build.ts'
 import { file, port } from '../core/contract.ts'
 import { logCrashes } from '../core/crash.ts'
+import { type JobRunner, jobRunner } from '../core/jobs.ts'
 import { Level, errCode, logger } from '../core/log.ts'
 import { LockHeld, lock } from '../core/lock.ts'
 import { t } from '../core/text.ts'
@@ -60,16 +61,17 @@ import { historyRoutes, openHistory, reopenWorld } from './history.ts'
 import { openSessionLinks } from './session-links.ts'
 import { openUsage } from './usage.ts'
 import type { History } from '../agents/history.ts'
-import { type Capped, SOONEST_MS, type Ticker, atMostEvery, retireAgentd, stepper, ticker, watchFolder } from './watch.ts'
+import { Wake, ownJobs } from './own-jobs.ts'
+import { type Capped, SOONEST_MS, atMostEvery, retireAgentd, watchFolder } from './watch.ts'
 import { moveCheckoutEnv } from '../settings/checkout-env.ts'
 
 export const VERSION = '1'
 export const BUILD = buildVersion()
 export const IDLE_EXIT_MS = 60_000
-const PUBLISH_MS = 1000
 const START_LOCK_MS = 8000
 const CLAIM_WAIT_MS = 4000
 const MCP_DRAIN_MS = 2000
+const JOBS_STOP_MS = 3000
 const MCP_CLOSED: McpAccess = { sessions: mcpSessions(), port: () => null }
 
 const log = logger('dominusd')
@@ -309,7 +311,7 @@ async function main(): Promise<void> {
   let past: History
   let diagrams: Diagrams
   const requests = inflight()
-  let ticks: Ticker | undefined
+  let runner: JobRunner | undefined
   let refresh: Capped
   let server: Server
   let mcp: HttpMcp
@@ -351,7 +353,7 @@ async function main(): Promise<void> {
     mcp = httpMcp({ port: port('mcp'), callerOf: sessions.pidOf, apiFor: pid => mcpApi(pid, sock, file('mcpToken'), async () => true), touch })
     refresh = atMostEvery(SOONEST_MS, () => {
       made.publish()
-      ticks?.poke()
+      runner?.wake(Wake.Changed)
     })
     server = createServer(handler(ctx, routes(ctx, tok, past, diagrams, { sessions, port: mcp.port }, carrying.isWaiting), touch, tok, idempotency(), requests, refresh.ask))
     await listen(server, sock)
@@ -375,16 +377,6 @@ async function main(): Promise<void> {
   })
   ctx.lastSaidFrom(agentd.lastSaid)
   const claudeSessions = watchFolder(join(CLAUDE_DIR, 'sessions'), refresh.ask)
-  const step = stepper(agentd)
-  const ticking = ticker(async () => {
-    claudeSessions.look()
-    await step()
-  })
-  ticks = ticking
-  const publish = setInterval(() => {
-    diagrams.sync()
-    ctx.publish()
-  }, PUBLISH_MS)
   log.info('started', { pid: process.pid, path: sock, stay })
 
   const approvalsSettled = async () => {
@@ -392,7 +384,6 @@ async function main(): Promise<void> {
     await sharedEngine().settled()
   }
   let stopping = false
-  let stopFollowing = () => {}
   const stop = async (reason: string) => {
     if (stopping) {
       log.warn('stopped before tabs cleared', { pid: process.pid, reason })
@@ -401,13 +392,9 @@ async function main(): Promise<void> {
       process.exit(0)
     }
     stopping = true
-    stopFollowing()
-    clearInterval(publish)
-    clearInterval(idle)
     refresh.stop()
     claudeSessions.stop()
-    ticking.stop()
-    await mcp.drain(MCP_DRAIN_MS)
+    await Promise.all([mcp.drain(MCP_DRAIN_MS), runner?.stop(JOBS_STOP_MS)])
     mcp.close()
     server.close()
     const letGo = () => {
@@ -428,7 +415,6 @@ async function main(): Promise<void> {
       await requests.idle()
     }
     server.closeAllConnections()
-    await ticking.ended
     agentd.stop()
     if (reason !== 'replaced' && reason !== 'new code') {
       await agentd.clearTabs()
@@ -450,23 +436,36 @@ async function main(): Promise<void> {
   }
   const isAskingTrust = () => heldStarts.list().some(r => r.starts.some(s => !s.isAuto))
   const idleNow = () => !stay && !isAskingTrust() && !sharedEngine().hasUnsaved() && !carrying.isPending() && !ctx.streams() && !sessions.inUse() && Date.now() - lastUsed > IDLE_EXIT_MS
-  const idle = setInterval(() => {
+  const checkIdle = () => {
     if (!holds(pidFile, process.pid, alivePid)) return void stop('replaced')
     if (stay || carrying.isPending() || ctx.streams() || sessions.inUse()) return touch()
     if (idleNow()) stopOnceSettled('idle', approvalsSettled, idleNow)
-  }, 5000)
+  }
   for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(sig, () => void stop(sig))
-  if (!stay)
-    stopFollowing = onNewBuild((from, to) => {
-      const missing = packagesMissing(dirname(CONF))
-      if (missing.length) {
-        log.error('new code not started', { to: to.slice(0, 12), err: 'packages missing', missing })
-        writeNote(t('api.packagesTitle'), t('api.packagesMissing', { names: missing.join(', ') }), { session: '', pane: '', pid: process.pid }, { isKept: true })
-        return
-      }
-      log.info('new code', { from: from.slice(0, 12), to: to.slice(0, 12) })
-      stopOnceSettled('new code', () => Promise.all([approvalsSettled(), requests.idle()]))
-    })
+  const onNewCode = (from: string, to: string): void => {
+    const missing = packagesMissing(dirname(CONF))
+    if (missing.length) {
+      log.error('new code not started', { to: to.slice(0, 12), err: 'packages missing', missing })
+      writeNote(t('api.packagesTitle'), t('api.packagesMissing', { names: missing.join(', ') }), { session: '', pane: '', pid: process.pid }, { isKept: true })
+      return
+    }
+    log.info('new code', { from: from.slice(0, 12), to: to.slice(0, 12) })
+    stopOnceSettled('new code', () => Promise.all([approvalsSettled(), requests.idle()]))
+  }
+  const own = ownJobs({
+    readAgents: async () => {
+      claudeSessions.look()
+      await agentd.step()
+    },
+    publish: () => {
+      diagrams.sync()
+      ctx.publish()
+    },
+    checkIdle,
+    checkBuild: stay ? null : newBuildCheck(onNewCode),
+  })
+  runner = jobRunner([...ctx.jobs(), ...own], logger('jobs'))
+  runner.start()
 }
 
 if (import.meta.main) await main()

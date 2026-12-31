@@ -400,7 +400,7 @@ const DEATHS = [
     name: 'computer-sleeps',
     says: 'after a sleep that cut an agent off, it’s told once to carry on, and only when the internet is back',
     isSlow: true,
-    gaps: [{ file: '/services/carry-on.ts', from: 'if (!isOnline) return', to: 'if (isOnline) return', says: /while there was no internet/ }, { file: '/services/carry-on.ts', from: 'await act(agents, jobs, now)', to: '', says: /timed out waiting for Dominus to see it is offline/ }],
+    gaps: [{ file: '/services/carry-on.ts', from: 'if (!isOnline) return', to: 'if (isOnline) return', says: /while there was no internet/ }, { file: '/services/carry-on.ts', from: 'if (!agents || !w.isOn()) return', to: 'return', says: /timed out waiting for Dominus to see it is offline/ }],
     run: async h => {
       const internet = createServer(socket => socket.end())
       const listen = port => /** @type {Promise<void>} */ (new Promise(done => internet.listen(port, '127.0.0.1', () => done())))

@@ -35,7 +35,8 @@ export type CarryOnWorld = {
 }
 
 export type CarryOn = {
-  step: () => Promise<void>
+  look: () => void
+  act: () => Promise<void>
   isWaiting: (id: string) => boolean
   isPending: () => boolean
   closed: (id: string) => void
@@ -53,7 +54,6 @@ export function carryOn(w: CarryOnWorld): CarryOn {
   const deadSince = new Map<string, number>()
   const busyUntil = new Map<string, number>()
   let written = JSON.stringify([...inWork])
-  let isActing = false
   let lookedAt = Number.NEGATIVE_INFINITY
   let wasOnline = true
 
@@ -184,7 +184,16 @@ export function carryOn(w: CarryOnWorld): CarryOn {
     failedTry(id, job.name, tries, r.err)
   }
 
-  async function act(agents: readonly Watched[], jobs: ReadonlyMap<string, Listed> | null, now: number): Promise<void> {
+  const jobsBySession = (): Map<string, Listed> | null => {
+    const listed = w.jobs()
+    return listed && new Map(listed.map(j => [j.sessionId, j]))
+  }
+
+  async function act(): Promise<void> {
+    const agents = w.agents()
+    if (!agents || !w.isOn()) return
+    const jobs = jobsBySession()
+    const now = w.now()
     const cut = agents.filter(a => !a.stopped && now - (cutSince.get(a.id) ?? now) >= SETTLE_MS && isDue(a.id, now))
     const dead = [...deadSince].flatMap(([id, at]) => {
       const job = jobs?.get(id)
@@ -197,28 +206,19 @@ export function carryOn(w: CarryOnWorld): CarryOn {
     wasOnline = isOnline
     if (!isOnline) return
     await pool([...dead.map(j => () => reopen(j)), ...cut.map(a => () => tell(a))], AT_ONCE, run => run())
+    save()
   }
 
-  async function step(): Promise<void> {
+  function look(): void {
     const agents = w.agents()
     if (!agents) return
-    const listed = w.jobs()
-    const jobs = listed && new Map(listed.map(j => [j.sessionId, j]))
-    const now = w.now()
-    track(agents, jobs, now)
+    track(agents, jobsBySession(), w.now())
     save()
-    if (isActing || !w.isOn()) return
-    isActing = true
-    try {
-      await act(agents, jobs, now)
-      save()
-    } finally {
-      isActing = false
-    }
   }
 
   return {
-    step,
+    look,
+    act,
     isWaiting: id => w.isOn() && (cutSince.has(id) || deadSince.has(id)),
     isPending: () => w.isOn() && (cutSince.size > 0 || deadSince.size > 0),
     closed: forget,

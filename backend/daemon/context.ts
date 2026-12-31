@@ -12,6 +12,7 @@ import type { HostResult } from '../services/monitors/forge.ts'
 import { NO_LINKS, type SessionLinks } from '../services/session-links.ts'
 import { isOpeningPr } from '../services/monitors/opening.ts'
 import { type PrsOf, type Snapshot, type TicketsOf, buildSnapshot } from '../services/snapshot.ts'
+import type { Job } from '../core/jobs.ts'
 import { type Reply, type Request, type Stream, flag, ok } from './http.ts'
 
 export type ActionResult = { isOk: boolean; message: string; tone?: Tone; name?: string; jobId?: string; isHeld?: boolean }
@@ -61,6 +62,8 @@ export type Context = {
   lastSaid: LastSaid
   lastSaidFrom: (of: LastSaid) => void
   resource: (path: string, version: () => unknown) => void
+  job: (job: Job) => void
+  jobs: () => readonly Job[]
   publish: () => void
   subscribe: (s: Stream) => () => void
   streams: () => number
@@ -83,6 +86,7 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
 
   const agents = () => state?.agents ?? []
   const resources = new Map<string, () => unknown>()
+  const jobs: Job[] = []
   const hash = (text: string): string => createHash('sha1').update(text).digest('hex').slice(0, 12)
   const run = randomBytes(3).toString('hex')
   const revs = (): Record<string, string> =>
@@ -193,6 +197,8 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
       lastSaid = of
     },
     resource: (path, version) => void resources.set(path, version),
+    job: job => void jobs.push(job),
+    jobs: () => jobs,
     publish,
     subscribe: s => {
       streams.add(s)
