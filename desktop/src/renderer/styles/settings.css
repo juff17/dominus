@@ -47,9 +47,8 @@
 .setting-about { margin-bottom: 10px; }
 .setting-head { display: flex; flex-direction: column; gap: 4px; }
 .setting-head > h3 { margin-top: 22px; padding-bottom: 2px; font-size: var(--text-lg); font-weight: 600; }
-.setting { display: flex; align-items: center; gap: 20px; padding: 12px 0; border-bottom: 1px solid var(--hairline); transition: border-color .15s; }
+.setting { display: flex; align-items: center; gap: 20px; padding: 12px 0; border-bottom: 1px solid var(--hairline); }
 .setting.stacked { flex-direction: column; align-items: stretch; gap: 10px; }
-.setting.saved { border-color: var(--accent); }
 .setting-top { display: flex; align-items: center; gap: 20px; }
 .setting-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
 .setting-text .banner { align-self: flex-start; margin-top: 4px; }
