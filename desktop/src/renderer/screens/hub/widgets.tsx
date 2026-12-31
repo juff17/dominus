@@ -1,6 +1,7 @@
 import type { ComponentChildren, FunctionComponent } from 'preact'
 import { BoardIdle, MonitorsShow, PipelinesShow, PrsShow, SessionsShow, TerminalSession, TicketsShow, type WidgetType } from '../../../../../backend/services/hub/layout.ts'
-import { type Agent, type Note, type ProposalSummary, RunGroup, Screen, State, act, enc, go, openAgent, useLive, useOnce } from '../../api.ts'
+import { type Agent, type Note, type ProposalSummary, RunGroup, Screen, State, enc, go, openAgent, useLive, useOnce } from '../../api.ts'
+import { type Got, actOn, urlOf } from '../../endpoints.ts'
 import { plainText } from '../../markdown.ts'
 import { Badge, Check, Ink, Pill, Tag } from '../../parts.tsx'
 import { type Look, STATE, Tone, needsYou } from '../../states.ts'
@@ -322,15 +323,16 @@ function Drafts({ chrome, peek, peeked }: WidgetProps) {
   )
 }
 
-type Todo = { id: string; title: string; repo: string; doneAt: number | null }
+type Todos = Got<'GET /v1/todos'>
+type Todo = Todos['todos'][number]
 
 function TodoBox({ t }: { t: Todo }) {
   const [busy, once] = useOnce()
-  return <Check on={busy} label={`Done: ${t.title}`} disabled={busy} onChange={() => void once(() => act('PATCH', `/v1/todos/${enc(t.id)}`, { isDone: true }))} />
+  return <Check on={busy} label={`Done: ${t.title}`} disabled={busy} onChange={() => void once(() => actOn('PATCH /v1/todos/{todoId}', { todoId: t.id }, { isDone: true }))} />
 }
 
 function TodoList({ chrome }: WidgetProps) {
-  const r = useRead<{ todos: Todo[] }>('/v1/todos?done=false')
+  const r = useRead<Todos>(urlOf('GET /v1/todos', { done: false }))
   const list = (r.data?.todos ?? []).filter(t => !t.doneAt)
   const cols: Col<Todo>[] = [
     { key: 'box', width: '14px', cell: t => <TodoBox t={t} /> },

@@ -23,9 +23,9 @@ MARKET_DIR=$HOME/.local/share/dominus/current
 PLUGIN=dominus@$MARKETPLACE
 DIAGRAMS=diagram-pane@$MARKETPLACE
 
-ensure_prompts() {
-  [ -d "$HERE/node_modules/@inquirer/prompts" ] && [ -d "$HERE/node_modules/sherpa-onnx-node" ] && return 0
-  echo "==> Installing the walkthrough's prompts and the speech engine (npm ci)"
+ensure_packages() {
+  [ -d "$HERE/node_modules/@inquirer/prompts" ] && [ -d "$HERE/node_modules/sherpa-onnx-node" ] && [ -d "$HERE/node_modules/zod" ] && return 0
+  echo "==> Installing the backend's packages (npm ci)"
   (cd "$HERE" && PATH="$PATH:$(dirname "$NODE")" npm ci --no-audit --no-fund >/dev/null)
 }
 
@@ -187,7 +187,7 @@ parse_args() {
 
 run_walkthrough() {
   local status=0
-  if [[ $mode != links && -t 0 && -t 1 ]]; then ensure_prompts; fi
+  if [[ $mode != links ]]; then ensure_packages; fi
   "$NODE" "$HERE/install/walkthrough/main.ts" --plan "$1" --kind "$KIND" "${flags[@]}" || status=$?
   case $status in
     0) ;;

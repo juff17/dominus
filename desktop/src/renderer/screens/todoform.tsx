@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks'
-import { call, enc, home, messageOf, useApi } from '../api.ts'
+import { home, messageOf, useApi } from '../api.ts'
+import { type Got, send } from '../endpoints.ts'
 import { Banner, Dialog } from '../parts.tsx'
 import { Tone } from '../states.ts'
 import { type Pasted, Pick, Thumbs, autoFocus } from '../ui.tsx'
@@ -13,7 +14,7 @@ const namesOf = (all: readonly string[]): Record<string, string> => Object.fromE
 
 type AddFrom = { title: string; root: string; folder: string; images: readonly Pasted[]; paste: (e: ClipboardEvent) => Promise<unknown>; remove: (n: number) => void; added: () => void }
 
-type Props = { categories: readonly string[]; types: readonly string[]; close: () => void; saved: () => void } & ({ todo: Editable; add?: undefined } | { add: AddFrom; todo?: undefined })
+type Props = Pick<Got<'GET /v1/todos'>, 'categories' | 'types'> & { close: () => void; saved: () => void } & ({ todo: Editable; add?: undefined } | { add: AddFrom; todo?: undefined })
 
 export function TodoForm({ categories, types, close, saved, todo, add }: Props) {
   const [title, setTitle] = useState(todo?.title ?? add?.title ?? '')
@@ -32,10 +33,10 @@ export function TodoForm({ categories, types, close, saved, todo, add }: Props) 
     if (!title.trim() || busy) return
     setBusy(true)
     setError('')
-    const fields = { title: title.trim(), category: cat, note }
+    const fields = { title: title.trim(), category: categories.find(c => c === cat), type: types.find(x => x === type) ?? null, note }
     const r = todo
-      ? await call('PATCH', `/v1/todos/${enc(todo.id)}`, { ...fields, type: type === 'none' ? null : type, ...(moves ? { repo: target.repo, root: target.root } : {}) })
-      : await call('POST', '/v1/todos', { ...fields, ...(type === 'none' ? {} : { type }), folder: root === add.root ? add.folder : root, ...(add.images.length ? { images: add.images.map(({ path }, i) => ({ n: i + 1, path })) } : {}) })
+      ? await send('PATCH /v1/todos/{todoId}', { todoId: todo.id }, { ...fields, ...(moves ? { repo: target.repo, root: target.root } : {}) })
+      : await send('POST /v1/todos', {}, { ...fields, folder: root === add.root ? add.folder : root, ...(add.images.length ? { images: add.images.map(({ path }, i) => ({ n: i + 1, path })) } : {}) })
     setBusy(false)
     saved()
     const res = messageOf(r)

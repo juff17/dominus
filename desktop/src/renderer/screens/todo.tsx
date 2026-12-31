@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
-import { type Agent, act, ago, ask, call, enc, onlyOne, openAgent, useApi, useLive, useNav, useOnce } from '../api.ts'
+import { type Agent, ago, ask, onlyOne, openAgent, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { timeOf } from '../clock.ts'
+import { type Got, actOn, send, useGot } from '../endpoints.ts'
 import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
 import { Check, Pill, RowBox, Tag } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
@@ -12,14 +13,7 @@ import { type Editable, TodoForm, typeName } from './todoform.tsx'
 import { Button } from '../button.tsx'
 import { PageTools } from '../pagetools.tsx'
 
-const HandoffWhere = { Tab: 'tab', Bg: 'bg' } as const
-type HandoffWhere = (typeof HandoffWhere)[keyof typeof HandoffWhere]
-const Filing = { Filing: 'filing', Failed: 'failed' } as const
-type Filing = (typeof Filing)[keyof typeof Filing]
-const ItemBy = { You: 'you', Claude: 'claude' } as const
-type ItemBy = (typeof ItemBy)[keyof typeof ItemBy]
-type Todo = { id: string; title: string; category: string; type: string | null; note: string; by: ItemBy; createdAt: number; doneAt: number | null; root: string; repo: string; branch?: string | null; filing: Filing | null; filingError?: string | null; handoff: { name: string; where: HandoffWhere; at: number; pane: string | null; server: string | null; agentId?: string | null } | null; images?: { n: number; path: string }[] }
-type List = { todos: Todo[]; categories: string[]; types: string[] }
+type Todo = Got<'GET /v1/todos'>['todos'][number]
 const handedTo = (t: { handoff: Todo['handoff'] }, agents: readonly Agent[]): Agent | undefined => {
   const id = t.handoff?.agentId
   return id ? agents.find(a => a.id === id) : undefined
@@ -33,7 +27,7 @@ export type GroupBy = (typeof GroupBy)[keyof typeof GroupBy]
 export function TodoScreen() {
   const { snapshot } = useLive()
   const { route, lastAgent } = useNav()
-  const { data, error, reload } = useApi<List>('/v1/todos')
+  const { data, error, reload } = useGot('GET /v1/todos')
   const [busy, once] = useOnce()
   const [by, setBy] = useState<GroupBy>('category')
   const [text, setText] = useState('')
@@ -56,11 +50,12 @@ export function TodoScreen() {
     const g = t.filing ? 'filing' : by === GroupBy.Category ? t.category : t.repo
     groups.set(g, [...(groups.get(g) ?? []), t])
   }
-  const order = [...groups.keys()].sort((a, b) => (a === 'filing' ? -1 : b === 'filing' ? 1 : by === GroupBy.Category ? data.categories.indexOf(a) - data.categories.indexOf(b) : a.localeCompare(b)))
+  const names: readonly string[] = data.categories
+  const order = [...groups.keys()].sort((a, b) => (a === 'filing' ? -1 : b === 'filing' ? 1 : by === GroupBy.Category ? names.indexOf(a) - names.indexOf(b) : a.localeCompare(b)))
   const folder = here
   const fileIt = () =>
     addOnce(async () => {
-      const res = await act('POST', '/v1/todos/file', { text, folder, images: images.map(({ path }, i) => ({ n: i + 1, path })) })
+      const res = await actOn('POST /v1/todos/file', {}, { text, folder, images: images.map(({ path }, i) => ({ n: i + 1, path })) })
       if (res.isOk) {
         setText('')
         clear()
@@ -72,20 +67,20 @@ export function TodoScreen() {
     for (const t of chosen) roots.set(t.root, [...(roots.get(t.root) ?? []), t.id])
     await once(async () => {
       const began = Date.now()
-      for (const [root, ids] of roots) await act('POST', '/v1/todos/handoff', { todoIds: ids, folder: root, ...(where ? { inWorktree: where === TodoPlace.Worktree } : {}) })
-      const now = await call<List>('GET', '/v1/todos')
+      for (const [root, ids] of roots) await actOn('POST /v1/todos/handoff', {}, { todoIds: ids, folder: root, ...(where ? { inWorktree: where === TodoPlace.Worktree } : {}) })
+      const now = await send('GET /v1/todos')
       const went = (id: string) => (now.body?.todos?.find(t => t.id === id)?.handoff?.at ?? 0) >= began
       setSel(s => new Set([...s].filter(id => !went(id))))
     })
   }
   const drop = async (t: Todo) => {
-    if (await ask(`Discard “${t.title}”? It isn’t filed yet, so this deletes it.`, 'Discard', true)) await onlyOne(`drop:${t.id}`, () => act('DELETE', `/v1/todos/${enc(t.id)}?ifFiling=true`))
+    if (await ask(`Discard “${t.title}”? It isn’t filed yet, so this deletes it.`, 'Discard', true)) await onlyOne(`drop:${t.id}`, () => actOn('DELETE /v1/todos/{todoId}', { todoId: t.id, ifFiling: true }))
   }
   const toggle = (id: string, on: boolean) => setSel(s => (on ? new Set([...s, id]) : new Set([...s].filter(x => x !== id))))
   const item = (t: Todo) => {
     const on = sel.has(t.id)
     const agent = handedTo(t, snapshot?.agents ?? [])
-    const meta = t.filing === Filing.Filing ? `Claude is filing this, since ${timeOf(t.createdAt)}` : t.filing === Filing.Failed ? `filing failed: ${t.filingError ?? 'no reason given'}` : t.handoff ? `handed to ${t.handoff.name} ${t.handoff.where === HandoffWhere.Bg ? 'in the background' : 'in a tab'} ${ago(t.handoff.at)} ago` : `added by ${t.by === ItemBy.You ? 'you' : 'Claude'} ${ago(t.createdAt)} ago${t.branch ? ` on ${t.branch}` : ''}`
+    const meta = t.filing === 'filing' ? `Claude is filing this, since ${timeOf(t.createdAt)}` : t.filing === 'failed' ? `filing failed: ${t.filingError ?? 'no reason given'}` : t.handoff ? `handed to ${t.handoff.name} ${t.handoff.where === 'bg' ? 'in the background' : 'in a tab'} ${ago(t.handoff.at)} ago` : `added by ${t.by === 'you' ? 'you' : 'Claude'} ${ago(t.createdAt)} ago${t.branch ? ` on ${t.branch}` : ''}`
     return (
       <div key={t.id} class={`card item todo-item${on ? ' sel' : ''}`} data-todo={t.id} aria-current={t.id === route.id ? 'true' : undefined}>
         <Check label={`Select ${t.title}`} disabled={!!t.filing} on={on} onChange={x => toggle(t.id, x)} />
@@ -97,13 +92,13 @@ export function TodoScreen() {
             {t.images?.length ? <Tag>{t.images.length === 1 ? '1 image' : `${t.images.length} images`}</Tag> : null}
           </span>
           {t.note && <span class="sub">{t.note}</span>}
-          <span class="todo-meta in-tone" data-tone={t.filing === Filing.Failed ? Tone.Danger : t.filing || t.handoff ? Tone.Info : Tone.Quiet}>
+          <span class="todo-meta in-tone" data-tone={t.filing === 'failed' ? Tone.Danger : t.filing || t.handoff ? Tone.Info : Tone.Quiet}>
             {meta}
           </span>
         </div>
         <span class="todo-acts">
-          {t.filing === Filing.Failed && (
-            <Button size="small" onClick={() => void onlyOne(`retry:${t.id}`, () => act('POST', `/v1/todos/${enc(t.id)}/retry`))}>
+          {t.filing === 'failed' && (
+            <Button size="small" onClick={() => void onlyOne(`retry:${t.id}`, () => actOn('POST /v1/todos/{todoId}/retry', { todoId: t.id }))}>
               Try again
             </Button>
           )}
@@ -123,7 +118,7 @@ export function TodoScreen() {
             </Button>
           )}
           {!t.filing && (
-            <Button size="small" onClick={() => void act('PATCH', `/v1/todos/${enc(t.id)}`, { isDone: true })}>
+            <Button size="small" onClick={() => void actOn('PATCH /v1/todos/{todoId}', { todoId: t.id }, { isDone: true })}>
               Done
             </Button>
           )}
@@ -192,7 +187,7 @@ export function TodoScreen() {
                     <Glyph mark={STATE.done.glyph} />
                   </span>
                   <s class="grow ellipsis">{t.title}</s>
-                  <Button size="small" onClick={() => void act('PATCH', `/v1/todos/${enc(t.id)}`, { isDone: false })}>
+                  <Button size="small" onClick={() => void actOn('PATCH /v1/todos/{todoId}', { todoId: t.id }, { isDone: false })}>
                     Undo
                   </Button>
                 </RowBox>

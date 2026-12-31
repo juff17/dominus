@@ -19,6 +19,7 @@
     "lint:promises": "oxlint --deny-warnings",
     "test:ast-grep": "ast-grep test --skip-snapshot-tests && ast-grep test --skip-snapshot-tests -c sgconfig-counted.yml",
     "check:links": "node scripts/links/run.ts",
+    "spec": "node scripts/spec/run.ts",
     "look": "./scripts/look.sh",
     "property": "node scripts/property/run.ts",
     "chaos": "node tests/chaos/run.mjs",
@@ -46,6 +47,7 @@
   },
   "dependencies": {
     "@inquirer/prompts": "9.0.0",
-    "sherpa-onnx-node": "2.0.4"
+    "sherpa-onnx-node": "2.0.4",
+    "zod": "4.6.7"
   }
 }

@@ -5,16 +5,20 @@ import { tmuxOf } from '../core/tmux.ts'
 import { logger } from '../core/log.ts'
 import { t } from '../core/text.ts'
 import { chosenFolderSetting, defaultFolder, load as settings } from '../settings/settings.ts'
-import { CATEGORIES, FilingState, type Item, ItemBy, STORE, TYPES, add, category, change, filerAlive, filingState, filingTimeoutMs, handoffHere, knownRepos, load, moveOldStoreOnce, removeIf, replaceFiling, repoOf, taskType } from '../services/todos/store.ts'
+import { FilingState, type Item, STORE, add, change, filerAlive, filingState, filingTimeoutMs, handoffHere, knownRepos, load, moveOldStoreOnce, removeIf, replaceFiling, repoOf } from '../services/todos/store.ts'
 import { fileVersion } from '../core/versions.ts'
 import { handedAgent } from '../services/todos/agent.ts'
 import { type HandoffHow, type TodoServices, todoServices } from '../services/todos/work.ts'
 import { type ActionResult, type Context, actionBody as body } from './context.ts'
-import { type Route, bool, conflict, flag, imagesOf, invalid, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
-import { MODEL_IDS } from '../settings/models.ts'
+import { type Route, conflict, invalid, none, notFound, ok, route } from './http.ts'
+import type { Body } from '../services/endpoint.ts'
+import { TODO_API } from '../services/todos/api.ts'
+import { CATEGORIES, ItemBy, TYPES } from '../services/todos/words.ts'
+import { serving } from './serve.ts'
 import { RouteScope } from './auth.ts'
 
 const log = logger('todo')
+const serve = serving(TODO_API)
 
 function todoView(i: Item, now = Date.now(), agentId: string | null = null) {
   return {
@@ -62,29 +66,9 @@ async function handOff(todoSvc: TodoServices, items: readonly Item[], folder: st
   return body(todoSvc.handoffResult(started, failed, unrecorded))
 }
 
-function fieldsOf(o: Record<string, unknown>): Partial<Item> {
-  const out: Partial<Item> = {}
-  const title = str(o, 'title')
-  if (title !== undefined) {
-    if (!title.trim()) throw invalid('title', 'title must not be empty')
-    out.title = title.trim()
-  }
-  if (o.category !== undefined) {
-    const c = category(o.category)
-    if (!c) throw invalid('category', `category must be one of ${CATEGORIES.map(x => x.name).join(', ')}`)
-    out.cat = c
-  }
-  if (o.type === null) out.type = null
-  else if (o.type !== undefined) {
-    const ty = taskType(o.type)
-    if (ty === undefined) throw invalid('type', `type must be null or one of ${TYPES.map(x => x.name).join(', ')}`)
-    out.type = ty
-  }
-  const note = str(o, 'note', { empty: true })
-  if (note !== undefined) out.note = note
-  const done = bool(o, 'isDone')
-  if (done !== undefined) out.done = done ? Date.now() : null
-  return out
+function itemOf({ title, category: cat, type, note, isDone, images }: Partial<Body<(typeof TODO_API)['POST /v1/todos']>>): Partial<Item> {
+  const given = { title, cat, type, note, images, done: isDone === undefined ? undefined : isDone ? Date.now() : null }
+  return Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined))
 }
 
 function need(id: string): Item {
@@ -120,89 +104,63 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
   ctx.resource('/v1/repos', () => fileVersion(STORE))
   const handing = new Set<string>()
   return [
-    route('GET', '/v1/todos', RouteScope.Read, req => {
-      const showDone = flag(req.query, 'done', true)
-      const items = load().filter(i => showDone || !i.done)
+    serve('GET /v1/todos', ({ query, answer }) => {
+      const items = load().filter(i => query.done || !i.done)
       const agentOf = handedIds(ctx)
-      return ok({ todos: items.map(i => todoView(i, Date.now(), agentOf(i))), categories: CATEGORIES.map(c => c.name), types: TYPES.map(x => x.name) })
+      return answer(200, { todos: items.map(i => todoView(i, Date.now(), agentOf(i))), categories: CATEGORIES.map(c => c.name), types: TYPES.map(x => x.name) })
     }),
 
     route('GET', '/v1/repos', RouteScope.Read, () => ok({ repos: knownRepos(load()) })),
 
-    route('POST', '/v1/todos', RouteScope.Act, async req => {
-      const o = objectBody(await req.body())
-      const fields = fieldsOf(o)
-      if (!fields.title) throw invalid('title', 'title is required')
-      const images = imagesOf(o)
-      const given = str(o, 'folder', { empty: true })
-      const replaces = str(o, 'replaces')
-      const old = replaces ? load().find(x => x.id === replaces) : undefined
+    serve('POST /v1/todos', async ({ req, body: b, answer }) => {
+      const old = b.replaces ? load().find(x => x.id === b.replaces) : undefined
       if (old) todoSvc.stopFiler(old)
       const from = req.caller ? { session: req.caller.id, ...(req.caller.pane ? { pane: req.caller.pane.pane, paneServer: ctx.state()?.tabServer ?? '' } : {}) } : {}
-      const mine = { ...fields, ...from, title: fields.title, by: ItemBy.You, ...(images || replaces ? { images: images ?? [] } : {}) }
-      let item = replaces ? replaceFiling(replaces, mine) : undefined
+      const mine = { ...(b.replaces ? { images: [] } : {}), ...itemOf(b), ...from, title: b.title, by: ItemBy.You }
+      let item = b.replaces ? replaceFiling(b.replaces, mine) : undefined
       if (!item) {
-        const folder = folderOf(given)
+        const folder = folderOf(b.folder)
         const place = await repoOf(folder)
         item = add({ ...mine, root: place.root, repo: place.repo, ...(place.worktree ? { worktree: place.worktree } : {}), ...(place.branch ? { branch: place.branch } : {}), ...(folder ? { cwd: folder } : {}) })
       }
       if (!item) throw invalid('title', t('desktop.api.todoNotSaved'))
-      return ok(todoView(item), 201)
+      return answer(201, todoView(item))
     }),
 
-    route('PATCH', '/v1/todos/{todoId}', RouteScope.Act, async req => {
+    serve('PATCH /v1/todos/{todoId}', ({ req, body: b, answer }) => {
       need(req.params.todoId)
-      const o = objectBody(await req.body())
-      const fields = fieldsOf(o)
-      const pane = str(o, 'pane')
-      const paneServer = str(o, 'paneServer') ?? ''
-      if (pane !== undefined) Object.assign(fields, { pane, paneServer })
-      const images = imagesOf(o)
-      if (images) fields.images = images
-      const given = str(o, 'root')
-      const repo = str(o, 'repo')
-      if (repo) {
-        const root = expandHome(given ?? str(o, 'root', { required: true }) ?? '')
-        Object.assign(fields, { repo, root, cwd: root, worktree: '', branch: '', session: '' })
-      }
-      const item = change(req.params.todoId, fields)
+      if (b.repo && b.root === undefined) throw invalid('root', 'root is required')
+      const root = expandHome(b.root ?? '')
+      const item = change(req.params.todoId, {
+        ...itemOf(b),
+        ...(b.pane === undefined ? {} : { pane: b.pane, paneServer: b.paneServer ?? '' }),
+        ...(b.repo ? { repo: b.repo, root, cwd: root, worktree: '', branch: '', session: '' } : {}),
+      })
       if (!item) throw notFound(t('desktop.api.todoGone'))
-      return ok(todoView(item, Date.now(), handedIds(ctx)(item)))
+      return answer(200, todoView(item, Date.now(), handedIds(ctx)(item)))
     }),
 
-    route('DELETE', '/v1/todos/{todoId}', RouteScope.Act, req => {
+    serve('DELETE /v1/todos/{todoId}', ({ req, query: { ifFiling } }) => {
       const id = req.params.todoId
       need(id)
-      const ifFiling = flag(req.query, 'ifFiling')
       const gone = removeIf(id, i => !ifFiling || !!i.filing)
       if (!gone) throw ifFiling ? conflict('filed', t('desktop.api.todoFiled')) : notFound(t('desktop.api.todoGone'))
       if (gone.filing) todoSvc.stopFiler(gone)
       return none()
     }),
 
-    route('POST', '/v1/todos/file', RouteScope.Spawn, async req => {
-      const o = objectBody(await req.body())
-      const text = str(o, 'text', { required: true }) ?? ''
-      const folder = folderOf(str(o, 'folder', { empty: true }))
-      const images = imagesOf(o) ?? []
-      return ok(body(todoSvc.file(folder, text, images)))
-    }),
+    serve('POST /v1/todos/file', ({ body: b, answer }) => answer(200, body(todoSvc.file(folderOf(b.folder), b.text, b.images ?? [])))),
 
-    route('POST', '/v1/todos/{todoId}/retry', RouteScope.Spawn, async req => {
-      return ok(body(todoSvc.retry(need(req.params.todoId))))
-    }),
+    serve('POST /v1/todos/{todoId}/retry', ({ req, answer }) => answer(200, body(todoSvc.retry(need(req.params.todoId))))),
 
-    route('POST', '/v1/todos/handoff', RouteScope.Spawn, async req => {
-      const o = objectBody(await req.body())
-      const ids = [...new Set(strings(o, 'todoIds') ?? [])]
-      if (!ids.length) throw invalid('todoIds', 'todoIds must name at least one todo')
+    serve('POST /v1/todos/handoff', ({ req, body: b }) => {
+      const ids = [...new Set(b.todoIds)]
       for (const id of ids) need(id)
       const busy = ids.filter(id => handing.has(id))
       if (busy.length) throw conflict('handing-off', t('desktop.api.todoHandingOff', { n: busy.length }))
-      const folder = folderOf(str(o, 'folder', { empty: true }))
+      const folder = folderOf(b.folder)
       const v = settings()
-      const model = str(o, 'model') ? oneOf(o, 'model', MODEL_IDS) : undefined
-      const how = { worktree: bool(o, 'inWorktree') ?? v['todo.handoff.branch'] === 'worktree', model: model ?? v['todo.handoff.model'] }
+      const how = { worktree: b.inWorktree ?? v['todo.handoff.branch'] === 'worktree', model: b.model ?? v['todo.handoff.model'] }
       for (const id of ids) handing.add(id)
       return ctx.act(req, 'hand off todos', { n: ids.length }, async () => {
         try {

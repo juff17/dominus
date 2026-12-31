@@ -10,11 +10,13 @@ import type { Job } from '../agents/stopped.ts'
 import { createAgentd } from '../agents/tick.ts'
 import { moveOld } from '../agents/marks.ts'
 import { startDominusd } from '../core/api.ts'
+import { packagesMissing } from '../release/packages.ts'
 import { buildVersion, onNewBuild, releaseBuild } from '../core/build.ts'
 import { file, port } from '../core/contract.ts'
 import { logCrashes } from '../core/crash.ts'
 import { Level, errCode, logger } from '../core/log.ts'
 import { LockHeld, lock } from '../core/lock.ts'
+import { t } from '../core/text.ts'
 import { CLAUDE_DIR, CONF, REVIEWED, RUN, STOPPED, VIEWED, bin } from '../core/paths.ts'
 import { alivePid, ofProcess, readCmdline } from '../core/procfs.ts'
 import { mcpApi } from '../mcp/client.ts'
@@ -456,6 +458,12 @@ async function main(): Promise<void> {
   for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(sig, () => void stop(sig))
   if (!stay)
     stopFollowing = onNewBuild((from, to) => {
+      const missing = packagesMissing(dirname(CONF))
+      if (missing.length) {
+        log.error('new code not started', { to: to.slice(0, 12), err: 'packages missing', missing })
+        writeNote(t('api.packagesTitle'), t('api.packagesMissing', { names: missing.join(', ') }), { session: '', pane: '', pid: process.pid }, { isKept: true })
+        return
+      }
       log.info('new code', { from: from.slice(0, 12), to: to.slice(0, 12) })
       stopOnceSettled('new code', () => Promise.all([approvalsSettled(), requests.idle()]))
     })

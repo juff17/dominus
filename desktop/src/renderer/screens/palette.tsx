@@ -2,6 +2,7 @@ import type { ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { isGitLab, prRef } from '../../../../backend/core/pr-label.ts'
 import { Dialog, MonitorState, Screen, act, ask, go, openAgent, openDialog, say, useApi, useLive } from '../api.ts'
+import { useGot } from '../endpoints.ts'
 import { STATE, Tone } from '../states.ts'
 import { Ink } from '../parts.tsx'
 import { Glyph, ICON, Icon } from '../icons.tsx'
@@ -13,7 +14,6 @@ import { type Searched, assigneeOf, inPalette, statusOf } from './ticket-search.
 
 type Row = { id: string; glyph: ComponentChildren; tone: Tone; text: string; sub: string; run: () => void; pop?: () => void; isStaying?: boolean }
 type Prs = { prs: { forge: string; repo: string; number: number; title: string; url: string }[] }
-type Todos = { todos: { id: string; title: string; repo: string; doneAt: number | null }[] }
 type Tickets = { tickets: Searched[]; board: { columns: { id: string; name: string }[] } | null }
 type SettingsView = { sections: { id: string; name: string; rows: { key?: string; label?: string; head?: string }[] }[] }
 
@@ -39,7 +39,7 @@ export function Palette() {
   const list = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => autoFocus(input.current), [])
   const prs = useApi<Prs>('/v1/prs')
-  const todos = useApi<Todos>('/v1/todos?done=false')
+  const todos = useGot('GET /v1/todos', { done: false })
   const tickets = useApi<Tickets>('/v1/tickets')
   const settings = useApi<SettingsView>('/v1/settings')
   const ql = q.trim().toLowerCase()

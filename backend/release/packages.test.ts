@@ -6,7 +6,7 @@ import { after, test } from 'node:test'
 
 const box = mkdtempSync(join(tmpdir(), 'packages-'))
 process.env.AGENT_HUB_LOG_DIR = join(box, 'logs')
-const { packagesCurrent, stagePackages, swapPackages } = await import('./packages.ts')
+const { packagesCurrent, packagesMissing, stagePackages, swapPackages } = await import('./packages.ts')
 
 const bin = join(box, 'bin')
 const calls = join(box, 'npm.log')
@@ -76,6 +76,27 @@ test('a folder whose packages were never installed is left to the installer', ()
   rmSync(join(desktop, 'node_modules'), { recursive: true })
   assert.deepEqual(stagePackages(root, () => {}), [])
   assert.deepEqual(npmCalls(), [])
+})
+
+test('a package the backend needs is missing until its exact version is there', () => {
+  const dir = installed(join(box, 'needs'), { isStale: false })
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ dependencies: { zod: '4.6.7', '@acme/kit': '1.0.0' }, devDependencies: { knip: '1.0.0' } }))
+  assert.deepEqual(packagesMissing(dir), ['zod', '@acme/kit'])
+  for (const [name, version] of [['zod', '4.6.6'], ['@acme/kit', '1.0.0']]) {
+    mkdirSync(join(dir, 'node_modules', name), { recursive: true })
+    writeFileSync(join(dir, 'node_modules', name, 'package.json'), JSON.stringify({ name, version }))
+  }
+  assert.deepEqual(packagesMissing(dir), ['zod'])
+  assert.deepEqual(packagesMissing(join(box, 'nowhere')), [])
+})
+
+test('a checkout that never had the packages the backend needs gets them', () => {
+  npm()
+  const { root } = checkout({})
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ dependencies: { zod: '4.6.7' } }))
+  rmSync(join(root, 'node_modules'), { recursive: true })
+  swapPackages(stagePackages(root, () => {}), () => {})
+  assert.deepEqual([which(root), stages(root), npmCalls().length], ['new', [], 1])
 })
 
 test('stale packages are installed beside the old ones, which stay until the switch', () => {

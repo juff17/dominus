@@ -1,6 +1,7 @@
 import type { PageId } from '../../../../backend/settings/pages.ts'
 import { GEAR, artPath } from '../../gear.ts'
-import { Dialog, type Screen, act, go, openDialog, openWhenListed, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
+import { Dialog, type Screen, act, go, openDialog, openWhenListed, useIdempotencyKey, useLive, useNav } from '../api.ts'
+import { useGot } from '../endpoints.ts'
 import { useRef, useState } from 'preact/hooks'
 import { Tone } from '../states.ts'
 import { PopKind, popAddress } from '../../main/popaddress.ts'
@@ -218,6 +219,6 @@ function NewSession() {
 }
 
 function useTodoCount(): number {
-  const { data } = useApi<{ todos: { doneAt: number | null }[] }>('/v1/todos?done=false')
+  const { data } = useGot('GET /v1/todos', { done: false })
   return data ? data.todos.filter(t => !t.doneAt).length : 0
 }
