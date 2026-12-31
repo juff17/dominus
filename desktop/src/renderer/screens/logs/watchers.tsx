@@ -4,7 +4,7 @@ import { type Agent, Dialog, Screen, ago, go, openDialog, useLive, useSetting } 
 import { actOn, send } from '../../endpoints.ts'
 import { SplitPanes, WholeRows } from '../../split.tsx'
 import { Fold } from '../../split-model.ts'
-import { Banner, Dot, Ink, Pill, Row } from '../../parts.tsx'
+import { Banner, Dot, Ink, Light, Pill, Row } from '../../parts.tsx'
 import { Tone } from '../../states.ts'
 import { Chevron, ICON } from '../../icons.tsx'
 import { Empty } from '../../ui.tsx'
@@ -135,6 +135,7 @@ function Item({ w, reports, agent, isOn }: { w: Watcher; reports: readonly Repor
           <b class="ellipsis">{w.name}</b>
           <span class={`ellipsis small in-tone${isBusy && !w.problems.length ? ' shimmer' : ''}`} data-tone={w.problems.length ? Tone.Danger : w.mood === Mood.Needs ? Tone.Warn : Tone.Quiet}>
             {last}
+            {isBusy && !w.problems.length && <Light words={last} />}
           </span>
         </span>
         <span class="age" title={moment(at)}>
@@ -359,7 +360,7 @@ export function One({ w, agent, reports }: { w: Watcher; agent: Agent | undefine
             {w.name}
           </h1>
           <span class="ellipsis sub small">
-            {places} · <Ink class={w.mood === Mood.Busy ? 'shimmer' : undefined} tone={MOOD[w.mood]}>{w.say}</Ink> · {w.endedAt ? `ended ${moment(w.endedAt)}` : `since ${moment(w.startedAt)}`}
+            {places} · <Ink class={w.mood === Mood.Busy ? 'shimmer' : undefined} tone={MOOD[w.mood]}>{w.say}{w.mood === Mood.Busy && <Light words={w.say} />}</Ink> · {w.endedAt ? `ended ${moment(w.endedAt)}` : `since ${moment(w.startedAt)}`}
           </span>
         </span>
         <Button icon={ICON.panel} aria-expanded={isDetails} onClick={() => setDetails(d => !d)}>

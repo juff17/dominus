@@ -4,7 +4,7 @@ import type { LogChat } from '../../../../../backend/services/logs/api.ts'
 import { actOn, sendWaiting, useGotCurrent } from '../../endpoints.ts'
 import { changes, useAdjust } from '../../effects.ts'
 import { STATE, type Tone } from '../../states.ts'
-import { Dot } from '../../parts.tsx'
+import { Dot, Shimmer } from '../../parts.tsx'
 import { ICON, Icon } from '../../icons.tsx'
 import { stopAgent } from '../../stopagent.ts'
 import { AgentPane } from '../session.tsx'
@@ -131,7 +131,7 @@ function Drawer({ name, isOpen, onToggle, says, isWorking, children, id, dot, ac
           <Dot tone={dot} />
           <b>{name}</b>
           <span class="ellipsis grow sub">
-            <span class={isWorking ? 'ellipsis shimmer' : undefined}>{says}</span>
+            <Shimmer isOn={isWorking}>{says}</Shimmer>
           </span>
           <Icon d={ICON.up} size={14} width={2} />
         </button>
@@ -155,7 +155,7 @@ function Drawer({ name, isOpen, onToggle, says, isWorking, children, id, dot, ac
           <Dot tone={dot} />
           <h2>{name}</h2>
           <span class="ellipsis grow sub">
-            <span class={isWorking ? 'ellipsis shimmer' : undefined}>{says}</span>
+            <Shimmer isOn={isWorking}>{says}</Shimmer>
           </span>
           {actions}
           <IconButton icon={ICON.down} label={`Close ${name}`} title="Close" onClick={onToggle} />

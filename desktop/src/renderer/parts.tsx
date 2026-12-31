@@ -16,11 +16,28 @@ export const RemoveButton = ({ label, title, onClick, isSmall, disabled }: { lab
   <IconButton icon={ICON.close} label={label} title={title} isSmall={isSmall} isStop disabled={disabled} onClick={onClick} />
 )
 
+export const Light = ({ words, code }: { words: string; code?: string }) => (
+  <span class="light" aria-hidden="true">
+    <span>
+      <span data-words={words} />
+      {code && <span class="mono chat-doing" data-words={code} />}
+    </span>
+  </span>
+)
+
+type ShimmerProps = { children: string; class?: string; isOn?: boolean }
+export const Shimmer = ({ children, class: also = '', isOn = true }: ShimmerProps) => (
+  <span class={`ellipsis${isOn ? ' shimmer' : ''}${also && ` ${also}`}`}>
+    {children}
+    {isOn && <Light words={children} />}
+  </span>
+)
+
 type BadgeProps = { look?: Pick<Look, 'glyph' | 'tone' | 'name'>; tone?: Tone; mark?: Mark; isSmall?: boolean; title?: string; children?: ComponentChildren }
 export const Badge = ({ look, tone = look?.tone, mark = look?.glyph, isSmall, title, children = look?.name }: BadgeProps) => (
   <span class={`badge${isSmall ? ' small' : ''}`} data-tone={tone} title={title}>
     {mark && <Glyph mark={mark} size={13} />}
-    <span class="ellipsis">{children}</span>
+    {mark === '✻' && typeof children === 'string' ? <Shimmer>{children}</Shimmer> : <span class="ellipsis">{children}</span>}
   </span>
 )
 

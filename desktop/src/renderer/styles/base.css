@@ -28,13 +28,14 @@ h2, h3 { margin: 0; }
 .clamp2, .clamp3, .clamp4 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .clamp3 { -webkit-line-clamp: 3; }
 .clamp4 { -webkit-line-clamp: 4; }
-@keyframes wheel-live { to { opacity: .35; } }
+@keyframes wheel-live { 25% { opacity: .92; } 50% { opacity: .675; } 75% { opacity: .43; } to { opacity: .35; } }
 .flash { animation: flash 1.6s ease-out; }
 @keyframes flash { 0%, 60% { box-shadow: 0 0 0 4px var(--accent-line); } 100% { box-shadow: 0 0 0 4px transparent; } }
 .late { animation: late 1s; }
 @keyframes late { from, to { visibility: hidden; } }
 @keyframes spin { to { transform: rotate(360deg); } }
-@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes shimmer { from { transform: translateX(-75%); } to { transform: translateX(75%); } }
+@keyframes shimmer-words { from { transform: translateX(75%); } to { transform: translateX(-75%); } }
 .small { font-size: var(--text-sm); }
 .col { display: flex; flex-direction: column; }
 .app-page { flex: 1; min-height: 0; display: flex; }
@@ -49,7 +50,15 @@ h2, h3 { margin: 0; }
 .card.lifted { --control: var(--border-strong); --control-hover: var(--faint); }
 .glyph.lead { margin-right: 5px; }
 .grow > .shimmer { display: block; width: fit-content; max-width: 100%; }
+.shimmer { position: relative; }
+.shimmer:not(.ellipsis) { display: inline-block; overflow: clip; vertical-align: bottom; }
+.light { position: absolute; inset: 0; display: none; overflow: hidden; color: var(--fg); mask: linear-gradient(100deg, transparent 25%, #000 50%, transparent 75%); pointer-events: none; }
+.light > span { display: block; overflow: hidden; text-overflow: ellipsis; }
+[data-words]::before { content: attr(data-words); }
 @media (prefers-reduced-motion: no-preference) {
-  .glyph.turns:not(:is(h2, h3, .side-group-head, .toggle-pill, .hub-counts, .queue-btn, .events) *) { animation: spin 1s linear infinite paused; }
-  .shimmer, .badge:not(:is(h2, h3, .side-group-head, .toggle-pill, .hub-counts, .queue-btn, .events) *) > .ellipsis:is(.turns + *, :has(> .turns)) { background: linear-gradient(100deg, currentColor 40%, var(--fg) 50%, currentColor 60%) 0 0 / 250% 100% text; -webkit-text-fill-color: transparent; animation: shimmer 2s linear infinite paused; }
+  .glyph.turns:not(:is(h2, h3, .side-group-head, .toggle-pill, .hub-counts, .queue-btn, .events) *) { animation: spin 1s steps(60) infinite; }
+  .light:not(:is(h2, h3, .side-group-head, .toggle-pill, .hub-counts, .queue-btn, .events) *) { display: block; animation: shimmer 2s steps(120) infinite; }
+  .light > span { animation: shimmer-words 2s steps(120) infinite; }
+  :root:has(.scrim) :is(.glyph.turns, .light, .light > span, .wheel-ring > .live) { animation: none; }
+  :root:has(.scrim) .light { display: none; }
 }

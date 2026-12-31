@@ -1,7 +1,7 @@
 import { memo } from 'preact/compat'
 import { useState } from 'preact/hooks'
 import { Glyph, ICON, Icon } from '../../icons.tsx'
-import { Ink, LineCount } from '../../parts.tsx'
+import { Ink, Light, LineCount } from '../../parts.tsx'
 import { STATE, Tone, counted } from '../../states.ts'
 import { Prose } from '../draft-markdown.tsx'
 import { AgentRows, type OpenAgent } from './agents.tsx'
@@ -32,6 +32,7 @@ export const LiveLine = ({ time, doing, isLate }: { time: string; doing: string;
     </Ink>
     <span class="ellipsis shimmer">
       Working · {time} <span class="mono chat-doing">{doing}</span>
+      <Light words={`Working · ${time} `} code={doing} />
     </span>
   </div>
 )

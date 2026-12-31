@@ -1,21 +1,8 @@
-const BEAT_MS = 100
-const SLOWED = new Set(['spin', 'shimmer', 'wheel-live'])
+const TOGETHER = new Set(['spin', 'shimmer', 'shimmer-words', 'wheel-live'])
 
-const isSlowed = (a: Animation): boolean => a instanceof CSSAnimation && SLOWED.has(a.animationName)
-
-export function moveInSteps(): void {
-  let beat: ReturnType<typeof setInterval> | undefined
-
-  function move(): void {
-    const moving = document.getAnimations().filter(isSlowed)
-    const at = Math.floor(performance.now() / BEAT_MS) * BEAT_MS
-    for (const a of moving) a.currentTime = at
-    if (moving.length) return
-    clearInterval(beat)
-    beat = undefined
-  }
-
+export function moveTogether(): void {
   document.addEventListener('animationstart', e => {
-    if (SLOWED.has(e.animationName)) beat ??= setInterval(move, BEAT_MS)
+    if (!TOGETHER.has(e.animationName) || !(e.target instanceof Element)) return
+    for (const a of e.target.getAnimations()) a.startTime = 0
   })
 }
