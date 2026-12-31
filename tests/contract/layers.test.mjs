@@ -78,9 +78,9 @@ test('nothing a hook or a command runs loads Zod, because each one starts Node a
     seen.set(file, from)
     for (const target of imports(file)) walk(target, file)
   }
-  for (const f of modules.filter(f => f.startsWith('bin/'))) walk(f, '')
+  for (const f of modules.filter(f => f.startsWith('bin/') || f === 'release/cli.ts')) walk(f, '')
   for (const f of readdirSync(join(REPO, 'plugins/dominus'), { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts')))
     for (const m of readFileSync(join(REPO, 'plugins/dominus', f), 'utf8').matchAll(/from '(?:\.\.\/)+backend\/([^']+)'/g)) walk(m[1], f)
-  const bad = [...seen].filter(([f]) => /from ['"]zod['"]/.test(readFileSync(join(CONF, f), 'utf8'))).map(([f, from]) => `${f}, imported by ${from}`)
+  const bad = [...seen].filter(([f]) => /['"]zod(?:\/[^'"]*)?['"]/.test(readFileSync(join(CONF, f), 'utf8'))).map(([f, from]) => `${f}, imported by ${from}`)
   assert.deepEqual(bad, [], failure('Keep endpoint schemas (services/endpoint.ts and each api.ts) out of backend/bin and the hooks. Move what they need to a file without Zod.', bad))
 })

@@ -129,7 +129,7 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
 
     serve('PATCH /v1/todos/{todoId}', ({ req, body: b, answer }) => {
       need(req.params.todoId)
-      if (b.repo && !b.root) throw invalid('root', 'root is required')
+      if (b.repo && b.root === undefined) throw invalid('root', 'root is required')
       const root = expandHome(b.root ?? '')
       const item = change(req.params.todoId, {
         ...itemOf(b),

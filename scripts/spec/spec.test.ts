@@ -48,6 +48,30 @@ test('a write names its path, its body and every way it can be refused', () => {
   assert.deepEqual(Object.keys(post.responses), ['200', '202', '400', '401', '403', '404', '413', '422'])
 })
 
+const one = (id: string, schema: z.ZodType, query?: z.ZodObject): Api => ({ 'GET /v1/things': { id: 'listThings', scope: 'read', tag: 'Things', summary: 'All', ...(query ? { query } : {}), replies: { 200: { says: `Those of ${id}`, schema } } } })
+
+test('a short schema sits beside its neighbors, and one named like a shared response leaves that alone', () => {
+  const hand = `paths:\n  /v1/things:\n\ncomponents:\n  responses:\n    Size: { description: Shared }\n\n  schemas:\n    Kept: { type: string }\n\n    Size:\n`
+  const { components } = parse(withApis(hand, [one('Size', z.object({ size: z.enum(['s', 'm']).meta({ id: 'Size' }) }))]))
+  assert.deepEqual(components, { responses: { Size: { description: 'Shared' } }, schemas: { Kept: { type: 'string' }, Size: { type: 'string', enum: ['s', 'm'] } } })
+})
+
+test('a query value that must be given says so', () => {
+  const { get } = parse(withApis(HAND, [one('x', z.string(), z.object({ q: z.string(), old: flag(true) }))])).paths['/v1/things']
+  assert.deepEqual(get.parameters.map((p: { name: string; required?: boolean }) => [p.name, p.required]), [['q', true], ['old', undefined]])
+})
+
+test('a description of several paragraphs is still replaced whole the next time', () => {
+  const api = one('x', z.string().describe('First.\n\nSecond: # {more} \\ $&'))
+  const text = withApis(HAND, [api])
+  assert.equal(withApis(text, [api]), text)
+  assert.equal(parse(text).paths['/v1/things'].get.responses['200'].content['application/json'].schema.description, 'First.\n\nSecond: # {more} \\ $&')
+})
+
+test('a method still written by hand on the same path is never dropped', () => {
+  assert.throws(() => withApis('paths:\n  /v1/things:\n    get: { summary: Old }\n    delete:\n      summary: By hand\n', [one('x', z.string())]), /\/v1\/things still has delete written by hand/)
+})
+
 test('an endpoint with no place in the spec says what to add', () => {
   assert.throws(() => withApis('paths:\n  /v1/things:\n', [API]), /has no \/v1\/things\/\{thingId\}\/run\. Add an empty/)
 })

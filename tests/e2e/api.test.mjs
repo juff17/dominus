@@ -631,6 +631,12 @@ test('todos: list, add, change, finish, delete', async () => {
   const cleared = await patch(`/v1/todos/${id}`, { title: 'Check the API docs', category: 'docs', type: null, note: 'the yaml' })
   assert.equal(cleared.status, 200)
   assert.equal(cleared.body.type, null)
+  const short = (await patch(`/v1/todos/${id}`, { category: 'fix', type: 'do', images: [{ n: 2, path: '/tmp/a.png' }] })).body
+  assert.deepEqual([short.category, short.type, short.images], ['bug', 'action', [{ n: 2, path: '/tmp/a.png' }]])
+  const none = (await patch(`/v1/todos/${id}`, { category: null, type: 'none' })).body
+  assert.deepEqual([none.category, none.type], ['bug', null], 'a null category is left out')
+  const blank = [await patch(`/v1/todos/${id}`, { title: '  ' }), await post('/v1/todos', { title: '  ' }), await post('/v1/todos/file', { text: ' \n ' })]
+  assert.deepEqual(blank.map(r => [r.status, r.body.title]), [[422, 'title must not be empty'], [422, 'title must not be empty'], [422, 'text must not be empty']])
   assert.equal((await patch(`/v1/todos/${id}`, { category: 'nope' })).status, 422)
   assert.equal((await patch(`/v1/todos/${id}`, { title: '' })).status, 422)
   assert.equal((await post('/v1/todos', { note: 'no title' })).status, 422)

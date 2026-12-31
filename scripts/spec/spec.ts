@@ -11,8 +11,8 @@ function operation(method: string, path: string, e: Endpoint, schemas: Json): Js
     Object.assign(schemas, $defs)
     return rest
   }
-  const { properties = {} } = e.query ? plain(e.query, 'input') : {}
-  const query = Object.entries(properties as Record<string, Json>).map(([name, { description, ...schema }]) => ({ in: 'query', name, description, schema }))
+  const { properties = {}, required = [] } = e.query ? plain(e.query, 'input') : {}
+  const query = Object.entries(properties as Record<string, Json>).map(([name, { description, ...schema }]) => ({ in: 'query', name, ...((required as string[]).includes(name) ? { required: true } : {}), description, schema }))
   const inPath = [...path.matchAll(/\{(\w+)\}/g)].map(([, name]) => ({ in: 'path', name, required: true, description: e.params?.[name], schema: { type: 'string' } }))
   const parameters = [...inPath, ...query, ...(e.replies[202] ? [ref('parameters', 'Wait')] : [])]
   const refused = Object.fromEntries((e.refuses ?? []).map(s => [s, ref('responses', 'Problem')]))
@@ -42,10 +42,10 @@ function operation(method: string, path: string, e: Endpoint, schemas: Json): Js
 function yamlOf(name: string, value: unknown, indent: number): string {
   const doc = parseDocument(JSON.stringify({ [name]: value }))
   visit(doc, {
-    Collection: (_, node) => void (node.flow = JSON.stringify(node).length < FLOW_WIDTH),
+    Collection: (_, node) => void (node.flow = node !== doc.contents && JSON.stringify(node).length < FLOW_WIDTH),
     Scalar: (_, node) => void (node.type = undefined),
   })
-  return doc.toString({ lineWidth: 0, singleQuote: true }).trimEnd().split('\n').map(l => ' '.repeat(indent) + l).join('\n')
+  return doc.toString({ lineWidth: 0, singleQuote: true }).trimEnd().split('\n').map(l => l && ' '.repeat(indent) + l).join('\n')
 }
 
 export function withApis(spec: string, apis: readonly Api[]): string {
@@ -55,11 +55,15 @@ export function withApis(spec: string, apis: readonly Api[]): string {
     const [method, path] = name.split(' ')
     paths.set(path, { ...paths.get(path), [method.toLowerCase()]: operation(method, path, e, schemas) })
   }
-  const blocks = [...[...paths].map(([path, item]) => ({ key: path, text: yamlOf(path, item, 2) })), ...Object.entries(schemas).map(([name, s]) => ({ key: name, text: yamlOf(name, s, 4) }))]
-  return blocks.reduce((text, { key, text: block }) => {
-    const pad = block.length - block.trimStart().length
-    const old = new RegExp(`^ {${pad}}${key.replace(/[{}/]/g, '\\$&')}:(?: .*)?\\n(?:(?: {${pad + 1},}.*)?\\n)*`, 'm')
-    if (!old.test(text)) throw new Error(`docs/api/openapi.yaml has no ${key}. Add an empty "${key}:" where it belongs, then run npm run spec`)
-    return text.replace(old, () => `${block}\n\n`)
-  }, spec)
+  const put = (text: string, section: string, key: string, block: string, pad: number): string => {
+    const from = text.search(new RegExp(section, 'm'))
+    const old = new RegExp(`^ {${pad}}${key.replace(/[{}/]/g, '\\$&')}:(?: .*)?\\n(?:(?: {${pad + 1},}.*)?\\n)*`, 'm').exec(text.slice(from))
+    if (from < 0 || !old) throw new Error(`docs/api/openapi.yaml has no ${key}. Add an empty "${key}:" where it belongs, then run npm run spec`)
+    const lost = [...old[0].matchAll(/^ {4}(get|put|post|patch|delete):/gm)].map(m => m[1]).filter(m => pad === 2 && !block.includes(`\n    ${m}:`))
+    if (lost.length) throw new Error(`${key} still has ${lost.join(' and ')} written by hand. Move every method of a path to its api.ts together`)
+    const at = from + old.index
+    return `${text.slice(0, at)}${block}\n\n${text.slice(at + old[0].length)}`
+  }
+  const withPaths = [...paths].reduce((text, [path, item]) => put(text, '^paths:', path, yamlOf(path, item, 2), 2), spec)
+  return Object.entries(schemas).reduce((text, [name, s]) => put(text, '^  schemas:', name, yamlOf(name, s, 4), 4), withPaths)
 }

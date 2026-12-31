@@ -30,6 +30,20 @@ test('tokens: every operation names the scope its route declares', () => {
   assert.equal(declared.size, operations.length)
 })
 
+const SCOPES = {
+  'GET /v1/todos': 'read',
+  'POST /v1/todos': 'act',
+  'PATCH /v1/todos/{todoId}': 'act',
+  'DELETE /v1/todos/{todoId}': 'act',
+  'POST /v1/todos/file': 'spawn',
+  'POST /v1/todos/{todoId}/retry': 'spawn',
+  'POST /v1/todos/handoff': 'spawn',
+}
+
+test('each endpoint described in an api.ts needs the scope written here by hand, because its spec is made from the same place the server reads', () => {
+  assert.deepEqual(Object.fromEntries(APIS.flatMap(Object.entries).map(([name, e]) => [name, e.scope])), SCOPES)
+})
+
 test('trusting a repo needs the spawn scope, which no agent’s token has, because it lets the repo’s hooks run', () => {
   for (const [method, path] of [['POST', '/v1/agents'], ['POST', '/v1/untrusted/{repoId}/trust']])
     assert.equal(operations.find(o => o.method === method && o.path === path)?.op['x-scope'], 'spawn', path)

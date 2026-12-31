@@ -23,7 +23,7 @@ const ask = async (body: unknown, query = '') => {
   got = undefined
   return route.handler({ params: { thingId: 't1' }, query: new URLSearchParams(query), body: async () => body } as unknown as Request)
 }
-const refusal = async (body: unknown, query = '') => {
+const refusal = async (body: unknown, query = ''): Promise<[status: number, type: string, title: string, errors: string[]]> => {
   try {
     await ask(body, query)
   } catch (err) {
@@ -42,6 +42,10 @@ test('the handler gets checked fields: null is left out unless the field takes i
   assert.deepEqual(got, { name: 'x', kind: null })
 })
 
+test('a query value given twice counts once, the first', async () => {
+  assert.deepEqual(await ask({ name: 'x' }, 'quick=true&quick=false'), { status: 200, json: { name: 'x', quick: true } })
+})
+
 test('a refusal names every field that is wrong, in plain words', async () => {
   assert.deepEqual(await refusal({}), [422, 'invalid', 'name is required', ['name: name is required']])
   assert.deepEqual(await refusal({ name: ' ', size: 1.5, kind: 'c', on: 'yes' }), [
@@ -53,4 +57,5 @@ test('a refusal names every field that is wrong, in plain words', async () => {
   assert.deepEqual((await refusal({ name: 'x', images: [{ n: 1, path: 'a' }, { n: 2 }] }))[3], ['images[1].path: images[1].path is required'])
   assert.deepEqual((await refusal({ name: 'x' }, 'quick=1'))[3], ['quick: quick must be true or false'])
   assert.deepEqual((await refusal(['x'])).slice(0, 2), [400, 'bad-body'])
+  assert.equal((await refusal({ name: 'x', images: Array(500).fill(0) }))[3].length, 10, 'only the first ten')
 })

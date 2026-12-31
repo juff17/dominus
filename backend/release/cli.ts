@@ -35,7 +35,7 @@ import {
   versionDir,
   versionsDir,
 } from './layout.ts'
-import { stagePackages, swapPackages } from './packages.ts'
+import { packagesMissing, stagePackages, swapPackages } from './packages.ts'
 
 const log = logger('dominus')
 const say = (s: string): void => void process.stdout.write(`${s}\n`)
@@ -265,12 +265,13 @@ export function startApp(dir = currentDir(root)): string {
 
 export async function restart({ daemonOnly = false } = {}): Promise<number> {
   const dir = currentDir(root)
-  const staged = !daemonOnly && dir && isCheckout(dir) ? stagePackages(dir, say) : []
+  const staged = dir && isCheckout(dir) && (!daemonOnly || packagesMissing(dir).length) ? stagePackages(dir, say) : []
   outliveTerminal()
   const daemon = await stopDominusd()
   const wasRunning = daemon !== StopResult.None
   say(`  dominusd: ${wasRunning ? daemon : 'not running'}`)
   if (daemonOnly) {
+    swapPackages(staged, say)
     if (wasRunning) startDaemon(dir)
     return 0
   }

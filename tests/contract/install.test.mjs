@@ -159,6 +159,30 @@ test('the walkthrough’s npm ci keeps the dev tools, since it replaces node_mod
   }
 })
 
+test('packages are installed when any the backend needs is missing, with or without a terminal, and not again', () => {
+  const box = sandbox('install')
+  try {
+    const bin = stubs(box, { npm: STUBS.npm })
+    const log = join(box.root, 'calls.log')
+    const checkout = join(box.root, 'checkout')
+    const ran = () => {
+      writeFileSync(log, '')
+      const r = spawnSync('bash', ['-c', 'source "$1"; HERE=$2 NODE=true mode=all KIND=dev; run_walkthrough plan', 'bash', join(REPO, 'install.sh'), checkout], {
+        env: { ...box.env, LOG: log, DOMINUS_SYSTEM_ROOT: join(box.root, 'system'), PATH: `${bin}:/usr/bin:/bin` },
+        encoding: 'utf8',
+      })
+      assert.equal(r.status, 0, r.stderr)
+      return readFileSync(log, 'utf8').includes('npm ci')
+    }
+    for (const name of ['@inquirer/prompts', 'sherpa-onnx-node']) mkdirSync(join(checkout, 'node_modules', name), { recursive: true })
+    assert.equal(ran(), true)
+    mkdirSync(join(checkout, 'node_modules', 'zod'))
+    assert.equal(ran(), false)
+  } finally {
+    box.cleanup()
+  }
+})
+
 test('a plugin installed already is updated, since Claude Code runs a copy made when it was installed', () => {
   const listed = 'case "$*" in "plugin list --json") echo \'[{"id":"dominus@dominus","scope":"user"}]\' ;; *"list --json"*) echo "[]" ;; esac'
   const { r, calls, box } = install(['--yes'], { more: { claude: listed } })

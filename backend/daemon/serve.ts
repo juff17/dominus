@@ -2,6 +2,7 @@ import type * as z from 'zod'
 import type { Answer, Api, Body, Endpoint, Query } from '../services/endpoint.ts'
 import { Problem, type Reply, type Request, type Route, objectBody, ok, route } from './http.ts'
 
+const MOST_ERRORS = 10
 const NOUN: Record<string, string> = { boolean: 'true or false', array: 'a list', object: 'an object', number: 'a number', int: 'a whole number' }
 
 const fieldOf = (path: readonly PropertyKey[]): string => path.map((p, i) => (typeof p === 'number' ? `[${p}]` : `${i ? '.' : ''}${String(p)}`)).join('')
@@ -19,7 +20,7 @@ function read<S extends z.ZodObject>(schema: S, given: Record<string, unknown>):
   const said = Object.entries(given).filter(([k, v]) => v !== null || (Object.hasOwn(schema.shape, k) && schema.shape[k].safeParse(null).success))
   const r = schema.safeParse(Object.fromEntries(said), { error: words })
   if (r.success) return r.data
-  const errors = r.error.issues.map(i => ({ field: fieldOf(i.path), message: i.message }))
+  const errors = r.error.issues.slice(0, MOST_ERRORS).map(i => ({ field: fieldOf(i.path), message: i.message }))
   throw new Problem(422, 'invalid', errors[0].message, '', errors)
 }
 
@@ -36,7 +37,7 @@ export const serving =
     const e: Endpoint = api[name]
     const [method, path] = name.split(' ')
     return route(method, path, e.scope, async req => {
-      const query = e.query ? read(e.query, Object.fromEntries(req.query)) : {}
+      const query = e.query ? read(e.query, Object.fromEntries([...req.query].reverse())) : {}
       const body = e.body && read(e.body, objectBody(await req.body()))
       return handler({ req, query, body, answer: (status, json) => ok(json, status) } as Asked<A[K]>)
     })

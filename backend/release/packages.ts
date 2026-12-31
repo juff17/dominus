@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdtempSync, readdirSync, renameSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { readJsonFile, rec, str } from '../core/json.ts'
 import { errorMessage, logger } from '../core/log.ts'
 
 const log = logger('dominus')
@@ -12,12 +13,12 @@ const OLD = 'old'
 const MARK = join('node_modules', '.package-lock.json')
 const SETUP = 'npm run setup in the checkout'
 
-type Part = { path: string; name: string; args: string[]; fix: string; hasElectron?: boolean }
+type Part = { path: string; name: string; args: string[]; fix: string; hasElectron?: boolean; isNeeded?: boolean }
 type Say = (line: string) => void
 type Staged = { dir: string; stage: string; part: Part }
 
 const PARTS: Part[] = [
-  { path: '', name: 'the checkout', args: [], fix: SETUP },
+  { path: '', name: 'the checkout', args: [], fix: SETUP, isNeeded: true },
   { path: 'desktop', name: 'desktop/', args: [], fix: SETUP, hasElectron: true },
   { path: 'plugins/diagram-pane', name: 'plugins/diagram-pane/', args: ['--omit=dev'], fix: 'npm ci --omit=dev in plugins/diagram-pane' },
 ]
@@ -28,7 +29,13 @@ export function packagesCurrent(dir: string): boolean {
   return !!installed && !!lockfile && installed.mtimeMs >= lockfile.mtimeMs
 }
 
-const isStale = (dir: string): boolean => existsSync(join(dir, 'node_modules')) && existsSync(join(dir, 'package-lock.json')) && !packagesCurrent(dir)
+export function packagesMissing(dir: string): string[] {
+  const wanted = rec(rec(readJsonFile(join(dir, 'package.json'), log)).dependencies)
+  return Object.keys(wanted).filter(name => str(rec(readJsonFile(join(dir, 'node_modules', name, 'package.json'), log)).version) !== wanted[name])
+}
+
+const isStale = (dir: string, { isNeeded }: Part): boolean =>
+  existsSync(join(dir, 'package-lock.json')) && (existsSync(join(dir, 'node_modules')) ? !packagesCurrent(dir) : isNeeded === true && packagesMissing(dir).length > 0)
 
 function reasonIn(stderr: string): string {
   const lines = stderr
@@ -94,7 +101,7 @@ export function stagePackages(checkout: string, say: Say): Staged[] {
     const t0 = Date.now()
     try {
       clearLeftovers(dir)
-      if (!isStale(dir)) continue
+      if (!isStale(dir, part)) continue
       say(`  installing the npm packages of ${part.name}: its lockfile changed`)
       staged.push({ dir, stage: install(dir, part), part })
       log.info('packages installed', { path: dir, ms: Date.now() - t0 })
@@ -109,6 +116,10 @@ export function stagePackages(checkout: string, say: Say): Staged[] {
 function swap({ dir, stage }: Staged): void {
   const live = join(dir, 'node_modules')
   const old = join(stage, OLD)
+  if (!existsSync(live)) {
+    renameSync(join(stage, 'node_modules'), live)
+    return
+  }
   renameSync(live, old)
   try {
     renameSync(join(stage, 'node_modules'), live)

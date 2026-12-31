@@ -323,6 +323,20 @@ test("list_my_notes gives the notes of the caller's snapshot by the ids dismiss_
   assert.equal((await callTool(fakeApi(), 'list_my_notes', {})).isError, true)
 })
 
+test('the todo tools name their categories and types, and refuse others before asking; edit_todo sends only what was given', async () => {
+  const add = TOOLS.find(t => t.name === 'add_todo')
+  assert.ok(add)
+  const { items } = (add.inputSchema.properties as { todos: { items: { properties: Record<string, { enum?: string[] }>; required: string[] } } }).todos
+  assert.deepEqual([Object.keys(items.properties), items.required], [['title', 'category', 'type', 'note', 'folder'], ['title']])
+  assert.deepEqual(items.properties.category.enum, ['bug', 'feature', 'follow-up', 'docs', 'question', 'other'])
+  const api = fakeApi({ 'PATCH /v1/todos/a1': { status: 200, body: { id: 'a1' } } })
+  await callTool(api, 'edit_todo', { id: 'a1', title: 'New', category: 'docs', type: 'chore', note: 'n' })
+  await callTool(api, 'edit_todo', { id: 'a1', type: 'none' })
+  assert.match((await callTool(api, 'edit_todo', { id: 'a1', category: 'fix' })).content[0].text, /category must be one of bug, feature/)
+  assert.match((await callTool(api, 'edit_todo', { id: 'a1', folder: '/r' })).content[0].text, /folder is not one of this tool's arguments/)
+  assert.deepEqual(api.calls.map(c => c.body), [{ title: 'New', category: 'docs', type: 'chore', note: 'n' }, { type: 'none' }])
+})
+
 test('add_todo adds each todo through the one add route and answers its id and repo in order, not the records', async () => {
   let n = 0
   const api = fakeApi({
