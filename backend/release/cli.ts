@@ -362,8 +362,9 @@ async function writeBackFor(dir: string): Promise<Restart> {
   try {
     const wasRunning = (await stopDominusd()) !== StopResult.None
     try {
-      const aside = writeBackToFiles()
+      const { aside, copies, differences } = writeBackToFiles()
       say(`  done; the database is kept as ${aside}`)
+      if (differences) say(`  an older version had changed ${differences} of the records too. The database’s side was written, and the older one is in ${copies}`)
     } catch (err) {
       letGo()
       if (wasRunning) startDaemon(currentDir(root))

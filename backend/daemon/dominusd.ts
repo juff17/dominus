@@ -302,8 +302,11 @@ async function main(): Promise<void> {
   const claudeSessions = watchFolder(join(CLAUDE_DIR, 'sessions'), refresh.ask)
   log.info('started', { pid: process.pid, path: sock, stay })
 
-  const approvalsSettled = async () => {
+  const markSending = () => {
     if (engine.isSending()) writeAtomic(SENDING, String(process.pid))
+  }
+  const approvalsSettled = async () => {
+    markSending()
     await ctx.settled()
     await engine.settled()
   }
@@ -316,11 +319,12 @@ async function main(): Promise<void> {
       process.exit(0)
     }
     stopping = true
-    if (engine.isSending()) writeAtomic(SENDING, String(process.pid))
+    markSending()
     refresh.stop()
     claudeSessions.stop()
     const jobsStopped = runner?.stop(JOBS_STOP_MS)
     await mcp.drain(MCP_DRAIN_MS)
+    markSending()
     mcp.close()
     server.close()
     const letGo = () => {
@@ -334,6 +338,7 @@ async function main(): Promise<void> {
     if (reason === 'new code') {
       await requests.idle()
       await jobsStopped
+    markSending()
       await approvalsSettled()
       engine.saveUnsaved()
       watching.stop()
@@ -348,6 +353,7 @@ async function main(): Promise<void> {
     }
     server.closeAllConnections()
     await jobsStopped
+    markSending()
     watching.stop()
     if (reason !== 'replaced' && reason !== 'new code') {
       await watching.clearTabs()

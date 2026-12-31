@@ -2,7 +2,7 @@ import { chmodSync, copyFileSync, constants, existsSync, mkdirSync, readdirSync,
 import { basename, join } from 'node:path'
 import { type Database, createDatabase, syncFolder } from '../../core/database.ts'
 import { type Logger, errCode } from '../../core/log.ts'
-import { type OnDisk, copyInto, filesOf } from './files.ts'
+import { type OnDisk, UNREAD, copyInto, filesOf } from './files.ts'
 import { type Kind, type Piece, joined, sumOf } from './kinds.ts'
 import { type Places, stampOf } from './places.ts'
 import { LAYOUT, type SavedStore, TABLES, savedStore } from './store.ts'
@@ -12,7 +12,7 @@ const CANT_READ: ReadonlySet<string> = new Set(['EACCES', 'EPERM', 'ENOENT', 'EI
 
 export type Trouble = { path: string; err: string; copy: string }
 export type Imported = { counts: Map<string, number>; troubles: Trouble[] }
-export type ImportWorld = { at: Places; kinds: readonly Kind[]; log: Pick<Logger, 'debug' | 'info' | 'warn'>; now?: () => number; step?: (name: string) => void }
+export type ImportWorld = { at: Places; kinds: readonly Kind[]; log: Pick<Logger, 'debug' | 'info' | 'warn'>; now?: () => number; step?: (name: string) => void; finish?: (store: SavedStore) => void }
 
 const copiesIn = (backups: string): string[] =>
   existsSync(backups)
@@ -52,7 +52,7 @@ export function copyFiles(at: Places, kinds: readonly Kind[], log: Pick<Logger, 
 }
 
 export function noteTaken(db: Database, kind: Kind, file: Pick<OnDisk, 'path' | 'stamp' | 'pieces'>, trouble?: Trouble): void {
-  db.run('INSERT OR REPLACE INTO files (path, kind, stamp, problem, copy) VALUES (?, ?, ?, ?, ?)', file.path, kind.name, file.stamp, trouble?.err ?? null, trouble?.copy ?? null)
+  db.run('INSERT OR REPLACE INTO files (path, kind, stamp, problem, copy) VALUES (?, ?, ?, ?, ?)', file.path, kind.name, trouble && !trouble.copy ? UNREAD : file.stamp, trouble?.err ?? null, trouble?.copy ?? null)
   for (const p of file.pieces) db.run('INSERT OR REPLACE INTO taken (kind, id, sum) VALUES (?, ?, ?)', kind.name, p.id, sumOf(p.body))
 }
 
@@ -75,7 +75,7 @@ function check(store: SavedStore, kind: Kind, files: readonly OnDisk[]): number 
   return saved.length
 }
 
-export function importFiles({ at, kinds, log, now = Date.now, step = () => {} }: ImportWorld): Imported {
+export function importFiles({ at, kinds, log, now = Date.now, step = () => {}, finish = () => {} }: ImportWorld): Imported {
   const started = performance.now()
   mkdirSync(at.folder, { recursive: true, mode: 0o700 })
   clear(at.importing)
@@ -103,6 +103,7 @@ export function importFiles({ at, kinds, log, now = Date.now, step = () => {} }:
       }
       db.run("INSERT INTO facts (name, value) VALUES ('importedAt', ?)", String(now()))
       step('checked')
+      finish(store)
     })
     step('committed')
   } finally {

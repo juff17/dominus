@@ -476,9 +476,9 @@ do. An import and a rollback each make the new side whole first, and switch by r
 | A file that can't be read | It is named in a note and copied to `data-unread/` when it is damaged. The rest goes in |
 | The import fails, the disk is full, or the folder is on a network drive | Dominus stays on the files, says so once, and tries again at the next start |
 | An older watcher still runs | What it writes is taken in, and approvals are also written to their files, so it can tell its agent |
-| An older version ran without `dominus rollback` | What only it changed is taken in. What both changed waits for you, and `dominus data keep` picks a side |
+| An older version ran without `dominus rollback` | What only it changed is taken in. What both changed, or a todo it removed, waits for you, and `dominus data keep` picks a side |
 | `dominus rollback`, or `dominus use` with a version that keeps files | Everything is written back to the files, and the database is set aside as `dominus.db.rolled-back-<time>` |
-| The database is damaged | It is kept as `dominus.db.damaged-<time>`, and the newest good backup comes back |
+| The database is damaged | It is kept as `dominus.db.damaged-<time>`, and the newest good backup comes back. Approvals that waited in it may have been sent since, so they show as failed, for you to check |
 | The database is from a newer version | It is never opened. Dominus asks you to update |
 
 Every save waits for the disk, so a power cut loses nothing that was answered. The files before it could

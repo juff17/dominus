@@ -91,8 +91,9 @@ function inDatabase({ db, imported, restored }: InDatabase, { at, kinds, log, on
   }
   let isSuspect = false
   let old: number[] = []
+  const mayHaveOld = (): boolean => db.get("SELECT value FROM facts WHERE name = 'oldWatchers'")?.value !== 'none'
   const store: SavedStore = savedStore(db, kinds, { onDamage: damaged })
-  const late: Late = lateFiles({ at, db, store, kinds, log, hasOldWatcher: () => old.length > 0 })
+  const late: Late = lateFiles({ at, db, store, kinds, log, hasOldWatcher: () => old.length > 0 || mayHaveOld() })
   const found: Trouble[] = [...(imported?.troubles ?? [])]
   let say: Say | null = null
   let isRestoreTold = false
@@ -179,6 +180,8 @@ function inDatabase({ db, imported, restored }: InDatabase, { at, kinds, log, on
     sweep: () => {
       findWatchers()
       take()
+      const now = old.length ? 'some' : 'none'
+      if ((now === 'none') === mayHaveOld()) db.run("INSERT OR REPLACE INTO facts (name, value) VALUES ('oldWatchers', ?)", now)
     },
     sweepAll: () => void take(),
     sweepWaiting: () => void take({ which: isWaiting }),

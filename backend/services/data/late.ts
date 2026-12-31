@@ -1,9 +1,9 @@
 import { existsSync, statSync, unlinkSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { Database } from '../../core/database.ts'
-import { writeAtomic } from '../../core/json.ts'
+import { isRecord, writeAtomic } from '../../core/json.ts'
 import { type Logger, errCode, warnOnce } from '../../core/log.ts'
-import { type OnDisk, type Stat, pathsOf, readOne, statOf } from './files.ts'
+import { type OnDisk, type Stat, UNREAD, pathsOf, readOne, statOf } from './files.ts'
 import { type Trouble, noteTaken, setAside } from './import.ts'
 import { HEAD, type Kind, type Piece, isFolder, joined, sumOf } from './kinds.ts'
 import type { Places } from './places.ts'
@@ -28,6 +28,11 @@ type LateWorld = { at: Places; db: Database; store: SavedStore; kinds: readonly 
 
 const SAME_TICK_MS = 100
 const REPLACED_KEPT_MS = 90 * 24 * 3600_000
+const OVER: ReadonlySet<unknown> = new Set(['done', 'rejected', 'handed'])
+const isOver = (body: string | null): boolean => {
+  const p: unknown = JSON.parse(body ?? 'null')
+  return isRecord(p) && (OVER.has(p.status) || Boolean(p.running))
+}
 const FOLLOWS_REMOVALS = 'approvals'
 
 export const textIn = (kind: Kind, value: unknown): string => `${JSON.stringify(value, null, kind.pretty ? 2 : undefined)}\n`
@@ -39,7 +44,14 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now, hasOldWat
   const stampOf = (path: string): string | undefined => db.get('SELECT stamp FROM files WHERE path = ?', path)?.stamp as string | undefined
   const replace = (kind: Kind, id: string, why: Why, body: string | null): void => void db.run('INSERT INTO replaced (kind, id, at, why, body) VALUES (?, ?, ?, ?, ?)', kind.name, id, now(), why, body)
 
-  function differ(kind: Kind, piece: Piece, swept: Swept): void {
+  function differ(kind: Kind, piece: Piece, swept: Swept, ours: string | null): void {
+    if (kind.name === 'approvals' && isOver(ours)) return void replace(kind, piece.id, Why.Older, piece.body)
+    if (kind.name === 'approvals' && isOver(piece.body)) {
+      replace(kind, piece.id, Why.Newer, ours)
+      store.put(kind, piece, now())
+      swept.updated++
+      return
+    }
     if (!kind.isAsked || (piece.id === HEAD && kind.shape.as !== 'whole')) return void replace(kind, piece.id, Why.Older, piece.body)
     db.run('INSERT OR REPLACE INTO differences (kind, id, at, body) VALUES (?, ?, ?, ?)', kind.name, piece.id, now(), piece.body)
     swept.differ++
@@ -67,7 +79,7 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now, hasOldWat
     if (!had) return void replace(kind, piece.id, Why.Gone, piece.body)
     const ours = sumOf(had.body)
     if (ours === sum) return
-    if (ours !== base) return void differ(kind, piece, swept)
+    if (ours !== base) return void differ(kind, piece, swept, had.body)
     replace(kind, piece.id, Why.Newer, had.body)
     store.put(kind, piece, fileAt)
     swept.updated++
@@ -86,11 +98,26 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now, hasOldWat
   }
 
   function takeFile(kind: Kind, file: OnDisk, swept: Swept): void {
+    if (file.problem?.isDamage === false && stampOf(file.path) === UNREAD) return
     const trouble = setAside(at, file, log, now())
     if (trouble) swept.troubles.push(trouble)
     if (kind.shape.as === 'lines') takeLines(kind, file.pieces, file.at, swept)
     else for (const piece of file.pieces) take(kind, piece, file.at, swept)
+    if (!trouble) noticeRemovals(kind, file, swept)
     noteTaken(db, kind, file, trouble)
+  }
+
+  function noticeRemovals(kind: Kind, file: OnDisk, swept: Swept): void {
+    if (!kind.asksRemoval) return
+    const there = new Set(file.pieces.map(p => p.id))
+    for (const { id, sum } of db.all('SELECT id, sum FROM taken WHERE kind = ?', kind.name) as { id: string; sum: string }[]) {
+      if (there.has(id)) continue
+      db.run('DELETE FROM taken WHERE kind = ? AND id = ?', kind.name, id)
+      const had = store.row(kind, id)
+      if (!had || sumOf(had.body) !== sum || !kind.asksRemoval(JSON.parse(had.body ?? 'null'))) continue
+      db.run('INSERT OR REPLACE INTO differences (kind, id, at, body) VALUES (?, ?, ?, NULL)', kind.name, id, now())
+      swept.differ++
+    }
   }
 
   function hasOlderRun(): boolean {
@@ -127,16 +154,30 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now, hasOldWat
   function sweepKind(kind: Kind, swept: Swept, isTheirs: boolean): void {
     if (isUntouched(kind)) return
     const paths = pathsOf(kind)
+    if (isFolder(kind)) db.run('DELETE FROM files WHERE path = ?', kind.path)
     const changed = paths.flatMap((path): Stat[] => {
       const stat = statOf(path)
       return stat && stat.stamp !== stampOf(path) ? [stat] : []
     })
     if (!changed.length && kind.name !== FOLLOWS_REMOVALS) return
     const files = changed.map(stat => readOne(kind, stat))
-    db.together(() => {
+    store.together(() => {
       for (const file of files) takeFile(kind, file, swept)
       followRemovals(kind, new Set(paths), swept, isTheirs)
     })
+  }
+
+  function settleOne(kind: Kind, id: string, theirs: string | null, keep: Side): boolean {
+    const ours = store.row(kind, id)
+    const isOurs = !ours || keep === 'database' || (kind.name === 'approvals' && isOver(ours.body))
+    if (isOurs) {
+      if (theirs !== null) replace(kind, id, ours ? Why.Older : Why.Gone, theirs)
+      return ours !== undefined
+    }
+    replace(kind, id, Why.Older, ours.body)
+    if (theirs === null) store.drop(kind, id)
+    else store.put(kind, { id, body: theirs }, now())
+    return true
   }
 
   return {
@@ -158,22 +199,18 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now, hasOldWat
     },
     differences: () => {
       const words = new Map(kinds.map(k => [k.name, k.words]))
-      return db.all('SELECT kind, id, at FROM differences ORDER BY kind, id').map(r => ({ kind: String(r.kind), words: words.get(String(r.kind)) ?? '', id: String(r.id), at: Number(r.at) }))
+      return db.all('SELECT kind, id, at FROM differences AS d WHERE EXISTS (SELECT 1 FROM records AS r WHERE r.kind = d.kind AND r.id = d.id) ORDER BY kind, id').map(r => ({ kind: String(r.kind), words: words.get(String(r.kind)) ?? '', id: String(r.id), at: Number(r.at) }))
     },
     settle: keep =>
-      db.together(() => {
-        const all = db.all('SELECT kind, id, at, body FROM differences')
-        for (const r of all) {
+      store.together(() => {
+        let n = 0
+        for (const r of db.all('SELECT kind, id, body FROM differences')) {
           const kind = kinds.find(k => k.name === r.kind)
-          if (!kind) continue
-          const theirs = { id: String(r.id), body: r.body === null ? null : String(r.body) }
-          const ours = store.row(kind, theirs.id)
-          replace(kind, theirs.id, Why.Older, keep === 'files' ? (ours?.body ?? null) : theirs.body)
-          if (keep === 'files') store.put(kind, theirs, now())
+          if (kind && settleOne(kind, String(r.id), r.body === null ? null : String(r.body), keep)) n++
         }
         db.run('DELETE FROM differences')
-        log.info('differences settled', { keep, n: all.length })
-        return all.length
+        log.info('differences settled', { keep, n })
+        return n
       }),
     forgetReplaced: () => void db.run('DELETE FROM replaced WHERE at < ?', now() - REPLACED_KEPT_MS),
     giveBack: (kind, id) => {

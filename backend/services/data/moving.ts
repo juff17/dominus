@@ -1,6 +1,6 @@
 import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, rmSync, writeSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { headerOf, isDamaged, layoutOf, openDatabase } from '../../core/database.ts'
+import { headerOf, isDamaged, layoutOf, openDatabase, syncPath } from '../../core/database.ts'
 import { writeAtomic } from '../../core/json.ts'
 import { type Logger, errorMessage, logger } from '../../core/log.ts'
 import { type Backup, backUp, backupsIn, problemsOf } from './backups.ts'
@@ -17,11 +17,13 @@ const SET_ASIDE_KEPT = 2
 
 type MoveWorld = { at?: Places; kinds?: readonly Kind[]; log?: Logger; step?: (name: string) => void }
 
+type WrittenBack = { aside: string; copies: string; differences: number }
+
 export class CantMove extends Error {}
 
 export const layoutOfData = (at = places()): number => {
   const header = headerOf(at.database)
-  return header.kind === 'ours' ? header.layout : 0
+  return header.kind === 'ours' ? header.layout : LAYOUT
 }
 
 export function holdData(at = places()): () => void {
@@ -48,28 +50,33 @@ function prune(at: Places): void {
   for (const name of old.slice(0, -SET_ASIDE_KEPT)) rmSync(join(dirname(at.database), name), { force: true })
 }
 
-export function writeBackToFiles({ at = places(), kinds = allKinds(), log = logger('data'), step = () => {} }: MoveWorld = {}): string {
+export function writeBackToFiles({ at = places(), kinds = allKinds(), log = logger('data'), step = () => {} }: MoveWorld = {}): WrittenBack {
   const header = headerOf(at.database)
-  if (header.kind === 'none') return ''
+  if (header.kind === 'none') return { aside: '', copies: '', differences: 0 }
   if (header.kind !== 'ours') throw new CantMove(`${at.database} is damaged. Run dominus data restore first`)
   if (header.layout > LAYOUT) throw new CantMove(`${at.database} is from a newer version of Dominus, which has to write it back to files itself`)
   const db = openDatabase(at.database)
+  let copies: string
+  let differences: number
   try {
     const store = savedStore(db, kinds)
-    lateFiles({ at, db, store, kinds, log }).sweep()
-    copyFiles(at, kinds, log)
+    const late = lateFiles({ at, db, store, kinds, log, hasOldWatcher: () => db.get("SELECT value FROM facts WHERE name = 'oldWatchers'")?.value !== 'none' })
+    late.sweep()
+    differences = late.differences().length
+    copies = copyFiles(at, kinds, log)
     step('files copied')
     exportInPlace(db, { store, kinds, log, step })
   } finally {
     db.close()
   }
   writeAtomic(at.filesRule, '')
+  syncPath(at.filesRule)
   step('files rule')
   const aside = putAside(at, ROLLED_BACK)
   prune(at)
   step('done')
   log.info('database set aside', { path: aside })
-  return aside
+  return { aside, copies, differences }
 }
 
 export function backupNamed(name: string | undefined, at = places()): Backup {
@@ -106,7 +113,7 @@ export async function restoreBackup(name: string | undefined, { at = places(), k
   copyFileSync(backup.path, held)
   try {
     const present = await keepPresent(at, kinds, log)
-    restoreFrom({ path: held }, at)
+    restoreFrom({ path: held }, at, kinds, { isAsked: true })
     log.info('backup restored', { path: backup.path, present })
     return { backup, present }
   } finally {

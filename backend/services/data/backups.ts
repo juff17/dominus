@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { type Database, headerOf, openDatabase, syncFolder, syncPath } from '../../core/database.ts'
+import { type Database, headerOf, isDamaged, openDatabase, syncFolder, syncPath } from '../../core/database.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
 import { clearDatabase } from './import.ts'
 import { type Places, stampOf } from './places.ts'
@@ -31,7 +31,8 @@ export function problemsOf(path: string): string[] {
     db = openDatabase(path)
     return db.problems()
   } catch (err) {
-    return [errorMessage(err)]
+    if (isDamaged(err)) return [errorMessage(err)]
+    throw err
   } finally {
     db?.close()
   }

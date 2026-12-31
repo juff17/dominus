@@ -740,12 +740,14 @@
     "noFolder": "No folder {path}"
   },
   "data": {
+    "maybeSent": "This came back from a backup, so it may have been sent already. Check whether it’s there, then try again",
     "why": {
       "network": "The folder Dominus saves in is on a network drive, where its database can’t work safely.",
       "import": "The saved files couldn’t be moved into the database: {err}. Dominus tries again the next time it starts.",
       "newer": "Your data was saved by a newer version of Dominus. Update Dominus to use it. Nothing was changed.",
       "closed": "The database couldn’t be opened: {path}: {err}. Your data is still there, and Dominus tries again the next time it starts.",
       "busy": "The Dominus that ran before is still finishing something, such as a push you approved. This one goes on once it is done.",
+      "stale": "The database was damaged and there is no backup, and the old files couldn’t be moved in again: {err}. Dominus tries again the next time it starts.",
       "moving": "Your data is being moved by a command. Dominus comes back once it is done."
     },
     "notes": {

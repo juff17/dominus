@@ -5,7 +5,7 @@ import { type JsonRecord, isRecord } from '../../core/json.ts'
 import { settingsFile } from '../../settings/settings.ts'
 
 export type Shape = { as: 'whole' } | { as: 'map'; in: string | null } | { as: 'list'; in: string } | { as: 'folder' } | { as: 'marks' } | { as: 'lines' }
-export type Kind = { name: string; words: string; path: string; shape: Shape; pretty?: boolean; isAsked?: boolean }
+export type Kind = { name: string; words: string; path: string; shape: Shape; pretty?: boolean; isAsked?: boolean; asksRemoval?: (value: unknown) => boolean }
 
 const whole: Shape = { as: 'whole' }
 const folder: Shape = { as: 'folder' }
@@ -36,11 +36,11 @@ export function kinds(): Kind[] {
     { name: 'held-starts', words: 'agents waiting for trust', path: monitors('held-starts.json'), shape: whole },
     { name: 'session-links', words: 'PRs and tickets of past agents', path: monitors('session-links.json'), shape: mapIn('sessions') },
     { name: 'in-work', words: 'agents at work', path: join(state, 'in-work.json'), shape: whole },
-    { name: 'todos', words: 'todos', path: file('todos'), shape: listIn('items'), pretty: true, isAsked: true },
+    { name: 'todos', words: 'todos', path: file('todos'), shape: listIn('items'), pretty: true, isAsked: true, asksRemoval: v => isRecord(v) && !v.done },
     { name: 'notes', words: 'notes', path: file('notes'), shape: folder, isAsked: true },
     { name: 'history', words: 'past agents', path: join(state, 'history.json'), shape: mapIn('agents') },
     { name: 'ticket-links', words: 'agents of tickets', path: join(beside, 'tickets', 'links.json'), shape: mapIn(null) },
-    { name: 'log-watchers', words: 'log watchers', path: logs('watchers.json'), shape: listIn('items'), isAsked: true },
+    { name: 'log-watchers', words: 'log watchers', path: logs('watchers.json'), shape: listIn('items'), isAsked: true, asksRemoval: () => true },
     { name: 'log-reports', words: 'log reports', path: logs('reports.json'), shape: listIn('items'), isAsked: true },
     { name: 'log-chats', words: 'log chats', path: logs('chats.json'), shape: listIn('items'), isAsked: true },
     { name: 'log-selections', words: 'lines picked in logs', path: logs('selections.json'), shape: listIn('items') },

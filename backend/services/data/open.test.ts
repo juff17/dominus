@@ -159,3 +159,57 @@ test('the last five backups stay', async t => {
   assert.equal(check.prepare("SELECT count(*) AS n FROM records WHERE kind = 'todos'").get()?.n, 7)
   check.close()
 })
+
+const approvalsIn = (b: ReturnType<typeof box>, db: Parameters<typeof savedStore>[0]) => {
+  const f = savedStore(db, b.kinds).folder(b.path('dominus/approvals'))
+  return Object.fromEntries((f?.names() ?? []).map(name => {
+    const r = f?.read(name)
+    return [name, r?.found ? (r.value as { status: string; result?: { isCutOff?: boolean; message?: string } }) : null]
+  }))
+}
+
+for (const how of ['a backup', 'the old files'])
+  test(`an approval that comes back from ${how} may have been sent, so nothing sends it again without the user`, async t => {
+    const b = box(t)
+    b.write('dominus/approvals/1003-retry.json', { id: '1003-retry', kind: 'retry', status: 'scheduled', running: { pid: 1 } })
+    const { db } = await opened(t, b)
+    if (how === 'a backup') await backUp(db, b.at, quiet().log)
+    db.close()
+    writeFileSync(b.at.database, 'hello')
+    const o = await opened(t, b)
+    const now = approvalsIn(b, o.db)
+    for (const name of ['1001-push.json', '1003-retry.json']) {
+      assert.deepEqual([now[name]?.status, now[name]?.result?.isCutOff], ['failed', true], name)
+      assert.match(now[name]?.result?.message ?? '', /may have been sent already/)
+    }
+    assert.equal(now['1002-reply.json']?.status, 'done')
+  })
+
+test('when neither a backup nor the old files can be used after damage, Dominus says so and does not run on what is old', async t => {
+  const b = box(t)
+  ;(await opened(t, b)).db.close()
+  writeFileSync(b.at.database, 'hello')
+  const fails = (name: string) => {
+    if (name === 'database made') throw new Error('no room')
+  }
+  const first = await openData({ ...world(b), step: fails })
+  assert.match('why' in first ? `${first.in} ${first.why}` : '', /^nothing .*no room/)
+  const again = await openData({ ...world(b), step: fails })
+  assert.equal(again.in, 'nothing', 'at the next start too')
+  assert.equal(approvalsIn(b, (await opened(t, b)).db)['1001-push.json']?.status, 'failed')
+})
+
+test('a backup that is only busy is waited for, not passed over for the files of long ago', async t => {
+  const b = box(t)
+  const { db } = await opened(t, b)
+  savedStore(db, b.kinds).whole(b.path('agent-hub/todos.json'))?.write({ v: 1, items: ['later'] })
+  const { path } = await backUp(db, b.at, quiet().log)
+  db.close()
+  writeFileSync(b.at.database, 'hello')
+  const busy = openDatabase(path)
+  assert.equal((await openData(world(b))).in, 'nothing')
+  busy.close()
+  const o = await opened(t, b)
+  assert.ok(o.restored?.backup)
+  assert.deepEqual(savedStore(o.db, b.kinds).whole(b.path('agent-hub/todos.json'))?.read(), { found: true, value: { v: 1, items: ['later'] } })
+})

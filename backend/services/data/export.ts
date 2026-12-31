@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import type { Database } from '../../core/database.ts'
+import { type Database, syncFolder, syncPath } from '../../core/database.ts'
 import { writeAtomic } from '../../core/json.ts'
 import type { Logger } from '../../core/log.ts'
 import { pathsOf, readOne, statOf } from './files.ts'
@@ -47,6 +47,9 @@ export function exportInPlace(db: Database, { store, kinds, log, step = () => {}
     } else if (rows.length) writeAtomic(kind.path, textOf(kind, rows))
     else if (!unread.has(kind.path)) rmSync(kind.path, { force: true })
     verify(kind, rows)
+    for (const path of pathsOf(kind)) if (existsSync(path)) syncPath(path)
+    if (existsSync(kind.path)) syncFolder(kind.path)
+    if (isFolder(kind) && existsSync(kind.path)) syncPath(kind.path)
     step(`wrote ${kind.name}`)
   }
   log.info('data written back to files', { records: Object.fromEntries(store.counts()) })

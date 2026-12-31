@@ -20,11 +20,12 @@ test('going back to files with nothing changed gives every old file back as it w
   const had = new Map(NAMES.map(name => [name, parsed(b.path(name))]))
   const seenAt = statSync(b.path('agent-hub/reviewed/s-1')).mtimeMs
   ;(await opened(t, b)).db.close()
-  const aside = writeBackToFiles({ at: b.at, kinds: b.kinds, log: quiet().log })
+  const { aside, differences } = writeBackToFiles({ at: b.at, kinds: b.kinds, log: quiet().log })
   assert.deepEqual(Object.keys(b.files()).sort(), [...NAMES].sort())
   for (const [name, value] of had) assert.deepEqual(parsed(b.path(name)), value, name)
   assert.equal(statSync(b.path('agent-hub/reviewed/s-1')).mtimeMs, seenAt)
   assert.ok(existsSync(aside), 'the database is kept aside')
+  assert.equal(differences, 0)
   assert.equal(isInDatabase(b.at), false)
 })
 
@@ -142,4 +143,40 @@ test('an older database set aside twice over is not kept for ever', async t => {
   }
   assert.equal(readdirSync(b.at.folder).filter(n => n.includes('rolled-back')).length, 2)
   assert.equal(readdirSync(b.at.backups).filter(n => n.startsWith('files-')).length, 2)
+})
+
+test('a backup from before a rollback comes back as it was, without what the files say since', async t => {
+  const b = box(t)
+  const { log } = quiet()
+  const { db } = await opened(t, b)
+  const store = savedStore(db, b.kinds)
+  store.whole(b.path('agent-hub/todos.json'))?.write({ v: 1, items: [{ id: 'one', title: 'Day one' }] })
+  const day1 = await backUp(db, b.at, log)
+  db.close()
+  writeBackToFiles({ at: b.at, kinds: b.kinds, log })
+  b.write('agent-hub/todos.json', { v: 1, items: [{ id: 'one', title: 'Day two' }, { id: 'three', title: 'Day three' }] })
+  ;(await opened(t, b)).db.close()
+  await restoreBackup(day1.name, { at: b.at, kinds: b.kinds, log })
+  const o = await opened(t, b)
+  const after = savedStore(o.db, b.kinds)
+  assert.equal(lateFiles({ at: b.at, db: o.db, store: after, kinds: b.kinds, log }).sweep({ isThorough: true }).differ, 0)
+  assert.deepEqual(after.whole(b.path('agent-hub/todos.json'))?.read(), { found: true, value: { v: 1, items: [{ id: 'one', title: 'Day one' }] } })
+})
+
+test('going back says how many records two versions changed, and where the older ones are', async t => {
+  const b = box(t)
+  const { db } = await opened(t, b)
+  savedStore(db, b.kinds).folder(b.path('dominus/notes'))?.write('old.json', { title: 'Mine' })
+  db.close()
+  b.write('dominus/notes/old.json', { title: 'Theirs' })
+  const { differences, copies } = writeBackToFiles({ at: b.at, kinds: b.kinds, log: quiet().log })
+  assert.equal(differences, 1)
+  assert.deepEqual([b.read('dominus/notes/old.json'), parsed(`${copies}/notes/old.json`)], [{ title: 'Mine' }, { title: 'Theirs' }])
+})
+
+test('a damaged database counts as one an older version can’t open, so nothing is switched before it is mended', t => {
+  const b = box(t)
+  b.write('dominus/dominus.db', 'hello')
+  assert.ok(layoutOfData(b.at) > 0)
+  assert.throws(() => writeBackToFiles({ at: b.at, kinds: b.kinds, log: quiet().log }), /damaged/)
 })

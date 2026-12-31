@@ -52,19 +52,19 @@ test('what two versions changed is told once, also after a restart, and again wh
   const b = box(t)
   const { data, told } = await started(t, b)
   const both = (name: string) => {
-    const was = b.read(`dominus/approvals/${name}`) as object
-    stateFolder(b.path('dominus/approvals')).write(name, { ...was, title: 'Mine' })
-    b.write(`dominus/approvals/${name}`, { ...was, title: 'Theirs' })
+    const was = b.read(`dominus/notes/${name}`) as object
+    stateFolder(b.path('dominus/notes')).write(name, { ...was, title: 'Mine' })
+    b.write(`dominus/notes/${name}`, { ...was, title: 'Theirs' })
   }
-  both('1001-push.json')
+  both('old.json')
   data.check()
   data.check()
   assert.equal(told.length, 1)
-  assert.match(told[0][1], /changed approvals after your data had moved/)
+  assert.match(told[0][1], /changed notes after your data had moved/)
   data.close()
   const again = await started(t, b)
   assert.deepEqual(again.told, [])
-  both('1002-reply.json')
+  both('1764851200123456789-1.json')
   again.data.check()
   assert.equal(again.told.length, 1)
 })
@@ -131,4 +131,26 @@ test('a command that moves the data keeps dominusd from opening it', async t => 
   assert.match('refused' in s ? s.refused : '', /being moved by a command/)
   rmSync(b.at.busy)
   assert.equal(existsSync(join(b.at.folder, 'dominus.db')), false)
+})
+
+test('an approval an older watcher withdrew while Dominus was off is gone at its next start', async t => {
+  const b = box(t)
+  let pids = [123]
+  const first = await started(t, b, { watchers: () => pids })
+  first.data.sweep()
+  first.data.close()
+  rmSync(b.path('dominus/approvals/1001-push.json'))
+  pids = []
+  await started(t, b, { watchers: () => pids })
+  assert.equal(stateFolder(b.path('dominus/approvals')).read('1001-push.json').found, false)
+})
+
+test('once no older watcher is left, an old approval file the user deletes takes nothing with it', async t => {
+  const b = box(t)
+  const first = await started(t, b)
+  first.data.sweep()
+  first.data.close()
+  rmSync(b.path('dominus/approvals/1001-push.json'))
+  await started(t, b)
+  assert.equal(stateFolder(b.path('dominus/approvals')).read('1001-push.json').found, true)
 })

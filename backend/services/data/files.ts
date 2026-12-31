@@ -63,7 +63,7 @@ export function readOne(kind: Kind, stat: Stat): OnDisk {
   }
 }
 
-const UNREAD = 'unread'
+export const UNREAD = 'unread'
 
 export function filesOf(kind: Kind): OnDisk[] {
   const unread = (path: string, err: unknown): OnDisk[] => [{ path, stamp: UNREAD, at: 0, pieces: [], problem: { path, err: errorMessage(err), isDamage: false } }]

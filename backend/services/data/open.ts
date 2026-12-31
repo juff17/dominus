@@ -9,9 +9,11 @@ import { type Backup, backupsIn, problemsOf } from './backups.ts'
 import { type Imported, clearDatabase, dropHalfCopies, importFiles } from './import.ts'
 import type { Kind } from './kinds.ts'
 import { type Places, stampOf } from './places.ts'
+import { holdApprovals, prepareRestored } from './restored.ts'
 import { LAYOUT, TABLES } from './store.ts'
 
 const BUSY_WAIT_MS = 30_000
+const STALE = 'stale'
 const BUSY_EVERY_MS = 50
 
 type Restored = { backup: Backup | null; damaged: string }
@@ -39,10 +41,11 @@ export function isBeingMoved(at: Pick<Places, 'busy'>): boolean {
   }
 }
 
-export function restoreFrom({ path }: Pick<Backup, 'path'>, at: Places): void {
+export function restoreFrom({ path }: Pick<Backup, 'path'>, at: Places, kinds: readonly Kind[], how: { isAsked: boolean }): void {
   clearDatabase(at.importing)
   copyFileSync(path, at.importing)
   chmodSync(at.importing, 0o600)
+  prepareRestored(at.importing, kinds, how)
   syncPath(at.importing)
   for (const end of ['-wal', '-shm']) rmSync(`${at.database}${end}`, { force: true })
   renameSync(at.importing, at.database)
@@ -70,18 +73,20 @@ async function openWhenFree(path: string, waitMs: number): Promise<Database> {
   }
 }
 
-export async function openData({ at, kinds, log, now = Date.now, fsType = typeOf, waitMs = BUSY_WAIT_MS, step }: OpenWorld): Promise<Opened> {
+async function openOrThrow({ at, kinds, log, now = Date.now, fsType = typeOf, waitMs = BUSY_WAIT_MS, step }: OpenWorld): Promise<Opened> {
   function fromFiles(): Opened {
     const newest = backupsIn(at)[0]
     if (newest && !existsSync(at.filesRule)) return fromBackup('')
     if (ON_NETWORK.has(fsType(nearest(at.folder)))) return { in: 'files', why: t('data.why.network') }
+    const isStale = existsSync(at.filesRule) && readFileSync(at.filesRule, 'utf8') === STALE
     try {
-      const imported = importFiles({ at, kinds, log, now, step })
+      const imported = importFiles({ at, kinds, log, now, step, ...(isStale ? { finish: store => holdApprovals(store, kinds, now()) } : {}) })
       return { in: 'database', db: openDatabase(at.database), imported }
     } catch (err) {
       log.error('saved files not imported', { path: at.database, err })
       if (existsSync(at.database)) return { in: 'nothing', why: t('data.why.closed', { path: at.database, err: errorMessage(err) }) }
       tidy()
+      if (isStale) return { in: 'nothing', why: t('data.why.stale', { err: errorMessage(err) }) }
       return { in: 'files', why: t('data.why.import', { err: errorMessage(err) }) }
     }
   }
@@ -102,11 +107,11 @@ export async function openData({ at, kinds, log, now = Date.now, fsType = typeOf
       return !problems.length
     })
     if (good) {
-      restoreFrom(good, at)
+      restoreFrom(good, at, kinds, { isAsked: false })
       log.warn('data restored from a backup', { path: good.path, damaged })
       return { in: 'database', db: openDatabase(at.database), restored: { backup: good, damaged } }
     }
-    writeAtomic(at.filesRule, '')
+    writeAtomic(at.filesRule, STALE)
     const opened = fromFiles()
     return opened.in === 'database' ? { ...opened, restored: { backup: null, damaged } } : opened
   }
@@ -155,6 +160,15 @@ export async function openData({ at, kinds, log, now = Date.now, fsType = typeOf
     log.error('database not opened', { path: at.database, err })
     if (isBusy(err)) return { in: 'nothing', why: t('data.why.busy') }
     return { in: 'nothing', why: t('data.why.closed', { path: at.database, err: errorMessage(err) }) }
+  }
+}
+
+export async function openData(w: OpenWorld): Promise<Opened> {
+  try {
+    return await openOrThrow(w)
+  } catch (err) {
+    w.log.error('data not opened', { path: w.at.database, err })
+    return { in: 'nothing', why: t('data.why.closed', { path: w.at.database, err: errorMessage(err) }) }
   }
 }
 
