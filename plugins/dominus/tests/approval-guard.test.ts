@@ -339,6 +339,7 @@ test('the source of the headers script can be read, and only read', t => {
 test('the source of the headers script can be read in a longer command, when every part of it only reads', t => {
   const g = guard(t)
   const source = 'backend/bin/lib/mcp-headers.ts'
+  const wrapper = 'backend/bin/dominus-mcp-headers'
   expectAll(
     g,
     [
@@ -350,8 +351,12 @@ test('the source of the headers script can be read in a longer command, when eve
       `cat ${source}\ngit log --oneline -5 -- backend/mcp`,
       `sed -n '1,40p;60p' ${source}; rg -n token backend/mcp`,
       `git show origin/main:${source}; git -C /tmp/repo grep -n token`,
-      `for f in ${source} backend/mcp/http.ts; do echo "== $f"; cat -n $f; done`,
-      `if cat ${source}; then echo ok; fi`,
+      `cat ${source} || true; echo "a \\$b" 'x$' ; rg 'on(' backend`,
+      `cat ${source}; git -C /tmp/repo log -1; ls -O`,
+      `cat ${source} 2>/dev/null; ls x 2>/dev/null`,
+      `cat ${source} &>/dev/null; ls x >>/dev/null; ls x 2> /dev/null`,
+      `rg --pretty x ${source}; cat ${source}`,
+      `cat ${source} | nl | tr a b; diff x y; pwd; stat x; basename x; dirname x; egrep a x; fgrep a x`,
     ],
     'allow',
   )
@@ -377,7 +382,39 @@ test('the source of the headers script can be read in a longer command, when eve
       `cat ${source}; echo "\`node x\`"`,
       `cat ${source} 'open; ls`,
       `for f in ${source}; do node $f; done`,
-      `for f in '-s1e node ${source}'; do sed -n 1p $f; done`,
+      `for f in ${source}; do cat $f; done`,
+      `for f in 'x' '-s1e node ${source}'; do sed -n 1p $f; done`,
+      `for PATH in /tmp/evil; do cat ${source}; done`,
+      `if cat ${source}; then ls; fi`,
+      `{ cat ${source} } always { ${wrapper} }`,
+      `if { cat ${source} } { ${wrapper} } else { ls }`,
+      `sed -n 1p {-e,'1e node ${source}'} ${source}`,
+      `cat ${source}; rg {--pre,${wrapper}} . x`,
+      `git show {--output=/tmp/c.ts,HEAD:${source}}; ls`,
+      `sed -n 1p {-i.bak,${source}}`,
+      `sed -n 1p $x-e '1e node ${source}' ${source}`,
+      `cat ${source}; rg $x--pre=${wrapper} . x`,
+      `git diff $x--output=c.ts HEAD~ -- ${source}; ls`,
+      `cat ${source}; git grep -1O${wrapper} token`,
+      `cat ${source}; echo "$\\\n(${wrapper})"`,
+      `echo \${commands[cat]::=$PWD/${wrapper}}; cat ${source}`,
+      `echo "\${functions[cat]::=node ${source}}"; cat ${source}`,
+      `for q in 'a[$''(${wrapper} >&2)]'; do echo $[q]; done`,
+      `cat ${source}; printf -v 'a[$(${wrapper})]' x`,
+      `rg "$(echo --pre=node)" x; cat ${source}`,
+      `rg "\`echo --pre=node\`" x; cat ${source}`,
+      `rg x --pre=node .; cat ${source}`,
+      `git -c core.fsmonitor='node x' status; cat ${source}`,
+      `git rebase -x 'node x' log; cat ${source}`,
+      `git grep --open-files-in-pager=node x; cat ${source}`,
+      `git show --outpu=/tmp/x.ts HEAD:${source}; ls`,
+      `git grep -IOnode x; cat ${source}`,
+      `sed -i 1p ${source}; ls`,
+      `sed -n '1p;w /tmp/x.ts' ${source}; ls`,
+      `sed -n 'w /tmp/1p' ${source}; ls`,
+      `echo \\'; cat ${source} > /tmp/x.ts; echo \\'`,
+      `cat ${source} "\\"" > /tmp/x.ts \\"`,
+      `cat ${source} # "\ncat ${source} > /tmp/x.ts # "`,
       `sed -n '1e node ${source}' x; ls`,
       `sed -n 1p x -i ${source}; ls`,
       `sed ${source}; ls`,
@@ -398,7 +435,7 @@ test('the source of the headers script can be read in a longer command, when eve
 
 test('a read of the headers script beside a secret file is still refused', t => {
   const g = guard(t)
-  expectAll(g, [`cat backend/bin/lib/mcp-headers.ts; cat ${g.run}/agent-hub/mcp.token`, `cat backend/bin/lib/mcp-headers.ts ${g.run}/agent-hub/mcp.token`,`head -5 backend/bin/lib/mcp-headers.ts ${g.run}/agent-hub/api.token`], 'deny')
+  expectAll(g, [`cat backend/bin/lib/mcp-headers.ts; cat ${g.run}/agent-hub/mcp.token`, `cat backend/bin/lib/mcp-headers.ts ${g.run}/agent-hub/mcp.token`, `head -5 backend/bin/lib/mcp-headers.ts ${g.run}/agent-hub/api.token`], 'deny')
 })
 
 test('settings that approve by themselves are out of an agent’s reach', t => {

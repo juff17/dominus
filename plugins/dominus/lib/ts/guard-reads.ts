@@ -1,21 +1,19 @@
 import { walk } from './guard-commands.ts'
-import { ASSIGNMENT, RESERVED, at } from './guard-words.ts'
+import { at } from './guard-words.ts'
 
 const READS = new Set([
-  'cat', 'head', 'tail', 'nl', 'wc', 'ls', 'cut', 'tr', 'echo', 'diff', 'cd', 'pwd', 'stat', 'basename', 'dirname',
+  'cat', 'head', 'tail', 'nl', 'wc', 'ls', 'cut', 'tr', 'echo', 'true', 'diff', 'cd', 'pwd', 'stat', 'basename', 'dirname',
   'grep', 'egrep', 'fgrep', 'rg', 'sed', 'git',
 ])
 const GIT_READS = new Set(['show', 'log', 'diff', 'grep', 'status', 'blame', 'ls-files', 'ls-tree', 'cat-file', 'rev-parse'])
-const GIT_RUNS_OR_WRITES = /^(?:-[A-Za-z]*O|--(?:ou|op|ext|te))/
+const GIT_RUNS_OR_WRITES = /^(?:-[A-Za-z0-9]*O|--(?:ou|op|ext|te))/
 const RG_RUNS = /^--(?:pre|hostname-bin)(?:=|$)/
 const LINE_RANGES = /^\d+(?:,\d+)?p(?:; *\d+(?:,\d+)?p)*$/
 const QUIET = /(?<!\S)(?:2>&1|[12&]?>{1,2} ?\/dev\/null)(?=[\s;|&]|$)/g
-const QUOTED = /\\.|'[^']*'|"(?:[^"\\]|\\.)*"/gs
-const EXPANDS = /`|\$\(/
-const BARE = /[`()<>#"']|\$Q/
+const LITERAL = /\\.|'[^']*'|"(?:[^"\\$`]|\\.)*"/gs
+const SPECIAL = /[`$(){}<>#"']/
 
-function onlyLooks(words: string[]): boolean {
-  const [name, ...args] = words
+function onlyLooks([name, ...args]: string[]): boolean {
   if (!READS.has(name)) return false
   if (name === 'rg') return !args.some(a => RG_RUNS.test(a))
   if (name === 'sed') return args[0] === '-n' && LINE_RANGES.test(args[1] ?? '') && !args.slice(2).some(a => a.startsWith('-'))
@@ -26,17 +24,7 @@ function onlyLooks(words: string[]): boolean {
 
 export function onlyReads(command: string, cwd: string): boolean {
   const text = command.replace(QUIET, ' ')
-  if (EXPANDS.test(text) || BARE.test(text.replace(QUOTED, 'Q'))) return false
+  if (SPECIAL.test(text.replace(LITERAL, 'Q'))) return false
   const unread: string[] = []
-  const walked = walk(text, at(cwd), unread)
-  return (
-    !unread.length &&
-    walked.every(([c]) => {
-      const start = c.words.findIndex(w => !RESERVED.has(w))
-      if (start < 0) return true
-      const words = c.words.slice(start)
-      if (words[0] === 'for') return !words.slice(3).some(w => w.startsWith('-'))
-      return !ASSIGNMENT.test(words[0]) && onlyLooks(words)
-    })
-  )
+  return walk(text, at(cwd), unread).every(([c]) => onlyLooks(c.words)) && !unread.length
 }
