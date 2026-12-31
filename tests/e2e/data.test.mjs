@@ -10,7 +10,7 @@ import { openDatabase } from '../../backend/core/database.ts'
 import { backUp } from '../../backend/services/data/backups.ts'
 import { places } from '../../backend/services/data/places.ts'
 import { CONF, REPO } from '../harness.mjs'
-import { until } from './ask.mjs'
+import { asker, until } from './ask.mjs'
 import { client, world } from './world.mjs'
 
 const PUSH = '1001-push-gizmo'
@@ -38,7 +38,7 @@ const readJson = path => JSON.parse(readFileSync(path, 'utf8'))
 test('the first start takes the files in, says nothing about it, and leaves them as they are', async t => {
   const { w, folder, database, cli, approval } = await standing(t)
   const had = readFileSync(approval(PUSH), 'utf8')
-  const d = await w.dominusd()
+  const d = asker(await w.dominusd())
   const { body } = await d.get('/v1/data')
   assert.deepEqual([body.isInDatabase, body.path, body.unread, body.differences], [true, database, [], []])
   assert.equal(body.records.find(r => r.what === 'todos').n, readJson(w.env.TODO_FILE).items.length + 1)
@@ -46,6 +46,8 @@ test('the first start takes the files in, says nothing about it, and leaves them
   assert.equal((await d.call('DELETE', `/v1/proposals/${PUSH}`)).status, 204)
   assert.equal(readFileSync(approval(PUSH), 'utf8'), had)
 
+  assert.deepEqual((await d.call('POST', '/v1/data/check')).body.problems, [])
+  assert.equal((await d.call('POST', '/v1/data/export', { folder: join(w.root, 'by-api') })).status, 200)
   const said = await cli('data', 'check')
   assert.equal(said.status, 0, said.stderr)
   assert.match(said.stdout, /The data is well\./)
@@ -131,7 +133,7 @@ test('a watcher from before the update hears what became of its approval, and wh
 
 test('records that two versions changed are asked about, and the pick is kept', async t => {
   const { w, cli } = await standing(t)
-  const d = await w.dominusd()
+  const d = asker(await w.dominusd())
   const { items } = readJson(w.env.TODO_FILE)
   assert.equal((await d.call('PATCH', `/v1/todos/${items[0].id}`, { title: 'Changed here' })).status, 200)
   writeFileSync(w.env.TODO_FILE, JSON.stringify({ v: 1, items: items.map((x, i) => (i ? x : { ...x, title: 'Changed by an older version' })) }))
@@ -144,6 +146,8 @@ test('records that two versions changed are asked about, and the pick is kept', 
   assert.match((await cli('data', 'keep', 'files')).stdout, /Kept the files’ side of 1 record/)
   assert.equal(await title(), 'Changed by an older version')
   assert.match((await cli('data', 'keep', 'files')).stdout, /nothing to pick/)
+  assert.deepEqual((await d.call('POST', '/v1/data/differences', { keep: 'database' })).body, { n: 0 })
+  assert.equal((await d.call('POST', '/v1/data/differences', { keep: 'both' })).status, 422)
 })
 
 test('restoring a backup goes back to it, and what was there is backed up first', async t => {

@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { CONF } from '../harness.mjs'
+import { asker } from './ask.mjs'
 import { world } from './world.mjs'
 
 let w
@@ -10,7 +11,7 @@ let api
 
 before(async () => {
   w = await world()
-  api = await w.dominusd()
+  api = asker(await w.dominusd())
 })
 after(async () => {
   await w?.close()

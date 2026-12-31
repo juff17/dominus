@@ -9,6 +9,7 @@ import { GH_URL, box, fixture } from '../../backend/services/monitors/watchers/f
 import { rulesWith } from '../../backend/settings/rule-fixtures.test.ts'
 import { CLONE_URL, pullUrl } from '../fixtures/names.ts'
 import { CONF } from '../harness.mjs'
+import { asker } from './ask.mjs'
 import { world } from './world.mjs'
 
 const PR = 'github.com/jd/gizmo#77'
@@ -21,7 +22,7 @@ before(async () => {
   w = await world()
   const settings = JSON.parse(readFileSync(w.env.AGENT_HUB_SETTINGS, 'utf8'))
   w.box.settings({ ...settings, automations: rulesWith({ 'github-after-monitored-follow': { isOn: true, gate: 'ask' } }) })
-  api = await w.dominusd()
+  api = asker(await w.dominusd())
   call = api.call
 })
 after(async () => {
@@ -52,6 +53,8 @@ test('a question is withdrawn, and one that names no commit is refused', async (
   assert.deepEqual((await withdraw({ what: 'question', proposalId: body.id })).body, { gone: [] })
   assert.equal((await follow({ sha: 'main' })).status, 422)
   assert.equal((await withdraw({ what: 'older', pr: PR })).status, 422)
+  assert.equal((await call('POST', '/v1/watched/outcomes/told', { id: body.id })).status, 422)
+  assert.equal((await call('POST', '/v1/watched/notes', { title: 'x' })).status, 422)
 })
 
 test('a note a watcher leaves shows with its link', async () => {
@@ -59,6 +62,13 @@ test('a note a watcher leaves shows with its link', async () => {
   assert.equal((await call('POST', '/v1/watched/notes', note)).status, 204)
   const { notes } = (await api.get('/v1/snapshot')).body
   assert.equal(notes.find(n => n.title === note.title)?.url, note.url)
+})
+
+test('what was handed over about a PR reaches its watcher, and only that PR’s', async () => {
+  const handoff = { at: 5, session: 's-work', isOpening: true, text: 'Read the spec first' }
+  await w.save('agent-hub/monitors/handoffs.json', { [pullUrl(77)]: [handoff] })
+  const about = async n => (await call('GET', `/v1/watched/handoffs?${new URLSearchParams({ url: pullUrl(n) })}`)).body.handoffs
+  assert.deepEqual([await about(77), await about(78)], [[handoff], []])
 })
 
 test('a question being answered right now can’t be asked again', async () => {
