@@ -6,7 +6,7 @@ import { type Logger, errCode, warnOnce } from '../../core/log.ts'
 import { type OnDisk, type Stat, UNREAD, pathsOf, readOne, statOf } from './files.ts'
 import { type Trouble, noteTaken, setAside } from './import.ts'
 import { HEAD, type Kind, type Piece, isFolder, joined, sumOf } from './kinds.ts'
-import { held, sentOf } from './outgoing.ts'
+import { goesOut, held, sentOf } from './outgoing.ts'
 import type { Places } from './places.ts'
 import { Fact, dropFact, factOf } from './restored.ts'
 import type { SavedStore } from './store.ts'
@@ -16,12 +16,13 @@ type Why = (typeof Why)[keyof typeof Why]
 
 export type Swept = { added: number; updated: number; removed: number; differ: number; aside: number; troubles: Trouble[]; failed: string[] }
 export type Difference = { kind: string; words: string; id: string; at: number }
+export type Settled = { n: number; kept: number }
 export type Side = 'files' | 'database'
 
 export type Late = {
   sweep: (o?: { which?: (kind: Kind) => boolean; isThorough?: boolean }) => Swept
   differences: () => Difference[]
-  settle: (keep: Side) => number
+  settle: (keep: Side) => Settled
   giveBack: (kind: Kind, id: string) => void
   giveAllBack: (kind: Kind) => void
   forgetReplaced: () => void
@@ -43,6 +44,8 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now, hasOldWat
   const problemOf = (path: string): unknown => db.get('SELECT problem FROM files WHERE path = ?', path)?.problem
   const replace = (kind: Kind, id: string, why: Why, body: string | null): void => void db.run('INSERT INTO replaced (kind, id, at, why, body) VALUES (?, ?, ?, ?, ?)', kind.name, id, now(), why, body)
 
+  const safe = (kind: Kind, body: string | null): string | null => (factOf(db, Fact.HoldLate) ? held(kind, body, now()) : body)
+
   function keepAside(kind: Kind, id: string, why: Why, body: string | null, swept: Swept): void {
     replace(kind, id, why, body)
     swept.aside++
@@ -50,7 +53,7 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now, hasOldWat
 
   function takeOver(kind: Kind, piece: Piece, fileAt: number, swept: Swept, ours: string | null): void {
     replace(kind, piece.id, Why.Newer, ours)
-    store.put(kind, piece, fileAt)
+    store.put(kind, { ...piece, body: safe(kind, piece.body) }, fileAt)
     swept.updated++
   }
 
@@ -58,7 +61,7 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now, hasOldWat
     const [here, there] = [sentOf(kind, ours), sentOf(kind, piece.body)]
     if (there > here) return void takeOver(kind, piece, fileAt, swept, ours)
     if (here || !kind.isAsked || (piece.id === HEAD && kind.shape.as !== 'whole')) return void keepAside(kind, piece.id, Why.Older, piece.body, swept)
-    db.run('INSERT OR REPLACE INTO differences (kind, id, at, body) VALUES (?, ?, ?, ?)', kind.name, piece.id, now(), piece.body)
+    db.run('INSERT OR REPLACE INTO differences (kind, id, at, body) VALUES (?, ?, ?, ?)', kind.name, piece.id, now(), safe(kind, piece.body))
     swept.differ++
   }
 
@@ -77,7 +80,7 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now, hasOldWat
     if (sum === base) return
     const had = store.row(kind, piece.id)
     if (!had && base === undefined) {
-      store.put(kind, factOf(db, Fact.HoldLate) ? { ...piece, body: held(kind, piece.body, now()) } : piece, fileAt)
+      store.put(kind, { ...piece, body: safe(kind, piece.body) }, fileAt)
       swept.added++
       return
     }
@@ -180,23 +183,23 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now, hasOldWat
     })
   }
 
-  function settleOne(kind: Kind, id: string, theirs: string | null, keep: Side): boolean {
+  function settleOne(kind: Kind, id: string, theirs: string | null, keep: Side): Settled {
     const ours = store.row(kind, id)
     const here = ours ? sentOf(kind, ours.body) : 0
     if (!ours || keep === 'database' || (here && here >= sentOf(kind, theirs))) {
       if (theirs !== null) replace(kind, id, ours ? Why.Older : Why.Gone, theirs)
-      return ours !== undefined && keep === 'database'
+      return { n: Number(ours !== undefined && keep === 'database'), kept: Number(ours !== undefined && keep === 'files') }
     }
     replace(kind, id, Why.Older, ours.body)
     if (theirs === null) store.drop(kind, id)
     else store.put(kind, { id, body: theirs }, now())
-    return true
+    return { n: 1, kept: 0 }
   }
 
   function giveBack(kind: Kind, id: string): void {
     const path = isFolder(kind) ? join(kind.path, id) : kind.path
     const stat = statOf(path)
-    if (stat && stat.stamp !== stampOf(path)) return
+    if ((stat && stat.stamp !== stampOf(path)) || problemOf(path)) return
     const pieces = isFolder(kind) ? [store.row(kind, id)].filter(p => p !== undefined) : store.rows(kind)
     if (!pieces.length) {
       try {
@@ -226,7 +229,7 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now, hasOldWat
           warnOnce(log, 'late files not taken in', err, { path: kind.path })
         }
       }
-      if (!swept.failed.length && kinds.every(which) && factOf(db, Fact.HoldLate)) dropFact(db, Fact.HoldLate)
+      if (factOf(db, Fact.HoldLate) && kinds.filter(goesOut).every(k => which(k) && !swept.failed.includes(k.path))) dropFact(db, Fact.HoldLate)
       const { troubles, failed, ...n } = swept
       if (Object.values(n).some(Boolean)) log.info('late files taken in', { ...n, unread: troubles.length, failed: failed.length })
       return swept
@@ -237,14 +240,17 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now, hasOldWat
     },
     settle: keep =>
       store.together(() => {
-        let n = 0
+        const done: Settled = { n: 0, kept: 0 }
         for (const r of db.all('SELECT kind, id, body FROM differences')) {
           const kind = kinds.find(k => k.name === r.kind)
-          if (kind && settleOne(kind, String(r.id), r.body === null ? null : String(r.body), keep)) n++
+          if (!kind) continue
+          const { n, kept } = settleOne(kind, String(r.id), r.body === null ? null : String(r.body), keep)
+          done.n += n
+          done.kept += kept
         }
         db.run('DELETE FROM differences')
-        log.info('differences settled', { keep, n })
-        return n
+        log.info('differences settled', { keep, ...done })
+        return done
       }),
     forgetReplaced: () => void db.run('DELETE FROM replaced WHERE at < ?', now() - REPLACED_KEPT_MS),
     giveBack,

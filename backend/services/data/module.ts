@@ -34,9 +34,9 @@ export function openDataModule(ctx: Context, data: Data, say: Say): Module {
       }),
 
       serve('POST /v1/data/differences', ({ body: { keep }, answer }) => {
-        const n = data.settle(keep)
+        const settled = data.settle(keep)
         ctx.publish()
-        return answer(200, { n })
+        return answer(200, settled)
       }),
     ],
     jobs: [

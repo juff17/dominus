@@ -4,6 +4,7 @@ import { type TestContext, test } from 'node:test'
 import type { Database } from '../../core/database.ts'
 import { type Late, lateFiles } from './late.ts'
 import { type Box, box, opened, quiet } from './old-state.test.ts'
+import { Fact, setFact } from './restored.ts'
 import { type SavedStore, savedStore } from './store.ts'
 
 type Stand = Box & { db: Database; store: SavedStore; late: Late }
@@ -115,7 +116,7 @@ test('an older version that ran for a while: its own changes come in, and only w
   assert.deepEqual(items(), ['Mine', 'Changed there', 'no id', 'same id', 'Added here', 'Added there'])
   assert.deepEqual(s.late.differences().map(d => [d.kind, d.words, d.id]), [['todos', 'todos', 'i:abc']])
 
-  assert.equal(s.late.settle('files'), 1)
+  assert.equal(s.late.settle('files').n, 1)
   assert.equal(items()[0], 'Theirs')
   assert.equal(replaced(s).at(-1)?.[2].title, 'Mine', 'the side not picked is kept')
   assert.deepEqual([s.late.differences(), s.late.sweep({ isThorough: true })], [[], NOTHING])
@@ -127,7 +128,7 @@ test('keeping the database’s side leaves it as it is, and keeps the file’s s
   folder(s, 'dominus/approvals').write('1001-push.json', { ...was, title: 'Mine' })
   s.write('dominus/approvals/1001-push.json', { ...was, title: 'Theirs' })
   s.late.sweep({ isThorough: true })
-  assert.equal(s.late.settle('database'), 1)
+  assert.equal(s.late.settle('database').n, 1)
   assert.equal((valueIn(s, 'dominus/approvals', '1001-push.json') as { title: string }).title, 'Mine')
   assert.equal(replaced(s).at(-1)?.[2].title, 'Theirs')
 })
@@ -213,7 +214,7 @@ test('picking a side brings back nothing that has gone since', async t => {
   s.write('dominus/notes/old.json', { title: 'Theirs' })
   assert.equal(s.late.sweep({ isThorough: true }).differ, 1)
   folder(s, 'dominus/notes').remove('old.json')
-  assert.deepEqual([s.late.differences(), s.late.settle('files')], [[], 0])
+  assert.deepEqual([s.late.differences(), s.late.settle('files')], [[], { n: 0, kept: 0 }])
   assert.equal(valueIn(s, 'dominus/notes', 'old.json'), undefined)
   assert.equal(replaced(s).at(-1)?.[2].title, 'Theirs')
 })
@@ -274,24 +275,84 @@ for (const [how, sent] of MAY_BE_SENT)
       s.write('dominus/approvals/1001-push.json', { ...was, title: 'Theirs' })
       s.late.sweep({ isThorough: true })
       approvals.write('1001-push.json', ours)
-      assert.equal(s.late.settle('files'), 0, 'nothing took the files’ side')
+      assert.deepEqual(s.late.settle('files'), { n: 0, kept: when.startsWith('after') ? 1 : 0 })
       assert.deepEqual(valueIn(s, 'dominus/approvals', '1001-push.json'), ours)
     })
 
-test('a ticket draft that was filed is never made to look unfiled by an older copy', async t => {
+const DRAFT = 'agent-hub/tickets/drafts/dabc123.json'
+const MAY_BE_FILED = [
+  ['filed', { state: 'filed' }],
+  ['being filed', { state: 'filing' }],
+  ['stopped while it was filed', { state: 'refused', refused: { at: 1, err: '', by: 'stopped' } }],
+  ['refused without an answer', { state: 'refused', refused: { at: 1, err: '', by: 'unsure' } }],
+] as const
+
+for (const [how, filed] of MAY_BE_FILED) {
+  const drafts = async (t: TestContext) => {
+    const s = await stand(t)
+    const was = s.read(DRAFT) as object
+    return { s, was, here: folder(s, 'agent-hub/tickets/drafts'), saved: () => valueIn(s, 'agent-hub/tickets/drafts', 'dabc123.json') }
+  }
+
+  test(`a ticket draft ${how} is never made to look unfiled by an older copy`, async t => {
+    const { s, was, here, saved } = await drafts(t)
+    here.write('dabc123.json', { ...was, ask: 'Mine' })
+    s.write(DRAFT, { ...was, ask: 'Theirs' })
+    assert.equal(s.late.sweep({ isThorough: true }).differ, 1)
+    here.write('dabc123.json', { ...was, ...filed })
+    assert.deepEqual(s.late.settle('files'), { n: 0, kept: 1 })
+    assert.deepEqual(saved(), { ...was, ...filed })
+    s.write(DRAFT, { ...was, ask: 'Theirs again' })
+    assert.equal(s.late.sweep({ isThorough: true }).differ, 0)
+    assert.deepEqual(saved(), { ...was, ...filed })
+  })
+
+  test(`a ticket draft an older version left ${how} wins over one still ready here`, async t => {
+    const { s, was, here, saved } = await drafts(t)
+    here.write('dabc123.json', { ...was, ask: 'Mine' })
+    s.write(DRAFT, { ...was, ...filed })
+    assert.equal(s.late.sweep({ isThorough: true }).differ, 0)
+    assert.deepEqual(saved(), { ...was, ...filed })
+  })
+}
+
+for (const how of ['changed only by the older version', 'changed on both sides'])
+  test(`the first look after a restore holds a draft ${how} too`, async t => {
+    const s = await stand(t)
+    const was = s.read(DRAFT) as object
+    const here = folder(s, 'agent-hub/tickets/drafts')
+    s.write(DRAFT, { ...was, state: 'writing' })
+    s.late.sweep({ isThorough: true })
+    if (how === 'changed on both sides') here.write('dabc123.json', { ...was, state: 'writing', ask: 'Mine' })
+    setFact(s.db, Fact.HoldLate, 'yes')
+    s.write(DRAFT, { ...was, state: 'ready', ask: 'Theirs' })
+    s.late.sweep({ isThorough: true })
+    s.late.settle('files')
+    const { state, refused, ask } = valueIn(s, 'agent-hub/tickets/drafts', 'dabc123.json') as { state: string; refused: { by: string }; ask: string }
+    assert.deepEqual([state, refused?.by, ask], ['refused', 'unsure', 'Theirs'])
+  })
+
+for (const [broken, isHeld] of [['agent-hub/monitors', false], ['dominus/approvals', true]] as const)
+  test(`after a restore, ${broken} that can’t be looked at ${isHeld ? 'keeps' : 'doesn’t keep'} later approvals held`, { skip: process.getuid?.() === 0 && 'root reads everything' }, async t => {
+    const s = await stand(t)
+    setFact(s.db, Fact.HoldLate, 'yes')
+    s.forbid(s.path(broken), isHeld ? 0o600 : 0)
+    assert.ok(s.late.sweep({ isThorough: true }).failed.length)
+    s.forbid(s.path(broken), 0o700)
+    s.write('dominus/approvals/3001-new.json', { id: '3001-new', kind: 'retry', status: 'pending' })
+    s.late.sweep({ isThorough: true })
+    assert.equal((valueIn(s, 'dominus/approvals', '3001-new.json') as { status: string }).status, isHeld ? 'failed' : 'pending')
+  })
+
+test('giving everything back leaves a damaged file and its listing as they are', async t => {
   const s = await stand(t)
-  const was = s.read('agent-hub/tickets/drafts/dabc123.json') as object
-  const drafts = folder(s, 'agent-hub/tickets/drafts')
-  const state = () => (valueIn(s, 'agent-hub/tickets/drafts', 'dabc123.json') as { state: string }).state
-  drafts.write('dabc123.json', { ...was, ask: 'Mine' })
-  s.write('agent-hub/tickets/drafts/dabc123.json', { ...was, ask: 'Theirs' })
-  assert.equal(s.late.sweep({ isThorough: true }).differ, 1)
-  drafts.write('dabc123.json', { ...was, state: 'filed' })
-  assert.equal(s.late.settle('files'), 0)
-  assert.equal(state(), 'filed')
-  s.write('agent-hub/tickets/drafts/dabc123.json', { ...was, ask: 'Theirs again' })
-  assert.equal(s.late.sweep({ isThorough: true }).differ, 0)
-  assert.equal(state(), 'filed')
+  const kind = s.kinds.find(k => k.name === 'approvals')
+  assert.ok(kind)
+  s.write('dominus/approvals/4001-cut.json', '{"id":')
+  assert.equal(s.late.sweep({ isThorough: true }).troubles.length, 1)
+  s.late.giveAllBack(kind)
+  assert.equal(readFileSync(s.path('dominus/approvals/4001-cut.json'), 'utf8'), '{"id":')
+  assert.equal(s.db.all('SELECT path FROM files WHERE problem IS NOT NULL').length, 1)
 })
 
 test('a kind that can’t be looked at is named, the others are taken in, and a folder that can’t be read stops nothing', { skip: process.getuid?.() === 0 && 'root reads everything' }, async t => {

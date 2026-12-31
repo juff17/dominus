@@ -1,5 +1,6 @@
 import { type JsonRecord, isRecord } from '../../core/json.ts'
 import { t } from '../../core/text.ts'
+import { MAY_EXIST } from '../tickets/public.ts'
 import type { Kind } from './kinds.ts'
 
 const Sent = { No: 0, Maybe: 1, Yes: 2 } as const
@@ -20,7 +21,12 @@ function approvalSent(p: JsonRecord): Sent {
   return p.running || (p.status === 'failed' && (result.isCutOff === true || result.isForUser === true)) ? Sent.Maybe : Sent.No
 }
 
-const draftSent = (d: JsonRecord): Sent => (d.state === 'filed' ? Sent.Yes : isRecord(d.refused) && d.refused.by === 'unsure' ? Sent.Maybe : Sent.No)
+function draftSent(d: JsonRecord): Sent {
+  if (d.state === 'filed') return Sent.Yes
+  return d.state === 'filing' || (isRecord(d.refused) && MAY_EXIST.has(d.refused.by)) ? Sent.Maybe : Sent.No
+}
+
+export const goesOut = (kind: Pick<Kind, 'name'>): boolean => kind.name === 'approvals' || kind.name === 'drafts'
 
 export function sentOf(kind: Pick<Kind, 'name'>, body: string | null): Sent {
   if (kind.name === 'approvals') return approvalSent(recordIn(body))

@@ -291,7 +291,7 @@ test('the side of the files the user keeps stays when the ticket drafts or saved
     b.write(`agent-hub/log-center/${name}.json`, { ...was, items: [{ ...first, said: 'Theirs' }, ...was.items.slice(1)] })
   }
   data.check()
-  assert.equal(data.settle('files'), 5)
+  assert.equal(data.settle('files').n, 5)
   assert.equal(drafts.get('dabc123')?.ask, 'Theirs')
   for (const { list } of lists) list.put({ id: 'later' })
   drafts.put({ ...draft, id: 'dabc999' })

@@ -49,6 +49,9 @@ export const DATA_API = {
     description: 'The other side is kept in the database too, out of use.',
     isExact: true,
     body: z.strictObject({ keep: z.enum(['database', 'files']) }),
-    replies: { 200: { says: 'How many were settled', schema: z.object({ n: z.int() }) } },
+    replies: { 200: { says: 'How many were settled', schema: z.object({
+      n: z.int().describe('Those that now have the side you picked'),
+      kept: z.int().describe('Those that stayed as the database has them, though you picked the files, because they may already have been sent'),
+    }) } },
   },
 } as const satisfies Api

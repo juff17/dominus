@@ -739,6 +739,9 @@
   "newAgent": {
     "noFolder": "No folder {path}"
   },
+  "todoCommand": {
+    "lost": "Dominus didn’t answer: {err}. What you changed may already be saved, so check dominus-todo list before you run this again"
+  },
   "data": {
     "maybeFiled": "This draft came back from a backup, so it may have been filed already. Check the tracker before you submit it again.",
     "maybeSent": "This came back from a backup, so it may have been sent already. Check whether it’s there, then try again",
