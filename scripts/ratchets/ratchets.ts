@@ -212,7 +212,7 @@ const fallbackValues: Ratchet = {
   name: 'fallback-values',
   baseline: 'scripts/ratchets/fallback-values.txt',
   collect: counted(COUNTED.FallbackValue),
-  fix: "A catch returns an empty value, so a failure looks the same as nothing found. Return a failure the caller has to handle, or rethrow. If empty is right for one expected error, check for it and rethrow the rest: if (errCode(err) === 'ENOENT') return [], then throw err.",
+  fix: "A catch, or a check such as if (!r.ok), returns an empty value, so a failure looks the same as nothing found. Return a failure the caller has to handle, or rethrow. If empty is right for one expected error, check for it and rethrow the rest: if (errCode(err) === 'ENOENT') return [], then throw err.",
 }
 
 const fixedWaits: Ratchet = {
