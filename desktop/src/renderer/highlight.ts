@@ -105,13 +105,23 @@ export function tokensFor(lines: Colored | undefined, num: number | null, text: 
 }
 
 export type Ask = { id: number; lang: string; texts: string[] }
-export type Answer = { id: number; files: Colored[] } | { id: number; err: string }
+export type Answer = { id: number; files: Colored[]; isStart: boolean } | { id: number; err: string }
 
 let worker: Worker | null = null
 let nextId = 0
-const waiting = new Map<number, { ok: (files: Colored[]) => void; fail: (err: Error) => void }>()
+const waiting = new Map<number, { start: (files: Colored[]) => void; ok: (files: Colored[]) => void; fail: (err: Error) => void }>()
 
-export function colorFiles(lang: string, texts: string[]): Promise<Colored[]> {
+const START_LINES = 400
+export function startOf(text: string): string | null {
+  let end = -1
+  for (let n = 0; n < START_LINES; n++) {
+    end = text.indexOf('\n', end + 1)
+    if (end < 0) return null
+  }
+  return text.slice(0, end)
+}
+
+export function colorFiles(lang: string, texts: string[], start: (files: Colored[]) => void): Promise<Colored[]> {
   return new Promise((ok, fail) => {
     try {
       if (!worker) {
@@ -119,6 +129,7 @@ export function colorFiles(lang: string, texts: string[]): Promise<Colored[]> {
         w.onmessage = (e: MessageEvent<Answer>) => {
           const a = e.data
           const p = waiting.get(a.id)
+          if ('files' in a && a.isStart) return p?.start(a.files)
           waiting.delete(a.id)
           if (p) 'err' in a ? p.fail(new Error(a.err)) : p.ok(a.files)
         }
@@ -132,7 +143,7 @@ export function colorFiles(lang: string, texts: string[]): Promise<Colored[]> {
         worker = w
       }
       const id = nextId++
-      waiting.set(id, { ok, fail })
+      waiting.set(id, { start, ok, fail })
       worker.postMessage({ id, lang, texts } satisfies Ask)
     } catch (err) {
       fail(err instanceof Error ? err : new Error(String(err)))

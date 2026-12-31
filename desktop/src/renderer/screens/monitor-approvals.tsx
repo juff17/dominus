@@ -1,9 +1,10 @@
-import { type Agent, type ProposalSummary, Screen, currentNav, go, useOnce } from '../api.ts'
+import { type Agent, type ProposalSummary, Screen, currentNav, go, isStillFree, useOnce } from '../api.ts'
 import { actOn } from '../endpoints.ts'
 import { GlyphBox, RowBox } from '../parts.tsx'
 import { ICON, Icon } from '../icons.tsx'
 import { VERB, forgetTyped, lookOfApproval, typedInto } from './approval-look.ts'
 import { RowText } from './approval-parts.tsx'
+import { onFirstClick, sendApproval } from './approval-send.ts'
 import { Detail } from './approvals.tsx'
 import { type Waiting, approvalKey, isQuick, nextAfter, rowText } from './monitor-approvals-model.ts'
 import { type Running, lastLine } from './running-model.ts'
@@ -16,27 +17,32 @@ export function ApprovalRows({ waits, list, at }: { waits: ProposalSummary[]; li
   return (
     <>
       {waits.map(p => (
-        <ApprovalRow key={p.id} p={p} isAt={approvalKey(p.id) === at} after={nextAfter(list, p.id)} />
+        <ApprovalRow key={p.id} p={p} isAt={approvalKey(p.id) === at} next={() => nextAfter(list, p.id, isStillFree)} />
       ))}
     </>
   )
 }
 
-function ApprovalRow({ p, isAt, after }: { p: ProposalSummary; isAt: boolean; after?: string }) {
+function ApprovalRow({ p, isAt, next }: { p: ProposalSummary; isAt: boolean; next: () => string | undefined }) {
   const [busy, once] = useOnce()
   const { top, sub, isFailed } = rowText(p)
   const isOff = busy || p.isRunning
   const no = isFailed ? 'Dismiss' : 'Reject'
   const yes = isFailed ? 'Try again' : (VERB[p.kind] ?? 'Approve')
-  const settle = async (send: () => Promise<{ isOk: boolean }>) => {
-    const res = await once(send)
-    if (!res?.isOk) return
-    forgetTyped(p.id)
-    if (isShown(p.id) && after) show(after)
+  const moveOn = () => {
+    const after = isShown(p.id) && next()
+    if (after) show(after)
   }
   const at = { proposalId: p.id }
-  const approve = () => settle(() => actOn('POST /v1/proposals/{proposalId}/approve', at, { always: false, ...typedInto(p.id) }))
-  const reject = () => settle(() => (isFailed ? actOn('DELETE /v1/proposals/{proposalId}', at) : actOn('POST /v1/proposals/{proposalId}/reject', at)))
+  const approve = () => {
+    if (sendApproval(p, { always: false, ...typedInto(p.id) }, moveOn)) moveOn()
+  }
+  const reject = async () => {
+    const res = await once(() => (isFailed ? actOn('DELETE /v1/proposals/{proposalId}', at) : actOn('POST /v1/proposals/{proposalId}/reject', at)))
+    if (!res?.isOk) return
+    forgetTyped(p.id)
+    moveOn()
+  }
   return (
     <RowBox class="run-ask" isOn={isAt} data-ask={p.id}>
       <button type="button" class="link run-ask-open" aria-current={isAt ? 'page' : undefined} title={[top, sub].join('\n')} onClick={() => show(approvalKey(p.id))}>
@@ -45,8 +51,8 @@ function ApprovalRow({ p, isAt, after }: { p: ProposalSummary; isAt: boolean; af
       </button>
       {isQuick(p) ? (
         <>
-          <IconButton icon={ICON.close} isSmall isStop label={`${no}: ${top}`} title={no} disabled={isOff} onClick={() => void reject()} />
-          <IconButton icon={ICON.check} isSmall class="run-ask-yes" label={`${yes}: ${top}`} title={yes} disabled={isOff} onClick={() => void approve()} />
+          <IconButton icon={ICON.close} isSmall isStop label={`${no}: ${top}`} title={no} disabled={isOff} onClick={onFirstClick(() => void reject())} />
+          <IconButton icon={ICON.check} isSmall class="run-ask-yes" label={`${yes}: ${top}`} title={yes} disabled={isOff} onClick={onFirstClick(approve)} />
         </>
       ) : (
         !isAt && (

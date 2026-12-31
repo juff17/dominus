@@ -9,7 +9,8 @@ export const VERB: Record<string, string> = { push: 'Push', open: 'Push and open
 export const DOING: Record<string, string> = { push: 'Pushing…', open: 'Pushing…', reply: 'Posting…', comment: 'Posting…', general: 'Posting…', delete: 'Deleting…', resolve: 'Resolving…', jira: 'Posting…', retry: 'Retrying…', manual: 'Running…', deploy: 'Deploying…', move: 'Moving…', worktree: 'Deleting…', follow: 'Starting…' }
 
 export const HANDED = lookOf('↩', Tone.Info, 'Handed back')
-export const lookOfApproval = (p: { kind: string; status: string }): Look => (p.status === 'failed' ? STATE.failed : lookOf(GLYPH[p.kind] ?? STATE.needs.glyph, Tone.Warn, STATE.needs.name))
+export const hasFailed = (p: { status: string; isRunning?: boolean }): boolean => p.status === 'failed' && !p.isRunning
+export const lookOfApproval = (p: { kind: string; status: string; isRunning?: boolean }): Look => (hasFailed(p) ? STATE.failed : lookOf(GLYPH[p.kind] ?? STATE.needs.glyph, Tone.Warn, STATE.needs.name))
 
 type Said = Pick<ProposalSummary, 'kind' | 'title' | 'headline'> & Partial<Pick<ProposalSummary, 'about' | 'work'>>
 export const aboutOf = (p: Said): string => named(p.about?.ref ?? '', p.about?.title ?? '') || p.title
@@ -22,11 +23,15 @@ export const actionLine = (p: Said): string => {
   const { action, detail } = actionOf(p)
   return [action, detail].filter(Boolean).join(' · ')
 }
+export const nameOfApproval = (p: Said): string => [...new Set([aboutOf(p), actionOf(p).action])].join(' · ')
 export const isOffItsWork = (p: Pick<ProposalSummary, 'kind'>): boolean => p.kind === 'jira'
 export const rowTop = (p: Said): string => (isOffItsWork(p) ? aboutOf(p) : p.headline ? [p.headline.action, p.headline.detail].filter(Boolean).join(' · ') : p.title)
 
 export const drafts = new Map<string, string>()
 export const pictures = new Map<string, { added: readonly Pasted[]; removed: readonly string[] }>()
+
+export type Choices = { drop: ReadonlySet<string>; skipping: boolean | null }
+export const choices = new Map<string, Choices>()
 
 export function typedInto(id: string): { body?: string; images?: string[]; dropImages?: string[] } {
   const body = drafts.get(id)
@@ -37,6 +42,7 @@ export function typedInto(id: string): { body?: string; images?: string[]; dropI
 export function forgetTyped(id: string): void {
   drafts.delete(id)
   pictures.delete(id)
+  choices.delete(id)
 }
 
 const fileName = (path: string): string => path.slice(path.lastIndexOf('/') + 1)

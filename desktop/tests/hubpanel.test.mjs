@@ -133,7 +133,7 @@ test('Hub: a click outside the panel closes it, and a click or a drag from insid
   await approval.waitFor({ state: 'detached' })
 })
 
-test('Hub: the panel closes once its approval or note is settled, and stays while one still waits', async () => {
+test('Hub: the panel closes once its approval is sent or its note is settled, and one that failed opens again', async () => {
   const { d } = t
   await nav('hub')
   const panel = page.locator('.hub-peek')
@@ -145,6 +145,9 @@ test('Hub: the panel closes once its approval or note is settled, and stays whil
   await panel.getByTestId('proposal-action').filter({ hasText: 'FAIL push' }).waitFor()
   await d.call('PATCH', '/v1/settings', { 'approvals.requireViewed': false })
   await actions.getByRole('button', { name: 'Push', exact: true }).click()
+  await closed()
+  await t.toast().getByText(/failed/).waitFor()
+  await open('approvals', /FAIL push/)
   await panel.locator('.banner').filter({ hasText: 'This failed' }).waitFor()
   await d.resetSetting('approvals.requireViewed')
   await actions.getByRole('button', { name: 'Dismiss' }).click()
@@ -159,7 +162,7 @@ test('Hub: the panel closes once its approval or note is settled, and stays whil
   await open('approvals', /^Open .*[Rr]eply/)
   await actions.getByRole('button', { name: 'Post', exact: true }).click()
   await closed()
-  assert.equal((await d.get('/v1/proposals/1002-reply-ci')).body.status, 'done')
+  await until('the reply posted', async () => (await d.get('/v1/proposals/1002-reply-ci')).body.status === 'done')
 
   await open('notes', /PR #77 is green/)
   await panel.getByTestId('note-detail').waitFor()

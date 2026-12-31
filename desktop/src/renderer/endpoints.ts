@@ -1,9 +1,10 @@
-import { type Acted, type IdempotencyKey, act, useApi } from './api.ts'
+import { type Acted, type IdempotencyKey, type Result, act, useApi } from './api.ts'
 import { type Asked, type Ended, type Getter, type Got, type Name, split, urlOf } from './request.ts'
 
 export { type Got, send, sendWaiting, upload, urlOf } from './request.ts'
 
 export const actOn = <K extends Name>(name: K, ...[given, body]: Asked<K>): Promise<Acted<Ended<K>>> => act<Ended<K>>(...split(name, given), body)
+export const actTelling = <K extends Name>(tell: (r: Result, status: number) => void, name: K, ...[given, body]: Asked<K>): Promise<Acted<Ended<K>>> => act<Ended<K>>(...split(name, given), body, undefined, tell)
 export const actOnce = <K extends Name>(once: IdempotencyKey, name: K, ...[given, body]: Asked<K>): Promise<Acted<Ended<K>>> => act<Ended<K>>(...split(name, given), body, once)
 export const useGot = <K extends Getter>(name: K, ...asked: Asked<K>): ReturnType<typeof useApi<Got<K>>> => useApi<Got<K>>(urlOf(name, ...asked))
 export const useGotOn = <K extends Getter>(deps: unknown[], isWanted: unknown, name: K, ...asked: Asked<K>): ReturnType<typeof useApi<Got<K>>> => useApi<Got<K>>(isWanted ? urlOf(name, ...asked) : null, deps)

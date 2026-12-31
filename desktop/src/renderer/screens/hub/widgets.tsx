@@ -6,7 +6,7 @@ import { plainText } from '../../markdown.ts'
 import { Badge, Check, Ink, Pill, Tag } from '../../parts.tsx'
 import { type Look, STATE, Tone, needsYou } from '../../states.ts'
 import { prRef, sameUrl } from '../../../../../backend/core/pr-label.ts'
-import { aboutOf, actionOf, lookOfApproval } from '../approval-look.ts'
+import { aboutOf, actionOf, hasFailed, lookOfApproval } from '../approval-look.ts'
 import { useBoardRefresh } from '../board-refresh.ts'
 import { nameOf } from '../board.tsx'
 import { Canvas } from '../diagrams.tsx'
@@ -53,7 +53,7 @@ function Approvals({ chrome, peek, peeked }: WidgetProps) {
   const on = isOn(peeked, PeekKind.Approval)
   const cols: Col<ProposalSummary>[] = [
     { key: 'glyph', width: '14px', cell: p => glyph(lookOfApproval(p)) },
-    { key: 'name', width: 'minmax(0, 1fr)', cell: p => name(aboutOf(p), p.status === 'failed' ? STATE.failed.tone : undefined) },
+    { key: 'name', width: 'minmax(0, 1fr)', cell: p => name(aboutOf(p), hasFailed(p) ? STATE.failed.tone : undefined) },
     { key: 'action', width: '110px', from: 420, cell: p => txt(actionOf(p).action, Tone.Quiet) },
     { key: 'where', width: '90px', from: 580, cell: p => txt(p.work.repo, Tone.Quiet, true) },
     { key: 'size', width: 'minmax(0, .6fr)', from: 700, cell: p => txt(actionOf(p).detail, Tone.Quiet, true) },

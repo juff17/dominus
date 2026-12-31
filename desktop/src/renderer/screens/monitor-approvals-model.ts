@@ -1,6 +1,7 @@
 import type { ProposalSummary, RunGroup } from '../api.ts'
 import { plainText } from '../markdown.ts'
-import { actionLine, isOffItsWork, rowTop } from './approval-look.ts'
+import { nextFree } from '../sends.ts'
+import { actionLine, hasFailed, isOffItsWork, rowTop } from './approval-look.ts'
 import type { RunWork, Running } from './running-model.ts'
 
 const APPROVAL = 'approval:'
@@ -25,15 +26,15 @@ export function inOrder(works: readonly RunWork[], groups: readonly RunGroup[], 
   return groups.flatMap(g => works.filter(w => w.group === g)).flatMap(rowsOf).flatMap(row => waitsOf(row, proposals).map(p => ({ row, p })))
 }
 
-export function nextAfter(list: readonly Waiting[], id: string): string | undefined {
-  const i = list.findIndex(x => x.p.id === id)
-  if (i < 0) return undefined
-  const next = list[i + 1] ?? list[i - 1]
-  return next ? approvalKey(next.p.id) : list[i].row.key
+export function nextAfter(list: readonly Waiting[], id: string, isFree?: (p: ProposalSummary) => boolean): string | undefined {
+  const mine = list.find(x => x.p.id === id)
+  if (!mine) return undefined
+  const next = nextFree(list.map(x => x.p), id, isFree)
+  return next ? approvalKey(next.id) : mine.row.key
 }
 
 export function rowText(p: Pick<ProposalSummary, 'headline' | 'about' | 'title' | 'status' | 'result' | 'isRunning' | 'preview' | 'kind'>): { top: string; sub: string; isFailed: boolean } {
-  const isFailed = p.status === 'failed'
+  const isFailed = hasFailed(p)
   const preview = plainText(p.preview ?? '')
   const waits = isOffItsWork(p) ? [actionLine(p), preview].filter(Boolean).join(' · ') : preview || p.kind
   return { top: rowTop(p), sub: p.isRunning ? 'running…' : isFailed ? p.result?.message || 'failed' : waits, isFailed }

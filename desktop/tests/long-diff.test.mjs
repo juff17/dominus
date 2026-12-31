@@ -1,0 +1,211 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { after, before, beforeEach, test } from 'node:test'
+import { launch, until } from './harness.mjs'
+
+const LINES = 3000
+const SAME = [1201, 1800]
+const MOST_DRAWN = 400
+const FLAGGED = 2600
+const LAYOUTS = { 'Side by side': '.cd-pair', Inline: '.cd-line' }
+
+const isChanged = n => n % 4 === 0 && (n < SAME[0] || n > SAME[1])
+const line = (n, isNew) => `export const value${n} = compute(${n}, ${isNew && isChanged(n) ? '"new"' : '"old"'})${n % 10 === 5 ? ` // ${'a long note '.repeat(30).trim()}` : ''}`
+const text = isNew => Array.from({ length: LINES }, (_, i) => line(i + 1, isNew)).join('\n')
+
+let t
+let page
+let long
+let body
+
+before(async () => {
+  t = await launch({
+    prepare: w => {
+      const api = join(w.root, 'projects', 'api')
+      const git = (...a) => {
+        const r = spawnSync('git', ['-C', api, '-c', 'user.name=Test', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' })
+        assert.equal(r.status, 0, r.stderr)
+      }
+      const files = isNew => {
+        writeFileSync(join(api, 'long.ts'), `${text(isNew)}\n`)
+        writeFileSync(join(api, 'zed.ts'), `export const zed = ${isNew ? 2 : 1}\n`)
+      }
+      files(false)
+      git('add', '.')
+      git('commit', '-qm', 'Start')
+      files(true)
+      const flags = join(w.box.env.XDG_STATE_HOME, 'agent-hub', 'flags')
+      mkdirSync(flags, { recursive: true })
+      writeFileSync(join(flags, 's-done.json'), JSON.stringify({ at: Date.now(), files: {}, flags: [{ path: 'long.ts', start: FLAGGED, end: FLAGGED, kind: 'rule', why: 'Is this the agreed value?', text: line(FLAGGED, true) }] }))
+    },
+  })
+  ;({ page } = t)
+  const { d, nav } = t
+  await d.call('PATCH', '/v1/settings', { 'approvals.flags': true })
+  await nav('session')
+  await page.locator('aside[aria-label=Agents] [data-agent=s-done]').click()
+  await page.getByTestId('session-title').filter({ hasText: 'login-bug' }).waitFor()
+  await page.getByRole('tab', { name: /^Changes/ }).click()
+  body = page.getByTestId('diff-body')
+  long = body.locator('[data-diff-file="long.ts"]')
+  await long.locator('[data-row]').first().waitFor()
+})
+
+after(async () => {
+  await t?.close()
+})
+
+beforeEach(async () => {
+  await t.escape()
+  await body.evaluate(el => el.scrollTo(0, 0))
+  await until('the first line', () => shows(1))
+})
+
+const pick = name => page.getByTestId('changes').getByRole('radio', { name }).click()
+const rowOf = n => long.locator('[data-row]').filter({ hasText: new RegExp(`value${n} `) })
+const drawn = () => long.locator('[data-row]').count()
+
+const rowAt = n =>
+  body.evaluate((el, name) => {
+    const box = el.getBoundingClientRect()
+    const row = [...el.querySelectorAll('[data-row]')].find(r => r.textContent.includes(name))
+    const at = row?.getBoundingClientRect()
+    return at && at.bottom > box.top && at.top < box.bottom ? at.top - box.top : null
+  }, `value${n} `)
+const shows = async n => (await rowAt(n)) !== null
+
+const goTo = async n => {
+  await until(`line ${n} on screen`, async () => {
+    if (await shows(n)) return true
+    await body.evaluate((el, part) => {
+      const file = el.querySelector('[data-diff-file="long.ts"]')
+      const seen = [...file.querySelectorAll('[data-row]')].flatMap(r => {
+        const at = r.getBoundingClientRect()
+        const found = /value(\d+) /.exec(r.textContent)
+        return found && at.bottom > 0 && at.top < innerHeight ? [Number(found[1])] : []
+      })
+      const by = seen.length ? (part.n - seen[seen.length >> 1]) * (file.offsetHeight / part.lines) : (part.n / part.lines) * file.offsetHeight - el.scrollTop
+      el.scrollBy(0, by)
+    }, { n, lines: LINES })
+    return false
+  })
+}
+
+for (const [name, row] of Object.entries(LAYOUTS)) {
+  test(`${name}: a long file draws only the lines near the screen, in color, at its whole height`, async () => {
+    await pick(name)
+    await long.locator(row).first().waitFor()
+    await until('the first lines colored', async () => (await long.locator('.cd-t .hljs-keyword').count()) > 0)
+    assert.ok((await drawn()) < MOST_DRAWN, `${await drawn()} rows drawn`)
+    assert.ok((await long.evaluate(el => el.offsetHeight)) > (LINES - 700) * 20)
+    await goTo(LINES)
+    assert.ok((await drawn()) < MOST_DRAWN, `${await drawn()} rows drawn at the end`)
+    await until('the last lines colored', () => rowOf(LINES).first().locator('.hljs-keyword').count())
+    assert.equal(await rowOf(1).count(), 0)
+  })
+
+  test(`${name}: scrolling never moves a line by more than the scroll, down or back up over lines never drawn`, async () => {
+    await pick(name)
+    await long.locator(row).first().waitFor()
+    await goTo(2400)
+    for (const by of [-170, 170]) {
+      // ast-grep-ignore: await-in-loop
+      const jumps = await body.evaluate(async (el, step) => {
+        const painted = () => new Promise(done => requestAnimationFrame(() => setTimeout(done)))
+        const top = el.getBoundingClientRect().top
+        const bad = []
+        for (let i = 0; i < 80; i++) {
+          const mid = [...el.querySelectorAll('[data-row]')].find(r => r.getBoundingClientRect().top > top + 300)
+          const was = mid.getBoundingClientRect().top
+          el.scrollBy(0, step)
+          // ast-grep-ignore: await-in-loop
+          await painted()
+          // ast-grep-ignore: await-in-loop
+          await painted()
+          const moved = mid.getBoundingClientRect().top - was
+          if (Math.abs(moved + step) > 1) bad.push(`${mid.textContent.slice(0, 40)} moved ${moved}`)
+        }
+        return bad
+      }, by)
+      assert.deepEqual(jumps, [])
+    }
+  })
+
+  test(`${name}: the keys go to a change and to a flag that were never drawn`, async () => {
+    await pick(name)
+    await long.locator(row).first().waitFor()
+    await page.locator('nav[aria-label="Changed files"]').getByRole('button', { name: /zed\.ts/ }).click()
+    const zed = body.locator('[data-diff-file="zed.ts"]')
+    await zed.locator('[data-row]').first().waitFor()
+    await page.keyboard.press('p')
+    await zed.locator('.cd-cur').waitFor()
+    await page.keyboard.press('p')
+    await long.locator('.cd-cur').waitFor()
+    await until('the last change of the long file', () => shows(LINES))
+    await body.evaluate(el => el.scrollTo(0, 0))
+    await until('the first line', () => shows(1))
+    await page.keyboard.press('f')
+    const flag = long.locator('.fl-note')
+    await until('the flag on screen', () => shows(FLAGGED))
+    assert.match(await flag.innerText(), /Is this the agreed value\?/)
+    assert.ok((await long.locator('.cd-flagged').count()) > 0)
+  })
+
+  test(`${name}: text copies whole across lines that aren’t drawn`, async () => {
+    await pick(name)
+    await long.locator(row).first().waitFor()
+    const start = await rowOf(3).first().locator('.cd-t').first().boundingBox()
+    await page.mouse.click(start.x + 1, start.y + 5)
+    await goTo(2900)
+    const end = await rowOf(2901).first().locator('.cd-t').first().boundingBox()
+    await page.keyboard.down('Shift')
+    await page.mouse.click(end.x + 1, end.y + 5)
+    await page.keyboard.up('Shift')
+    const copied = await page.evaluate(() => String(getSelection()))
+    const lines = copied.split('\n').filter(Boolean)
+    const wanted = Array.from({ length: 2898 }, (_, i) => i + 3).filter(n => n < 1204 || n > 1800).flatMap(n => (isChanged(n) ? [line(n, false), line(n, true)] : name === 'Inline' ? [line(n, true)] : [line(n, true), line(n, true)]))
+    const got = lines.filter(l => l.startsWith('export'))
+    const at = wanted.findIndex((l, i) => l !== got[i])
+    assert.deepEqual([got.length, at, got[at]], [wanted.length, -1, undefined], `line ${at} should be ${wanted[at]}`)
+    await page.evaluate(() => getSelection().empty())
+  })
+}
+
+test('a note to the agent keeps its words and the cursor while its line is far off screen', async () => {
+  await pick('Inline')
+  const add = long.locator('.cd-line.cd-add').first()
+  await add.hover()
+  await add.locator('.cd-plus').click()
+  const note = page.getByRole('textbox', { name: /^Note to/ })
+  await note.fill('Half a thought')
+  await goTo(2800)
+  assert.equal(await note.inputValue(), 'Half a thought')
+  assert.equal(await note.evaluate(el => el === document.activeElement), true)
+  await body.evaluate(el => el.scrollTo(0, 0))
+  await note.press('Escape')
+})
+
+test('unchanged lines open in place, and a folded file comes back', async () => {
+  await pick('Inline')
+  await goTo(SAME[0] - 1)
+  const gap = long.locator('.cd-gap').filter({ hasText: /597 unchanged/ })
+  await gap.scrollIntoViewIfNeeded()
+  const edge = SAME[0] - 1
+  const was = await rowAt(edge)
+  await gap.click()
+  await until('the lines it hid', () => shows(SAME[0] + 3))
+  assert.ok(Math.abs((await rowAt(edge)) - was) <= 1, 'the lines above it stay')
+  await goTo(1500)
+  const fold = long.locator('button[aria-expanded]').first()
+  await fold.click()
+  await until('folded', async () => (await drawn()) === 0)
+  await fold.click()
+  await until('open again', async () => (await drawn()) > 0)
+  const viewed = long.getByRole('checkbox', { name: 'Viewed' })
+  await viewed.check()
+  await until('Viewed folds it', async () => (await drawn()) === 0)
+  await viewed.uncheck()
+  await until('and unticking opens it', async () => (await drawn()) > 0)
+})

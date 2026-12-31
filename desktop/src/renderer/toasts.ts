@@ -1,7 +1,7 @@
 
 import type { Result } from './api.ts'
 
-type Said = Result & { action?: { name: string; run: () => void } }
+type Said = Result & { action?: { name: string; run: () => void }; about?: string }
 export type Toast = Said & { id: number }
 
 const ACTION_MS = 8000
@@ -10,6 +10,7 @@ export type Toasts = {
   say: (r: Said) => void
   hold: (isHeld: boolean) => void
   close: () => void
+  forget: (about: string) => void
   current: () => Toast | null
 }
 
@@ -19,10 +20,11 @@ export function toasts(onChange: () => void, ms = 5000, timers = { set: setTimeo
   let isHeld = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let id = 0
+  let replaced: Toast[] = []
   const close = () => {
-    timer = undefined
-    toast = null
+    toast = replaced.pop() ?? null
     isHeld = false
+    arm()
     onChange()
   }
   const arm = () => {
@@ -32,6 +34,7 @@ export function toasts(onChange: () => void, ms = 5000, timers = { set: setTimeo
   return {
     say: r => {
       if (!r.message) return
+      if (toast && !toast.isOk && toast.action) replaced.push(toast)
       toast = { ...r, id: ++id }
       arm()
       onChange()
@@ -41,8 +44,11 @@ export function toasts(onChange: () => void, ms = 5000, timers = { set: setTimeo
       arm()
     },
     close: () => {
-      if (timer !== undefined) clear(timer)
       if (toast) close()
+    },
+    forget: about => {
+      replaced = replaced.filter(t => t.about !== about)
+      if (toast?.about === about) close()
     },
     current: () => toast,
   }
