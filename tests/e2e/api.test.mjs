@@ -685,7 +685,7 @@ test('todos: hand one to an agent, file a message, retry', async () => {
 
 test('todos: replace a failed filing, drop one only while it files, move one, record its tab', async () => {
   const now = Date.now()
-  w.addTodos(
+  await w.addTodos(
     { id: 'f5', title: 'Rotate the keys', cat: 'bug', note: '', by: 'claude', created: now - 60_000, done: null, root: '', repo: '', filing: { started: now - 60_000, error: 'claude exited' } },
     { id: 'f6', title: 'Check the dashboard', cat: 'bug', note: '', by: 'claude', created: now - 1000, done: null, root: '', repo: '', filing: { started: now - 1000 } },
   )

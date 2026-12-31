@@ -6,7 +6,6 @@ import { createServer, request } from 'node:http'
 import { dirname, join } from 'node:path'
 import { finished } from 'node:stream/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { update } from '../../backend/services/todos/store.ts'
 import { CONF, REPO, sandbox } from '../harness.mjs'
 import { GITLAB_HOST, PROJECT, pullUrl, REPO_NAME } from '../fixtures/names.ts'
 
@@ -568,7 +567,10 @@ export async function world({ pushesTo = '' } = {}) {
       }
       throw new Error(`timed out waiting for ${what}`)
     },
-    addTodos: (...added) => update(items => ({ items: [...items, ...added] }), box.env.TODO_FILE),
+    addTodos: async (...added) => {
+      const { update } = await import('../../backend/services/todos/store.ts')
+      return update(items => ({ items: [...items, ...added] }), box.env.TODO_FILE)
+    },
     sock,
     close,
     /** @param {{ nodeArgs?: string[] }} [o] */
