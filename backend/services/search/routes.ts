@@ -21,9 +21,10 @@ const READ_EVERY_MS = 10 * 60_000
 
 const isChat = (a: Agent): boolean => !a.watcher && !a.draftWriter && !isHiddenRole(a.role)
 
-export function searchRoutes(ctx: Context, past: Pick<History, 'list' | 'version'>, claudeDir = CLAUDE_DIR, file = join(STATE, 'chats.db'), waitMs = WAIT_MS): Part {
+export function searchRoutes(ctx: Context, past: Pick<History, 'list' | 'readAhead' | 'version'>, claudeDir = CLAUDE_DIR, file = join(STATE, 'chats.db'), waitMs = WAIT_MS): Part {
   let index: ChatIndex | null = null
   let isReading = false
+  let isAhead = false
   let reads = 0
 
   const opened = (): ChatIndex => {
@@ -39,6 +40,16 @@ export function searchRoutes(ctx: Context, past: Pick<History, 'list' | 'version
     index = null
     removeIndex(file)
     return true
+  }
+
+  function openedWhole(): ChatIndex {
+    const before = index
+    try {
+      return opened()
+    } catch (err) {
+      if (!healed(err, before)) throw err
+      return opened()
+    }
   }
 
   async function finish(work: Promise<void>, used: ChatIndex): Promise<void> {
@@ -83,14 +94,17 @@ export function searchRoutes(ctx: Context, past: Pick<History, 'list' | 'version
     })
   }
 
-  function readAhead(): void {
-    if (!ctx.state() || isReading) return
-    const before = index
+  async function readAhead(): Promise<void> {
+    if (!ctx.state() || isReading || isAhead) return
+    isAhead = true
     try {
-      const used = opened()
-      void finish(used.sync(allChats()), used)
+      await past.readAhead(new Set(ctx.agents().map(a => a.id)))
+      const used = openedWhole()
+      if (!isReading) await finish(used.sync(allChats()), used)
     } catch (err) {
-      if (!healed(err, before)) throw err
+      ctx.log.warn('chats not read ahead', { err })
+    } finally {
+      isAhead = false
     }
   }
 
@@ -106,6 +120,6 @@ export function searchRoutes(ctx: Context, past: Pick<History, 'list' | 'version
       return answer(200, { chats: found, isReading })
     }),
   ]
-  const jobs = [{ name: 'read chats for search', everyMs: READ_EVERY_MS, firstMs: FIRST_READ_MS, run: readAhead }]
+  const jobs = [{ name: 'read chats for search', everyMs: READ_EVERY_MS, firstMs: FIRST_READ_MS, run: () => void readAhead() }]
   return { routes, jobs, resources: [resource('search', () => [reads, past.version(), ctx.agents().map(a => a.id).sort()])] }
 }

@@ -57,6 +57,25 @@ test('finished and closed agents are listed newest first with their title, workt
   assert.equal(list.find(p => p.id === 'a')?.hasFolder, false)
 })
 
+test('past agents read ahead leave room for other work between them, and the list then opens without reading them again', async t => {
+  const w = world(t)
+  const paths = ['a', 'b', 'c'].map(id => w.transcript(id, '/r/payments', `Task ${id}`))
+  for (const p of paths) utimesSync(p, 2000, 2000)
+  w.h.record(['a', 'b', 'c'].map(id => job(id, 'done')))
+  let turns = 0
+  let isOver = false
+  const count = () => {
+    turns++
+    if (!isOver) setImmediate(count)
+  }
+  setImmediate(count)
+  await w.h.readAhead(new Set(['c']))
+  isOver = true
+  assert.ok(turns >= 2, `${turns} turns for others`)
+  for (const id of ['a', 'b', 'c']) utimesSync(w.transcript(id, '/r/payments', 'Written since'), 2000, 2000)
+  assert.deepEqual(w.h.list(new Set()).map(p => p.title).sort(), ['Task a', 'Task b', 'Written since'])
+})
+
 test('a session that moved into a worktree is listed there, on its branch, once its job says so', t => {
   const w = world(t)
   const wt = join(w.root, 'r', 'dominus', '.claude', 'worktrees', 'logs-and-watchers')

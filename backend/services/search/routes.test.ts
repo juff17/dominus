@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import type { IncomingMessage } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -38,7 +38,8 @@ function searching(name: string) {
   const chats = pastChats(claudeDir)
   const modules: Module[] = []
   const ctx = createHub({ log: logger('dominusd'), apis: [SEARCH_API], sendsChanges: () => true, modules: () => modules, snapshot: () => ({ at: 1, agents: [] }) as unknown as Snapshot })
-  const past: Pick<History, 'list' | 'version'> = { list: () => chats, version: () => 'v1' }
+  let ahead = 0
+  const past: Pick<History, 'list' | 'readAhead' | 'version'> = { list: () => chats, readAhead: async () => void ahead++, version: () => 'v1' }
   const file = join(root, `${name}.db`)
   const part = searchRoutes(ctx, past, claudeDir, file, 0)
   modules.push(joined(part))
@@ -57,15 +58,15 @@ function searching(name: string) {
     new Promise<void>(resolve => {
       onStale = resolve
     })
-  return { file, part, search, setAgents, told }
+  return { file, part, search, setAgents, told, ahead: () => ahead }
 }
 
 test('chats are read ahead once the agents are known, so the first search finds them all', { timeout: 20_000 }, async () => {
-  const { file, part, search, setAgents, told } = searching('ahead')
+  const { part, search, setAgents, told, ahead } = searching('ahead')
   const [job] = part.jobs ?? []
   assert.ok(job)
   job.run()
-  assert.equal(existsSync(file), false, 'nothing is read before the agents are known')
+  assert.equal(ahead(), 0, 'nothing is read before the agents are known')
   setAgents()
   const readAll = told()
   job.run()
@@ -73,13 +74,12 @@ test('chats are read ahead once the agents are known, so the first search finds 
   assert.deepEqual((await search()).ids, [`s-${CHATS - 1}`])
 })
 
-test('a damaged index is thrown away when chats are read ahead, and the next time reads them', { timeout: 20_000 }, async () => {
+test('a damaged index is thrown away when chats are read ahead, and all of them are read again', { timeout: 20_000 }, async () => {
   const { file, part, search, setAgents, told } = searching('damaged')
   writeFileSync(file, 'not a database, but long enough to be read as one'.repeat(200))
   const [job] = part.jobs ?? []
   assert.ok(job)
   setAgents()
-  job.run()
   const readAll = told()
   job.run()
   await readAll

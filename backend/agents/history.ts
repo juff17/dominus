@@ -1,4 +1,5 @@
 import { existsSync, statSync } from 'node:fs'
+import { setImmediate as othersTurn } from 'node:timers/promises'
 import { join } from 'node:path'
 import { holds } from '../core/find.ts'
 import { isRecord, num, str } from '../core/json.ts'
@@ -77,6 +78,7 @@ export type HistoryWorld = { file: string; projects: string; log: Pick<Logger, '
 export type History = {
   record(jobs: readonly Job[]): void
   list(onBoard: ReadonlySet<string>): Past[]
+  readAhead(onBoard: ReadonlySet<string>): Promise<void>
   among(ids: readonly string[], onBoard: ReadonlySet<string>): Past[]
   find(id: string, onBoard: ReadonlySet<string>): Past | undefined
   hide(id: string): boolean
@@ -136,12 +138,20 @@ export function history(w: HistoryWorld): History {
     return past
   }
 
+  const listable = (s: Store, onBoard: ReadonlySet<string>): Kept[] => Object.values(s.agents).filter(k => !k.isHidden && !isHiddenRole(k.role) && isPast(k, onBoard))
+
+  async function readAhead(onBoard: ReadonlySet<string>): Promise<void> {
+    for (const k of listable(read(), onBoard)) {
+      pastOf(k)
+      // ast-grep-ignore: await-in-loop
+      await othersTurn()
+    }
+  }
+
   function list(onBoard: ReadonlySet<string>): Past[] {
-    const s = read()
     const out: Past[] = []
     const gone: string[] = []
-    for (const k of Object.values(s.agents)) {
-      if (k.isHidden || isHiddenRole(k.role) || !isPast(k, onBoard)) continue
+    for (const k of listable(read(), onBoard)) {
       const p = pastOf(k)
       if (p) out.push(p)
       else gone.push(k.id)
@@ -189,7 +199,7 @@ export function history(w: HistoryWorld): History {
 
   const version = (): string => `${stateVersion(w.file)}:${listed?.size ?? -1}`
 
-  return { record, list, among, find, hide, version }
+  return { record, list, readAhead, among, find, hide, version }
 }
 
 function toPast(k: Kept, head: Head | null, endedAt: number): Past {

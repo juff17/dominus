@@ -69,7 +69,7 @@ async function open() {
   const needs: Omit<TicketNeeds, 'closeWriter'> = {
     hosts: () => seen.hosts,
     monitorsNow: () => () => seen.monitors,
-    past: { record: () => {}, list: () => [], among: () => [], find: () => undefined, hide: () => false, version: () => seen.pasts },
+    past: { record: () => {}, list: () => [], readAhead: async () => {}, among: () => [], find: () => undefined, hide: () => false, version: () => seen.pasts },
     openedBy: () => seen.opened,
     reopenRefused: () => null,
     reopen: async () => ({ ...ok(''), data: { jobId: 'job-2' } }),
