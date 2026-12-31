@@ -51,7 +51,7 @@ h2, h3 { margin: 0; }
 .glyph.lead { margin-right: 5px; }
 .grow > .shimmer { display: block; width: fit-content; max-width: 100%; }
 .shimmer { position: relative; }
-.shimmer:not(.ellipsis) { display: inline-block; vertical-align: bottom; }
+.shimmer:not(.ellipsis) { display: inline-block; overflow: clip; vertical-align: bottom; }
 .light { position: absolute; inset: 0; display: none; overflow: hidden; color: var(--fg); mask: linear-gradient(100deg, transparent 25%, #000 50%, transparent 75%); pointer-events: none; }
 .light > span { display: block; overflow: hidden; text-overflow: ellipsis; }
 [data-words]::before { content: attr(data-words); }
