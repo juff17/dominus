@@ -20,6 +20,7 @@ const NAMES: readonly [RegExp, string][] = [
   [/^\/v1\/proposals/, 'the proposal'],
   [/^\/v1\/prs/, 'your PRs'],
   [/^\/v1\/repos/, 'your repos'],
+  [/^\/v1\/search/, 'your chats'],
   [/^\/v1\/settings/, 'the settings'],
   [/^\/v1\/terminal/, 'the terminal setup'],
   [/^\/v1\/tickets\/drafts/, 'the drafts'],

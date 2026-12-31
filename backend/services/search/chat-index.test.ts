@@ -2,12 +2,16 @@ import assert from 'node:assert/strict'
 import { appendFileSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { after, test } from 'node:test'
 
-import { type Chat, chatIndex } from './chat-index.ts'
+import type { Logger } from '../../core/log.ts'
+import { type Chat, chatIndex, isDamaged, removeIndex } from './chat-index.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'chat-index-test-'))
 after(() => rmSync(root, { recursive: true, force: true }))
+
+const none = () => {}
 
 function setUp(name: string) {
   const warned: string[] = []
@@ -16,7 +20,7 @@ function setUp(name: string) {
   const open = () =>
     chatIndex({
       file,
-      log: { info: () => {}, warn: m => void warned.push(m) },
+      log: { debug: none, info: none, warn: (m: string) => void warned.push(m), error: none, enabled: () => false } as unknown as Logger,
       saidOn: line => {
         lines.push(line)
         if (line === 'broken') throw new Error('broken')
@@ -32,12 +36,12 @@ function setUp(name: string) {
 }
 const ids = (found: { id: string }[]) => found.map(f => f.id).sort()
 
-test('a chat is found by words in any order, by the start of a word, and by another form of it', async () => {
+test('a chat is found by words in any order, and by any start of a word, however long', async () => {
   const { open, chat } = setUp('words')
   const index = open()
-  await index.sync([chat('a', 'Fix the session browser\n'), chat('b', 'Retry the refunds\n')])
-  for (const q of ['browser session', 'BROWS', 'fixes', 'the "session']) assert.deepEqual(ids(index.search(q, 20)), ['a'], q)
-  for (const q of ['session refunds', '', ' - ', '"', 'x']) assert.deepEqual(index.search(q, 20), [], q)
+  await index.sync([chat('a', 'Fix the session browser configuration\n'), chat('b', 'Retry the refunds\n')])
+  for (const q of ['browser session', 'BROWS', 'configurat', 'configuration', 'the "session', 'session\0browser']) assert.deepEqual(ids(index.search(q, 20)), ['a'], q)
+  for (const q of ['session refunds', 'rowser', '', ' - ', '\0', '"', 'x']) assert.deepEqual(index.search(q, 20), [], q)
   index.close()
 })
 
@@ -89,8 +93,8 @@ test('one unreadable chat is logged and leaves the rest searchable', async () =>
   index.close()
 })
 
-test('the index is kept across restarts, only the user can read it, and a damaged one is rebuilt', async () => {
-  const { file, open, chat, warned, lines } = setUp('kept')
+test('the index is kept across restarts, and only the user can read it', async () => {
+  const { file, open, chat, lines } = setUp('kept')
   const a = chat('a', 'refunds\n')
   const first = open()
   await first.sync([a])
@@ -101,9 +105,56 @@ test('the index is kept across restarts, only the user can read it, and a damage
   await second.sync([a])
   assert.deepEqual([lines, ids(second.search('refunds', 20))], [[], ['a']])
   second.close()
-  writeFileSync(file, 'not a database, only some text that is long enough to be read as a header')
-  const third = open()
-  await third.sync([a])
-  assert.deepEqual([warned, ids(third.search('refunds', 20))], [['chat index rebuilt'], ['a']])
-  third.close()
+})
+
+test('a file that is no database is told apart as damaged, and once removed a new index starts', async () => {
+  const { file, open, chat } = setUp('damaged')
+  writeFileSync(file, 'not a database, only some text that is long enough to be read as a header, and then some more of it')
+  assert.throws(open, isDamaged)
+  removeIndex(file)
+  const index = open()
+  await index.sync([chat('a', 'refunds\n')])
+  assert.deepEqual(ids(index.search('refunds', 20)), ['a'])
+  index.close()
+  assert.equal(isDamaged(new Error('refused')), false)
+})
+
+test('an index of another version starts over', async () => {
+  const { file, open, chat } = setUp('version')
+  const a = chat('a', 'refunds\n')
+  const first = open()
+  await first.sync([a])
+  first.close()
+  const db = new DatabaseSync(file)
+  db.exec('PRAGMA user_version = 99')
+  db.close()
+  const second = open()
+  assert.deepEqual(second.search('refunds', 20), [])
+  await second.sync([a])
+  assert.deepEqual(ids(second.search('refunds', 20)), ['a'])
+  second.close()
+})
+
+test('a database that can’t be written fails the sync, not as if nothing matched', async () => {
+  const { file, open, chat, warned } = setUp('locked')
+  const index = open()
+  const other = new DatabaseSync(file)
+  other.exec('BEGIN IMMEDIATE')
+  await assert.rejects(index.sync([chat('a', 'refunds\n'), chat('b', 'refunds\n')]), /database is locked/)
+  assert.deepEqual(warned, [])
+  other.exec('ROLLBACK')
+  other.close()
+  await index.sync([chat('a', 'refunds\n')])
+  assert.deepEqual(ids(index.search('refunds', 20)), ['a'])
+  index.close()
+})
+
+test('the line shown is where the most words stand together, and marks what is cut', async () => {
+  const { open, chat } = setUp('passage')
+  const index = open()
+  await index.sync([chat('a', `refunds alone ${'x '.repeat(200)}then the refunds failed twice ${'y '.repeat(200)}\n`)])
+  const said = index.search('twice refunds', 20)[0]?.said ?? ''
+  assert.match(said, /^…x .*then the refunds failed twice y.*…$/)
+  assert.ok(said.length < 200, said)
+  index.close()
 })

@@ -20,10 +20,10 @@ export const SEARCH_API = {
     id: 'searchChats', scope: 'read', tag: 'History',
     dependsOn: ['search'],
     summary: 'Agents, running and past, by what you or they said, best match first',
-    query: z.object({ q: z.string().max(MOST_TYPED).default('').describe('Words that must all be in the chat, in any order; each may be the start of a longer one. Empty finds nothing, and only brings the index up to date') }),
+    query: z.object({ q: z.string().max(MOST_TYPED).default('').describe('Words that must all be in the chat, in any order; each may be the start of a longer one. Empty finds nothing') }),
     replies: {
       200: {
-        says: 'The 20 best matches',
+        says: 'The 60 best matches',
         schema: z.object({ chats: z.array(FoundChat), isReading: z.boolean().describe('Chats are still being read, so more may match; this path’s version changes when it ends') }),
       },
     },

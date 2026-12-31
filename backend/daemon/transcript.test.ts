@@ -9,6 +9,8 @@ const tool = { type: 'tool_use', name: 'Bash', input: { command: 'npm test' } }
 
 test('what is said is what the user typed and the agent answered, without tools and their output', () => {
   assert.deepEqual(line('user', 'Retry the login'), ['Retry the login'])
+  assert.deepEqual(line('user', '<command-message>work</command-message>\n<command-name>/dominus:work</command-name>\n<command-args>Retry the refunds twice</command-args>'), ['/dominus:work Retry the refunds twice'])
+  assert.deepEqual(line('user', '<system-reminder>Hidden</system-reminder>'), [])
   assert.deepEqual(line('user', [text]), ['It retries twice'])
   assert.deepEqual(line('user', 'It has "toolUseResult": and ,"toolUseResult": in it'), ['It has "toolUseResult": and ,"toolUseResult": in it'])
   assert.deepEqual(line('assistant', [text, tool]), ['It retries twice'])

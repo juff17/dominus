@@ -937,11 +937,11 @@ paths:
       parameters:
         - in: query
           name: q
-          description: Words that must all be in the chat, in any order; each may be the start of a longer one. Empty finds nothing, and only brings the index up to date
+          description: Words that must all be in the chat, in any order; each may be the start of a longer one. Empty finds nothing
           schema: { default: '', type: string, maxLength: 200 }
       responses:
         '200':
-          description: The 20 best matches
+          description: The 60 best matches
           content:
             application/json:
               schema:

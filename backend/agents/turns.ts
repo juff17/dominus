@@ -4,6 +4,7 @@ import type { Agent } from './classify.ts'
 import { describeTool } from './classify.ts'
 import type { HookedId } from './coders/coder.ts'
 import { entriesOf, findTranscript } from './tail.ts'
+import { typedText } from './transcript.ts'
 import { errorMessage, logger, warnOnce } from '../core/log.ts'
 import { CLAUDE_DIR } from '../core/paths.ts'
 import { isRecord } from '../core/json.ts'
@@ -17,15 +18,17 @@ export type TranscriptPage = { turns: Turn[]; nextCursor: string | null }
 
 const atOf = (v: unknown): number => (typeof v === 'string' ? Date.parse(v) || 0 : 0)
 
-function turnsOf(line: string, path: string, cwd = '', coder?: HookedId): Turn[] {
+function readLine(line: string, path: string, coder?: HookedId): unknown[] {
   try {
-    return entriesOf(line, coder).flatMap(e => turnsIn(e, cwd))
+    return entriesOf(line, coder)
   } catch (err) {
     if (err instanceof SyntaxError) log.debug('transcript line skipped', { path, err: 'not JSON' })
     else warnOnce(log, 'transcript line unreadable', err, { path })
     return []
   }
 }
+
+const turnsOf = (line: string, path: string, cwd = '', coder?: HookedId): Turn[] => readLine(line, path, coder).flatMap(e => turnsIn(e, cwd))
 
 function turnsIn(e: unknown, cwd: string): Turn[] {
   if (!isRecord(e) || (e.type !== 'user' && e.type !== 'assistant') || e.isSidechain === true || e.isMeta === true) return []
@@ -50,8 +53,16 @@ function turnsIn(e: unknown, cwd: string): Turn[] {
 
 const mayHoldText = (line: string): boolean => (line.includes('"type":"assistant"') ? line.includes('"type":"text"') : line.includes('"type":"user"') && !line.includes(',"toolUseResult":'))
 
+function saidIn(e: unknown): string[] {
+  if (!isObj(e) || e.isSidechain === true || e.isMeta === true || !isObj(e.message)) return []
+  const { content } = e.message
+  const texts = typeof content === 'string' ? [content] : Array.isArray(content) ? content.flatMap(b => (isObj(b) && b.type === 'text' && typeof b.text === 'string' ? [b.text] : [])) : []
+  if (e.type === 'assistant') return texts
+  return e.type === 'user' ? texts.flatMap(text => typedText(text) ?? []) : []
+}
+
 export const saidOn = (line: string, path: string, coder?: HookedId): string[] =>
-  coder || mayHoldText(line) ? turnsOf(line, path, '', coder).flatMap(t => (t.role === TurnRole.Tool ? [] : [t.text])) : []
+  coder || mayHoldText(line) ? readLine(line, path, coder).flatMap(saidIn).map(text => text.trim()).filter(Boolean) : []
 
 type Read = { offset: number; rest: string; turns: Turn[] }
 const reads = new Map<string, Read>()

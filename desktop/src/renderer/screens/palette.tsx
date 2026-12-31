@@ -11,7 +11,8 @@ import { autoFocus, Hit, Scrim } from '../ui.tsx'
 import { popAgent } from '../windows.ts'
 import { NAV_PAGES } from '../navpages.ts'
 import { nameOf, whereOf } from './board.tsx'
-import { READING, useChatLook, useChats } from './chats.tsx'
+import { MOST_SHOWN, useChatAgent, useChats } from './chats.tsx'
+import { openSession } from './family.tsx'
 import { HOW, pastFound, usePast } from './past.tsx'
 import { assigneeOf, inPalette, statusOf } from './ticket-search.ts'
 
@@ -45,7 +46,7 @@ export function Palette() {
   const settings = useGot('GET /v1/settings')
   const past = usePast(q)
   const chats = useChats(q)
-  const lookOf = useChatLook()
+  const agentOf = useChatAgent()
   const ql = q.trim().toLowerCase()
   const has = (...s: string[]) => holds(q, s)
   const close = () => openDialog(null)
@@ -98,16 +99,6 @@ export function Palette() {
       ],
     ],
     ['Todos', (todos.data?.todos ?? []).filter(t => !t.doneAt && has(t.title, t.repo)).map(t => ({ id: t.id, glyph: <Icon d={ICON.todo} size={14} width={2} />, tone: Tone.Quiet, text: t.title, sub: t.repo, run: () => go({ screen: Screen.Todo, id: t.id }) }))],
-    ['Past agents', ended.map(p => ({ id: p.id, glyph: <Glyph mark={HOW[p.how].glyph} />, tone: HOW[p.how].tone, text: p.title, sub: [p.repo, p.worktree, ago(p.endedAt)].filter(Boolean).join(' · '), run: () => go({ screen: Screen.Session, agentId: p.id }) }))],
-    [
-      CHATS,
-      chats.chats
-        .filter(c => !listed.has(c.id))
-        .map(c => {
-          const s = lookOf(c)
-          return { id: c.id, glyph: <Glyph mark={s.glyph} />, tone: s.tone, text: c.title, sub: '', said: c.said, run: () => go({ screen: Screen.Session, agentId: c.id }) }
-        }),
-    ],
     ['Pages', NAV_PAGES.filter(p => ql && !PAGES_IN_ACTIONS.has(p.id) && has(p.label)).map(p => ({ id: p.id, glyph: <Icon d={ICON[p.id]} size={14} width={2} />, tone: Tone.Quiet, text: p.label, sub: '', run: () => go({ screen: p.id }) }))],
     [
       ACTIONS,
@@ -125,8 +116,19 @@ export function Palette() {
       'Settings',
       (settings.data?.sections ?? []).flatMap(s => s.rows.filter(r => r.key && r.label && ql && has(r.label, s.name)).map(r => ({ id: `${s.id}:${r.key}`, glyph: <Icon d={ICON.settings} size={14} width={2} />, tone: Tone.Quiet, text: `Settings › ${s.name} › ${r.label}`, sub: '', run: () => go({ screen: Screen.Settings, id: s.id }) }))),
     ],
+    ['Past agents', ended.map(p => ({ id: p.id, glyph: <Glyph mark={HOW[p.how].glyph} />, tone: HOW[p.how].tone, text: p.title, sub: [p.repo, p.worktree, ago(p.endedAt)].filter(Boolean).join(' · '), run: () => go({ screen: Screen.Session, agentId: p.id }) }))],
+    [
+      CHATS,
+      chats.chats
+        .filter(c => !listed.has(c.id))
+        .slice(0, MOST_SHOWN)
+        .map(c => {
+          const { agent, look } = agentOf(c)
+          return { id: c.id, glyph: <Glyph mark={look.glyph} />, tone: look.tone, text: c.title, sub: '', said: c.said, run: () => openSession(c.id, agent), pop: agent && (() => popAgent(agent)) }
+        }),
+    ],
   ]
-  const shown = groups.map(([name, rows]) => [name, name === TICKETS || name === ACTIONS ? rows : rows.slice(0, CAP)] as [string, Row[]]).filter(([, rows]) => rows.length)
+  const shown = groups.map(([name, rows]) => [name, name === TICKETS || name === ACTIONS || name === CHATS ? rows : rows.slice(0, CAP)] as [string, Row[]]).filter(([, rows]) => rows.length)
   const keys = shown.flatMap(([name, rows]) => rows.map(r => keyOf(name, r)))
   const flat = shown.flatMap(([, rows]) => rows)
   const at = Math.max(0, sel === null ? 0 : keys.indexOf(sel))
@@ -196,7 +198,7 @@ export function Palette() {
           <span class="grow">
             <kbd>Ctrl+Enter</kbd> opens an agent in its own window
           </span>
-          <span>{chats.isReading ? READING : 'Agents, chats, PRs, tickets, todos, pages, settings and actions'}</span>
+          <span>{chats.isReading || chats.hasFailed ? chats.note : 'Agents, chats, PRs, tickets, todos, pages, settings and actions'}</span>
         </footer>
       </div>
     </>
