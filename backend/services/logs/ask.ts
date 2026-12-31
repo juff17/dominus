@@ -1,9 +1,9 @@
-import { LEVELS, type Level, type LogLine, type Query, QueryError, parseQuery } from '../core/logline.ts'
-import { type Place, PlaceError, envOf, parsePlace, placeText } from '../core/log-place.ts'
-import { readWhen } from '../services/logs/say.ts'
-import { type Found, type SearchAsk, groupLines } from '../services/logs/search.ts'
-import { LogProblem } from '../services/logs/world.ts'
-import { Problem, invalid } from '../server/http.ts'
+import { LEVELS, type Level, type LogLine, type Query, QueryError, parseQuery } from '../../core/logline.ts'
+import { type Place, PlaceError, envOf, parsePlace, placeText } from '../../core/log-place.ts'
+import { readWhen } from './say.ts'
+import { type Found, type SearchAsk, groupLines } from './search.ts'
+import { LogProblem } from './world.ts'
+import { Problem, invalid } from '../../server/http.ts'
 
 export const LIMIT_MOST = 5000
 export const QUERY_MOST = 500

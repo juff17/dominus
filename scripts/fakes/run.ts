@@ -8,7 +8,7 @@ import { type JsonRecord, rec, str } from '../../backend/core/json.ts'
 import { run } from '../../backend/core/proc.ts'
 import { containers, inspect } from '../../backend/services/logs/docker.ts'
 import { githubArgs } from '../../backend/clients/forge/prs.ts'
-import { dockerState } from '../../backend/services/watchers/logs-docker.ts'
+import { dockerState } from '../../backend/services/logs/watch/logs-docker.ts'
 import { PrGitHub } from '../../backend/services/watchers/pr-forge.ts'
 import { type Cli, type Enums, REAL, type Read, type Real, differences, loadShapes } from './shape.ts'
 

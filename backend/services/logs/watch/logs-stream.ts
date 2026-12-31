@@ -2,11 +2,11 @@ import { type ChildProcess, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { constants } from 'node:os'
 
-import { onPath } from '../../core/forge.ts'
-import { run as runProgram } from '../../core/proc.ts'
-import { Breaks, Lines } from '../../agents/watching/lines.ts'
+import { onPath } from '../../../core/forge.ts'
+import { run as runProgram } from '../../../core/proc.ts'
+import { Breaks, Lines } from '../../../agents/watching/lines.ts'
 import { type Filter, LOG, TIMING } from './logs-filter.ts'
-import { onExit } from '../../agents/watching/shared.ts'
+import { onExit } from '../../../agents/watching/shared.ts'
 
 class NotInstalled extends Error {
   readonly code = 'ENOENT'

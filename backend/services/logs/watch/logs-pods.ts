@@ -1,8 +1,8 @@
-import { errorMessage } from '../../core/log.ts'
+import { errorMessage } from '../../../core/log.ts'
 import { type Out, LOG, RECONNECT_FIRST, RECONNECT_MOST } from './logs-filter.ts'
 import { type Run, run } from './logs-stream.ts'
-import { ShapeError, cut, filled, isDict, items, need, opt, parseJson, show, textIn } from '../../agents/watching/reply.ts'
-import { type Sleep, Exit, errFields, isShape, sleepS } from '../../agents/watching/shared.ts'
+import { ShapeError, cut, filled, isDict, items, need, opt, parseJson, show, textIn } from '../../../agents/watching/reply.ts'
+import { type Sleep, Exit, errFields, isShape, sleepS } from '../../../agents/watching/shared.ts'
 
 export type K8sArgs = { context: string; namespace: string; kubeconfig?: string | null; deployment?: string | null; selector?: string | null }
 

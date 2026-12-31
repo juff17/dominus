@@ -21,7 +21,7 @@ import { type Hub, createHub } from './context.ts'
 import { draftRoutes, openDrafts } from './drafts.ts'
 import { flagRoutes } from './flags.ts'
 import { historyRoutes, openHistory, reopenWorld } from './history.ts'
-import { logRoutes, openLogs } from './logs.ts'
+import { logRoutes, openLogs } from '../services/logs/routes.ts'
 import type { McpAccess } from './mcp-sessions.ts'
 import { monitorRoutes, openMonitors } from './monitors.ts'
 import { ownRoutes } from './own-routes.ts'
@@ -31,7 +31,7 @@ import { openSettings } from '../services/settings/module.ts'
 import { type Tickets, followTicketPrs, openTickets, ticketRoutes } from './tickets.ts'
 import { openWorkspace } from '../services/workspace/module.ts'
 import { recordUsage } from './usage.ts'
-import { watcherRoutes } from './watchers.ts'
+import { watcherRoutes } from '../services/logs/watcher-routes.ts'
 
 type Outside = {
   log: Logger

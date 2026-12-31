@@ -15,7 +15,7 @@ import { attachedFile, disarm, isArming, monitorsDir } from '../services/monitor
 import { handoffsFile, readHandoffs, recordHandoff } from '../services/monitors/handoff.ts'
 import { handoffPart } from '../core/prompts/monitor.ts'
 import { typedPart } from '../settings/prompts.ts'
-import { readTurns } from './transcript.ts'
+import { readTurns } from '../agents/turns.ts'
 import { autoWatcher } from '../services/monitors/autowatch.ts'
 import { followedShas, savedBase } from '../services/monitors/follows.ts'
 import { isHiddenRole } from '../agents/roles.ts'

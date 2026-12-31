@@ -10,7 +10,7 @@ import { load as settings } from '../settings/settings.ts'
 import { type Context, actionBody as body } from '../server/context.ts'
 import { conflict, limitOf, none, notFound, objectBody, ok, oneOf, route } from '../server/http.ts'
 import type { PastLinkReader } from './session-links.ts'
-import { transcriptPage } from './transcript.ts'
+import { transcriptPage } from '../agents/turns.ts'
 import { RouteScope } from '../server/auth.ts'
 import { type Part, resource } from '../server/module.ts'
 

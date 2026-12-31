@@ -52,6 +52,10 @@ backend/services/logs/search.ts 4
 backend/services/logs/stream.test.ts 4
 backend/services/logs/stream.ts 1
 backend/services/logs/wake.test.ts 1
+backend/services/logs/watch/logs-docker.ts 9
+backend/services/logs/watch/logs-k8s.ts 7
+backend/services/logs/watch/logs-pods.ts 2
+backend/services/logs/watch/logs.test.ts 2
 backend/services/logs/watchers.test.ts 17
 backend/services/logs/watchers.ts 2
 backend/services/logs/world.ts 2
@@ -92,10 +96,6 @@ backend/services/tickets/service.test.ts 5
 backend/services/tickets/service.ts 2
 backend/services/viewed.ts 1
 backend/services/watchers/forge.ts 1
-backend/services/watchers/logs-docker.ts 9
-backend/services/watchers/logs-k8s.ts 7
-backend/services/watchers/logs-pods.ts 2
-backend/services/watchers/logs.test.ts 2
 backend/services/watchers/pipeline.test.ts 1
 backend/services/watchers/pipeline.ts 2
 backend/services/watchers/pr-after.test.ts 2

@@ -1,12 +1,12 @@
 import { closeSync, openSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Agent } from '../agents/classify.ts'
-import { describeTool } from '../agents/classify.ts'
-import type { HookedId } from '../agents/coders/coder.ts'
-import { entriesOf, findTranscript } from '../agents/tail.ts'
+import type { Agent } from './classify.ts'
+import { describeTool } from './classify.ts'
+import type { HookedId } from './coders/coder.ts'
+import { entriesOf, findTranscript } from './tail.ts'
 import { errorMessage, logger, warnOnce } from '../core/log.ts'
 import { CLAUDE_DIR } from '../core/paths.ts'
-import { isObj } from '../server/http.ts'
+import { isRecord } from '../core/json.ts'
 
 const log = logger('dominusd')
 
@@ -28,9 +28,9 @@ function turnsOf(line: string, path: string, cwd = '', coder?: HookedId): Turn[]
 }
 
 function turnsIn(e: unknown, cwd: string): Turn[] {
-  if (!isObj(e) || (e.type !== 'user' && e.type !== 'assistant') || e.isSidechain === true || e.isMeta === true) return []
+  if (!isRecord(e) || (e.type !== 'user' && e.type !== 'assistant') || e.isSidechain === true || e.isMeta === true) return []
   const msg = e.message
-  if (!isObj(msg)) return []
+  if (!isRecord(msg)) return []
   const at = atOf(e.timestamp)
   const role = e.type
   const content = msg.content
@@ -38,10 +38,10 @@ function turnsIn(e: unknown, cwd: string): Turn[] {
   if (!Array.isArray(content)) return []
   const out: Turn[] = []
   for (const b of content) {
-    if (!isObj(b)) continue
+    if (!isRecord(b)) continue
     if (b.type === 'text' && typeof b.text === 'string' && b.text.trim() && !b.text.startsWith('<')) out.push({ role, at, text: b.text.trim() })
     if (b.type === 'tool_use' && typeof b.name === 'string') {
-      const input = isObj(b.input) ? b.input : {}
+      const input = isRecord(b.input) ? b.input : {}
       out.push({ role: TurnRole.Tool, at, text: describeTool({ name: b.name, input }, cwd) || b.name })
     }
   }

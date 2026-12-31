@@ -22,7 +22,7 @@ import { type AgentServices, CloseHow, agentServices, closeQuestion, termAgent }
 import { go } from '../services/navigate.ts'
 import { type Context, actionBody as body } from '../server/context.ts'
 import { bool, conflict, imagesOf, invalid, limitOf, none, notFound, num, objectBody, ok, oneOf, route, str, strings } from '../server/http.ts'
-import { transcriptPage } from './transcript.ts'
+import { transcriptPage } from '../agents/turns.ts'
 import { RouteScope } from '../server/auth.ts'
 import type { Part } from '../server/module.ts'
 import { writeNote } from '../services/workspace/public.ts'

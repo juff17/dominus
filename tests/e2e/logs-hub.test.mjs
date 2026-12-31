@@ -9,7 +9,7 @@ import { forgetContexts } from '../../backend/services/logs/kube.ts'
 import { parsePlace } from '../../backend/core/log-place.ts'
 import { SlowRegex } from '../../backend/services/logs/search.ts'
 import { TIMING } from '../../backend/services/logs/world.ts'
-import { startStream } from '../../backend/services/watchers/logs-stream.ts'
+import { startStream } from '../../backend/services/logs/watch/logs-stream.ts'
 import { MIN, composeStack, fakeLogs, petstore } from '../fixtures/logs/box.mjs'
 import { PROD, STAGE, STORE, STORE_API, STORE_WORKER } from '../fixtures/names.ts'
 

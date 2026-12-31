@@ -1,11 +1,11 @@
-import { maybeStr, num, str } from '../../core/json.ts'
-import { type Parsed, type Spec, LogsSource, OptKind, Usage, fail, parse } from '../../agents/watching/args.ts'
-import { cli } from '../../agents/watching/cli.ts'
+import { maybeStr, num, str } from '../../../core/json.ts'
+import { type Parsed, type Spec, LogsSource, OptKind, Usage, fail, parse } from '../../../agents/watching/args.ts'
+import { cli } from '../../../agents/watching/cli.ts'
 import { runDocker } from './logs-docker.ts'
 import { type Limits, type Out, COMMAND, Filter, LOG, lineOut, readLimits } from './logs-filter.ts'
 import { runK8s } from './logs-k8s.ts'
 import type { K8sArgs } from './logs-pods.ts'
-import { type Write, Exit, settings, sleepS, stoppedByUser } from '../../agents/watching/shared.ts'
+import { type Write, Exit, settings, sleepS, stoppedByUser } from '../../../agents/watching/shared.ts'
 
 const common = (dedup: number): Spec['options'] => [
   { flags: ['--match'], dest: 'match', kind: OptKind.Append, dflt: [] },
