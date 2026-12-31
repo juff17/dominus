@@ -7,8 +7,8 @@ import { useEnvironment } from '../services/tickets/environment.ts'
 import { type EnvironmentInput, EnvironmentProblem, type VariableInput, environmentsFile, listEnvironments, removeEnvironment, saveEnvironment } from '../settings/environments.ts'
 import { agentClients } from '../agents/clients.ts'
 import type { Context } from './context.ts'
-import { Problem, type Route, bool, conflict, invalid, isObj, none, notFound, objectBody, ok, route, str } from './http.ts'
-import { RouteScope } from './auth.ts'
+import { Problem, type Route, bool, conflict, invalid, isObj, none, notFound, objectBody, ok, route, str } from '../server/http.ts'
+import { RouteScope } from '../server/auth.ts'
 
 const SWEEP_MS = 60_000
 

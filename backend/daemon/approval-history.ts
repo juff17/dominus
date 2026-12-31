@@ -4,8 +4,8 @@ import { sharedEngine } from '../services/proposals/kinds.ts'
 import type { Stored } from '../services/proposals/types.ts'
 import { summary } from '../services/snapshot.ts'
 import type { Context } from './context.ts'
-import { type Route, flag, limitOf, ok, route } from './http.ts'
-import { RouteScope } from './auth.ts'
+import { type Route, flag, limitOf, ok, route } from '../server/http.ts'
+import { RouteScope } from '../server/auth.ts'
 
 const DEFAULT_LIMIT = 500
 const MOST = 5000

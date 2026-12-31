@@ -1,8 +1,6 @@
 import type { Agent } from '../agents/classify.ts'
 import type { Proposal } from '../agents/proposals.ts'
-import type { Note } from '../services/notes.ts'
-import { agentOf, sessionOf } from '../services/owner.ts'
-import type { Snapshot } from '../services/snapshot.ts'
+import { agentOf, sessionOf } from '../agents/owner.ts'
 import { Problem } from './http.ts'
 
 export const CALLER_HEADER = 'dominus-caller'
@@ -23,14 +21,4 @@ export function callerOf(header: string | string[] | undefined, agents: readonly
 }
 
 export const ownsProposal = (caller: Pick<Agent, 'id'>, p: Pick<Proposal, 'claude_session' | 'pane' | 'tmux'>, agents: readonly Agent[]): boolean => sessionOf(p, agents)?.id === caller.id
-export const ownsNote = (caller: Pick<Agent, 'id'>, n: Pick<Note, 'session' | 'pane' | 'tmux'>, agents: readonly Agent[]): boolean => agentOf(agents, n.session, n.pane, n.tmux)?.id === caller.id
-
-export function callerSnapshot(s: Snapshot, caller: Pick<Agent, 'id'>, agents: readonly Agent[]): Snapshot {
-  return {
-    ...s,
-    proposals: s.proposals.filter(p => p.agentId === caller.id),
-    handed: s.handed.filter(p => p.agentId === caller.id),
-    notes: s.notes.filter(n => ownsNote(caller, n, agents)),
-    untrusted: [],
-  }
-}
+export const ownsNote = (caller: Pick<Agent, 'id'>, n: { session: string; pane: string; tmux?: string }, agents: readonly Agent[]): boolean => agentOf(agents, n.session, n.pane, n.tmux)?.id === caller.id

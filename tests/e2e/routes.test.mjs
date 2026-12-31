@@ -6,13 +6,19 @@ import { CONF } from '../harness.mjs'
 import { APIS } from '../../backend/services/apis.ts'
 import { operations } from './openapi.mjs'
 
+const routeFiles = () =>
+  ['daemon', 'services'].flatMap(top =>
+    readdirSync(join(CONF, top), { recursive: true, encoding: 'utf8' })
+      .filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))
+      .map(f => readFileSync(join(CONF, top, f), 'utf8')),
+  )
+
 test('the spec names every route dominusd serves, and no other', () => {
-  const dir = join(CONF, 'daemon')
   const served = new Set()
-  for (const f of readdirSync(dir).filter(x => x.endsWith('.ts') && !x.endsWith('.test.ts')))
-    for (const m of readFileSync(join(dir, f), 'utf8').matchAll(/route\('(GET|POST|PUT|PATCH|DELETE)', '([^']+)'/g)) served.add(`${m[1]} ${m[2]}`)
-  for (const f of readdirSync(dir).filter(x => x.endsWith('.ts') && !x.endsWith('.test.ts')))
-    for (const m of readFileSync(join(dir, f), 'utf8').matchAll(/serve\('((?:GET|POST|PUT|PATCH|DELETE) [^']+)'/g)) served.add(m[1])
+  for (const text of routeFiles()) {
+    for (const m of text.matchAll(/route\('(GET|POST|PUT|PATCH|DELETE)', '([^']+)'/g)) served.add(`${m[1]} ${m[2]}`)
+    for (const m of text.matchAll(/serve\('((?:GET|POST|PUT|PATCH|DELETE) [^']+)'/g)) served.add(m[1])
+  }
   served.add('GET /v1/events')
   const specd = new Set(operations.map(o => `${o.method} ${o.path}`))
   assert.deepEqual([...served].filter(r => !specd.has(r)), [], 'served but not in docs/api/openapi.yaml')
@@ -21,8 +27,8 @@ test('the spec names every route dominusd serves, and no other', () => {
 
 test('tokens: every operation names the scope its route declares', () => {
   const declared = new Map()
-  for (const f of readdirSync(join(CONF, 'daemon')).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))) {
-    for (const m of readFileSync(join(CONF, 'daemon', f), 'utf8').matchAll(/route\('(\w+)', '([^']+)', (?:'(\w+)'|RouteScope\.(\w+))/g)) declared.set(`${m[1]} ${m[2]}`, m[3] ?? m[4].toLowerCase())
+  for (const text of routeFiles()) {
+    for (const m of text.matchAll(/route\('(\w+)', '([^']+)', (?:'(\w+)'|RouteScope\.(\w+))/g)) declared.set(`${m[1]} ${m[2]}`, m[3] ?? m[4].toLowerCase())
   }
   for (const [name, e] of APIS.flatMap(Object.entries)) declared.set(name, e.scope)
   declared.set('GET /v1/events', 'read')

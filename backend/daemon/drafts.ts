@@ -23,10 +23,10 @@ import { servicesOf } from './agents.ts'
 import { agentClients } from '../agents/clients.ts'
 import type { Context } from './context.ts'
 import { Why } from '../clients/jira/tracker.ts'
-import { Problem, type Route, conflict, flag, invalid, none, notFound, objectBody, ok, route, str, strings } from './http.ts'
+import { Problem, type Route, conflict, flag, invalid, none, notFound, objectBody, ok, route, str, strings } from '../server/http.ts'
 import type { Tickets } from './tickets.ts'
 import { Tone } from '../core/result.ts'
-import { RouteScope } from './auth.ts'
+import { RouteScope } from '../server/auth.ts'
 import { picture, typeOf } from '../core/pictures.ts'
 
 const CLOSE_TICK_MS = 2000

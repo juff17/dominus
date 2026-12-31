@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { BOUND_ROUTES, BOUND_SCOPES, UNWATCHED_ROUTE } from '../../backend/daemon/auth.ts'
+import { BOUND_ROUTES, BOUND_SCOPES, UNWATCHED_ROUTE } from '../../backend/server/auth.ts'
 import { SPEC_FILE, operations } from '../e2e/openapi.mjs'
 import { world } from '../e2e/world.mjs'
 import { withLogs } from '../fixtures/logs/box.mjs'

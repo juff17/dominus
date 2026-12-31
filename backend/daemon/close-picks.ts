@@ -10,9 +10,9 @@ import { monitorsDir } from '../services/monitors/attach.ts'
 import { repoKey } from '../clients/forge/checkout.ts'
 import type { HostResult } from '../clients/forge/prs.ts'
 import { load as settings } from '../settings/settings.ts'
-import { RouteScope } from './auth.ts'
+import { RouteScope } from '../server/auth.ts'
 import type { Context } from './context.ts'
-import { type Route, bool, conflict, invalid, none, notFound, objectBody, route } from './http.ts'
+import { type Route, bool, conflict, invalid, none, notFound, objectBody, route } from '../server/http.ts'
 
 export const openClosePicks = (ctx: Context): ClosePicks => closePicks({ file: join(monitorsDir(), 'close-picks.json'), log: ctx.log, now: Date.now })
 

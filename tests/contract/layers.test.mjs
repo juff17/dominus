@@ -5,9 +5,9 @@ import { test } from 'node:test'
 
 import { CONF, REPO, failure } from '../harness.mjs'
 
-const LAYER = { core: 1, settings: 2, clients: 3, agents: 4, services: 5, bin: 6, daemon: 6, mcp: 6, release: 6 }
+const LAYER = { core: 1, settings: 2, clients: 3, agents: 4, server: 5, services: 6, bin: 7, daemon: 7, mcp: 7, release: 7 }
 
-const ORDER = 'core < settings < clients < agents < services < bin, daemon, mcp, release'
+const ORDER = 'core < settings < clients < agents < server < services < bin, daemon, mcp, release'
 const FIX = `Imports may only point down the layers: ${ORDER}. Move the shared code down to the lowest layer that uses it, or pass it in from above.`
 
 const modules = readdirSync(CONF, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))
@@ -87,5 +87,5 @@ test('nothing a hook or a command runs loads Zod, because each one starts Node a
   for (const f of readdirSync(join(REPO, 'plugins/dominus'), { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts')))
     for (const m of readFileSync(join(REPO, 'plugins/dominus', f), 'utf8').matchAll(/from '(?:\.\.\/)+backend\/([^']+)'/g)) walk(m[1], f)
   const bad = [...seen].filter(([f]) => /['"]zod(?:\/[^'"]*)?['"]/.test(readFileSync(join(CONF, f), 'utf8'))).map(([f, from]) => `${f}, imported by ${from}`)
-  assert.deepEqual(bad, [], failure('Keep endpoint schemas (services/endpoint.ts and each api.ts) out of backend/bin and the hooks. Move what they need to a file without Zod.', bad))
+  assert.deepEqual(bad, [], failure('Keep endpoint schemas (server/endpoint.ts and each api.ts) out of backend/bin and the hooks. Move what they need to a file without Zod.', bad))
 })

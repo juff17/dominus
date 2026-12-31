@@ -9,7 +9,7 @@ import { rec } from '../core/json.ts'
 import { logger } from '../core/log.ts'
 import { changeRoutes } from './changes.ts'
 import type { Context } from './context.ts'
-import { Problem, type Request } from './http.ts'
+import { Problem, type Request } from '../server/http.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'changes-routes-'))
 after(() => rmSync(root, { recursive: true, force: true }))

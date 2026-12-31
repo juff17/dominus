@@ -6,9 +6,9 @@ import { gitAsync } from '../services/diff.ts'
 import { markAllViewed, sigOf, viewedOf } from '../services/viewed.ts'
 import type { Context } from './context.ts'
 import { worktreeReview } from './flags.ts'
-import { Problem, type Route, bool, flag, invalid, notFound, objectBody, ok, pathsOf, route, str } from './http.ts'
+import { Problem, type Route, bool, flag, invalid, notFound, objectBody, ok, pathsOf, route, str } from '../server/http.ts'
 import { Level } from '../core/log.ts'
-import { RouteScope } from './auth.ts'
+import { RouteScope } from '../server/auth.ts'
 
 function baseOf(q: URLSearchParams): Base | undefined {
   const b = q.get('base')

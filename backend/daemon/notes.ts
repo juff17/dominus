@@ -1,9 +1,9 @@
 import { t } from '../core/text.ts'
 import { DETAIL_MOST, MESSAGE_MOST, TITLE_MOST, URL_MOST, dropNote, isWebUrl, readNotes, writeNote } from '../services/notes.ts'
-import { ownsNote } from './caller.ts'
+import { ownsNote } from '../server/caller.ts'
 import type { Context } from './context.ts'
-import { type Route, Problem, invalid, none, notFound, objectBody, ok, route, str } from './http.ts'
-import { RouteScope } from './auth.ts'
+import { type Route, Problem, invalid, none, notFound, objectBody, ok, route, str } from '../server/http.ts'
+import { RouteScope } from '../server/auth.ts'
 
 const FIELDS = new Set(['title', 'message', 'detail', 'url'])
 

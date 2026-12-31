@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { after, beforeEach, test } from 'node:test'
 import type { HostResult } from '../clients/forge/prs.ts'
 import type { Board } from '../clients/jira/tracker.ts'
-import type { Problem, Request } from './http.ts'
+import type { Problem, Request } from '../server/http.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'automations-api-'))
 after(() => rmSync(root, { recursive: true, force: true }))

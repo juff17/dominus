@@ -23,9 +23,9 @@ import { recents, remember, repoRoot, storePaths } from '../settings/prefs.ts'
 import { type AgentServices, CloseHow, agentServices, closeQuestion, termAgent } from '../services/agents.ts'
 import { go } from '../services/navigate.ts'
 import { type Context, actionBody as body } from './context.ts'
-import { type Route, bool, conflict, imagesOf, invalid, limitOf, none, notFound, num, objectBody, ok, oneOf, route, str, strings } from './http.ts'
+import { type Route, bool, conflict, imagesOf, invalid, limitOf, none, notFound, num, objectBody, ok, oneOf, route, str, strings } from '../server/http.ts'
 import { transcriptPage } from './transcript.ts'
-import { RouteScope } from './auth.ts'
+import { RouteScope } from '../server/auth.ts'
 
 export function servicesOf(ctx: Context): AgentServices {
   const { run, tabs, host, start, claude } = agentClients(ctx.log)

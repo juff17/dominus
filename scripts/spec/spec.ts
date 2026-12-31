@@ -1,5 +1,5 @@
 import { parseDocument, visit } from 'yaml'
-import { type Api, type Endpoint, jsonSchema } from '../../backend/services/endpoint.ts'
+import { type Api, type Endpoint, jsonSchema } from '../../backend/server/endpoint.ts'
 
 type Json = Record<string, unknown>
 const FLOW_WIDTH = 140

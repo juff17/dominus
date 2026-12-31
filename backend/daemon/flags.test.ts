@@ -16,11 +16,11 @@ const { logger } = await import('../core/log.ts')
 const { changeRoutes } = await import('./changes.ts')
 const { flagRoutes, uncheckedOf } = await import('./flags.ts')
 const { gitAsync } = await import('../services/diff.ts')
-const { Problem } = await import('./http.ts')
+const { Problem } = await import('../server/http.ts')
 
 type Agent = import('../agents/classify.ts').Agent
 type Context = import('./context.ts').Context
-type Request = import('./http.ts').Request
+type Request = import('../server/http.ts').Request
 
 const setFlags = (on: boolean) => writeFileSync(SETTINGS, JSON.stringify({ 'approvals.flags': on }))
 

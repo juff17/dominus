@@ -14,7 +14,7 @@ export async function open() {
   const { handle } = await import('../../../backend/mcp/server.ts')
   const { TOOLS } = await import('../../../backend/mcp/tools.ts')
   const { httpMcp } = await import('../../../backend/mcp/http.ts')
-  const { BOUND_ROUTES } = await import('../../../backend/daemon/auth.ts')
+  const { BOUND_ROUTES } = await import('../../../backend/server/auth.ts')
   const notes = Object.fromEntries(TOOLS.map(t => [t.name, 0]))
   let shown = ''
   let strayed = ''

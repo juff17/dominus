@@ -3,7 +3,7 @@ import { type Place, PlaceError, envOf, parsePlace, placeText } from '../service
 import { readWhen } from '../services/logs/say.ts'
 import { type Found, type SearchAsk, groupLines } from '../services/logs/search.ts'
 import { LogProblem } from '../services/logs/world.ts'
-import { Problem, invalid } from './http.ts'
+import { Problem, invalid } from '../server/http.ts'
 
 export const LIMIT_MOST = 5000
 export const QUERY_MOST = 500

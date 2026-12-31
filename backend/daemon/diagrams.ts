@@ -12,8 +12,8 @@ import { type DiagramStore, diagramStore } from '../services/diagram-store.ts'
 import { type Diagram, type DiagramSource, type PaneState, askClose, closing, idOf, isEndedFile, jobFile, paneFile, paneState, panesDir, pictureId, sourceOf, takesCloses, withoutClosing, withoutDiagram } from '../services/diagrams.ts'
 import { load as settings } from '../settings/settings.ts'
 import type { Context } from './context.ts'
-import { type Route, none, notFound, ok, route } from './http.ts'
-import { RouteScope } from './auth.ts'
+import { type Route, none, notFound, ok, route } from '../server/http.ts'
+import { RouteScope } from '../server/auth.ts'
 
 export const CLOSED_FOR_MS = 10 * 60_000
 

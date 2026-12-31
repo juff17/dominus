@@ -26,11 +26,11 @@ import type { Result } from '../core/result.ts'
 import { startStream } from '../services/watchers/logs-stream.ts'
 import { defaultFolder, load as settings } from '../settings/settings.ts'
 import { type ActionResult, type Context, actionBody } from './context.ts'
-import { type Request, type Route, Problem, atMost, conflict, flag, invalid, isObj, limitOf, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
+import { type Request, type Route, Problem, atMost, conflict, flag, invalid, isObj, limitOf, none, notFound, objectBody, ok, oneOf, route, str, strings } from '../server/http.ts'
 import { LIMIT_MOST, aroundAsk, envOf, levelsOf, nearest, placeOf, podPlace, queryOf, reading, searchAll, whenOf } from './logs-ask.ts'
 import { transcriptPage } from './transcript.ts'
 import { SourceId } from '../services/logs/place.ts'
-import { RouteScope } from './auth.ts'
+import { RouteScope } from '../server/auth.ts'
 import { LogsRole } from '../agents/shared-settings.ts'
 
 const STEP_MS = 2000

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { isRecord } from '../core/json.ts'
 import { logger } from '../core/log.ts'
-import { Problem, type Reply } from './http.ts'
+import { Problem, type Reply } from '../server/http.ts'
 
 const log = logger('dominusd')
 

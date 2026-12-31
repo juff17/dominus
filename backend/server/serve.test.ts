@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { z } from 'zod'
-import { type Api, filled, flag, image } from '../services/endpoint.ts'
+import { type Api, filled, flag, image } from './endpoint.ts'
 import { Problem, type Request } from './http.ts'
 import { serving } from './serve.ts'
 

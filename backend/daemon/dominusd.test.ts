@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { logger } from '../core/log.ts'
-import type { Scope, Tokens } from './auth.ts'
+import type { Scope, Tokens } from '../server/auth.ts'
 import { type Context, createContext } from './context.ts'
 import { handler, inflight } from './dominusd.ts'
-import { Problem, ok, route } from './http.ts'
+import { Problem, ok, route } from '../server/http.ts'
 
 const { listening, socketsBlocked }: { listening(server: Server, path: string): Promise<void>; socketsBlocked(): Promise<string | false> } = await import(new URL('../../tests/harness.mjs', import.meta.url).href)
 

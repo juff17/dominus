@@ -10,8 +10,8 @@ import { fileVersion } from '../core/versions.ts'
 import { type InstalledSkill, installedSkills } from '../core/skills.ts'
 import { RowType, skillChoices } from '../settings/rows.ts'
 import type { Context } from './context.ts'
-import { type Route, invalid, notFound, objectBody, ok, route, str } from './http.ts'
-import { RouteScope } from './auth.ts'
+import { type Route, invalid, notFound, objectBody, ok, route, str } from '../server/http.ts'
+import { RouteScope } from '../server/auth.ts'
 
 function rowView(r: object, values: Record<string, unknown>, skills: () => InstalledSkill[]) {
   const out: Record<string, unknown> = {}

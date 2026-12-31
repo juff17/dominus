@@ -8,10 +8,10 @@ import { pastLinks } from '../services/past-links.ts'
 import { type ReopenWorld, WHERE, Where, reopen, reopenRefusal } from '../services/history.ts'
 import { load as settings } from '../settings/settings.ts'
 import { type Context, actionBody as body } from './context.ts'
-import { type Route, conflict, limitOf, none, notFound, objectBody, ok, oneOf, route } from './http.ts'
+import { type Route, conflict, limitOf, none, notFound, objectBody, ok, oneOf, route } from '../server/http.ts'
 import type { PastLinkReader } from './session-links.ts'
 import { transcriptPage } from './transcript.ts'
-import { RouteScope } from './auth.ts'
+import { RouteScope } from '../server/auth.ts'
 
 const MOST = 5000
 const MOST_IDS = 50

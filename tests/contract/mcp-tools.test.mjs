@@ -8,7 +8,7 @@ import { CONF, REPO, failure } from '../harness.mjs'
 
 const { TOOLS } = await import(join(CONF, 'mcp', 'tools.ts'))
 const { contract, port } = await import(join(CONF, 'core', 'contract.ts'))
-const { BOUND_ROUTES } = await import(join(CONF, 'daemon', 'auth.ts'))
+const { BOUND_ROUTES } = await import(join(CONF, 'server', 'auth.ts'))
 
 const METHODS = ['get', 'post', 'put', 'patch', 'delete']
 const opsOf = file =>

@@ -4,9 +4,9 @@ import { engineProcess } from '../services/dictation/engine-process.ts'
 import { speechModel } from '../services/dictation/model.ts'
 import { type Heard, dictation } from '../services/dictation/session.ts'
 import { load } from '../settings/settings.ts'
-import { RouteScope } from './auth.ts'
+import { RouteScope } from '../server/auth.ts'
 import type { Context } from './context.ts'
-import { type Route, Problem, conflict, invalid, none, notFound, ok, route } from './http.ts'
+import { type Route, Problem, conflict, invalid, none, notFound, ok, route } from '../server/http.ts'
 
 const SWEEP_MS = 2000
 

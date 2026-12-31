@@ -6,7 +6,7 @@ import type { HookedId } from '../agents/coders/coder.ts'
 import { entriesOf, findTranscript } from '../agents/tail.ts'
 import { errorMessage, logger, warnOnce } from '../core/log.ts'
 import { CLAUDE_DIR } from '../core/paths.ts'
-import { isObj } from './http.ts'
+import { isObj } from '../server/http.ts'
 
 const log = logger('dominusd')
 

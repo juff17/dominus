@@ -7,8 +7,8 @@ import { LoginState, type LoginTarget, type LoginView, type Logins, logins } fro
 import { Cli } from '../settings/scopes.ts'
 import { load as settings, settingsFile } from '../settings/settings.ts'
 import type { Context } from './context.ts'
-import { type Route, invalid, ok, route } from './http.ts'
-import { RouteScope } from './auth.ts'
+import { type Route, invalid, ok, route } from '../server/http.ts'
+import { RouteScope } from '../server/auth.ts'
 
 const log = logger('logins')
 

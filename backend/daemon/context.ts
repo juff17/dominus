@@ -13,7 +13,7 @@ import { NO_LINKS, type SessionLinks } from '../services/session-links.ts'
 import { isOpeningPr } from '../services/monitors/opening.ts'
 import { type PrsOf, type Snapshot, type TicketsOf, buildSnapshot } from '../services/snapshot.ts'
 import type { Job } from '../core/jobs.ts'
-import { type Reply, type Request, type Stream, flag, ok } from './http.ts'
+import { type Reply, type Request, type Stream, flag, ok } from '../server/http.ts'
 
 export type ActionResult = { isOk: boolean; message: string; tone?: Tone; name?: string; jobId?: string; isHeld?: boolean }
 

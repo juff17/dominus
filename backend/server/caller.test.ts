@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Agent } from '../agents/classify.ts'
-import type { Snapshot } from '../services/snapshot.ts'
-import { callerOf, callerSnapshot, ownsNote, ownsProposal } from './caller.ts'
+import { type Snapshot, callerSnapshot } from '../services/snapshot.ts'
+import { callerOf, ownsNote, ownsProposal } from './caller.ts'
 import { Problem } from './http.ts'
 
 const agent = (id: string, pid: number, extra: Partial<Agent> = {}): Agent => ({ id, pid, pane: null, stopped: false, ...extra }) as Agent

@@ -3,9 +3,9 @@ import { num, rec, records, str } from '../core/json.ts'
 import { errCode, errorMessage, logger, warnOnce } from '../core/log.ts'
 import { procStart, readStat, statFields } from '../core/procfs.ts'
 import { readStateFile, writeStateFile } from '../core/state-file.ts'
-import { RouteScope } from './auth.ts'
-import { CALLER_HEADER, callerPidOf, unknownCaller } from './caller.ts'
-import { Problem, type Route, ok, route } from './http.ts'
+import { RouteScope } from '../server/auth.ts'
+import { CALLER_HEADER, callerPidOf, unknownCaller } from '../server/caller.ts'
+import { Problem, type Route, ok, route } from '../server/http.ts'
 
 const log = logger('mcp')
 const DEAD = new Set(['Z', 'X'])

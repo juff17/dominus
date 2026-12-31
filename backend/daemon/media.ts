@@ -3,8 +3,8 @@ import { Kind, imagesDir, saveImage, sweepImages } from '../core/images.ts'
 import { t } from '../core/text.ts'
 import { IMAGES_DIR, IMAGES_KEPT_MS, imagesOf, load as loadTodos } from '../services/todos/store.ts'
 import type { Context } from './context.ts'
-import { type Route, Problem, ok, oneOf, route } from './http.ts'
-import { RouteScope } from './auth.ts'
+import { type Route, Problem, ok, oneOf, route } from '../server/http.ts'
+import { RouteScope } from '../server/auth.ts'
 
 const AGENT_IMAGES_KEPT_MS = 30 * 24 * 60 * 60 * 1000
 

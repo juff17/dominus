@@ -8,7 +8,7 @@ import { logger } from '../core/log.ts'
 import { diagramStore } from '../services/diagram-store.ts'
 import type { Context } from './context.ts'
 import { CLOSED_FOR_MS, diagramRoutes, openDiagrams } from './diagrams.ts'
-import { Problem, type Request } from './http.ts'
+import { Problem, type Request } from '../server/http.ts'
 
 let root: string
 let panes: string

@@ -3,11 +3,11 @@ import { KINDS, LIMITS as REPORT_LIMITS, type Report, ReportError, ReportKind, R
 import { RuleError, readRules, sayRule } from '../services/logs/wake.ts'
 import { LIMITS, LimitReached, type Patch, type Watcher, type WatcherView } from '../services/logs/watchers.ts'
 import type { Context } from './context.ts'
-import { type Request, type Route, Problem, atMost, conflict, invalid, notFound, num, objectBody, ok, oneOf, route, str, strings } from './http.ts'
+import { type Request, type Route, Problem, atMost, conflict, invalid, notFound, num, objectBody, ok, oneOf, route, str, strings } from '../server/http.ts'
 import { type Logs, notYours } from './logs.ts'
 import { placeOf } from './logs-ask.ts'
 import { Tone } from '../core/result.ts'
-import { RouteScope } from './auth.ts'
+import { RouteScope } from '../server/auth.ts'
 
 const ME = 'me'
 const MOST_REPORTS = 200

@@ -1,7 +1,7 @@
 import { basename } from 'node:path'
 
-import type { Agent } from '../agents/classify.ts'
-import type { Proposal } from '../agents/proposals.ts'
+import type { Agent } from './classify.ts'
+import type { Proposal } from './proposals.ts'
 import { TABS_SOCKET } from '../core/paths.ts'
 
 const onTabs = (tmux: unknown): boolean => typeof tmux !== 'string' || !tmux || basename(tmux.split(',')[0] ?? '') === TABS_SOCKET

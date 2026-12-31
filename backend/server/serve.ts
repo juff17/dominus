@@ -1,5 +1,5 @@
 import type * as z from 'zod'
-import type { Answer, Api, Body, Endpoint, Query } from '../services/endpoint.ts'
+import type { Answer, Api, Body, Endpoint, Query } from './endpoint.ts'
 import { Problem, type Reply, type Request, type Route, objectBody, ok, route } from './http.ts'
 
 const MOST_ERRORS = 10

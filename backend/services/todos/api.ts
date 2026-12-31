@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { MODEL_IDS } from '../../settings/models.ts'
-import { ACCEPTED, type Api, RESULT, filled, flag, image } from '../endpoint.ts'
+import { ACCEPTED, type Api, RESULT, filled, flag, image } from '../../server/endpoint.ts'
 import { CATEGORIES, HandoffWhere, ItemBy, TYPES, category, taskType } from './words.ts'
 
 const namesOf = <T extends string>(all: readonly { name: T }[]): T[] => all.map(x => x.name)

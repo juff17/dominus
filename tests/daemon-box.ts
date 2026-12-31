@@ -3,9 +3,9 @@ import { mock } from 'node:test'
 import type { Agent } from '../backend/agents/classify.ts'
 import type { Job as BgJob } from '../backend/agents/stopped.ts'
 import type { Job } from '../backend/core/jobs.ts'
-import type { Tokens } from '../backend/daemon/auth.ts'
+import type { Tokens } from '../backend/server/auth.ts'
 import type { Context } from '../backend/daemon/context.ts'
-import type { Problem, Route } from '../backend/daemon/http.ts'
+import type { Problem, Route } from '../backend/server/http.ts'
 
 type Call = { args: string[]; cwd: string }
 type World = {
@@ -52,7 +52,7 @@ export async function daemonBox({ settings = {}, rules = {}, prepare = () => {} 
   const { createAgentd } = await import('../backend/agents/tick.ts')
   const { createContext } = await import('../backend/daemon/context.ts')
   const { routes } = await import('../backend/daemon/dominusd.ts')
-  const { paramsAt, routeAt, Problem: Refusal } = await import('../backend/daemon/http.ts')
+  const { paramsAt, routeAt, Problem: Refusal } = await import('../backend/server/http.ts')
   const ctx = createContext(logger('dominusd'))
   const { openCarryOn } = await import('../backend/daemon/carry-on.ts')
   const { openUsage } = await import('../backend/daemon/usage.ts')

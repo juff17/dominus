@@ -9,10 +9,11 @@ import { t } from '../core/text.ts'
 import type { AgentPr } from '../clients/forge/agent-prs.ts'
 import { type FamilySources, type PrFamily, prFamilies } from './monitors/families.ts'
 import { type Note, readNotes } from './notes.ts'
-import { agentOf, sessionOf } from './owner.ts'
+import { agentOf, sessionOf } from '../agents/owner.ts'
 import { type KeptMonitor, NO_LINKS, type SessionLinks, pastMonitors } from './session-links.ts'
 import { canAlways } from './proposals.ts'
 import { ticketIn } from './proposals/headline.ts'
+import { ownsNote } from '../server/caller.ts'
 
 const BEHIND_MS = 10_000
 
@@ -166,5 +167,15 @@ export function buildSnapshot(
     untrusted: heldStarts.list(),
     stale: staleness(steppedAt),
     revs: revs(),
+  }
+}
+
+export function callerSnapshot(s: Snapshot, caller: Pick<Agent, 'id'>, agents: readonly Agent[]): Snapshot {
+  return {
+    ...s,
+    proposals: s.proposals.filter(p => p.agentId === caller.id),
+    handed: s.handed.filter(p => p.agentId === caller.id),
+    notes: s.notes.filter(n => ownsNote(caller, n, agents)),
+    untrusted: [],
   }
 }

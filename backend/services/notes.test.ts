@@ -15,7 +15,7 @@ process.env.AGENT_HUB_SETTINGS = SETTINGS
 process.env.AGENT_HUB_TABS_SOCKET = 'notes-test-tabs'
 const { TABS_SOCKET } = await import('../core/paths.ts')
 const { DETAIL_MOST, MESSAGE_MOST, dropNote, editNote, oneLine, readNotes, writeNote } = await import('./notes.ts')
-const { agentOf } = await import('./owner.ts')
+const { agentOf } = await import('../agents/owner.ts')
 
 const NOTES = join(TMP, 'notes')
 const HOUR = 3_600_000
