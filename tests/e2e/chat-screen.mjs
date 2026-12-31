@@ -107,7 +107,7 @@ export function chatScreen(file) {
       isOnNext = true
       return
     }
-    if (!typed) return
+    if (!typed || state.isDeaf) return
     if (typed === '/model') {
       isMenu = true
       tell({ type: 'system', subtype: 'local_command', content: '<command-name>/model</command-name><command-args></command-args>' })

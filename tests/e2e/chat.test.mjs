@@ -74,6 +74,13 @@ test('a command that opens a menu says so, and text left in the terminal is not 
   assert.deepEqual((await items('s-done')).filter(i => i.kind === 'you'), [])
 })
 
+test('a message that is typed but not taken says where it is, so nobody sends it twice', async () => {
+  chatIn(w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Done.')], isDeaf: true })
+  const r = (await call('POST', '/v1/agents/s-done/chat', { text: 'hello' })).body
+  assert.deepEqual([r.isOk, r.isTyped], [false, true])
+  assert.match(r.message, /typed in the agent’s terminal but not sent/)
+})
+
 test('a permission prompt shows the whole command and its own choices, and takes only one of those', async () => {
   await asks(perm())
   const ask = await askOf('s-perm')
