@@ -10,7 +10,6 @@ import { t } from '../core/text.ts'
 import { CLAUDE_DIR, expandHome } from '../core/paths.ts'
 import { installedSkills } from '../core/skills.ts'
 import { closable } from '../services/agents.ts'
-import { writeNote } from '../services/workspace/notes.ts'
 import { nudge } from '../agents/nudge.ts'
 import { BgWhatKind } from '../agents/start.ts'
 import { closeFiledWriters } from '../services/tickets/filed-cleanup.ts'
@@ -28,6 +27,7 @@ import { type Result, Tone } from '../core/result.ts'
 import { RouteScope } from '../server/auth.ts'
 import { picture, typeOf } from '../core/pictures.ts'
 import { type Module, type Part, resource } from '../server/module.ts'
+import { writeNote } from '../services/workspace/public.ts'
 
 const CLOSE_TICK_MS = 2000
 const NOTES_TICK_MS = 2000

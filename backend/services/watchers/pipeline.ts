@@ -1,6 +1,5 @@
 import { ApiError, AuthError, ForgeKind, forHost, loginHint, quote, splitUrl } from '../../core/forge.ts'
 import { isProject } from '../../core/pr-label.ts'
-import type { NoteMore } from '../workspace/notes.ts'
 import { Level, errorMessage, logger } from '../../core/log.ts'
 import { OptKind, type Spec, fail, parse } from '../../agents/watching/args.ts'
 import { sessionOr } from '../../agents/watching/cli.ts'
@@ -10,6 +9,7 @@ import { expire } from './babysit.ts'
 import { blockingOf, runsOf } from './pr-checks.ts'
 import { type Emit, FIRST_CALL_WAITS, type Sleep, type State, type Write, cacheBase, emitter, firstCall, flat, isRetryable, isShape, isSystemError, loadState, lockHeld, once, pollFailed, saveState, sessionState as clearOthers, settings, sleepS, stateFiles, stoppedByUser, takeLock } from '../../agents/watching/shared.ts'
 import { trayNote } from './tray-note.ts'
+import type { NoteMore } from '../workspace/public.ts'
 
 export const LOG = logger('watch_pipeline')
 const COMMAND = 'dominus-watch-pr'

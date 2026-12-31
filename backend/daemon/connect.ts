@@ -18,25 +18,20 @@ import { openCarryOn } from './carry-on.ts'
 import { changeRoutes } from './changes.ts'
 import { closePickRoutes, closesWhenMergedOf, openClosePicks } from './close-picks.ts'
 import { type Hub, createHub } from './context.ts'
-import { diagramRoutes, openDiagrams } from '../services/workspace/diagrams/routes.ts'
-import { dictationRoutes } from '../services/workspace/dictation/routes.ts'
 import { draftRoutes, openDrafts } from './drafts.ts'
 import { environmentRoutes, sweepTestRuns } from './environments.ts'
 import { flagRoutes } from './flags.ts'
 import { historyRoutes, openHistory, reopenWorld } from './history.ts'
-import { hubRoutes } from '../services/workspace/hub/routes.ts'
 import { loginRoutes, openLogins } from './logins.ts'
 import { logRoutes, openLogs } from './logs.ts'
 import type { McpAccess } from './mcp-sessions.ts'
-import { mediaRoutes } from '../services/workspace/images.ts'
 import { monitorRoutes, openMonitors } from './monitors.ts'
-import { noteRoutes } from '../services/workspace/notes-routes.ts'
 import { ownRoutes } from './own-routes.ts'
 import { type Approvals, openApprovals, proposalRoutes } from './proposals.ts'
 import { type OpenSessionLinks, openSessionLinks } from './session-links.ts'
 import { settingsRoutes } from './settings.ts'
 import { type Tickets, followTicketPrs, openTickets, ticketRoutes } from './tickets.ts'
-import { todoRoutes } from '../services/workspace/todos/routes.ts'
+import { openWorkspace } from '../services/workspace/module.ts'
 import { recordUsage } from './usage.ts'
 import { watcherRoutes } from './watchers.ts'
 
@@ -55,6 +50,7 @@ export type Connected = {
   carryOn: CarryOn
   past: History
   syncDiagrams: () => void
+  sweepImages: () => void
 }
 
 export function connect({ log, tokens, mcp, bgJobs, lastSaid }: Outside): Connected {
@@ -84,9 +80,9 @@ export function connect({ log, tokens, mcp, bgJobs, lastSaid }: Outside): Connec
   const tickets: Tickets = openTickets(hub, openedBy)
   const trail = { hosts, running: () => monitored.monitors.running(), past, openedBy }
   const drafting = openDrafts(hub, tickets, close)
-  const diagrams = openDiagrams(hub, past)
   const carrying = openCarryOn(hub, bgJobs)
   const logging = openLogs(hub, agents, carrying.carryOn.isWaiting)
+  const workspace = openWorkspace(hub, { past, noteDismissed: logging.logs.reports.dismissed })
   const sessionLinks: OpenSessionLinks & Partial<Module> = openSessionLinks(hub, { approved: approvals.history, links: () => tickets.m.links, hosts, prsOf, snapshot: () => hub.snapshot({ revs: false }) })
   const reopening = { ...reopenWorld(hub), onReopen: sessionLinks.carry }
 
@@ -97,11 +93,11 @@ export function connect({ log, tokens, mcp, bgJobs, lastSaid }: Outside): Connec
     joined(monitored, monitorRoutes(hub, monitored.monitors, { retrying: approvals.engine, closeSession: a => agents.close(a, '', { whileBusy: true, isAsked: true }) })),
     joined(drafting, draftRoutes(hub, drafting.drafts), followTicketPrs(hub, tickets, trail), ticketRoutes(hub, tickets, trail, reopening)),
     joined(settingsRoutes(hub), environmentRoutes(hub), sweepTestRuns(hub), loginRoutes(hub, openLogins(hub), hosts)),
-    joined(todoRoutes(hub), hubRoutes(hub), mediaRoutes(hub), dictationRoutes(hub), diagramRoutes(hub, diagrams), noteRoutes(hub, logging.logs.reports.dismissed)),
+    workspace,
     joined(automationRoutes(hub, { hosts, clones: () => monitored.monitors.data.checkouts, board: () => tickets.m.board })),
     joined(logging, logRoutes(hub, logging.logs), watcherRoutes(hub, logging.logs)),
     joined(carrying, sessionLinks, recordUsage(hub), historyRoutes(hub, past, { of: sessionLinks.of, version: sessionLinks.version, ticketUrl: tickets.url }, reopening)),
   ]
   approvals.engine.settleCutOff()
-  return { hub, module: joined(...modules), engine: approvals.engine, carryOn: carrying.carryOn, past, syncDiagrams: diagrams.sync }
+  return { hub, module: joined(...modules), engine: approvals.engine, carryOn: carrying.carryOn, past, syncDiagrams: workspace.syncDiagrams, sweepImages: workspace.sweepImages }
 }

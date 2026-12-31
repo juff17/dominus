@@ -17,7 +17,7 @@ export function sweepPasted(todos = loadTodos()): void {
 
 const TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }
 
-export function mediaRoutes(ctx: Context): Part {
+export function imageRoutes(ctx: Context): Part {
   const routes = [
     route('POST', '/v1/images', RouteScope.Act, async req => {
       const type = String(req.headers['content-type'] ?? '').split(';')[0].trim()

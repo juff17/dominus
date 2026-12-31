@@ -13,7 +13,6 @@ import type { Monitors } from '../services/monitors/model.ts'
 import { MonitorKind } from '../services/monitors/rows.ts'
 import { isPrWatched, targetEnd } from '../services/monitors/watch-end.ts'
 import { closeOverWatches } from '../services/monitors/watch-over.ts'
-import { writeNote } from '../services/workspace/notes.ts'
 import { sessionOf } from '../agents/owner.ts'
 import { load as settings } from '../settings/settings.ts'
 import type { Result } from '../core/result.ts'
@@ -22,6 +21,7 @@ import type { Context } from '../server/context.ts'
 import { sameUrl } from '../core/pr-label.ts'
 import { forgeCall } from '../clients/forge/call.ts'
 import type { Job } from '../core/jobs.ts'
+import { writeNote } from '../services/workspace/public.ts'
 
 export const POLL_TICK_MS = 5000
 

@@ -9,12 +9,12 @@ import { isOnline } from '../core/online.ts'
 import { CLAUDE_DIR, STATE } from '../core/paths.ts'
 import { type CarryOn, carryOn } from '../services/carry-on.ts'
 import { startAtLogin } from '../services/login-start.ts'
-import { writeNote } from '../services/workspace/notes.ts'
 import { nudge } from '../agents/nudge.ts'
 import { load as settings } from '../settings/settings.ts'
 import { agentClients } from '../agents/clients.ts'
 import type { Context } from '../server/context.ts'
 import type { Job } from '../core/jobs.ts'
+import { writeNote } from '../services/workspace/public.ts'
 
 const STEP_MS = 1000
 const RESPAWN_MS = 60_000

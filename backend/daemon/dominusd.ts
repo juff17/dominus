@@ -25,7 +25,6 @@ import { type HttpMcp, httpMcp } from '../mcp/http.ts'
 import { loginId } from '../services/monitors/resume.ts'
 import { noteLostStarts } from '../services/lost-starts.ts'
 import { monitorsDir } from '../services/monitors/attach.ts'
-import { writeNote } from '../services/workspace/notes.ts'
 import { reviewChecker } from '../services/review.ts'
 import { type Connected, connect } from './connect.ts'
 import type { Hub } from './context.ts'
@@ -34,11 +33,11 @@ import { BOUND_ROUTES, RouteScope, type Tokens, UNWATCHED_ROUTE, tokens } from '
 import { CALLER_HEADER, callerOf } from '../server/caller.ts'
 import { type Once, idempotency } from './idempotency.ts'
 import { Problem, type Reply, type Route, eventStream, paramsAt, problemReply, requestOf, routeAt, send } from '../server/http.ts'
-import { sweepPasted } from '../services/workspace/images.ts'
 import { mcpSessions, processStart } from './mcp-sessions.ts'
 import { Wake, ownJobs } from './own-jobs.ts'
 import { type Capped, SOONEST_MS, atMostEvery, retireAgentd, watchFolder } from './watch.ts'
 import { moveCheckoutEnv } from '../settings/checkout-env.ts'
+import { writeNote } from '../services/workspace/public.ts'
 
 export const IDLE_EXIT_MS = 60_000
 const START_LOCK_MS = 8000
@@ -263,7 +262,7 @@ async function main(): Promise<void> {
     starting()
   }
   try {
-    sweepPasted()
+    connected.sweepImages()
   } catch (err) {
     log.warn('old images not swept', { err })
   }

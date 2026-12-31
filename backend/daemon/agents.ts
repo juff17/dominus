@@ -13,7 +13,6 @@ import { CLAUDE_DIR, TABS_SOCKET, bin, expandHome } from '../core/paths.ts'
 import { agentClients } from '../agents/clients.ts'
 import { isDir } from '../core/repos.ts'
 import { type CleanupWorld, closeWithTree } from '../services/close-cleanup.ts'
-import { writeNote } from '../services/workspace/notes.ts'
 import { processes } from '../core/procfs.ts'
 import { t } from '../core/text.ts'
 import { EFFORT, MODE, MODEL, type Settings } from '../settings/catalog.ts'
@@ -26,6 +25,7 @@ import { bool, conflict, imagesOf, invalid, limitOf, none, notFound, num, object
 import { transcriptPage } from './transcript.ts'
 import { RouteScope } from '../server/auth.ts'
 import type { Part } from '../server/module.ts'
+import { writeNote } from '../services/workspace/public.ts'
 
 type Propose = (req: Record<string, unknown>, session: string) => Promise<unknown>
 

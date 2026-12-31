@@ -8,12 +8,12 @@ import { num, str } from '../core/json.ts'
 import { t } from '../core/text.ts'
 import type { AgentPr, PrsOf } from '../clients/forge/agent-prs.ts'
 import { type FamilySources, type PrFamily, prFamilies } from './monitors/families.ts'
-import { type Note, readNotes } from './workspace/notes.ts'
 import { agentOf, sessionOf } from '../agents/owner.ts'
 import { type KeptMonitor, NO_LINKS, type SessionLinks, pastMonitors } from './session-links.ts'
 import { canAlways } from './proposals.ts'
 import { ticketIn } from './proposals/headline.ts'
 import { ownsNote } from '../server/caller.ts'
+import { type Note, readNotes } from './workspace/public.ts'
 
 const BEHIND_MS = 10_000
 

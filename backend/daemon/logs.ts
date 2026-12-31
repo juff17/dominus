@@ -21,7 +21,6 @@ import { type WatcherService, watcherService } from '../services/logs/watchers.t
 import { filterLines } from '../services/logs/search.ts'
 import { TIMING } from '../services/logs/world.ts'
 import { loginId } from '../services/monitors/resume.ts'
-import { dropNote, editNote, writeNote } from '../services/workspace/notes.ts'
 import type { Result } from '../core/result.ts'
 import { startStream } from '../services/watchers/logs-stream.ts'
 import { defaultFolder, load as settings } from '../settings/settings.ts'
@@ -34,6 +33,7 @@ import { RouteScope } from '../server/auth.ts'
 import { LogsRole } from '../agents/shared-settings.ts'
 import { type Module, type Part, resource } from '../server/module.ts'
 import type { Job } from '../core/jobs.ts'
+import { dropNote, editNote, writeNote } from '../services/workspace/public.ts'
 
 const STEP_MS = 2000
 const TURNS_READ = 200
