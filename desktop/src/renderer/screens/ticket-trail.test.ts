@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { type Ended, type TicketPr, branchText, endedLine, fieldDate, lastEnded, nextRole, prLine, saidBy } from './ticket-trail.ts'
+import { type Ended, type TicketPr, branchText, checksText, endedLine, fieldDate, lastEnded, nextRole, prLine, saidBy } from './ticket-trail.ts'
 
 const open = (o: Partial<TicketPr> = {}): TicketPr => ({
   url: 'u',
@@ -24,10 +24,17 @@ test('an open PR shows its worst fact first', () => {
   assert.equal(prLine(open({ pipeline: { state: 'failed', job: 'lint', done: 3, total: 14 }, reviews: { approvedBy: [], required: 0, changes: true } })).text, '#318 · ✗ lint failed')
   assert.equal(prLine(open({ reviews: { approvedBy: [], required: 0, changes: true } })).text, '#318 · changes asked')
   assert.equal(prLine(open({ pipeline: { state: 'running', job: '', done: 6, total: 14 } })).text, '#318 · ✻ checks 6 of 14')
+  assert.equal(prLine(open({ pipeline: { state: 'pending', job: '', done: 0, total: 14 } })).text, '#318 · ○ checks 0 of 14')
+  assert.equal(prLine(open({ pipeline: { state: 'pending', job: '', done: 0, total: 0 } })).text, '#318 · ○ checks queued')
   assert.deepEqual(prLine(open({ hasConflict: true })), { text: '#318 · ⚠ conflicts', tone: 'danger' })
   assert.equal(prLine(open({ behind: 3 })).text, '#318 · ↓ 3 behind')
   assert.equal(prLine(open()).text, '#318 · ✓ checks · 1 of 2 approved')
   assert.equal(prLine(open({ reviews: { approvedBy: ['a'], required: 0, changes: false } })).text, '#318 · ✓ checks · 1 approval')
+})
+
+test('checks that wait to start have the waiting mark, and running ones the ring', () => {
+  assert.equal(checksText({ state: 'pending', job: '', done: 0, total: 14 }).text, '○ queued · 0 of 14')
+  assert.equal(checksText({ state: 'running', job: '', done: 6, total: 14 }).text, '✻ running · 6 of 14')
 })
 
 test('a merged, closed or unpolled PR says so', () => {
