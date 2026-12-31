@@ -15,7 +15,7 @@ import { file, port } from '../core/contract.ts'
 import { logCrashes } from '../core/crash.ts'
 import { Level, errCode, logger } from '../core/log.ts'
 import { LockHeld, lock } from '../core/lock.ts'
-import { CONF, REVIEWED, RUN, STOPPED, VIEWED, bin } from '../core/paths.ts'
+import { CLAUDE_DIR, CONF, REVIEWED, RUN, STOPPED, VIEWED, bin } from '../core/paths.ts'
 import { alivePid, ofProcess, readCmdline } from '../core/procfs.ts'
 import { mcpApi } from '../mcp/client.ts'
 import { type HttpMcp, httpMcp } from '../mcp/http.ts'
@@ -57,7 +57,7 @@ import { historyRoutes, openHistory, reopenWorld } from './history.ts'
 import { openSessionLinks } from './session-links.ts'
 import { openUsage } from './usage.ts'
 import type { History } from '../agents/history.ts'
-import { retireAgentd, stepper, ticker } from './watch.ts'
+import { type Capped, SOONEST_MS, type Ticker, atMostEvery, retireAgentd, stepper, ticker, watchFolder } from './watch.ts'
 import { moveCheckoutEnv } from '../settings/checkout-env.ts'
 
 export const VERSION = '1'
@@ -157,7 +157,7 @@ export function inflight(): Inflight {
   }
 }
 
-export function handler(ctx: Context, table: Route[], touch: () => void, tok: Tokens, once: Once = idempotency(), requests: Inflight = inflight()) {
+export function handler(ctx: Context, table: Route[], touch: () => void, tok: Tokens, once: Once = idempotency(), requests: Inflight = inflight(), changed: () => void = () => {}) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     touch()
     const started = performance.now()
@@ -216,6 +216,9 @@ export function handler(ctx: Context, table: Route[], touch: () => void, tok: To
         settled()
       }
       send(res, reply)
+      if (method === 'GET' || status >= 400) return
+      changed()
+      if ('outcome' in reply) void reply.outcome?.then(changed)
     } catch (err) {
       const p = err instanceof Problem ? err : null
       if (!p) log.error('request failed', { method, path: url.pathname, err })
@@ -299,6 +302,8 @@ async function main(): Promise<void> {
   let past: History
   let diagrams: Diagrams
   const requests = inflight()
+  let ticks: Ticker | undefined
+  let refresh: Capped
   let server: Server
   let mcp: HttpMcp
   let carrying: CarryOn
@@ -337,7 +342,11 @@ async function main(): Promise<void> {
     carrying = openCarryOn(ctx, () => jobs)
     openUsage(ctx)
     mcp = httpMcp({ port: port('mcp'), callerOf: sessions.pidOf, apiFor: pid => mcpApi(pid, sock, file('mcpToken'), async () => true), touch })
-    server = createServer(handler(ctx, routes(ctx, tok, past, diagrams, { sessions, port: mcp.port }, carrying.isWaiting), touch, tok, idempotency(), requests))
+    refresh = atMostEvery(SOONEST_MS, () => {
+      made.publish()
+      ticks?.poke()
+    })
+    server = createServer(handler(ctx, routes(ctx, tok, past, diagrams, { sessions, port: mcp.port }, carrying.isWaiting), touch, tok, idempotency(), requests, refresh.ask))
     await listen(server, sock)
     mcp.start()
   } finally {
@@ -358,7 +367,13 @@ async function main(): Promise<void> {
     },
   })
   ctx.lastSaidFrom(agentd.lastSaid)
-  const ticks = ticker(stepper(agentd))
+  const claudeSessions = watchFolder(join(CLAUDE_DIR, 'sessions'), refresh.ask)
+  const step = stepper(agentd)
+  const ticking = ticker(async () => {
+    claudeSessions.look()
+    await step()
+  })
+  ticks = ticking
   const publish = setInterval(() => {
     diagrams.sync()
     ctx.publish()
@@ -382,7 +397,9 @@ async function main(): Promise<void> {
     stopFollowing()
     clearInterval(publish)
     clearInterval(idle)
-    ticks.stop()
+    refresh.stop()
+    claudeSessions.stop()
+    ticking.stop()
     await mcp.drain(MCP_DRAIN_MS)
     mcp.close()
     server.close()
@@ -404,7 +421,7 @@ async function main(): Promise<void> {
       await requests.idle()
     }
     server.closeAllConnections()
-    await ticks.ended
+    await ticking.ended
     agentd.stop()
     if (reason !== 'replaced' && reason !== 'new code') {
       await agentd.clearTabs()

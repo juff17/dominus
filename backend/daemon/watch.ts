@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs'
+import { type FSWatcher, readFileSync, statSync, watch } from 'node:fs'
 import { join } from 'node:path'
-import { Level, errCode, logger } from '../core/log.ts'
+import { Level, errCode, logger, warnOnce } from '../core/log.ts'
 import { RUN } from '../core/paths.ts'
 import { alivePid, readCmdline } from '../core/procfs.ts'
 import { type Agentd, TICK_MS } from '../agents/tick.ts'
@@ -27,15 +27,28 @@ export function stepper(agentd: Agentd): () => Promise<void> {
   }
 }
 
-export function ticker(step: () => Promise<void>): { stop: () => void; ended: Promise<void> } {
+export type Ticker = { poke: () => void; stop: () => void; ended: Promise<void> }
+
+export function ticker(step: () => Promise<void>, everyMs = TICK_MS): Ticker {
   let stopped = false
+  let isAsked = false
   let wake = () => {}
+  let hurry = () => {}
   const ended = (async () => {
     while (!stopped) {
+      isAsked = false
+      hurry = () => {}
+      const started = performance.now()
       await step()
       if (stopped) break
+      const over = performance.now()
+      const rest = Math.min(everyMs, over - started)
       await new Promise<void>(resolve => {
-        const t = setTimeout(resolve, TICK_MS)
+        let t = setTimeout(resolve, isAsked ? rest : everyMs)
+        hurry = () => {
+          clearTimeout(t)
+          t = setTimeout(resolve, Math.max(0, over + rest - performance.now()))
+        }
         wake = () => {
           clearTimeout(t)
           resolve()
@@ -44,12 +57,74 @@ export function ticker(step: () => Promise<void>): { stop: () => void; ended: Pr
     }
   })()
   return {
+    poke: () => {
+      if (isAsked) return
+      isAsked = true
+      hurry()
+    },
     stop: () => {
       stopped = true
       wake()
     },
     ended,
   }
+}
+
+export const SOONEST_MS = 200
+
+export type Capped = { ask: () => void; stop: () => void }
+
+export function atMostEvery(ms: number, run: () => void): Capped {
+  let last = Number.NEGATIVE_INFINITY
+  let timer: NodeJS.Timeout | undefined
+  let stopped = false
+  return {
+    ask: () => {
+      if (stopped) return
+      timer ??= setTimeout(() => {
+        timer = undefined
+        last = performance.now()
+        run()
+      }, Math.max(0, last + ms - performance.now()))
+    },
+    stop: () => {
+      stopped = true
+      clearTimeout(timer)
+    },
+  }
+}
+
+export type FolderWatch = { look: () => void; stop: () => void }
+
+export function watchFolder(dir: string, onChange: () => void): FolderWatch {
+  let watcher: FSWatcher | null = null
+  let watched = ''
+  const close = () => {
+    watcher?.close()
+    watcher = null
+    watched = ''
+  }
+  const look = () => {
+    try {
+      const st = statSync(dir, { throwIfNoEntry: false })
+      const at = st ? `${st.ino}:${st.birthtimeMs}` : ''
+      if (at === watched) return
+      close()
+      if (!at) return
+      watcher = watch(dir, { persistent: false }, onChange)
+      watched = at
+      watcher.on('error', err => {
+        warnOnce(log, 'folder watch failed', err, { path: dir })
+        close()
+      })
+      onChange()
+    } catch (err) {
+      warnOnce(log, 'folder not watched', err, { path: dir })
+      close()
+    }
+  }
+  look()
+  return { look, stop: close }
 }
 
 export function retireAgentd(run = RUN): void {
