@@ -29,6 +29,7 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
   const below = useRef<number | null>(null)
   const isBusy = !a.isStopped && !ended && a.state === State.Working
   const blocks = useMemo(() => blocksOf([...talk.items, ...talk.running]), [talk.items, talk.running])
+  const isReading = !ended && !chat.isRead && !talk.items.length
   const latest = openGroup(blocks, isBusy || a.state === State.Needs)
   useDom(
     flow,
@@ -71,13 +72,17 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
             </Banner>
           )}
           {ended && !talk.items.length && <Empty isSmall>This agent has ended. Its chat is under Past.</Empty>}
-          {!ended && !chat.isRead && !talk.items.length && <Empty isSmall>Reading the chat…</Empty>}
+          {isReading && (
+            <Empty isSmall isLate>
+              Reading the chat…
+            </Empty>
+          )}
           {!ended && chat.isRead && !chat.why && !talk.items.length && !sending.length && <Empty isSmall>Nothing said yet.</Empty>}
           {blocks.map(b => (
             <ChatBlock key={b.n} b={b} isLatest={b.n === latest} />
           ))}
           {isBusy && (
-            <div class="chat-live" role="status">
+            <div class={isReading ? 'chat-live late' : 'chat-live'} role="status">
               <Ink tone={Tone.Info}>
                 <Glyph mark={STATE.working.glyph} />
               </Ink>
