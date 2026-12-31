@@ -108,7 +108,7 @@ export function chatScreen(file) {
     if (state.questions && !isMenu) {
       if (!state.questions[at]) return answered()
       if (isOnNext) return next()
-      if (!isWriting) return
+      if (!isWriting || state.isDeaf) return
       given[at].add(state.questions[at].options.length)
       if (!state.questions[at].multiSelect) return next()
       isWriting = false

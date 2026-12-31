@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import type { Agent } from '../../agents/classify.ts'
 import type { Host } from '../../agents/coders/host.ts'
 import { showsAntigravityPermission } from '../../agents/coders/antigravity.ts'
-import { choicesOn, plainScreen, promptBox, promptId, questionOn, showsWords, squash, tickedOn } from '../../agents/screen.ts'
+import { askedOn, choicesOn, plainScreen, promptBox, promptId, questionOn, showsWords, squash, tickedOn } from '../../agents/screen.ts'
 import { RUN } from '../../core/paths.ts'
 import { brief } from '../../core/plain.ts'
 import type { RunResult } from '../../core/proc.ts'
@@ -177,7 +177,7 @@ export type Given = { picks: number[]; other: string }
 async function giveAnswers(w: HandsWorld, h: Hands, questions: readonly Question[], given: readonly Given[], isOnlyShown: boolean): Promise<Done> {
   const takeMs = w.takeMs ?? TAKE_MS
   const isReviewed = isOnlyShown ? (questionOn(await h.look())?.isOneOfMany ?? false) : questions.length > 1
-  const isFirst = (s: string): boolean => squash(questionOn(s)?.question ?? '') === squash(questions[0].question)
+  const isFirst = (s: string): boolean => squash(askedOn(s) ?? '') === squash(questions[0].question)
   if (isReviewed && !isOnlyShown)
     await inOrder(questions, async () => {
       if (!isFirst(await h.look())) await step(h, takeMs, () => h.key('Left'))
@@ -190,9 +190,8 @@ async function giveAnswers(w: HandsWorld, h: Hands, questions: readonly Question
     if (other || !isReviewed) await h.key('Enter')
   })
   const last = questions[questions.length - 1].question
-  const isLast = (s: string): boolean => /submit/i.test(choicesOn(s)[0]?.label ?? '')
-  const isAsking = (s: string): boolean => squash(questionOn(s)?.question ?? '') === squash(last)
-  const isNext = (s: string): boolean => questionOn(s) !== null && !isAsking(s)
+  const isLast = (s: string): boolean => questionOn(s) === null && /^submit answers$/i.test(choicesOn(s)[0]?.label ?? '')
+  const isNext = (s: string): boolean => !isLast(s) && !!askedOn(s) && squash(askedOn(s) ?? '') !== squash(last)
   if (isOnlyShown && isReviewed) {
     if (!(await seen(h, takeMs, s => isLast(s) || isNext(s)))) return refused(t('chat.notTaken'))
     const now = await h.look()
@@ -202,7 +201,7 @@ async function giveAnswers(w: HandsWorld, h: Hands, questions: readonly Question
     if (!(await seen(h, takeMs, isLast))) return refused(t('chat.questionGone'))
     await h.key('1')
   }
-  return (await seen(h, takeMs, s => !isLast(s) && !isAsking(s))) ? done : refused(t('chat.notTaken'))
+  return (await seen(h, takeMs, s => askedOn(s) === null)) ? done : refused(t('chat.notTaken'))
 }
 
 export type Chat = {

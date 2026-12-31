@@ -112,13 +112,21 @@ const OWN = /^Type something else$/i
 
 export type ScreenQuestion = { question: string; isMany: boolean; isOneOfMany: boolean; options: { label: string; description: string }[] }
 
-export function questionOn(screen: string): ScreenQuestion | null {
-  const lines = linesOn(screen)
+function openAsk(lines: readonly string[]): { top: number; first: number; words: string } | null {
   const top = lines.findLastIndex((l, i) => ASKS.test(l) && RULE.test(lines[i - 1] ?? ''))
   if (top < 0) return null
   const first = lines.findIndex((l, i) => i > top && OPTION.exec(l)?.[1] === '1')
-  const question = lines.slice(top + 1, first).map(l => withoutBar(l).trim()).filter(Boolean).join(' ')
-  if (first < 0 || !question) return null
+  const words = first < 0 ? '' : lines.slice(top + 1, first).map(l => withoutBar(l).trim()).filter(Boolean).join(' ')
+  return { top, first, words }
+}
+
+export const askedOn = (screen: string): string | null => openAsk(linesOn(screen))?.words ?? null
+
+export function questionOn(screen: string): ScreenQuestion | null {
+  const lines = linesOn(screen)
+  const ask = openAsk(lines)
+  if (!ask?.words) return null
+  const { top, first, words: question } = ask
   const options: { label: string; description: string }[] = []
   let isMany = false
   for (const l of lines.slice(first)) {

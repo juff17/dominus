@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -220,6 +221,7 @@ test('several questions only the terminal shows are answered one by one, and sen
 
 const LONG = [{ ...QUESTIONS[0], question: 'The retry test fails one time in ten. How should the retry wait?' }, QUESTIONS[1]]
 const titled = { id: 's-perm', job: 'job-perm', folder: 'api', status: 'waiting', asked: 'ask', title: 'Fix the retry test' }
+const terminalNow = () => JSON.parse(readFileSync(join(w.root, 'chat-job-perm.json'), 'utf8'))
 
 test('questions on several lines, in a session with a title, are answered in one go and sent', async () => {
   await asks({ ...titled, entries: [uses('ask', 'AskUserQuestion', { questions: LONG })], questions: LONG })
@@ -244,7 +246,36 @@ test('a last step that can’t be read is never said to be sent', async () => {
   const last = await askOf('s-perm')
   const r = await call('POST', '/v1/agents/s-perm/chat/answers', { id: last.id, answers: [{ picks: [1], other: '' }] })
   assert.equal(r.body.isOk, false)
+  assert.equal(terminalNow().at, 2, 'the last step was reached')
   assert.equal((await stateOf('s-perm')).state, 'needs')
+})
+
+test('nothing is sent while an earlier question has no answer', async () => {
+  await asks({ ...titled, entries: [said('Go')], questions: QUESTIONS, at: 1 })
+  const last = await askOf('s-perm')
+  assert.equal((await call('POST', '/v1/agents/s-perm/chat/answers', { id: last.id, answers: [{ picks: [1], other: '' }] })).body.isOk, true)
+  const { at, questions } = terminalNow()
+  assert.deepEqual([at, questions.length], [2, 2])
+  assert.equal((await stateOf('s-perm')).state, 'needs')
+})
+
+test('an option that starts with Submit is never taken for the last step', async () => {
+  const choice = { question: 'What about the PR?', header: 'PR', multiSelect: false, options: [{ label: 'Submit the PR', description: '' }, { label: 'Wait', description: '' }] }
+  await asks({ ...titled, entries: [said('Go')], questions: [QUESTIONS[0], choice], given: [[], [1]] })
+  const first = await askOf('s-perm')
+  assert.equal((await call('POST', '/v1/agents/s-perm/chat/answers', { id: first.id, answers: [{ picks: [1], other: '' }] })).body.isOk, true)
+  assert.deepEqual([terminalNow().at, terminalNow().given], [1, [[1], [1]]])
+})
+
+test('an answer is taken when the next question already holds your own words', async () => {
+  await asks({ ...titled, entries: [said('Go')], questions: QUESTIONS, own: ['', 'Refunds too'] })
+  const first = await askOf('s-perm')
+  assert.deepEqual((await call('POST', '/v1/agents/s-perm/chat/answers', { id: first.id, answers: [{ picks: [1], other: '' }] })).body, { isOk: true, message: '' })
+})
+
+test('your own words left in the terminal are not said to be sent', async () => {
+  await asks({ ...titled, entries: [uses('ask', 'AskUserQuestion', { questions: QUESTIONS.slice(0, 1) })], questions: QUESTIONS.slice(0, 1), isDeaf: true })
+  assert.equal((await call('POST', '/v1/agents/s-perm/chat/answers', { id: 'ask', answers: [{ picks: [], other: 'Use a queue' }] })).body.isOk, false)
 })
 
 test('a question only the terminal shows is answered as shown', async () => {
