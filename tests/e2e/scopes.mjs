@@ -63,6 +63,7 @@ export const SCOPES = {
   'POST /v1/logs/comments': 'act',
   'PATCH /v1/logs/comments/{commentId}': 'act',
   'GET /v1/logs/context': 'read',
+  'GET /v1/logs/places': 'read',
   'GET /v1/logs/search': 'read',
   'POST /v1/logs/selections': 'act',
   'GET /v1/logs/status': 'read',
@@ -179,7 +180,6 @@ export const OLD_SCOPES = {
   'POST /v1/pipelines/{pipelineKey}/dismiss': 'act',
   'DELETE /v1/pipelines/{pipelineKey}/dismiss': 'act',
   'POST /v1/jira/keyring': 'admin',
-  'GET /v1/logs/places': 'read',
   'POST /v1/tickets/drafts/{draftId}/seen': 'act',
   'POST /v1/untrusted/{repoId}/dismiss': 'spawn',
 }

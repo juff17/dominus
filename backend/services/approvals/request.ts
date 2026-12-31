@@ -1,4 +1,8 @@
 import * as z from 'zod'
+import { isRecord } from '../../core/json.ts'
+import { t } from '../../core/text.ts'
+
+const HUB_ONLY: ReadonlySet<string> = new Set(['worktree', 'follow'])
 
 export const PrLink = z.string().describe('A GitHub or GitLab PR link').meta({ format: 'uri',example: 'https://gitlab.example.com/acme/api/-/merge_requests/412' }).meta({ id: 'PrLink' })
 
@@ -87,7 +91,7 @@ const GeneralProposal = z.strictObject({
   ...beside,
 }).describe("A review comment on the PR as a whole, for a finding no one line holds, a failed test or a test run's proof. Posted on the PR's conversation (GitHub) or as a PR note (GitLab). Always asks.").meta({ id: 'GeneralProposal' })
 
-export const PostedCommentId = z.string().regex(/^(rc|note):[0-9]+$/).describe("The comment's id, as GET /v1/posted-comments gives it").meta({ example: 'rc:1849302211' }).meta({ id: 'PostedCommentId' })
+export const PostedCommentId = z.string().regex(/^(rc|note):[0-9]+$/, { error: i => `Not a comment id from list_posted_comments: ${String(i.input)}` }).describe("The comment's id, as GET /v1/posted-comments gives it").meta({ example: 'rc:1849302211' }).meta({ id: 'PostedCommentId' })
 
 const DeleteCommentProposal = z.strictObject({
   kind: z.literal('delete'),
@@ -133,4 +137,4 @@ export const ProposalRequest = z.discriminatedUnion('kind', [
   ResolveCommentProposal,
   JiraProposal,
   NoticeProposal,
-]).meta({ id: 'ProposalRequest' })
+], { error: ({ input }) => (isRecord(input) && HUB_ONLY.has(String(input.kind)) ? t('desktop.api.hubOnlyKind', { kind: String(input.kind) }) : undefined) }).meta({ id: 'ProposalRequest' })

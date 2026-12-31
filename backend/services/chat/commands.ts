@@ -80,13 +80,13 @@ export function askClaude(claude: string, cwd: string, ms = ASK_MS): Promise<Com
 
 const onDisk = (skills: readonly InstalledSkill[]): Command[] => skills.map(s => ({ name: s.id, what: '', args: '', from: s.plugin, aliases: [] }))
 
-type Kept = { at: number; list: Promise<CommandList>; isBusy: boolean }
+type Kept = { at: number; list: Promise<CommandList>; isBusy: boolean; isPartial: boolean }
 type CommandsWorld = { ask: (cwd: string) => Promise<Command[]>; skills: () => InstalledSkill[]; now: () => number }
 
 export function commandLists({ ask, skills = installedSkills, now = Date.now }: Partial<CommandsWorld> & Pick<CommandsWorld, 'ask'>): (cwd: string) => Promise<CommandList> {
   const kept = new Map<string, Kept>()
   const read = (cwd: string, was?: Kept): Kept => {
-    const k: Kept = { at: now(), isBusy: true, list: Promise.resolve({ commands: [], isPartial: true }) }
+    const k: Kept = { at: now(), isBusy: true, isPartial: true, list: Promise.resolve({ commands: [], isPartial: true }) }
     const asked = ask(cwd)
       .then(commands => ({ commands, isPartial: false }))
       .catch((err: unknown) => {
@@ -97,8 +97,9 @@ export function commandLists({ ask, skills = installedSkills, now = Date.now }: 
       .finally(() => {
         k.isBusy = false
       })
-    k.list = was ? was.list : asked
+    k.list = was && !was.isPartial ? was.list : asked
     void asked.then(found => {
+      k.isPartial = found.isPartial
       k.list = Promise.resolve(found)
     })
     kept.delete(cwd)

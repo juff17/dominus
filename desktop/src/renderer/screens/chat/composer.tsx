@@ -51,7 +51,7 @@ export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop
     setAdding(n => n + 1)
     void work.finally(() => setAdding(n => n - 1))
   }
-  const { data } = useGot('GET /v1/agents/{agentId}/commands', { agentId: a.id })
+  const { data, reload } = useGot('GET /v1/agents/{agentId}/commands', { agentId: a.id })
   const [at, setAt] = useState(0)
   const [isShut, setShut] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -67,6 +67,9 @@ export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop
     setAt(0)
     if (query === null) setShut(false)
   }, [query])
+  useAdjust(() => {
+    if (query !== null && data?.isPartial) reload()
+  }, [query === null])
   useDom(
     box,
     el => {

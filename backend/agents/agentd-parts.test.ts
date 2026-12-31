@@ -170,6 +170,21 @@ test('a multibyte character split across two reads still decodes', () => {
   assert.equal(r.read({ cwd: '/r', sessionId: 's' }).reply!.text, text)
 })
 
+test('every transcript is read through one buffer, as a new one for each read stays with the process', t => {
+  const projects = tmp()
+  mkdirSync(join(projects, '-r'))
+  const CHUNK = 64
+  const ids = ['a', 'b', 'c']
+  for (const id of ids) writeFileSync(join(projects, '-r', `${id}.jsonl`), replyLine(`${id} one`).slice(0, -20))
+  const alloc = t.mock.method(Buffer, 'alloc')
+  const r = transcriptReader(projects, CHUNK)
+  const read = (id: string) => r.read({ cwd: '/r', sessionId: id }).reply?.text
+  assert.deepEqual(ids.map(read), [undefined, undefined, undefined])
+  for (const id of ids) appendFileSync(join(projects, '-r', `${id}.jsonl`), replyLine(`${id} one`).slice(-20))
+  assert.deepEqual(ids.map(read), ['a one', 'b one', 'c one'], 'a line cut in half is kept apart from the other files’')
+  assert.equal(alloc.mock.calls.filter(c => c.arguments[0] === CHUNK).length, 1)
+})
+
 test('a transcript that shrank (rewritten) is read again from the start', () => {
   const projects = tmp()
   mkdirSync(join(projects, '-r'))

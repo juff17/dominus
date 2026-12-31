@@ -117,7 +117,8 @@ export const TODO_API = {
   'DELETE /v1/todos/{todoId}': {
     id: 'deleteTodo', scope: 'act', tag, params,
     summary: 'Delete a todo, or drop a filing and stop its filer',
-    query: z.object({ ifFiling: flag(false).describe('Only while it’s still a filing; one Claude filed meanwhile stays (409)') }),
+    isExact: true,
+    query: z.strictObject({ ifFiling: flag(false).describe('Only while it’s still a filing; one Claude filed meanwhile stays (409)') }),
     replies: { 204: { says: 'Deleted' } },
     refuses: [404, 409],
   },

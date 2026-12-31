@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { atMostEvery, retireAgentd, watchFolder } from './watch.ts'
+import { refresher, retireAgentd, watchFolder } from './watch.ts'
 
 async function sleeper(arg: string): Promise<ChildProcess> {
   const child = spawn(process.execPath, ['-e', "process.stdin.pipe(process.stdout); console.log('up')", arg], { stdio: ['pipe', 'pipe', 'ignore'] })
@@ -42,29 +42,36 @@ const soon = async (isSo: () => boolean) => {
   assert.ok(isSo())
 }
 
-test('many asks run at once, then at most once in each gap, and none after a stop', async t => {
+test('what a folder says is told at once, then at most five times a second, and what a request wrote never waits for that', t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   let now = 1000
   t.mock.method(performance, 'now', () => now)
-  let runs = 0
-  const capped = atMostEvery(200, () => void runs++)
+  let told = 0
+  let woken = 0
+  const refresh = refresher({ publish: () => void told++, wake: () => void woken++ })
   const pass = (ms: number) => {
     now += ms
     t.mock.timers.tick(ms)
   }
-  for (let i = 0; i < 5; i++) capped.ask()
+  for (let i = 0; i < 5; i++) refresh.noticed()
   pass(0)
-  assert.equal(runs, 1)
-  for (let i = 0; i < 5; i++) capped.ask()
-  pass(199)
-  assert.equal(runs, 1)
-  pass(1)
-  assert.equal(runs, 2)
-  capped.ask()
-  capped.stop()
-  capped.ask()
+  assert.deepEqual([told, woken], [1, 1])
+  for (let i = 0; i < 5; i++) refresh.noticed()
+  pass(100)
+  assert.deepEqual([told, woken], [1, 1])
+  for (let i = 0; i < 5; i++) refresh.written()
+  pass(0)
+  assert.deepEqual([told, woken], [2, 1], 'the app reads again only once it is told, so a second click soon after the first would show late')
+  refresh.written()
+  pass(20)
+  assert.equal(told, 3)
+  pass(80)
+  assert.deepEqual([told, woken], [4, 2])
+  refresh.written()
+  refresh.stop()
+  refresh.noticed()
   pass(1000)
-  assert.equal(runs, 2)
+  assert.deepEqual([told, woken], [4, 2])
 })
 
 test('a folder is watched once it is there, again after it is replaced, and not after a stop', async () => {

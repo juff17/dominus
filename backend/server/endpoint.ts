@@ -17,6 +17,7 @@ export type Endpoint = {
   refuses?: readonly number[]
   dependsOn?: readonly DependsOn[]
   failsWith?: number
+  isExact?: true
   useInstead?: string
 }
 export type Api = Readonly<Record<string, Endpoint>>

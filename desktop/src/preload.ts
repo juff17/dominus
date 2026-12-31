@@ -42,6 +42,7 @@ const dominus = {
     },
   },
   state: {
+    unread: (status: number) => ipcRenderer.send('state:unread', status),
     differed: (seq: number, parts: readonly string[]) => ipcRenderer.send('state:differed', seq, parts),
   },
   hub: {

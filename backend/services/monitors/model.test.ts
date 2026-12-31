@@ -405,7 +405,7 @@ test('skips and dismissals are kept in the cache beside the PRs', () => {
     const m = monitors(w, () => [], () => [])
     m.data.hosts = [host([PR])]
     m.data.pipes.hosts = [{ forge: 'gl', host: GITLAB_HOST, at: NOW, ms: 1, pipes: [PIPE], ok: true }]
-    m.skipGate(PIPE, PIPE.gates[0])
+    m.data.pipes.skipped = { 'gl:gitlab.example.com:platform/api:4512:job:9001': '9001@8c41d2e' }
     m.dismiss('gl:h:p:1', true)
     const cached = readCache(join(dir, 'cache.json'))
     assert.equal(cached.prs.length, 1, 'saving the pipelines keeps the PRs')

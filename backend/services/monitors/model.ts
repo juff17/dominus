@@ -21,7 +21,7 @@ import type { HostResult, Pr } from '../../clients/forge/prs.ts'
 import type { Watching } from '../../clients/forge/watching.ts'
 import type { MonitorsWorld } from './monitors-world.ts'
 import { MOST_STARTS, type ReviewState, reviewAgents } from './review-agents.ts'
-import { type Gate, GateKind, GateResultWhy, type Pipe, type PipeHost, gateKey, gateSig, keptDismissed, keptSkips, parsePipeTarget, pipeKey, targetLabel } from '../../clients/forge/pipelines.ts'
+import { type Gate, GateKind, GateResultWhy, type Pipe, type PipeHost, keptDismissed, keptSkips, parsePipeTarget, pipeKey, targetLabel } from '../../clients/forge/pipelines.ts'
 import type { JobLog, PipeJob, PipeRead } from '../../clients/forge/pipe-jobs.ts'
 import { type AutoPr, type OpenedPr, unlisted } from './opened.ts'
 import { attachDefaults } from './options.ts'
@@ -62,7 +62,6 @@ export type Monitors = {
   jobLog: (pipe: Pipe, job: PipeJob) => Promise<JobLog>
   cancelJob: (pipe: Pipe, job?: PipeJob) => Promise<Result>
   retryAll: (pipe: Pipe) => Promise<Result>
-  skipGate: (pipe: Pipe, gate: Gate) => void
   dismiss: (pipeKey: string, on: boolean) => void
   reviewStates: () => Map<string, ReviewState>
 }
@@ -481,10 +480,6 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     jobLog: (pipe, job) => w.jobs.log(pipe, job),
     cancelJob,
     retryAll,
-    skipGate: (pipe, gate) => {
-      d.pipes.skipped[gateKey(pipe, gate)] = gateSig(gate)
-      save()
-    },
     dismiss: (key, on) => {
       if (on) d.pipes.dismissed.add(key)
       else d.pipes.dismissed.delete(key)

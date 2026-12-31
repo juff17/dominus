@@ -404,6 +404,7 @@ paths:
             schema:
               type: object
               properties: { agentIds: { type: array, items: { type: string }, description: 'Only these, of those still stopped; the ones a question named' } }
+              additionalProperties: false
       responses:
         '200': { $ref: '#/components/responses/Result' }
         '202': { $ref: '#/components/responses/Accepted' }
@@ -446,6 +447,7 @@ paths:
                   type: string
                   enum: [ tab+job, tab, job ]
                   description: What the caller's question said would close. When the agent would now close another way (its tab was parked on a job), 409 changed
+              additionalProperties: false
       responses:
         '200': { $ref: '#/components/responses/Result' }
         '400': { $ref: '#/components/responses/BadRequest' }
@@ -1134,7 +1136,7 @@ paths:
       summary: What a push or an open would push, whole or one commit
       description: The whole push's file list, with neither commit nor path, says of each file whether it's marked Viewed in the proposing agent's Changes marks as it is at the push's head (`PUT /v1/proposals/{proposalId}/marks`).
       tags: [ Proposals ]
-      x-depends-on: [ 'approvals/{proposalId}', flags ]
+      x-depends-on: [ 'approvals/{proposalId}', flags, marks ]
       parameters:
         - { in: path, name: proposalId, required: true, schema: { type: string } }
         - { in: query, name: commit, description: "One commit's sha; left out, the whole push", schema: { type: string } }
@@ -1301,6 +1303,7 @@ paths:
                 drop: { type: array, items: { type: string } }
                 skipImages: { type: boolean }
                 always: { default: false, type: boolean }
+              additionalProperties: false
       responses:
         '200': { $ref: '#/components/responses/Result' }
         '202': { $ref: '#/components/responses/Accepted' }
@@ -1827,9 +1830,11 @@ paths:
                 - type: object
                   properties: { action: { type: string, enum: [ retry, cancel ] }, jobId: { type: string, minLength: 1 } }
                   required: [ action ]
+                  additionalProperties: false
                 - type: object
                   properties: { action: { type: string, const: run }, gateKey: { type: string, minLength: 1 } }
                   required: [ action, gateKey ]
+                  additionalProperties: false
       responses:
         '200': { $ref: '#/components/responses/Result' }
         '202': { $ref: '#/components/responses/Accepted' }
@@ -2174,7 +2179,7 @@ paths:
       summary: What a new ticket on the board can be, from the tracker
       description: The board's project, its issue types with the fields Dominus shows (priority, components, labels, team) and any other required field, each with its kind and the values the tracker allows, the board's active and future sprints, and the teams. Kept 15 minutes. With no Jira login or board yet, it answers `422 not-set-up`.
       tags: [ Tickets ]
-      x-depends-on: [ settings, jira ]
+      x-depends-on: [ settings, jira, board ]
       parameters:
         - { in: query, name: fresh, description: true reads it again, schema: { default: false, type: boolean } }
         - { in: query, name: all, description: true lists the optional fields too, schema: { default: false, type: boolean } }
@@ -2556,12 +2561,29 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Invalid' }
+  /v1/logs/places:
+    get:
+      operationId: listLogPlaces
+      x-scope: read
+      summary: What is inside one level of the path to a log
+      description: "The first level is where lines come from: Docker on this machine, then each kubectl context Settings allows. Only that level is asked for, also a service's pods or containers. A level that can't be read answers with its `problem` and no choices."
+      tags: [ Logs ]
+      parameters:
+        - in: query
+          name: path
+          description: A place as a path, such as prod-1/petstore/upload-worker or local/petstore/api. A slash inside a name is %2F. Left out, the first level
+          schema: { default: '', type: string }
+      responses:
+        '200': { description: The level, content: { application/json: { schema: { $ref: '#/components/schemas/LogChoices' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Problem' }
   /v1/logs/status:
     get:
       operationId: getLogStatus
       x-scope: read
       summary: A service’s rollout, its pods by problem and its recent events, or what a place holds
-      description: "For a place that holds several services, or an empty one, `inside` lists what it holds and `details` is null: every source for an empty one, which is Docker on this machine, then each kubectl context Settings allows. `inside=true` lists a service's pods or containers too. Only that level is asked for. A level that can't be read answers with its `problem` and no choices."
+      description: "For a place that holds several services, or an empty one, `inside` lists what it holds and `details` is null: every source for an empty one, which is Docker on this machine, then each kubectl context Settings allows. Only that level is asked for. A level that can't be read answers with its `problem` and no choices."
       tags: [ Logs ]
       parameters:
         - in: query
@@ -2572,10 +2594,6 @@ paths:
         - { in: query, name: find, description: Only pods whose name holds this, schema: { default: '', type: string } }
         - { in: query, name: events, description: Recent Kubernetes events, schema: { default: false, type: boolean } }
         - { in: query, name: reach, description: How far back its logs go, schema: { default: false, type: boolean } }
-        - in: query
-          name: inside
-          description: List what the place holds whatever it is, such as the pods of a deployment, in place of its details
-          schema: { default: false, type: boolean }
         - { $ref: '#/components/parameters/Caller' }
       responses:
         '200':
@@ -4473,20 +4491,6 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { $ref: '#/components/responses/Problem' }
-  /v1/logs/places:
-    get:
-      operationId: listLogPlaces
-      x-scope: read
-      deprecated: true
-      summary: What is inside one level of the path to a log
-      description: Use `GET /v1/logs/status` instead. This address goes in the release after the next.
-      tags: [ Logs ]
-      parameters: [ { in: query, name: path, schema: { type: string } } ]
-      responses:
-        '200': { description: The level, content: { application/json: { schema: { $ref: '#/components/schemas/LogChoices' } } } }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '422': { $ref: '#/components/responses/Problem' }
   /v1/tickets/drafts/{draftId}/seen:
     post:
       operationId: seeTicketDraft

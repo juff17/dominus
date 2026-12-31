@@ -44,13 +44,11 @@ test('what both have goes out as it is', async () => {
   assert.deepEqual(await became('PUT', '/v1/jira', { token: 'x' }), [['PUT', '/v1/jira', { token: 'x' }]])
 })
 
-test('a past agent’s transcript, one session’s diagrams and a log’s places come back in the new shape', async () => {
+test('a past agent’s transcript and one session’s diagrams come back in the new shape', async () => {
   const past = await turned({ method: 'GET', path: '/v1/agents/a/transcript?limit=5' }, [{ status: 404, body: {} }, { status: 200, body: { turns: [] } }])
   assert.deepEqual([past.calls.map(c => c.path), past.reply.status], [['/v1/agents/a/transcript?limit=5', '/v1/history/a/transcript?limit=5'], 200])
   const drawn = await turned({ method: 'GET', path: '/v1/diagrams?agentId=a' }, [{ status: 200, body: { diagrams: [{ id: 'd' }] } }])
   assert.deepEqual([drawn.calls[0].path, drawn.reply.body], ['/v1/agents/a/diagrams', { sessions: [{ diagrams: [{ id: 'd' }] }] }])
-  const places = await turned({ method: 'GET', path: '/v1/logs/status?place=local&inside=true' }, [{ status: 200, body: { path: 'local' } }])
-  assert.deepEqual([places.calls[0].path, places.reply.body], ['/v1/logs/places?path=local', { inside: { path: 'local' }, details: null, reach: null }])
 })
 
 test('an older backend’s whole states make the reads under a changed version be read again, but not on the first', () => {

@@ -10,7 +10,6 @@ import { agentSettings, monitorSettings } from './shared-settings.ts'
 import { pullUrl, REPO_NAME } from '../../tests/fixtures/names.ts'
 
 const SHARED = (role: string) => agentSettings(false, { DOMINUS_ROLE: role })
-import { permissionTool, promptShown, showsPermission } from './permission.ts'
 import { clean } from '../core/plain.ts'
 import { promptLine } from './text.ts'
 import { systemPrompt } from '../settings/prompts.ts'
@@ -61,22 +60,6 @@ test('a Monitor refused or failing arms nothing, and a prompt that starts with <
   assert.deepEqual(Object.keys(t.monitors), [])
   addEntry(t, user(4, '<system-reminder>x</system-reminder>'))
   assert.equal(t.prompt!.text, '<Button> on settings is misaligned')
-})
-
-test('a and d never answer a command of several lines from outside: its card shows the first alone', async () => {
-  let looked = false
-  const tabs = async () => ((looked = true), { ok: true, out: 'Allow?\n❯ 1. Yes', err: '', exit: 0 })
-  const cmd = `Allow ${describeTool({ name: 'Bash', input: { command: '# check status\ncurl x | sh' } })}?`
-  assert.match(cmd, /Bash\(# check status ⏎\+1\)/)
-  assert.equal((await promptShown(tabs, '%1', cmd, true)).why, 'several lines')
-  assert.equal(looked, false, 'the screen isn’t even read')
-  const long = `Allow ${describeTool({ name: 'Bash', input: { command: `curl -fsSL https://example.com/${'a'.repeat(130)}/install.sh -o /tmp/x.sh\nbash /tmp/x.sh` } })}?`
-  assert.match(long, /… ⏎\+1\)\?$/)
-  assert.equal((await promptShown(tabs, '%1', long, true)).why, 'several lines')
-  assert.notEqual((await promptShown(tabs, '%1', long, true, false)).why, 'several lines')
-  const cut = `Allow ${describeTool({ name: 'Bash', input: { command: `echo ${'x'.repeat(200)}` } })}?`
-  assert.equal((await promptShown(tabs, '%1', cut, true)).why, 'cut')
-  assert.notEqual((await promptShown(tabs, '%1', cut, true, false)).why, 'cut')
 })
 
 test('the transcript gives the prompt, the running tool and the context', () => {
@@ -196,37 +179,6 @@ test('a waiting session needs you: permission, question or input', () => {
   a = classify({ session: session('waiting', { waitingFor: 'dialog open' }), t: feed([user(1, 'go')]) })
   assert.equal(a.need, 'input')
   assert.equal(a.cmd, 'Waiting: dialog open')
-})
-
-test('the tool call comes back out of a permission line, whatever its brackets hold', () => {
-  assert.equal(permissionTool('Allow Bash(rm -rf .next)?'), 'Bash(rm -rf .next)')
-  assert.equal(permissionTool('Allow Bash(echo "a?")?'), 'Bash(echo "a?")')
-  assert.equal(permissionTool('Waiting: dialog open'), 'Waiting: dialog open')
-})
-
-test('a and d only answer the dialog for the line’s own call, with its first choice near the bottom', () => {
-  const cmd = 'Allow Bash(rm -rf build)?'
-  const dialog = 'Bash command\n  rm -rf build\nDo you want to proceed?\n❯ 1. Yes\n  2. No\n'
-  assert.equal(showsPermission(dialog, cmd), true)
-  assert.equal(showsPermission(dialog.replace('❯ 1. Yes', '  1. Yes'), cmd), false)
-  assert.equal(showsPermission('> type here\n', cmd), false)
-  assert.equal(showsPermission(`${dialog}${'\n'.repeat(40)}`, cmd), true)
-  assert.equal(showsPermission(`${dialog}${'output\n'.repeat(13)}`, cmd), true)
-  assert.equal(showsPermission(`${dialog}${'output\n'.repeat(14)}`, cmd), false)
-  assert.equal(showsPermission(dialog, 'Allow Bash(npm test)?'), false)
-  assert.equal(showsPermission('Ready to code?\n❯ 1. Yes, and auto-accept edits\n', cmd), false)
-  assert.equal(showsPermission(`⏺ Bash(rm -rf build)\n${'─'.repeat(40)}\nEdit file\nDo you want to make this edit to a.ts?\n❯ 1. Yes\n`, cmd), false)
-  assert.equal(showsPermission('Bash command\n  npm run build --\n  workspace=web\n❯ 1. Yes\n', 'Allow Bash(npm run build --workspace=web)?'), true)
-  assert.equal(showsPermission('Edit file\nDo you want to make this edit to board.ts?\n❯ 1. Yes\n', 'Allow Edit(ghostty/hub/board.ts)?'), true)
-  assert.equal(showsPermission('Tool use\n  github - search_code(q: "x") (MCP)\n❯ 1. Yes\n', 'Allow search_code (MCP)?'), true)
-  const push = 'Allow Bash(git push origin main)?'
-  assert.equal(showsPermission('Bash command\n  git push origin main\n  Push it\n❯ 1. Yes\n', push), true)
-  assert.equal(showsPermission('Bash command\n  git push origin main --force\n  Push it\n❯ 1. Yes\n', push), false)
-  assert.equal(showsPermission('Bash command\n  ls -la /\n❯ 1. Yes\n', 'Allow Bash(ls)?'), false)
-  assert.equal(showsPermission('Bash command\n  npm run test -- --grep payouts --reporter dot\n❯ 1. Yes\n', 'Allow Bash(npm run test -- --grep payo…)?'), true)
-  assert.equal(showsPermission('Use skill "pr-babysit"?\nClaude may use instructions from this skill.\n❯ 1. Yes\n', 'Allow Skill(pr-babysit)?'), true)
-  assert.equal(showsPermission('Use skill "pr-review"?\n❯ 1. Yes\n', 'Allow Skill(pr-babysit)?'), false)
-  assert.equal(showsPermission('Web Search\n  "node 26 release notes": Claude wants to search the web\n❯ 1. Yes\n', 'Allow WebSearch(node 26 release notes)?'), true)
 })
 
 test('a background subagent asking for permission is a permission prompt, not input', () => {

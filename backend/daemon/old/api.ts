@@ -2,7 +2,6 @@ import * as z from 'zod'
 import { ACCEPTED, type Api, RESULT, filled, whole } from '../../server/endpoint.ts'
 import { TranscriptPage } from '../../services/agents/api.ts'
 import { ReviewedFlag, ViewedMark } from './marks.ts'
-import { LogChoices } from '../../services/logs/api.ts'
 import { PrMonitorRequest } from '../../services/monitors/api.ts'
 import { JiraLogin } from '../../services/tickets/api.ts'
 import { Diagram } from '../../services/workspace/diagrams/api.ts'
@@ -157,14 +156,6 @@ export const OLD_API = {
     replies: { 200: { says: 'The login after the move', schema: JiraLogin } },
     refuses: [409],
     useInstead: 'PUT /v1/jira',
-  },
-  'GET /v1/logs/places': {
-    id: 'listLogPlaces', scope: 'read', tag: 'Logs',
-    summary: 'What is inside one level of the path to a log',
-    query: z.object({ path: z.string().optional() }),
-    replies: { 200: { says: 'The level', schema: LogChoices } },
-    refuses: [422],
-    useInstead: 'GET /v1/logs/status',
   },
   'POST /v1/tickets/drafts/{draftId}/seen': {
     id: 'seeTicketDraft', scope: 'act', tag: 'Tickets',

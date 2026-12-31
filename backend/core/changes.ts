@@ -14,7 +14,9 @@ const idOf = (list: ListName, item: object): string => String((item as Record<st
 const fromLists = <V>(make: (l: ListName) => V): Record<ListName, V> => Object.fromEntries(LISTS.map(l => [l, make(l)])) as Record<ListName, V>
 const isList = (k: string): k is ListName => Object.hasOwn(LIST_KEYS, k)
 
-export function cut(state: State): Cut {
+type EveryKey<S> = { [K in keyof S]-?: Exclude<S[K], undefined> }
+
+export function cut<S extends State>(state: S & EveryKey<S>): Cut {
   const items = fromLists(l => state[l] ?? [])
   const lists = fromLists(l => new Map(items[l].map(x => [idOf(l, x), JSON.stringify(x)])))
   const values = Object.fromEntries(Object.entries(state).filter(([k, v]) => !isList(k) && v !== undefined))

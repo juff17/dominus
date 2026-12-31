@@ -54,7 +54,7 @@ export async function draftWriter(w, d, id) {
   }
 }
 
-export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
+export async function launch({ args = [], env = {}, prepare = w => {}, begin = async w => {} } = {}) {
   const w = await world()
   let d
   let app
@@ -108,6 +108,7 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
   try {
     prepare(w)
     d = await w.dominusd()
+    await begin(w)
     await start()
   } catch (err) {
     console.error(`the app did not start: ${err?.stack ?? err}\nelectron stderr:\n${stderr.slice(-3000)}`)

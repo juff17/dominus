@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type ChangeMessage, covers } from './changes.ts'
+import { type ChangeMessage, type State as AnyState, covers, type cut } from './changes.ts'
 import { type Stale, type Whole, followState } from './follow-state.ts'
 
 type State = { agents: { id: string }[] }
@@ -53,6 +53,19 @@ test('after a gap the whole state is asked for once, everything is read again, a
   assert.deepEqual([ids(), heard, answers.length], [['a', 'b', 'c', 'd'], [[], 'all', ['/v1/hub']], 1])
 })
 
+test('a check that finds other content under the same number says so once, shows the right state and reads everything again', async () => {
+  const { following, answer, heard, mismatches, ids } = app()
+  following.whole(whole('r1', 4, 'a'))
+  const checked = following.check()
+  await answer(0, whole('r1', 4, 'a', 'b'))
+  await checked
+  assert.deepEqual([mismatches, ids(), heard], [[{ seq: 4, parts: ['agents'] }], ['a', 'b'], [[], 'all']])
+  const again = following.check()
+  await answer(1, whole('r1', 4, 'a', 'b'))
+  await again
+  assert.deepEqual([mismatches.length, heard.length], [1, 2], 'the same content is no mismatch')
+})
+
 test('a list that ends with another size than the backend’s is a mismatch, and the whole state is asked for', () => {
   const { following, answers, mismatches } = app()
   following.whole(whole('r1', 1, 'a'))
@@ -65,4 +78,10 @@ test('a read is named by its own path or by a part that stands for any value, ne
   assert.ok(covers('/v1/proposals/{proposalId}/diff', '/v1/proposals/1001-push/diff'))
   assert.ok(!covers('/v1/tickets', '/v1/tickets/drafts'))
   assert.ok(!covers('/v1/proposals/1001-push', '/v1/proposals/1002-reply'))
+})
+
+test('a state whose top-level fields may be left out can’t be cut, as a field that goes away is never sent', () => {
+  type Takes<S extends AnyState> = S extends Parameters<typeof cut<S>>[0] ? true : false
+  const takes: [Takes<{ at: number; agents: object[] }>, Takes<{ at?: number }>, Takes<{ at: number | undefined }>] = [true, false, false]
+  assert.deepEqual(takes, [true, false, false])
 })

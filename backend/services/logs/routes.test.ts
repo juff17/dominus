@@ -108,7 +108,7 @@ test('a search is refused on the field that is wrong', async () => {
   assert.deepEqual(await refused('GET /v1/logs/search', { caller: agent({ id: 's-other', jobId: 'job-other' }) }), [422, ['place']])
 })
 
-test('a status lists what a place holds, a service only when asked to', async () => {
+test('a status lists what a place holds, and never what is inside a service', async () => {
   const { ask, refused, listed } = await setup()
   const at = async (query: string, caller?: Agent) => (await ask('GET /v1/logs/status', { query, caller })).json
   await Promise.all(
@@ -120,11 +120,18 @@ test('a status lists what a place holds, a service only when asked to', async ()
   assert.deepEqual((await at('', WATCHER)).details.status.place, STORE_API, 'a watcher that names no place gets what it reads')
   assert.equal((await at('place=', WATCHER)).inside.path, '')
   listed.length = 0
-  await Promise.all(
-    [STORE_API, `${STORE_API}/api-1`, 'local/petstore', 'local/petstore/api'].map(async place => assert.equal((await at(`place=${place}&inside=true`)).inside.path, place)),
-  )
-  assert.equal(listed.length, 4)
+  assert.equal((await at(`place=${STORE_API}&inside=true`)).inside, null, 'an agent may ask for a status, and only the app for the places')
+  assert.equal(listed.length, 0)
   assert.deepEqual(await refused('GET /v1/logs/status', { query: 'place=--all' }), [422, ['place']])
+})
+
+test('the places inside any level are listed, the first level without a path', async () => {
+  const { ask, refused, listed } = await setup()
+  const inside = async (query: string) => (await ask('GET /v1/logs/places', { query })).json.path
+  await Promise.all(['', 'path='].map(async query => assert.equal(await inside(query), '')))
+  await Promise.all([STORE_API, `${STORE_API}/api-1`, 'local/petstore', 'local/petstore/api'].map(async path => assert.equal(await inside(`path=${path}`), path)))
+  assert.equal(listed.length, 6)
+  assert.deepEqual(await refused('GET /v1/logs/places', { query: 'path=--all' }), [422, ['path']])
 })
 
 test('what is on screen: nulls and blanks stand for their defaults, and a range needs its start', async () => {

@@ -16,8 +16,8 @@ import type { HookedId } from './coders/coder.ts'
 
 export const AgentState = { Needs: 'needs', Working: 'working', Done: 'done', Idle: 'idle' } as const
 export type AgentState = (typeof AgentState)[keyof typeof AgentState]
-export const Need = { Question: 'question', Permission: 'permission', Input: 'input' } as const
-export type Need = (typeof Need)[keyof typeof Need]
+const Need = { Question: 'question', Permission: 'permission', Input: 'input' } as const
+type Need = (typeof Need)[keyof typeof Need]
 export const AgentKind = { Tab: 'tab', Bg: 'bg', Term: 'term' } as const
 export type AgentKind = (typeof AgentKind)[keyof typeof AgentKind]
 export const MonitorState = { Action: 'action', Watching: 'watching', Stale: 'stale', Ended: 'ended' } as const

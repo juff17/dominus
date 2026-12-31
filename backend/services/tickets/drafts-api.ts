@@ -100,7 +100,7 @@ const tag = 'Tickets'
 export const DRAFT_API = {
   'GET /v1/tickets/fields': {
     id: 'getTicketFields', scope: 'read', tag,
-    dependsOn: ['settings', 'jira'],
+    dependsOn: ['settings', 'jira', 'board'],
     summary: 'What a new ticket on the board can be, from the tracker',
     description: "The board's project, its issue types with the fields Dominus shows (priority, components, labels, team) and any other required field, each with its kind and the values the tracker allows, the board's active and future sprints, and the teams. Kept 15 minutes. With no Jira login or board yet, it answers `422 not-set-up`.",
     query: z.object({
