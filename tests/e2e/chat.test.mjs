@@ -53,6 +53,7 @@ test('the talk comes whole, then only what changed', async () => {
   const next = (await chat('s-work', `?since=${encodeURIComponent(first.version)}`)).body
   assert.deepEqual([next.isWhole, next.items], [false, []])
   assert.equal((await chat('s-nobody')).status, 404)
+  assert.equal((await chat('s-work', '?before=-1')).status, 422)
 })
 
 test('a message is typed into the agent’s own prompt, whole, also a skill on several lines', async () => {
@@ -86,6 +87,7 @@ test('a permission prompt shows the whole command and its own choices, and takes
   const ask = await askOf('s-perm')
   assert.deepEqual(ask, { kind: 'permission', id: ask.id, tool: 'Bash', what: bash.command, about: bash.description, isScreen: false, choices: CHOICES.map((label, i) => ({ n: i + 1, label })) })
   assert.equal((await call('POST', '/v1/agents/s-perm/chat/choose', { id: ask.id, n: 9 })).body.isOk, false)
+  assert.equal((await call('POST', '/v1/agents/s-perm/chat/choose', { id: ask.id, n: 0 })).status, 422)
   assert.equal((await call('POST', '/v1/agents/s-perm/chat/choose', { id: ask.id, n: 1 })).body.isOk, true)
   await until('the command to run', async () => (await items('s-perm')).some(i => i.state === 'done'))
   await until('it to work on', async () => (await stateOf('s-perm')).state === 'working')
@@ -234,4 +236,5 @@ test('a stopped agent can be read, and takes no message', async () => {
   assert.equal((await chat('s-stopped')).body.items[0].text, 'Run the nightly checks')
   const r = await call('POST', '/v1/agents/s-stopped/chat', { text: 'hello' })
   assert.equal(r.status, 409)
+  assert.equal((await call('POST', '/v1/agents/s-stopped/chat/stop')).status, 409)
 })
