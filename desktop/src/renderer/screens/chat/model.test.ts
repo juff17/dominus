@@ -40,6 +40,14 @@ test('a message has arrived once it is queued or in the talk after it was sent',
   assert.equal(isArrived(sent, { ...NO_TALK, queued: [{ text: '/check ENG-1', images: 0 }] }), true)
 })
 
+test('images sent with no text arrive like words do', () => {
+  const sent = { id: 1, text: '', images: 1, after: 2 }
+  const at = (n: number): ChatItem => ({ kind: 'you', n, at: 0, text: '', command: '', images: 1 })
+  assert.equal(isArrived(sent, { ...NO_TALK, items: [at(1)] }), false)
+  assert.equal(isArrived(sent, { ...NO_TALK, items: [at(3)] }), true)
+  assert.equal(isArrived(sent, { ...NO_TALK, queued: [{ text: '', images: 1 }] }), true)
+})
+
 test('one answer replaces the other, several add up, and your own words count once written', () => {
   const single = withOther(toggled(NOTHING_PICKED, 1, false), false)
   assert.deepEqual([single.picks, isPicked(single)], [[], false])

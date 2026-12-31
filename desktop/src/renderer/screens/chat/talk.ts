@@ -99,10 +99,13 @@ export function useTalk(a: Agent, isShown: boolean): Talking {
   const paged = useWhileShown(setPaging)
   useRetry(isUp, paging.hasFailed, () => setPaging({ isLoading: false, hasFailed: false }))
   const drop = useWhileShown((id: number) => setSending(list => list.filter(s => s.id !== id)))
-  const settle = useWhileShown((problem: string, opened: string) => {
-    setNotSent(problem)
-    setMenu(opened)
-  })
+  const settle = useWhileShown(
+    (problem: string, opened: string) => {
+      setNotSent(problem)
+      setMenu(opened)
+    },
+    problem => problem && say({ isOk: false, message: `Your message to ${a.title} wasn’t sent. ${problem}` }),
+  )
   return {
     talk,
     sending,

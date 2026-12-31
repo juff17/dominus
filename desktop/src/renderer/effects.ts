@@ -25,7 +25,7 @@ export function useRetry(isUp: boolean, hasFailed: boolean, again: () => void): 
   }, [isUp])
 }
 
-export function useWhileShown<A extends unknown[]>(run: (...a: A) => void): (...a: A) => void {
+export function useWhileShown<A extends unknown[]>(run: (...a: A) => void, onceGone?: (...a: A) => void): (...a: A) => void {
   const isShown = useRef(true)
   useSync(
     () => () => {
@@ -35,6 +35,7 @@ export function useWhileShown<A extends unknown[]>(run: (...a: A) => void): (...
   )
   return (...a) => {
     if (isShown.current) run(...a)
+    else onceGone?.(...a)
   }
 }
 

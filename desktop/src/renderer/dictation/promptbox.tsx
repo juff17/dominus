@@ -50,11 +50,12 @@ export function PromptBox({ label, value, onChange, rows = 1, id, placeholder, m
     if (e.key !== 'Enter' || e.isComposing || !onSubmit || !submitOn) return
     if (submitOn === SubmitOn.Enter ? e.shiftKey : !(e.ctrlKey || e.metaKey)) return
     e.preventDefault()
-    onSubmit()
+    if (hasText || !isHearing) onSubmit()
   }
   const hasMic = dictation.isOn && !isDisabled && !isSending
   const isHearing = dictation.phase !== Phase.Off
-  const canSend = value.trim() !== '' || (pictures?.images.length ?? 0) > 0
+  const hasText = value.trim() !== ''
+  const canSend = hasText || (!isHearing && (pictures?.images.length ?? 0) > 0)
   return (
     <div class="prompt" data-dictation={dictation.phase}>
       {pictures && <Thumbs images={pictures.images} remove={pictures.remove} />}

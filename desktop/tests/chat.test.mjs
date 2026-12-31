@@ -183,6 +183,31 @@ test('chat: an image goes out with no text, once, and comes back when it is refu
   assert.equal(await thumb().count(), 0)
 })
 
+test('chat: a refusal that comes after you left the chat is still told', async () => {
+  chatIn(t.w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Done again.')], typed: 'half a tho' })
+  await open('s-done')
+  await chat().getByText('Done again.', { exact: true }).waitFor()
+  const release = await t.holdReplies('/v1/agents/s-done/chat', 'POST')
+  await chat().getByLabel('Images to attach').setInputFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') })
+  await chat().getByRole('button', { name: /^Open Image/ }).waitFor()
+  await box().press('Enter')
+  await release.isHeld()
+  await t.nav('board')
+  await chat().waitFor({ state: 'detached' })
+  await release()
+  await t.toast().filter({ hasText: /^Your message to .+ wasn’t sent\. There is unsent text/ }).waitFor()
+})
+
+test('chat: an image with no text shows while it waits for the agent’s step to end', async () => {
+  const content = 'The prompt has images attached: [Image #1] is /tmp/a.png. Read each one with the Read tool before you start.'
+  chatIn(t.w, { id: 's-done', job: 'job-done', folder: 'api', status: 'busy', entries: [reply('On it.'), { type: 'queue-operation', operation: 'enqueue', timestamp: new Date().toISOString(), content }] })
+  await open('s-done')
+  await chat().getByText('Waits for this step to end').waitFor()
+  assert.deepEqual(await chat().locator('.chat-you.waits').allInnerTexts(), ['1 image'])
+  chatIn(t.w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Ready.')] })
+  await chat().getByText('Ready.', { exact: true }).waitFor()
+})
+
 test('chat: a message goes out on Enter, and a command with a menu points at the terminal', async () => {
   await open('s-done')
   await box().fill('Now the login test')

@@ -693,6 +693,8 @@ test('the card’s prompt line skips the hub’s paragraph and its label, which 
   assert.equal(promptLine('fix the page\n\nMy prompt:\nnot this'), 'fix the page', 'a prompt you typed yourself is left alone')
   assert.equal(promptLine('From the hub: only hub text'), 'From the hub: only hub text')
   assert.equal(promptLine('/dominus:pr-babysit https://x/pull/1\n\nBrief:\nquick'), '/dominus:pr-babysit https://x/pull/1', 'a monitor is still known by its command')
+  assert.equal(promptLine('The prompt has images attached: [Image #1] is /i/a.png. Read each one with the Read tool before you start.'), '[image]')
+  assert.equal(promptLine('look at this\n\nThe prompt has images attached: [Image #1] is /i/a.png. Read each one with the Read tool before you start.'), 'look at this')
 })
 
 test('clean strips escape sequences from other people\'s text', () => {
