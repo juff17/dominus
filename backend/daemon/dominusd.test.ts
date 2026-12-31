@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import { logger } from '../core/log.ts'
 import type { Scope, Tokens } from '../server/auth.ts'
 import { type Hub, createHub } from './context.ts'
-import type { Snapshot } from '../services/snapshot.ts'
+import type { Snapshot } from './snapshot.ts'
 import { handler, inflight } from './dominusd.ts'
 import { Problem, ok, route } from '../server/http.ts'
 

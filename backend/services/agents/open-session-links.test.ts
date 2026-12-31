@@ -18,7 +18,7 @@ process.env.XDG_STATE_HOME = root
 process.env.AGENT_HUB_SETTINGS = join(root, 'settings.json')
 process.env.AGENT_HUB_LOG_DIR ??= root
 const { agentPrs } = await import('../monitors/agent-work.ts')
-const { buildSnapshot } = await import('../snapshot.ts')
+const { buildSnapshot } = await import('../../daemon/snapshot.ts')
 const { openSessionLinks } = await import('./open-session-links.ts')
 
 const url = (n: number) => pullUrl(n, APP_PROJECT)

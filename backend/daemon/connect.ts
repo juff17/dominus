@@ -4,26 +4,20 @@ import type { History } from '../agents/history.ts'
 import { readProposals } from '../agents/proposals.ts'
 import type { Logger } from '../core/log.ts'
 import { type Module, joined } from '../server/module.ts'
-import type { CarryOn } from '../services/agents/carry-on.ts'
-import { type SnapshotLinks, buildSnapshot } from '../services/snapshot.ts'
+import { type SnapshotLinks, buildSnapshot } from './snapshot.ts'
 import type { Tokens } from '../server/auth.ts'
-import { agentRoutes, openAgentServices } from '../services/agents/routes.ts'
 import { openAutomations } from '../services/automations/module.ts'
-import { openCarryOn } from '../services/agents/open-carry-on.ts'
 import { type Hub, createHub } from './context.ts'
-import { historyRoutes, openHistory, reopenWorld } from '../services/agents/history-routes.ts'
 import type { McpAccess } from './mcp-sessions.ts'
 import { ownRoutes } from './own-routes.ts'
-import { type OpenSessionLinks, openSessionLinks } from '../services/agents/open-session-links.ts'
 import { openSettings } from '../services/settings/module.ts'
 import { openLogsModule } from '../services/logs/module.ts'
 import { type TicketsModule, openTicketsModule } from '../services/tickets/module.ts'
-import { Where, reopen, reopenRefusal } from '../services/agents/history.ts'
 import { type ApprovalsModule, openApprovalsModule } from '../services/approvals/module.ts'
-import { agentsIn } from '../services/agents/close-cleanup.ts'
 import { type MonitorsModule, openMonitorsModule } from '../services/monitors/module.ts'
+import { type AgentsModule, openAgentsModule } from '../services/agents/module.ts'
 import { openWorkspace } from '../services/workspace/module.ts'
-import { recordUsage } from '../services/agents/record-usage.ts'
+import { type CarryOn, agentsIn } from '../services/agents/public.ts'
 
 type Outside = {
   log: Logger
@@ -50,49 +44,48 @@ export function connect({ log, tokens, mcp, bgJobs, lastSaid }: Outside): Connec
     prOf: url => monitors.prs.prOf(url),
     openersOf: url => approvals.history.openersOf(url),
     ticketsOf: () => tickets.ofAgents(),
-    linksOf: id => sessionLinks.ofAgent(id),
+    linksOf: id => agents.linksOf(id),
     closesOf: a => monitors.closesWhenMerged(a),
   }
   const hub = createHub({ log, modules: () => modules, snapshot: seen => buildSnapshot({ ...seen, proposals: readProposals() }, links) })
-
   const openedBy: ApprovalsModule['history']['openedBy'] = session => approvals.history.openedBy(session)
-  const agents = openAgentServices(hub, (req, session) => approvals.engine.propose(req, { session, pane: '', tmux: '' }))
+
+  const agents: AgentsModule = openAgentsModule(hub, {
+    bgJobs,
+    lastSaid,
+    propose: (req, session) => approvals.engine.propose(req, { session, pane: '', tmux: '' }),
+    approved: { linkedTo: session => approvals.history.linkedTo(session), version: () => approvals.history.version() },
+    hosts: () => monitors.hosts(),
+    prsOf: a => monitors.prs.prsOf(a),
+    links: () => tickets.links(),
+    ticketUrl: key => tickets.url(key),
+    snapshot: () => hub.snapshot({ revs: false }),
+  })
   const monitors: MonitorsModule = openMonitorsModule(hub, {
     openedBy,
     reviewedBy: a => tickets.reviewedBy(a),
     retrying: { propose: (...asked) => approvals.engine.propose(...asked), dismiss: id => approvals.engine.dismiss(id) },
-    close: (a, o) => agents.close(a, '', o),
+    close: (a, o) => agents.control.close(a, '', o),
   })
-  const { hosts, prs: { prsOf } } = monitors
-  const approvals: ApprovalsModule = openApprovalsModule(hub, { prsOf, usersOf: path => (hub.state()?.isListed ? agentsIn(path, hub.agents()) : null) })
-  const past = openHistory(hub)
-  const carrying = openCarryOn(hub, bgJobs)
-  const logging = openLogsModule(hub, { agents, isCut: carrying.carryOn.isWaiting })
-  const workspace = openWorkspace(hub, { past, noteDismissed: logging.noteDismissed })
-  const sessionLinks: OpenSessionLinks & Partial<Module> = openSessionLinks(hub, { approved: approvals.history, links: () => tickets.links(), hosts, prsOf, snapshot: () => hub.snapshot({ revs: false }) })
-  const reopening = { ...reopenWorld(hub), onReopen: sessionLinks.carry }
+  const approvals: ApprovalsModule = openApprovalsModule(hub, {
+    prsOf: monitors.prs.prsOf,
+    usersOf: path => (hub.state()?.isListed ? agentsIn(path, hub.agents()) : null),
+  })
   const tickets: TicketsModule = openTicketsModule(hub, {
-    hosts,
+    hosts: monitors.hosts,
     monitorsNow: monitors.monitorsNow,
-    past,
+    past: agents.past,
     openedBy,
-    reopenRefused: p => reopenRefusal(p, Where.Same),
-    reopen: p => reopen(reopening, p, Where.Same),
-    closeWriter: a => agents.close(a, ''),
+    reopenRefused: agents.reopenRefused,
+    reopen: agents.reopen,
+    closeWriter: a => agents.control.close(a, ''),
   })
+  const logs = openLogsModule(hub, { agents: agents.control, isCut: agents.carryOn.isWaiting })
+  const workspace = openWorkspace(hub, { past: agents.past, noteDismissed: logs.noteDismissed })
+  const settings = openSettings(hub, monitors.hosts)
+  const automations = openAutomations(hub, { hosts: monitors.hosts, clones: monitors.clones, board: tickets.board })
 
-  const modules: readonly Module[] = [
-    joined(ownRoutes(hub, tokens, mcp)),
-    joined(agentRoutes(hub, agents, lastSaid)),
-    approvals,
-    monitors,
-    tickets,
-    openSettings(hub, hosts),
-    workspace,
-    openAutomations(hub, { hosts, clones: monitors.clones, board: tickets.board }),
-    logging,
-    joined(carrying, sessionLinks, recordUsage(hub), historyRoutes(hub, past, { of: sessionLinks.of, version: sessionLinks.version, ticketUrl: tickets.url }, reopening)),
-  ]
+  const modules: readonly Module[] = [joined(ownRoutes(hub, tokens, mcp)), agents, approvals, monitors, tickets, logs, workspace, settings, automations]
   approvals.engine.settleCutOff()
-  return { hub, module: joined(...modules), engine: approvals.engine, carryOn: carrying.carryOn, past, syncDiagrams: workspace.syncDiagrams, sweepImages: workspace.sweepImages }
+  return { hub, module: joined(...modules), engine: approvals.engine, carryOn: agents.carryOn, past: agents.past, syncDiagrams: workspace.syncDiagrams, sweepImages: workspace.sweepImages }
 }

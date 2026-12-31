@@ -5,7 +5,6 @@ import { t } from '../../core/text.ts'
 import { canAlways, openProposals } from './decisions.ts'
 import { gitAsync } from './diffs/diff.ts'
 import { errorMessage } from '../../core/log.ts'
-import { proposalLists } from '../snapshot.ts'
 import { postedComments } from './retract.ts'
 import { By, runExec } from './engine.ts'
 import { openReview } from './open.ts'
@@ -26,6 +25,7 @@ import { fullProposal, proposalRecord } from './view.ts'
 import { git, isLive, markerOf, pushDiff, pushReview, wholeDiff } from './proposal-diff.ts'
 import { isFlagsOn, uncheckedOf } from './diffs/flag-review.ts'
 import type { Approvals } from './open-engine.ts'
+import { proposalLists } from './summary.ts'
 
 const MOST_PASTED = 20
 

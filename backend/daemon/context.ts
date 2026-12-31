@@ -4,7 +4,7 @@ import { type Logger, errorMessage, warnOnce } from '../core/log.ts'
 import type { ActionResult, Context } from '../server/context.ts'
 import { type Stream, flag, ok } from '../server/http.ts'
 import type { Events, Listeners, Module } from '../server/module.ts'
-import type { Snapshot } from '../services/snapshot.ts'
+import type { Snapshot } from './snapshot.ts'
 
 type Shown = { state: AgentdState | null; steppedAt: number; revs: () => Record<string, string> }
 

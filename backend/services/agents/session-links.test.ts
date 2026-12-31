@@ -5,8 +5,7 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 import type { Agent } from '../../agents/classify.ts'
 import type { HostResult } from '../../clients/forge/prs.ts'
-import { ASK_AGAIN_MS, MOST_MONITORS, MOST_SESSIONS, NO_LINKS, type SessionLinks, keptPr, linksIn, mergedLinks, pastMonitors, sessionLinkStore, withApproved } from './session-links.ts'
-import type { Snapshot } from '../snapshot.ts'
+import { type Seen, ASK_AGAIN_MS, MOST_MONITORS, MOST_SESSIONS, NO_LINKS, type SessionLinks, keptPr, linksIn, mergedLinks, pastMonitors, sessionLinkStore, withApproved } from './session-links.ts'
 import { APP_PROJECT, pullUrl } from '../../../tests/fixtures/names.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'session-links-'))
@@ -57,7 +56,7 @@ test('a snapshot gives each listed session its PRs, tickets and running monitors
   const run = (description: string, state: string, command: string) => ({ description, state, command, kind: command ? 'pr-babysit' : 'sleep', startedAt: 1 })
   const agents = [{ id: 's', prompt: '', tickets: ['AB-1'], monitors: [run('PR 4', 'watching', `dominus-watch-pr ${url(4)}`), run('old', 'ended', '')] }] as unknown as Agent[]
   const on = (id: string) => ({ id, title: id, role: null, part: 'author', isLive: id === 's' })
-  const found = linksIn({ agents, families: [{ url: url(4), title: 'Fix', state: 'open', agents: [on('s'), on('gone')] }] } as unknown as Snapshot)
+  const found = linksIn({ agents, families: [{ url: url(4), title: 'Fix', state: 'open', agents: [on('s'), on('gone')] }] } as unknown as Seen)
   assert.deepEqual([...found.keys()], ['s'])
   assert.deepEqual(found.get('s'), { prs: keptPr(url(4), 'Fix', 'author', 'open'), tickets: ['AB-1'], monitors: [{ description: 'PR 4', kind: 'pr-babysit', url: url(4), startedAt: 1 }] })
 })

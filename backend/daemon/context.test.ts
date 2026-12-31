@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 import type { Agent } from '../agents/classify.ts'
 import type { Module } from '../server/module.ts'
-import type { Snapshot } from '../services/snapshot.ts'
+import type { Snapshot } from './snapshot.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'context-'))
 after(() => rmSync(root, { recursive: true, force: true }))

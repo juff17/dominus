@@ -1,7 +1,7 @@
 import { Problem, invalid, none, objectBody, ok, route, str, strings } from '../server/http.ts'
 import { MINTABLE, RouteScope, type Scope, type Tokens, isScope } from '../server/auth.ts'
 import type { Part } from '../server/module.ts'
-import { callerSnapshot } from '../services/snapshot.ts'
+import { callerSnapshot } from './snapshot.ts'
 import { buildVersion } from '../core/build.ts'
 import type { Hub } from './context.ts'
 import { type McpAccess, mcpSessionRoutes } from './mcp-sessions.ts'

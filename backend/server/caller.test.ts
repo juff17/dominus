@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Agent } from '../agents/classify.ts'
-import { type Snapshot, callerSnapshot } from '../services/snapshot.ts'
+import { type Snapshot, callerSnapshot } from '../daemon/snapshot.ts'
 import { callerOf, ownsNote, ownsProposal } from './caller.ts'
 import { Problem } from './http.ts'
 

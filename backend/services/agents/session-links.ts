@@ -5,11 +5,10 @@ import { prRef, sameUrl } from '../../core/pr-label.ts'
 import { pool } from '../../core/proc.ts'
 import { readStateFile, withFileLock, writeStateFile } from '../../core/state-file.ts'
 import type { HostResult } from '../../clients/forge/prs.ts'
-import type { Snapshot } from '../snapshot.ts'
 import { PrState, stateOf, statePath } from '../../clients/forge/pr-state.ts'
 import { parsePrUrl } from '../../core/pr-url.ts'
 import type { LinkedPr } from '../../clients/forge/opened.ts'
-import { FamilyState, type KeptPr, type MergesWorld, Part, monitorUrl } from '../monitors/public.ts'
+import { FamilyState, type PrFamily, type KeptPr, type MergesWorld, Part, monitorUrl } from '../monitors/public.ts'
 
 export type KeptMonitor = { description: string; kind: string; url: string; startedAt: number }
 export type SessionLinks = { prs: KeptPr[]; tickets: string[]; monitors: KeptMonitor[] }
@@ -65,7 +64,9 @@ export function monitorLinks(monitors: readonly Armed[], prompt: string): Pick<S
   return { monitors: kept, prs: kept.flatMap(m => keptPr(m.url, '', Part.Watcher)) }
 }
 
-export function linksIn(s: Pick<Snapshot, 'agents' | 'families'>): Map<string, SessionLinks> {
+export type Seen = { agents: readonly (Pick<Agent, 'id' | 'prompt' | 'monitors'> & { tickets: string[] })[]; families: readonly PrFamily[] }
+
+export function linksIn(s: Seen): Map<string, SessionLinks> {
   const out = new Map<string, SessionLinks>()
   for (const a of s.agents) {
     const { monitors } = monitorLinks(a.monitors.filter(m => m.state !== MonitorState.Ended), a.prompt)

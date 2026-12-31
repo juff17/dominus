@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { launch } from '../../agents/launch.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { load } from '../../settings/settings.ts'
-import { sessionSpec as specOf, taskSpec } from './routes.ts'
+import { sessionSpec as specOf, taskSpec } from './new-agent.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'session-spec-'))
 process.env.AGENT_HUB_SETTINGS = join(root, 'settings.json')

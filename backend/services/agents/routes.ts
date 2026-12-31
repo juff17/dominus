@@ -2,50 +2,20 @@ import { homedir } from 'node:os'
 import { type Agent, type Last, Need } from '../../agents/classify.ts'
 import { heldStarts } from '../../agents/holds.ts'
 import { untrustedOf } from '../../agents/trust.ts'
-import { type TaskSpec, launch } from '../../agents/launch.ts'
-import { type SkillWorld, workSkill } from '../../agents/work-skill.ts'
-import { CoderId } from '../../agents/coders/coder.ts'
-import { mergeLine } from '../../core/prompts/merge.ts'
+import { launch } from '../../agents/launch.ts'
 import { foldersIn } from '../../core/folders.ts'
-import { gitSync } from '../../core/git.ts'
-import { CLAUDE_DIR, TABS_SOCKET, bin, expandHome } from '../../core/paths.ts'
-import { agentClients } from '../../agents/clients.ts'
+import { TABS_SOCKET, bin, expandHome } from '../../core/paths.ts'
 import { isDir } from '../../core/repos.ts'
-import { type CleanupWorld, closeWithTree } from './close-cleanup.ts'
 import { t } from '../../core/text.ts'
-import { EFFORT, MODE, MODEL, type Settings } from '../../settings/catalog.ts'
-import { defaultFolderSetting, load as settings } from '../../settings/settings.ts'
 import { recents, remember, repoRoot, storePaths } from '../../settings/prefs.ts'
-import { type AgentServices, CloseHow, agentServices, closeQuestion, termAgent } from '../../agents/control.ts'
+import { type AgentServices, CloseHow, closeQuestion, termAgent } from '../../agents/control.ts'
 import { go } from './navigate.ts'
 import { type Context, actionBody as body } from '../../server/context.ts'
-import { bool, conflict, imagesOf, invalid, limitOf, none, notFound, num, objectBody, ok, oneOf, route, str, strings } from '../../server/http.ts'
+import { bool, conflict, invalid, limitOf, none, notFound, num, objectBody, ok, oneOf, route, str, strings } from '../../server/http.ts'
 import { transcriptPage } from '../../agents/turns.ts'
 import { RouteScope } from '../../server/auth.ts'
 import type { Part } from '../../server/module.ts'
-import { writeNote } from '../workspace/public.ts'
-
-type Propose = (req: Record<string, unknown>, session: string) => Promise<unknown>
-
-export function openAgentServices(ctx: Context, propose: Propose): AgentServices {
-  const { run, tabs, host, start, claude } = agentClients(ctx.log)
-  return withTreeCleanup(ctx, propose, agentServices({ run, tabs, host, start, claude, claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, fetchFirst: () => settings()['worktree.fetch'] }))
-}
-
-function withTreeCleanup(ctx: Context, propose: Propose, svc: AgentServices): AgentServices {
-  const w: CleanupWorld = {
-    settings,
-    git: gitSync,
-    agents: () => (ctx.state()?.isListed ? ctx.agents() : null),
-    propose,
-    note: (title, message, session) => void writeNote(title, message, { session, pane: '', pid: process.pid }),
-    log: ctx.log,
-  }
-  return {
-    ...svc,
-    close: (a, place, o) => closeWithTree(a, () => svc.close(a, place, o), o?.isAsked ?? false, w),
-  }
-}
+import { sessionSpec, taskSpec } from './new-agent.ts'
 
 const trusts = (o: Record<string, unknown>): boolean => bool(o, 'trustFolder') ?? false
 
@@ -53,53 +23,6 @@ function need(ctx: Context, id: string): Agent {
   const a = ctx.agent(id)
   if (!a) throw notFound(t('desktop.api.agentGone'))
   return a
-}
-
-export function taskSpec(body: unknown, w?: SkillWorld): TaskSpec & { cwd: string } {
-  const o = objectBody(body)
-  const v = settings()
-  const folder = str(o, 'folder', { required: true }) ?? ''
-  const images = imagesOf(o) ?? []
-  const cwd = expandHome(folder)
-  if (!isDir(cwd)) throw invalid('folder', t('desktop.api.noFolder', { folder }))
-  const worktree = bool(o, 'inWorktree') ?? v['newAgent.task.branch'] === 'worktree'
-  const coder = oneOf(o, 'coder', [CoderId.Claude, CoderId.Antigravity] as const) ?? v['general.coder']
-  const { skill, refused } = workSkill(v, { asked: str(o, 'skill', { empty: true }), coder }, w)
-  if (refused) throw invalid('skill', refused)
-  return {
-    kind: 'task',
-    cwd,
-    ...(coder !== CoderId.Claude ? { coder } : {}),
-    prompt: str(o, 'prompt', { required: true, empty: false }) ?? '',
-    name: str(o, 'name') || undefined,
-    model: oneOf(o, 'model', MODEL) ?? v['newAgent.task.model'],
-    mode: oneOf(o, 'permissionMode', MODE) ?? v['newAgent.task.mode'],
-    effort: oneOf(o, 'effort', EFFORT) ?? v['newAgent.task.effort'],
-    worktree,
-    ...(skill ? { skill } : {}),
-    ...(worktree ? { hub: [mergeLine(v['newAgent.task.merge'])] } : {}),
-    ...(images.length ? { images } : {}),
-  }
-}
-
-export function sessionSpec(v: Settings = settings(), w?: SkillWorld): TaskSpec & { cwd: string } {
-  const folder = defaultFolderSetting(v)
-  const cwd = expandHome(folder)
-  if (!isDir(cwd)) throw invalid('folder', t('desktop.api.noFolder', { folder }))
-  const coder = v['general.coder']
-  const { skill, refused } = workSkill(v, {}, w)
-  if (refused) throw invalid('skill', refused)
-  return {
-    kind: 'task',
-    blank: true,
-    cwd,
-    ...(coder !== CoderId.Claude ? { coder } : {}),
-    model: v['newAgent.task.model'],
-    mode: v['newAgent.task.mode'],
-    effort: v['newAgent.task.effort'],
-    worktree: false,
-    ...(skill ? { skill } : {}),
-  }
 }
 
 function terminalArgv(a: Agent, name: string): string[] | null {

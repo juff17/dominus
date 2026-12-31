@@ -1,16 +1,16 @@
 import type { Agent } from '../agents/classify.ts'
 import { type Lane, counts, laneOf, monitorsOf, watches, where } from '../agents/board.ts'
-import { type Proposal, waitsOnYou } from '../agents/proposals.ts'
+import type { Proposal } from '../agents/proposals.ts'
 import { type UntrustedRepo, heldStarts } from '../agents/holds.ts'
 import type { AgentdState } from '../agents/tick.ts'
 import { t } from '../core/text.ts'
 import type { AgentPr, PrsOf } from '../clients/forge/agent-prs.ts'
 import { agentOf } from '../agents/owner.ts'
-import { type KeptMonitor, NO_LINKS, type SessionLinks, pastMonitors } from './agents/session-links.ts'
 import { ownsNote } from '../server/caller.ts'
-import { type Note, readNotes } from './workspace/public.ts'
-import { type ProposalSummary, noPrs, summary } from './approvals/public.ts'
-import { type FamilySources, type PrFamily, prFamilies } from './monitors/public.ts'
+import { type Note, readNotes } from '../services/workspace/public.ts'
+import { type ProposalLists, noPrs, proposalLists } from '../services/approvals/public.ts'
+import { type FamilySources, type PrFamily, prFamilies } from '../services/monitors/public.ts'
+import { type KeptMonitor, NO_LINKS, type SessionLinks, pastMonitors } from '../services/agents/public.ts'
 
 const BEHIND_MS = 10_000
 
@@ -33,14 +33,11 @@ type Seen = { state: AgentdState | null; proposals: readonly Proposal[]; stepped
 
 type ApiNote = Note & { agentId: string | null }
 
-export type Snapshot = {
+export type Snapshot = ProposalLists & {
   at: number
   agents: ApiAgent[]
   families: PrFamily[]
   counts: { needs: number; working: number; done: number; idle: number; watching: number; monitors: number; proposals: number; notes: number }
-  proposals: ProposalSummary[]
-  handed: ProposalSummary[]
-  scheduled: ProposalSummary[]
   notes: ApiNote[]
   untrusted: UntrustedRepo[]
   stale: string
@@ -48,13 +45,6 @@ export type Snapshot = {
 }
 
 export const apiAgent = (a: Agent, prsOf: PrsOf = noPrs, tickets: readonly string[] = [], kept: SessionLinks = NO_LINKS, closesWhenMerged: boolean | null = null): ApiAgent => ({ ...a, isWatcher: watches(a), isStopped: Boolean(a.stopped), lane: laneOf(a), where: where(a, 0), prs: prsOf(a), tickets: [...tickets], pastMonitors: pastMonitors(kept, a), closesWhenMerged })
-
-type ProposalLists = Pick<Snapshot, 'proposals' | 'handed' | 'scheduled'>
-
-export function proposalLists(proposals: readonly Proposal[], agents: readonly Agent[], prsOf: PrsOf): ProposalLists {
-  const all = proposals.map(p => summary(p, agents, prsOf)).sort((a, b) => b.at - a.at)
-  return { proposals: all.filter(waitsOnYou), handed: all.filter(p => p.status === 'handed'), scheduled: all.filter(p => p.status === 'scheduled') }
-}
 
 export function buildSnapshot({ state, proposals, steppedAt, revs }: Seen, w: SnapshotLinks): Snapshot {
   const list = state?.agents ?? []

@@ -7,10 +7,9 @@ import { CLAUDE_DIR } from '../../core/paths.ts'
 import { withOpened } from '../../clients/forge/agent-prs.ts'
 import type { HostResult } from '../../clients/forge/prs.ts'
 import { sessionLinksOf } from './past-links.ts'
-import { NO_LINKS, type SessionLinks, linksIn, monitorLinks, sessionLinkStore, withApproved } from './session-links.ts'
+import { type Seen, NO_LINKS, type SessionLinks, linksIn, monitorLinks, sessionLinkStore, withApproved } from './session-links.ts'
 import type { PrsOf } from '../../clients/forge/agent-prs.ts'
 import type { Module } from '../../server/module.ts'
-import type { Snapshot } from '../snapshot.ts'
 import type { Context } from '../../server/context.ts'
 import { forgeCall } from '../../clients/forge/call.ts'
 import type { Job } from '../../core/jobs.ts'
@@ -20,9 +19,9 @@ import { monitorsDir } from '../monitors/public.ts'
 
 const TICK_MS = 5000
 
-type Sources = {
+export type SessionLinkNeeds = {
   prsOf: PrsOf
-  snapshot: () => Pick<Snapshot, 'agents' | 'families'>
+  snapshot: () => Seen
   approved: Pick<ApprovalHistory, 'linkedTo' | 'version'>
   links: () => Readonly<Record<string, Links>>
   hosts: () => readonly HostResult[]
@@ -33,7 +32,7 @@ export type PastLinkReader = { of: (p: Past) => SessionLinks; version: () => unk
 
 export type OpenSessionLinks = PastLinkReader & { ofAgent: (id: string) => SessionLinks; carry: (p: Past) => void; step: () => Promise<void> }
 
-export function openSessionLinks(ctx: Pick<Context, 'state' | 'publish'>, src: Sources): Partial<Module> & OpenSessionLinks {
+export function openSessionLinks(ctx: Pick<Context, 'state' | 'publish'>, src: SessionLinkNeeds): Partial<Module> & OpenSessionLinks {
   const log = logger('dominusd')
   const store = sessionLinkStore({ file: join(monitorsDir(), 'session-links.json'), call: forgeCall(), log, now: Date.now })
   const projects = src.projects ?? join(CLAUDE_DIR, 'projects')

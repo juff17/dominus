@@ -55,7 +55,7 @@ export async function open(root) {
   const { readLines } = await import('../../../backend/agents/tail.ts')
   const { classify } = await import('../../../backend/agents/classify.ts')
   const { readProposals, readProposalFile } = await import('../../../backend/agents/proposals.ts')
-  const { apiAgent } = await import('../../../backend/services/snapshot.ts')
+  const { apiAgent } = await import('../../../backend/daemon/snapshot.ts')
 const { summary } = await import('../../../backend/services/approvals/summary.ts')
   const { prFamilies } = await import('../../../backend/services/monitors/families.ts')
   const { readNotes } = await import('../../../backend/services/workspace/notes.ts')

@@ -91,3 +91,10 @@ export function summary(p: Proposal & { running?: unknown; result?: { ok?: boole
     work,
   }
 }
+
+export type ProposalLists = { proposals: ProposalSummary[]; handed: ProposalSummary[]; scheduled: ProposalSummary[] }
+
+export function proposalLists(proposals: readonly Proposal[], agents: readonly Agent[], prsOf: PrsOf): ProposalLists {
+  const all = proposals.map(p => summary(p, agents, prsOf)).sort((a, b) => b.at - a.at)
+  return { proposals: all.filter(waitsOnYou), handed: all.filter(p => p.status === 'handed'), scheduled: all.filter(p => p.status === 'scheduled') }
+}
