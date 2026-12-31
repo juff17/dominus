@@ -27,7 +27,8 @@ export function prLine(pr: TicketPr): Line {
   if (p?.state === PipeState.Failed) return { text: `${at} · ✗ ${p.job || 'checks'} failed`, tone: Tone.Danger }
   if (r?.changes) return { text: `${at} · changes asked`, tone: Tone.Warn }
   if (pr.hasConflict) return { text: `${at} · ⚠ conflicts`, tone: Tone.Danger }
-  if (p?.state === PipeState.Running || p?.state === PipeState.Pending) return { text: `${at} · ✻ checks${p.total ? ` ${p.done} of ${p.total}` : ` ${p.state === PipeState.Pending ? 'queued' : p.state}`}`, tone: Tone.Info }
+  if (p?.state === PipeState.Pending) return { text: `${at} · ○ checks ${p.total ? `${p.done} of ${p.total}` : 'queued'}`, tone: Tone.Info }
+  if (p?.state === PipeState.Running) return { text: `${at} · ✻ checks ${p.total ? `${p.done} of ${p.total}` : p.state}`, tone: Tone.Info }
   if (p?.state === PipeState.Manual) return { text: `${at} · ▶ manual job waits`, tone: Tone.Warn }
   if (pr.behind !== null) return { text: `${at} · ↓ ${pr.behind ? `${pr.behind} ` : ''}behind`, tone: Tone.Caution }
   if (pr.isDraft) return { text: `${at} · draft`, tone: Tone.Quiet }
@@ -57,7 +58,8 @@ export function checksText(p: NonNullable<TicketPr['pipeline']>): Line {
   const of = p.total ? ` · ${p.done} of ${p.total}` : ''
   if (p.state === PipeState.Passed) return { text: `✓ passed${of}`, tone: Tone.Ok }
   if (p.state === PipeState.Failed) return { text: `✗ failed${p.job ? `: ${p.job}` : ''}`, tone: Tone.Danger }
-  if (p.state === PipeState.Running || p.state === PipeState.Pending) return { text: `✻ ${p.state === PipeState.Pending ? 'queued' : p.state}${of}`, tone: Tone.Info }
+  if (p.state === PipeState.Pending) return { text: `○ queued${of}`, tone: Tone.Info }
+  if (p.state === PipeState.Running) return { text: `✻ ${p.state}${of}`, tone: Tone.Info }
   if (p.state === PipeState.Manual) return { text: `▶ a manual job waits${p.job ? `: ${p.job}` : ''}`, tone: Tone.Warn }
   if (p.state === PipeState.Canceled) return { text: 'canceled', tone: Tone.Quiet }
   return { text: 'none', tone: Tone.Quiet }

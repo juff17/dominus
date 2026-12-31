@@ -45,3 +45,6 @@ h2, h3 { margin: 0; }
 :is(.card, .hw-box, .split-pane, .dialog, .menu, .toast, .update-notice, .banner, .auto-card, .drawer, .termpanel, .over, .panel, .todo-item, .pipe-card, .env-panel, .cd-head, .ap-place, .chat-ask, .chat-says, .prompt-box > *) { --control: var(--border); --control-hover: var(--border-strong); }
 .card.lifted { --control: var(--border-strong); --control-hover: var(--faint); }
 .glyph.lead { margin-right: 5px; }
+@media (prefers-reduced-motion: no-preference) {
+  .glyph.turns:not(:is(h2, h3, .side-group-head, .toggle-pill, .hub-counts, .queue-btn, .events) *) { animation: spin 1s linear infinite; }
+}
