@@ -83,9 +83,9 @@ backend/services/proposals/review.ts 2
 backend/services/proposals/threads.ts 2
 backend/services/proposals/ui-shots.test.ts 1
 backend/services/review.ts 2
+backend/services/settings/environment.test.ts 1
 backend/services/tickets/draft-service.test.ts 4
 backend/services/tickets/draft-service.ts 1
-backend/services/tickets/environment.test.ts 1
 backend/services/tickets/filed-cleanup.ts 1
 backend/services/tickets/follow.ts 1
 backend/services/tickets/service.test.ts 5

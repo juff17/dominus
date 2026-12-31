@@ -1,6 +1,6 @@
-import type { Logger } from '../core/log.ts'
-import type { Runner } from '../core/proc.ts'
-import { CLI_DEFAULT_HOST, CLI_INSTALL, Cli, loginArgv } from '../settings/scopes.ts'
+import type { Logger } from '../../core/log.ts'
+import type { Runner } from '../../core/proc.ts'
+import { CLI_DEFAULT_HOST, CLI_INSTALL, Cli, loginArgv } from '../../settings/scopes.ts'
 
 export const LoginState = { Checking: 'checking', In: 'in', Out: 'out', Missing: 'missing', Failed: 'failed' } as const
 export type LoginState = (typeof LoginState)[keyof typeof LoginState]

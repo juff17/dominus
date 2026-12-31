@@ -70,7 +70,7 @@ export async function open() {
   const { parseNameStatus, parseNumstat } = await import('../../../backend/services/diff.ts')
   const { excerpt, keptLine } = await import('../../../backend/services/proposals/review.ts')
   const { weakened } = await import('../../../backend/services/weakened.ts')
-  const { parseStatus } = await import('../../../backend/services/logins.ts')
+  const { parseStatus } = await import('../../../backend/services/settings/logins.ts')
   const notes = { prs: 0, pipelines: 0, watched: 0, links: 0, git: 0 }
   let shown = ''
 

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import type { RunResult, Runner } from '../core/proc.ts'
+import type { RunResult, Runner } from '../../core/proc.ts'
 import { checkLogin, logins, parseStatus, viewOf } from './logins.ts'
-import { LOGIN } from '../../tests/fixtures/names.ts'
+import { LOGIN } from '../../../tests/fixtures/names.ts'
 
 const GH_IN = `github.com
   ✓ Logged in to github.com account jd (keyring)

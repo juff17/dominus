@@ -11,7 +11,7 @@ import { processes } from '../../backend/core/procfs.ts'
 import { logger } from '../../backend/core/log.ts'
 import { run } from '../../backend/core/proc.ts'
 import { tmuxOf } from '../../backend/core/tmux.ts'
-import { reloadPlaywright } from '../../backend/services/playwright.ts'
+import { reloadPlaywright } from '../../backend/services/settings/playwright.ts'
 import { needs } from '../fixtures/shell/lib.mjs'
 import { REPO, sandbox } from '../harness.mjs'
 
