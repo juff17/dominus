@@ -3,15 +3,15 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
-import type { Agent } from '../agents/classify.ts'
-import type { Proposal } from '../agents/proposals.ts'
-import type { AgentdState } from '../agents/tick.ts'
-import type { HostResult } from '../clients/forge/prs.ts'
-import type { Settings } from '../settings/catalog.ts'
-import { rulesWith } from '../settings/rule-fixtures.test.ts'
-import type { PrMark } from '../services/tickets/trail.ts'
-import type { Tickets } from './tickets.ts'
-import { LOGIN, ticketUrl } from '../../tests/fixtures/names.ts'
+import type { Agent } from '../../agents/classify.ts'
+import type { Proposal } from '../../agents/proposals.ts'
+import type { AgentdState } from '../../agents/tick.ts'
+import type { HostResult } from '../../clients/forge/prs.ts'
+import type { Settings } from '../../settings/catalog.ts'
+import { rulesWith } from '../../settings/rule-fixtures.test.ts'
+import type { PrMark } from '../tickets/trail.ts'
+import type { Tickets } from '../tickets/routes.ts'
+import { LOGIN, ticketUrl } from '../../../tests/fixtures/names.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'opened-'))
 after(() => rmSync(root, { recursive: true, force: true }))
@@ -19,12 +19,12 @@ process.env.XDG_RUNTIME_DIR = root
 process.env.XDG_STATE_HOME = root
 process.env.AGENT_HUB_SETTINGS = join(root, 'settings.json')
 process.env.AGENT_HUB_LOG_DIR ??= root
-const { agentPrs } = await import('../services/monitors/agent-work.ts')
-const { buildSnapshot } = await import('../services/snapshot.ts')
-const { NO_LINKS } = await import('../services/session-links.ts')
-const { agentTickets, openedTickets } = await import('./tickets.ts')
-const { mergeCleanup } = await import('../services/merge-cleanup.ts')
-const { reviewedUrls } = await import('../services/tickets/trail.ts')
+const { agentPrs } = await import('./agent-work.ts')
+const { buildSnapshot } = await import('../snapshot.ts')
+const { NO_LINKS } = await import('../session-links.ts')
+const { agentTickets, openedTickets } = await import('../tickets/routes.ts')
+const { mergeCleanup } = await import('../merge-cleanup.ts')
+const { reviewedUrls } = await import('../tickets/trail.ts')
 
 const parent = { id: 'a1', kind: 'bg', title: 'parent', jobId: 'job-1', cwd: root, branch: '', repo: '', monitors: [], state: 'idle' } as unknown as Agent
 const mr = (repo: string, number: number) => ({ forge: 'gl', host: 'gitlab.com', repo, number, head: `AB-${number}-x`, title: repo, url: `https://gitlab.com/${repo}/-/merge_requests/${number}` })

@@ -3,12 +3,12 @@ backend/agents/marks.ts 16
 backend/core/lock.ts 14
 backend/core/log.ts 26
 backend/daemon/agents.ts 12
-backend/daemon/opened.test.ts 29
 backend/daemon/proposals.ts 10
 backend/services/changes.test.ts 9
 backend/services/diff.test.ts 10
 backend/services/logs/chat.ts 9
 backend/services/logs/stream.test.ts 14
+backend/services/monitors/agent-work.test.ts 29
 backend/services/proposals/review.ts 14
 backend/services/tickets/service.test.ts 42
 backend/services/viewed.test.ts 10
