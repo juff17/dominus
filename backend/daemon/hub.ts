@@ -3,17 +3,20 @@ import { fileVersion } from '../core/versions.ts'
 import { check, normalize } from '../services/hub/layout.ts'
 import { clearHub, hubFile, readHub, saveHub } from '../services/hub/store.ts'
 import { RouteScope } from '../server/auth.ts'
-import type { Context } from './context.ts'
-import { type Route, Problem, none, ok, route } from '../server/http.ts'
+import type { Context } from '../server/context.ts'
+import { Problem, none, ok, route } from '../server/http.ts'
+import { type Part, resource } from '../server/module.ts'
 
 function failed(ctx: Context, message: string, type: string, err: unknown): Problem {
   ctx.log.error(message, { path: hubFile(), err: errorMessage(err), stack: err instanceof Error ? (err.stack ?? '') : '' })
   return new Problem(500, type, errorMessage(err))
 }
 
-export function hubRoutes(ctx: Context): Route[] {
-  ctx.resource('/v1/hub', () => fileVersion(hubFile()))
-  return [
+export function hubRoutes(ctx: Context): Part {
+  const resources = [
+    resource('/v1/hub', () => fileVersion(hubFile())),
+  ]
+  const routes = [
     route('GET', '/v1/hub', RouteScope.Read, () => {
       try {
         const { layout, isDefault, isUnreadable } = readHub(ctx.log)
@@ -45,4 +48,5 @@ export function hubRoutes(ctx: Context): Route[] {
       return none()
     }),
   ]
+  return { routes, resources }
 }

@@ -6,9 +6,10 @@ import { fileVersion } from '../core/versions.ts'
 import { LoginState, type LoginTarget, type LoginView, type Logins, logins } from '../services/logins.ts'
 import { Cli } from '../settings/scopes.ts'
 import { load as settings, settingsFile } from '../settings/settings.ts'
-import type { Context } from './context.ts'
-import { type Route, invalid, ok, route } from '../server/http.ts'
+import type { Context } from '../server/context.ts'
+import { invalid, ok, route } from '../server/http.ts'
 import { RouteScope } from '../server/auth.ts'
+import { type Part, resource } from '../server/module.ts'
 
 const log = logger('logins')
 
@@ -36,9 +37,11 @@ const CLIS: readonly Cli[] = [Cli.Gh, Cli.Glab]
 
 type ReadHost = { forge: ForgeId; host: string; ok: boolean; why?: string }
 
-export function loginRoutes(ctx: Context, l: Logins, read: () => readonly ReadHost[] = () => []): Route[] {
-  ctx.resource('/v1/logins', () => [l.version(), fileVersion(settingsFile())])
-  return [
+export function loginRoutes(ctx: Context, l: Logins, read: () => readonly ReadHost[] = () => []): Part {
+  const resources = [
+    resource('/v1/logins', () => [l.version(), fileVersion(settingsFile())]),
+  ]
+  const routes = [
     route('GET', '/v1/logins', RouteScope.Read, () => {
       for (const h of read()) if (!h.ok && h.why === 'auth') l.stale({ cli: CLI[h.forge], host: h.host })
       return ok({ logins: l.view() })
@@ -59,4 +62,5 @@ export function loginRoutes(ctx: Context, l: Logins, read: () => readonly ReadHo
       })
     }),
   ]
+  return { routes, resources }
 }

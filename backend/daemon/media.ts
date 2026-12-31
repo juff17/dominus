@@ -2,9 +2,10 @@ import { own } from '../core/own.ts'
 import { Kind, imagesDir, saveImage, sweepImages } from '../core/images.ts'
 import { t } from '../core/text.ts'
 import { IMAGES_DIR, IMAGES_KEPT_MS, imagesOf, load as loadTodos } from '../services/todos/store.ts'
-import type { Context } from './context.ts'
-import { type Route, Problem, ok, oneOf, route } from '../server/http.ts'
+import type { Context } from '../server/context.ts'
+import { Problem, ok, oneOf, route } from '../server/http.ts'
 import { RouteScope } from '../server/auth.ts'
+import type { Part } from '../server/module.ts'
 
 const AGENT_IMAGES_KEPT_MS = 30 * 24 * 60 * 60 * 1000
 
@@ -16,8 +17,8 @@ export function sweepPasted(todos = loadTodos()): void {
 
 const TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }
 
-export function mediaRoutes(ctx: Context): Route[] {
-  return [
+export function mediaRoutes(ctx: Context): Part {
+  const routes = [
     route('POST', '/v1/images', RouteScope.Act, async req => {
       const type = String(req.headers['content-type'] ?? '').split(';')[0].trim()
       const ext = own(TYPES, type)
@@ -30,4 +31,5 @@ export function mediaRoutes(ctx: Context): Route[] {
       return ok({ path }, 201)
     }),
   ]
+  return { routes }
 }

@@ -6,12 +6,12 @@ import { dirname, join } from 'node:path'
 import { carryOver } from '../agents/carry-over.ts'
 import { claim, claimSoon, holds, release } from '../agents/lifetime.ts'
 import { heldStarts } from '../agents/holds.ts'
-import type { Job } from '../agents/stopped.ts'
-import { createAgentd } from '../agents/tick.ts'
+import type { Job as BgJob } from '../agents/stopped.ts'
+import { type Agentd, createAgentd } from '../agents/tick.ts'
 import { moveOld } from '../agents/marks.ts'
 import { startDominusd } from '../core/api.ts'
 import { packagesMissing } from '../release/packages.ts'
-import { buildVersion, newBuildCheck, releaseBuild } from '../core/build.ts'
+import { newBuildCheck, releaseBuild } from '../core/build.ts'
 import { file, port } from '../core/contract.ts'
 import { logCrashes } from '../core/crash.ts'
 import { type JobRunner, jobRunner } from '../core/jobs.ts'
@@ -22,126 +22,32 @@ import { CLAUDE_DIR, CONF, REVIEWED, RUN, STOPPED, VIEWED, bin } from '../core/p
 import { alivePid, ofProcess, readCmdline } from '../core/procfs.ts'
 import { mcpApi } from '../mcp/client.ts'
 import { type HttpMcp, httpMcp } from '../mcp/http.ts'
-import type { CarryOn } from '../services/carry-on.ts'
 import { loginId } from '../services/monitors/resume.ts'
 import { noteLostStarts } from '../services/lost-starts.ts'
 import { monitorsDir } from '../services/monitors/attach.ts'
 import { writeNote } from '../services/notes.ts'
-import { sharedEngine } from '../services/proposals/kinds.ts'
 import { reviewChecker } from '../services/review.ts'
-import { agentRoutes, servicesOf } from './agents.ts'
-import { openCarryOn } from './carry-on.ts'
-import { changeRoutes } from './changes.ts'
-import { closePickRoutes, openClosePicks } from './close-picks.ts'
-import { flagRoutes } from './flags.ts'
-import { type Context, createContext } from './context.ts'
-import { BOUND_ROUTES, MINTABLE, RouteScope, type Scope, type Tokens, UNWATCHED_ROUTE, isScope, tokens } from '../server/auth.ts'
+import { type Connected, connect } from './connect.ts'
+import type { Hub } from './context.ts'
+import { forbidden } from './own-routes.ts'
+import { BOUND_ROUTES, RouteScope, type Tokens, UNWATCHED_ROUTE, tokens } from '../server/auth.ts'
 import { CALLER_HEADER, callerOf } from '../server/caller.ts'
 import { type Once, idempotency } from './idempotency.ts'
-import { type Reply, type Route, Problem, eventStream, invalid, none, objectBody, ok, paramsAt, problemReply, requestOf, route, routeAt, send, str, strings } from '../server/http.ts'
-import { type Diagrams, diagramRoutes, openDiagrams } from './diagrams.ts'
-import { dictationRoutes } from './dictation.ts'
-import { mediaRoutes, sweepPasted } from './media.ts'
-import { loginRoutes, openLogins } from './logins.ts'
-import { type McpAccess, mcpSessionRoutes, mcpSessions, processStart } from './mcp-sessions.ts'
-import { monitorRoutes, openMonitors } from './monitors.ts'
-import { proposalRoutes } from './proposals.ts'
-import { approvalHistoryRoutes, openApprovalHistory } from './approval-history.ts'
-import { settingsRoutes } from './settings.ts'
-import { automationRoutes } from './automations.ts'
-import { followTicketPrs, openTickets, ticketRoutes } from './tickets.ts'
-import { draftRoutes, openDrafts } from './drafts.ts'
-import { todoRoutes } from './todos.ts'
-import { hubRoutes } from './hub.ts'
-import { noteRoutes } from './notes.ts'
-import { logRoutes, openLogs } from './logs.ts'
-import { watcherRoutes } from './watchers.ts'
-import { environmentRoutes, sweepTestRuns } from './environments.ts'
-import { historyRoutes, openHistory, reopenWorld } from './history.ts'
-import { openSessionLinks } from './session-links.ts'
-import { openUsage } from './usage.ts'
-import type { History } from '../agents/history.ts'
+import { Problem, type Reply, type Route, eventStream, paramsAt, problemReply, requestOf, routeAt, send } from '../server/http.ts'
+import { sweepPasted } from './media.ts'
+import { mcpSessions, processStart } from './mcp-sessions.ts'
 import { Wake, ownJobs } from './own-jobs.ts'
 import { type Capped, SOONEST_MS, atMostEvery, retireAgentd, watchFolder } from './watch.ts'
 import { moveCheckoutEnv } from '../settings/checkout-env.ts'
-import { callerSnapshot } from '../services/snapshot.ts'
 
-export const VERSION = '1'
-export const BUILD = buildVersion()
 export const IDLE_EXIT_MS = 60_000
 const START_LOCK_MS = 8000
 const CLAIM_WAIT_MS = 4000
 const MCP_DRAIN_MS = 2000
 const JOBS_STOP_MS = 3000
-const MCP_CLOSED: McpAccess = { sessions: mcpSessions(), port: () => null }
 
 const log = logger('dominusd')
 
-export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ctx), diagrams: Diagrams = openDiagrams(ctx, past), mcp: McpAccess = MCP_CLOSED, isCut: CarryOn['isWaiting'] = () => false): Route[] {
-  const picks = openClosePicks(ctx)
-  const monitors = openMonitors(ctx, picks)
-  const tickets = openTickets(ctx)
-  const drafts = openDrafts(ctx, tickets)
-  const ticketTrail = { hosts: () => monitors.data.hosts, running: () => monitors.running(), past }
-  followTicketPrs(ctx, tickets, ticketTrail)
-  sweepTestRuns(ctx)
-  const logins = openLogins(ctx)
-  const agents = servicesOf(ctx)
-  const approved = openApprovalHistory(ctx)
-  const logs = openLogs(ctx, agents, isCut)
-  const pastLinks = openSessionLinks(ctx, { approved, links: () => tickets.m.links, hosts: () => monitors.data.hosts })
-  const reopening = { ...reopenWorld(ctx), onReopen: pastLinks.carry }
-  return [
-    route('POST', '/v1/tokens', RouteScope.Admin, async req => {
-      const o = objectBody(await req.body())
-      const name = str(o, 'name', { required: true }) ?? ''
-      if (name.length > 80) throw invalid('name', 'a name of 80 characters at most')
-      const asked = strings(o, 'scopes') ?? []
-      if (!asked.length) throw invalid('scopes', 'name at least one scope')
-      for (const s of asked) {
-        if (!isScope(s) || !MINTABLE.includes(s)) throw invalid('scopes', `a token can’t be given ${s}`)
-        if (!req.scopes.has(s)) throw forbidden(s)
-      }
-      const token = tok.mint(asked as Scope[], name)
-      ctx.log.info('token minted', { id: name, scopes: asked })
-      return ok({ token, scopes: asked }, 201)
-    }),
-    route('GET', '/v1/tokens', RouteScope.Admin, () => ok({ tokens: tok.list() })),
-    route('DELETE', '/v1/tokens/{tokenName}', RouteScope.Admin, req => {
-      if (!tok.revoke(req.params.tokenName)) throw new Problem(404, 'not-found', 'No token has that name')
-      ctx.log.info('token revoked', { id: req.params.tokenName })
-      return none()
-    }),
-    route('GET', '/v1/health', RouteScope.Public, () => ok({ version: VERSION, build: BUILD, pid: process.pid, agentdAt: ctx.state()?.at ?? 0, streams: ctx.streams(), mcpPort: mcp.port() })),
-    ...mcpSessionRoutes(mcp),
-    route('GET', '/v1/snapshot', RouteScope.Read, req => ok(req.caller ? callerSnapshot(ctx.snapshot(), req.caller, ctx.agents()) : ctx.snapshot())),
-    route('GET', '/v1/agents', RouteScope.Read, () => ok({ agents: ctx.snapshot({ revs: false }).agents })),
-    ...agentRoutes(ctx, agents),
-    ...closePickRoutes(ctx, picks, () => monitors.data.hosts),
-    ...changeRoutes(ctx),
-    ...flagRoutes(ctx),
-    ...proposalRoutes(ctx),
-    ...approvalHistoryRoutes(ctx, approved),
-    ...monitorRoutes(ctx, monitors),
-    ...draftRoutes(ctx, drafts),
-    ...ticketRoutes(ctx, tickets, ticketTrail, reopening),
-    ...environmentRoutes(ctx),
-    ...loginRoutes(ctx, logins, () => monitors.data.hosts),
-    ...todoRoutes(ctx),
-    ...settingsRoutes(ctx),
-    ...hubRoutes(ctx),
-    ...automationRoutes(ctx, { hosts: () => monitors.data.hosts, clones: () => monitors.data.checkouts, board: () => tickets.m.board }),
-    ...mediaRoutes(ctx),
-    ...dictationRoutes(ctx),
-    ...diagramRoutes(ctx, diagrams),
-    ...noteRoutes(ctx, logs.reports.dismissed),
-    ...logRoutes(ctx, logs),
-    ...watcherRoutes(ctx, logs),
-    ...historyRoutes(ctx, past, { of: pastLinks.of, version: pastLinks.version, ticketUrl: tickets.svc.url }, reopening),
-  ]
-}
-
-const forbidden = (scope: string): Problem => new Problem(403, 'forbidden', `This token can’t ${scope}`)
 const notBound = (): Problem => new Problem(403, 'forbidden', 'The MCP server’s token can’t call this route')
 
 function unauthorized(): Reply {
@@ -167,7 +73,7 @@ export function inflight(): Inflight {
 
 const CHANGES_NOTHING: ReadonlySet<string> = new Set([UNWATCHED_ROUTE, 'POST /v1/dictation/sessions/{dictationId}/audio'])
 
-export function handler(ctx: Context, table: Route[], touch: () => void, tok: Tokens, once: Once = idempotency(), requests: Inflight = inflight(), changed: () => void = () => {}) {
+export function handler(ctx: Pick<Hub, 'agents' | 'subscribe' | 'streams'>, table: readonly Route[], touch: () => void, tok: Tokens, once: Once = idempotency(), requests: Inflight = inflight(), changed: () => void = () => {}) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     touch()
     const started = performance.now()
@@ -307,17 +213,15 @@ async function main(): Promise<void> {
     const moved = moveOld(from, to)
     if (moved) log.info('old marks moved', { from, to, moved })
   }
-  let ctx: Context
+  let connected: Connected
   let tok: Tokens
-  let past: History
-  let diagrams: Diagrams
   const requests = inflight()
   let runner: JobRunner | undefined
   let refresh: Capped
   let server: Server
   let mcp: HttpMcp
-  let carrying: CarryOn
-  let jobs: Job[] | null = null
+  let agentd: Agentd | undefined
+  let bgJobs: BgJob[] | null = null
   const sessions = mcpSessions(processStart, join(RUN, 'mcp-sessions.json'))
   let lastUsed = Date.now()
   const touch = () => {
@@ -336,9 +240,6 @@ async function main(): Promise<void> {
     retireAgentd()
     carryOver(loginId(join(RUN, 'login')))
     moveCheckoutEnv(dirname(CONF))
-    const made = createContext(log)
-    ctx = made
-    heldStarts.onChange(() => made.publish())
     noteLostStarts({
       holds: heldStarts,
       file: join(monitorsDir(), 'held-starts.json'),
@@ -347,16 +248,15 @@ async function main(): Promise<void> {
       log,
     })
     tok = tokens()
-    past = openHistory(ctx)
-    diagrams = openDiagrams(ctx, past)
-    carrying = openCarryOn(ctx, () => jobs)
-    openUsage(ctx)
     mcp = httpMcp({ port: port('mcp'), callerOf: sessions.pidOf, apiFor: pid => mcpApi(pid, sock, file('mcpToken'), async () => true), touch })
+    connected = connect({ log, tokens: tok, mcp: { sessions, port: mcp.port }, bgJobs: () => bgJobs, lastSaid: a => agentd?.lastSaid(a) ?? null })
+    const { publish } = connected.hub
+    heldStarts.onChange(publish)
     refresh = atMostEvery(SOONEST_MS, () => {
-      made.publish()
+      publish()
       runner?.wake(Wake.Changed)
     })
-    server = createServer(handler(ctx, routes(ctx, tok, past, diagrams, { sessions, port: mcp.port }, carrying.isWaiting), touch, tok, idempotency(), requests, refresh.ask))
+    server = createServer(handler(connected.hub, connected.module.routes, touch, tok, idempotency(), requests, refresh.ask))
     await listen(server, sock)
     mcp.start()
   } finally {
@@ -367,29 +267,30 @@ async function main(): Promise<void> {
   } catch (err) {
     log.warn('old images not swept', { err })
   }
-  const agentd = createAgentd({
+  const { hub: ctx, module, engine, carryOn: carrying, past, syncDiagrams } = connected
+  const watching = createAgentd({
     review: reviewChecker({ dir: VIEWED }),
     onState: state => ctx.setState(state),
     onStep: at => ctx.stepped(at),
     onJobs: all => {
-      jobs = all
+      bgJobs = all
       past.record(all)
     },
   })
-  ctx.lastSaidFrom(agentd.lastSaid)
+  agentd = watching
   const claudeSessions = watchFolder(join(CLAUDE_DIR, 'sessions'), refresh.ask)
   log.info('started', { pid: process.pid, path: sock, stay })
 
   const approvalsSettled = async () => {
     await ctx.settled()
-    await sharedEngine().settled()
+    await engine.settled()
   }
   let stopping = false
   const stop = async (reason: string) => {
     if (stopping) {
       log.warn('stopped before tabs cleared', { pid: process.pid, reason })
       await approvalsSettled()
-      sharedEngine().saveUnsaved()
+      engine.saveUnsaved()
       process.exit(0)
     }
     stopping = true
@@ -416,13 +317,13 @@ async function main(): Promise<void> {
       await requests.idle()
     }
     server.closeAllConnections()
-    agentd.stop()
+    watching.stop()
     if (reason !== 'replaced' && reason !== 'new code') {
-      await agentd.clearTabs()
+      await watching.clearTabs()
       letGo()
     }
     await approvalsSettled()
-    sharedEngine().saveUnsaved()
+    engine.saveUnsaved()
     log.info('stopped', { pid: process.pid, reason })
     process.exit(0)
   }
@@ -436,7 +337,7 @@ async function main(): Promise<void> {
     })
   }
   const isAskingTrust = () => heldStarts.list().some(r => r.starts.some(s => !s.isAuto))
-  const idleNow = () => !stay && !isAskingTrust() && !sharedEngine().hasUnsaved() && !carrying.isPending() && !ctx.streams() && !sessions.inUse() && Date.now() - lastUsed > IDLE_EXIT_MS
+  const idleNow = () => !stay && !isAskingTrust() && !engine.hasUnsaved() && !carrying.isPending() && !ctx.streams() && !sessions.inUse() && Date.now() - lastUsed > IDLE_EXIT_MS
   const checkIdle = () => {
     if (!holds(pidFile, process.pid, alivePid)) return void stop('replaced')
     if (stay || carrying.isPending() || ctx.streams() || sessions.inUse()) return touch()
@@ -456,16 +357,16 @@ async function main(): Promise<void> {
   const own = ownJobs({
     readAgents: async () => {
       claudeSessions.look()
-      await agentd.step()
+      await watching.step()
     },
     publish: () => {
-      diagrams.sync()
+      syncDiagrams()
       ctx.publish()
     },
     checkIdle,
     checkBuild: stay ? null : newBuildCheck(onNewCode),
   })
-  runner = jobRunner([...ctx.jobs(), ...own], logger('jobs'))
+  runner = jobRunner([...module.jobs, ...own], logger('jobs'))
   runner.start()
 }
 

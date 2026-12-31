@@ -4,8 +4,8 @@ import type { Agent } from '../backend/agents/classify.ts'
 import type { Job as BgJob } from '../backend/agents/stopped.ts'
 import type { Job } from '../backend/core/jobs.ts'
 import type { Tokens } from '../backend/server/auth.ts'
-import type { Context } from '../backend/daemon/context.ts'
-import type { Problem, Route } from '../backend/server/http.ts'
+import type { Hub } from '../backend/daemon/context.ts'
+import type { Problem } from '../backend/server/http.ts'
 
 type Call = { args: string[]; cwd: string }
 type World = {
@@ -21,7 +21,7 @@ type Asked = { body?: unknown; caller?: Agent }
 
 export type DaemonBox = {
   w: World
-  ctx: Context
+  hub: Hub
   ask: (method: string, path: string, o?: Asked) => Promise<Answer>
   refusal: (method: string, path: string, o?: Asked) => Promise<Problem>
   look: () => Promise<Agent[]>
@@ -50,29 +50,24 @@ export async function daemonBox({ settings = {}, rules = {}, prepare = () => {} 
   prepare(w)
   const { logger } = await import('../backend/core/log.ts')
   const { createAgentd } = await import('../backend/agents/tick.ts')
-  const { createContext } = await import('../backend/daemon/context.ts')
-  const { routes } = await import('../backend/daemon/dominusd.ts')
+  const { connect } = await import('../backend/daemon/connect.ts')
+  const { mcpSessions } = await import('../backend/daemon/mcp-sessions.ts')
   const { paramsAt, routeAt, Problem: Refusal } = await import('../backend/server/http.ts')
-  const ctx = createContext(logger('dominusd'))
-  const { openCarryOn } = await import('../backend/daemon/carry-on.ts')
-  const { openUsage } = await import('../backend/daemon/usage.ts')
   let jobs: BgJob[] | null = null
   const agentd = createAgentd({ readOnly: true, onJobs: all => (jobs = all) })
-  openCarryOn(ctx, () => jobs)
-  openUsage(ctx)
-  const table: Route[] = routes(ctx, noTokens)
+  const { hub, module } = connect({ log: logger('dominusd'), tokens: noTokens, mcp: { sessions: mcpSessions(), port: () => null }, bgJobs: () => jobs, lastSaid: agentd.lastSaid })
 
   const ask: DaemonBox['ask'] = async (method, path, o = {}) => {
     const url = new URL(path, 'http://dominusd')
-    const r = routeAt(table, method, url.pathname)
+    const r = routeAt(module.routes, method, url.pathname)
     if (r instanceof Refusal) throw r
     const reply = await r.handler({ method, path: url.pathname, query: url.searchParams, params: paramsAt(r, url.pathname), headers: {}, scopes: new Set(), caller: o.caller ?? null, body: async () => o.body ?? {}, raw: async () => Buffer.from('') })
     return reply as unknown as Answer
   }
-  const show = (agents: readonly Agent[]) => ctx.setState({ at: Date.now(), isListed: true, agents: [...agents] })
+  const show = (agents: readonly Agent[]) => hub.setState({ at: Date.now(), isListed: true, agents: [...agents] })
   return {
     w,
-    ctx,
+    hub,
     ask,
     refusal: (method, path, o) =>
       ask(method, path, o).then(
@@ -94,7 +89,7 @@ export async function daemonBox({ settings = {}, rules = {}, prepare = () => {} 
     },
     show,
     file: (...parts) => [w.box.state, ...parts].join('/'),
-    jobs: ctx.jobs,
+    jobs: () => module.jobs,
   }
 }
 

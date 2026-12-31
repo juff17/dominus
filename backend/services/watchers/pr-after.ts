@@ -4,7 +4,7 @@ import { readTextFile } from '../../core/json.ts'
 import { errorMessage } from '../../core/log.ts'
 import type { Logger } from '../../core/log.ts'
 import { type ForgeApp, FollowUntil, Gate, find } from '../../settings/automations.ts'
-import { sharedEngine } from '../proposals/kinds.ts'
+import { openEngine, openHistory } from '../proposals/kinds.ts'
 import { loadProposal, removeProposal } from './babysit.ts'
 import type { Job } from './forge.ts'
 import { blockingOf, reportChecks } from './pr-checks.ts'
@@ -27,7 +27,8 @@ export type Ask = (req: Record<string, unknown>, session: string) => Promise<str
 export type AfterCx = { state: State; emit: Emit; log: Pick<Logger, 'info' | 'warn' | 'error'>; now: () => number; stuckAfter: number }
 
 export const askToFollow: Ask = async (req, session) => {
-  const made = await sharedEngine().propose(req, { session, pane: process.env.TMUX_PANE ?? '', tmux: process.env.TMUX ?? '' })
+  const engine = openEngine({ postedOn: url => openHistory().postedOn(url), treeUsers: () => null })
+  const made = await engine.propose(req, { session, pane: process.env.TMUX_PANE ?? '', tmux: process.env.TMUX ?? '' })
   return made.p.id
 }
 

@@ -11,9 +11,10 @@ import { fileVersion, filesVersion } from '../core/versions.ts'
 import { type DiagramStore, diagramStore } from '../services/diagram-store.ts'
 import { type Diagram, type DiagramSource, type PaneState, askClose, closing, idOf, isEndedFile, jobFile, paneFile, paneState, panesDir, pictureId, sourceOf, takesCloses, withoutClosing, withoutDiagram } from '../services/diagrams.ts'
 import { load as settings } from '../settings/settings.ts'
-import type { Context } from './context.ts'
-import { type Route, none, notFound, ok, route } from '../server/http.ts'
+import type { Context } from '../server/context.ts'
+import { none, notFound, ok, route } from '../server/http.ts'
 import { RouteScope } from '../server/auth.ts'
+import { type Part, resource } from '../server/module.ts'
 
 export const CLOSED_FOR_MS = 10 * 60_000
 
@@ -160,13 +161,14 @@ export function openDiagrams(ctx: Pick<Context, 'log' | 'agent' | 'agents' | 'st
   }
 }
 
-export function diagramRoutes(ctx: Context, d: Diagrams): Route[] {
+export function diagramRoutes(ctx: Context, d: Diagrams): Part {
   const { store, past, removesOnClose } = d
   const onBoard = () => ctx.agents().map(a => a.id)
   const versions = () => [paneVersions(ctx.log), store.version(), removesOnClose()]
-  ctx.resource('/v1/agents/*/diagrams', versions)
-  ctx.resource('/v1/diagrams', () => [versions(), onBoard(), past.version()])
-
+  const resources = [
+    resource('/v1/agents/*/diagrams', versions),
+    resource('/v1/diagrams', () => [versions(), onBoard(), past.version()]),
+  ]
   const keptIn = (session: string): Shown[] =>
     (store.session(session)?.diagrams ?? []).map(k => ({ id: k.id, title: k.title, width: k.width, height: k.height, source: k.kind && k.source ? { kind: k.kind, source: k.source } : undefined, path: store.picture(session, k) ?? '' }))
 
@@ -192,7 +194,7 @@ export function diagramRoutes(ctx: Context, d: Diagrams): Route[] {
     return x
   }
 
-  return [
+  const routes = [
     route('GET', '/v1/diagrams', RouteScope.Read, () => {
       const open = [...new Set(onBoard())].map(id => ({ id, title: ctx.agent(id)?.title ?? '', isOpen: true, isInHistory: false, diagrams: shownIn(id) }))
       const board = new Set(onBoard())
@@ -247,6 +249,7 @@ export function diagramRoutes(ctx: Context, d: Diagrams): Route[] {
       return none()
     }),
   ]
+  return { routes, resources }
 }
 
 function tellMod(pane: Pane, d: Diagram): void {

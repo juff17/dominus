@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import { type Agent, Need } from '../agents/classify.ts'
+import { type Agent, type Last, Need } from '../agents/classify.ts'
 import { markStopped } from '../agents/client.ts'
 import { heldStarts } from '../agents/holds.ts'
 import { untrustedOf } from '../agents/trust.ts'
@@ -14,7 +14,6 @@ import { agentClients } from '../agents/clients.ts'
 import { isDir } from '../core/repos.ts'
 import { type CleanupWorld, closeWithTree } from '../services/close-cleanup.ts'
 import { writeNote } from '../services/notes.ts'
-import { sharedEngine } from '../services/proposals/kinds.ts'
 import { processes } from '../core/procfs.ts'
 import { t } from '../core/text.ts'
 import { EFFORT, MODE, MODEL, type Settings } from '../settings/catalog.ts'
@@ -22,22 +21,25 @@ import { defaultFolderSetting, load as settings } from '../settings/settings.ts'
 import { recents, remember, repoRoot, storePaths } from '../settings/prefs.ts'
 import { type AgentServices, CloseHow, agentServices, closeQuestion, termAgent } from '../services/agents.ts'
 import { go } from '../services/navigate.ts'
-import { type Context, actionBody as body } from './context.ts'
-import { type Route, bool, conflict, imagesOf, invalid, limitOf, none, notFound, num, objectBody, ok, oneOf, route, str, strings } from '../server/http.ts'
+import { type Context, actionBody as body } from '../server/context.ts'
+import { bool, conflict, imagesOf, invalid, limitOf, none, notFound, num, objectBody, ok, oneOf, route, str, strings } from '../server/http.ts'
 import { transcriptPage } from './transcript.ts'
 import { RouteScope } from '../server/auth.ts'
+import type { Part } from '../server/module.ts'
 
-export function servicesOf(ctx: Context): AgentServices {
+type Propose = (req: Record<string, unknown>, session: string) => Promise<unknown>
+
+export function openAgentServices(ctx: Context, propose: Propose): AgentServices {
   const { run, tabs, host, start, claude } = agentClients(ctx.log)
-  return withTreeCleanup(ctx, agentServices({ run, tabs, host, start, claude, claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped, fetchFirst: () => settings()['worktree.fetch'] }))
+  return withTreeCleanup(ctx, propose, agentServices({ run, tabs, host, start, claude, claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped, fetchFirst: () => settings()['worktree.fetch'] }))
 }
 
-function withTreeCleanup(ctx: Context, svc: AgentServices): AgentServices {
+function withTreeCleanup(ctx: Context, propose: Propose, svc: AgentServices): AgentServices {
   const w: CleanupWorld = {
     settings,
     git: gitSync,
     agents: () => (ctx.state()?.isListed ? ctx.agents() : null),
-    propose: (req, session) => sharedEngine().propose(req, { session, pane: '', tmux: '' }),
+    propose,
     note: (title, message, session) => void writeNote(title, message, { session, pane: '', pid: process.pid }),
     log: ctx.log,
   }
@@ -116,10 +118,10 @@ function shellArgv(a: Agent, name: string): string[] | null {
   return [bin('dominus-term'), key, a.cwd || homedir(), name]
 }
 
-export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)): Route[] {
+export function agentRoutes(ctx: Context, svc: AgentServices, lastSaid: (a: Agent) => Last | null): Part {
   const store = storePaths()
 
-  return [
+  const routes = [
     route('POST', '/v1/agents', RouteScope.Spawn, async req => {
       const asked = await req.body()
       const spec = taskSpec(asked)
@@ -177,7 +179,7 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
       if (how && q.how !== how) throw conflict('changed', t('desktop.api.closeChanged'))
       const r = await svc.close(a, place, { whileBusy: true, isAsked: true })
       if (r.code === 'cannot-close') throw conflict('cannot-close', r.message || t('desktop.api.cannotClose'))
-      if (r.isOk) ctx.agentClosed(a)
+      if (r.isOk) ctx.tell('agent closed', a)
       return ok(body(r))
     }),
 
@@ -215,7 +217,7 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
       return ok(transcriptPage(a, req.query.get('cursor'), limit))
     }),
 
-    route('GET', '/v1/agents/{agentId}/last-message', RouteScope.Read, req => ok({ message: ctx.lastSaid(need(ctx, req.params.agentId)) })),
+    route('GET', '/v1/agents/{agentId}/last-message', RouteScope.Read, req => ok({ message: lastSaid(need(ctx, req.params.agentId)) })),
 
     route('GET', '/v1/folders', RouteScope.Read, req => {
       const q = (req.query.get('q') ?? '').toLowerCase()
@@ -247,4 +249,5 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
       return ok({ path, ...foldersIn(expandHome(path), files) })
     }),
   ]
+  return { routes }
 }

@@ -5,12 +5,14 @@ import { speechModel } from '../services/dictation/model.ts'
 import { type Heard, dictation } from '../services/dictation/session.ts'
 import { load } from '../settings/settings.ts'
 import { RouteScope } from '../server/auth.ts'
-import type { Context } from './context.ts'
-import { type Route, Problem, conflict, invalid, none, notFound, ok, route } from '../server/http.ts'
+import type { Context } from '../server/context.ts'
+import { Problem, conflict, invalid, none, notFound, ok, route } from '../server/http.ts'
+import { type Part, resource } from '../server/module.ts'
+import type { Job } from '../core/jobs.ts'
 
 const SWEEP_MS = 2000
 
-export function dictationRoutes(ctx: Context): Route[] {
+export function dictationRoutes(ctx: Context): Part {
   const model = speechModel({ log: ctx.log, onChange: ctx.publish })
   const engine = engineProcess({ modelDir: model.dir, log: ctx.log })
   const isOn = () => load()['dictation.on']
@@ -19,11 +21,13 @@ export function dictationRoutes(ctx: Context): Route[] {
     return saved['dictation.replaceWords'] ? saved['dictation.words'] : []
   }
   const live = dictation({ engine, isOn, words, log: ctx.log })
-  ctx.job({ name: 'end left dictations', everyMs: SWEEP_MS, run: live.sweep })
-
+  const jobs: Job[] = [
+    { name: 'end left dictations', everyMs: SWEEP_MS, run: live.sweep },
+  ]
   const view = () => ({ isOn: isOn(), model: model.view() })
-  ctx.resource('/v1/dictation', view)
-
+  const resources = [
+    resource('/v1/dictation', view),
+  ]
   const needsOn = () => {
     if (!isOn()) throw conflict('dictation-off', t('desktop.api.dictationOff'))
   }
@@ -33,7 +37,7 @@ export function dictationRoutes(ctx: Context): Route[] {
     return ok(heard)
   }
 
-  return [
+  const routes = [
     route('GET', '/v1/dictation', RouteScope.Read, () => ok(view())),
 
     route('POST', '/v1/dictation/model', RouteScope.Admin, () => {
@@ -77,4 +81,5 @@ export function dictationRoutes(ctx: Context): Route[] {
       return none()
     }),
   ]
+  return { routes, resources, jobs }
 }

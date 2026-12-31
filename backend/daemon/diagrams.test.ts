@@ -6,7 +6,7 @@ import { afterEach, beforeEach, test } from 'node:test'
 import type { Agent } from '../agents/classify.ts'
 import { logger } from '../core/log.ts'
 import { diagramStore } from '../services/diagram-store.ts'
-import type { Context } from './context.ts'
+import type { Context } from '../server/context.ts'
 import { CLOSED_FOR_MS, diagramRoutes, openDiagrams } from './diagrams.ts'
 import { Problem, type Request } from '../server/http.ts'
 
@@ -45,9 +45,9 @@ function world(removes = false) {
     w.agents = agents as Agent[]
     state = { at: 0, agents: w.agents, tabServer: null }
   }
-  const table = diagramRoutes({ ...ctx, resource: () => {} } as unknown as Context, diagrams)
+  const table = diagramRoutes(ctx as unknown as Context, diagrams)
   const call = async (method: string, path: string, params: Record<string, string> = {}) => {
-    const r = table.find(x => x.method === method && x.path === path)
+    const r = table.routes.find(x => x.method === method && x.path === path)
     assert.ok(r, `${method} ${path}`)
     return (await r.handler({ params } as unknown as Request)) as unknown as { status: number; json: { sessions: { id: string; isOpen: boolean; diagrams: { id: string; path: string }[] }[] } }
   }

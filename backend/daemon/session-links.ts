@@ -11,12 +11,18 @@ import type { HostResult } from '../clients/forge/prs.ts'
 import { sessionLinksOf } from '../services/past-links.ts'
 import { NO_LINKS, type SessionLinks, linksIn, monitorLinks, sessionLinkStore, withApproved } from '../services/session-links.ts'
 import type { Links } from '../services/tickets/board.ts'
-import type { Context } from './context.ts'
+import type { PrsOf } from '../clients/forge/agent-prs.ts'
+import type { Module } from '../server/module.ts'
+import type { Snapshot } from '../services/snapshot.ts'
+import type { Context } from '../server/context.ts'
 import { forgeCall } from '../clients/forge/call.ts'
+import type { Job } from '../core/jobs.ts'
 
 const TICK_MS = 5000
 
 type Sources = {
+  prsOf: PrsOf
+  snapshot: () => Pick<Snapshot, 'agents' | 'families'>
   approved: Pick<ApprovalHistory, 'linkedTo' | 'version'>
   links: () => Readonly<Record<string, Links>>
   hosts: () => readonly HostResult[]
@@ -25,7 +31,9 @@ type Sources = {
 
 export type PastLinkReader = { of: (p: Past) => SessionLinks; version: () => unknown }
 
-export function openSessionLinks(ctx: Context, src: Sources): PastLinkReader & { carry: (p: Past) => void; step: () => Promise<void> } {
+export type OpenSessionLinks = PastLinkReader & { ofAgent: (id: string) => SessionLinks; carry: (p: Past) => void; step: () => Promise<void> }
+
+export function openSessionLinks(ctx: Pick<Context, 'state' | 'publish'>, src: Sources): Partial<Module> & OpenSessionLinks {
   const log = logger('dominusd')
   const store = sessionLinkStore({ file: join(monitorsDir(), 'session-links.json'), call: forgeCall(), log, now: Date.now })
   const projects = src.projects ?? join(CLAUDE_DIR, 'projects')
@@ -48,7 +56,7 @@ export function openSessionLinks(ctx: Context, src: Sources): PastLinkReader & {
     recover(p)
     return sessionLinksOf(p, {
       kept: store.of(p.id) ?? NO_LINKS,
-      openPrsOf: urls => withOpened(ctx.prsOf(p), urls, src.hosts()),
+      openPrsOf: urls => withOpened(src.prsOf(p), urls, src.hosts()),
       linked: src.approved.linkedTo(p.id),
       links: src.links(),
     })
@@ -57,7 +65,7 @@ export function openSessionLinks(ctx: Context, src: Sources): PastLinkReader & {
   let settled: readonly HostResult[] | null = null
   async function step(): Promise<void> {
     if (!ctx.state()) return
-    const snap = ctx.snapshot({ revs: false })
+    const snap = src.snapshot()
     store.add(linksIn(snap))
     const hosts = src.hosts()
     if (hosts === settled) return
@@ -65,12 +73,13 @@ export function openSessionLinks(ctx: Context, src: Sources): PastLinkReader & {
     if (await store.settle(hosts, new Set(snap.agents.map(a => a.id)))) ctx.publish()
   }
 
-  ctx.job({ name: 'keep session links', everyMs: TICK_MS, run: step })
-
-  ctx.linksFrom(id => withApproved(store.of(id) ?? NO_LINKS, src.approved.linkedTo(id)))
-
+  const jobs: Job[] = [
+    { name: 'keep session links', everyMs: TICK_MS, run: step },
+  ]
   return {
+    jobs,
     of,
+    ofAgent: id => withApproved(store.of(id) ?? NO_LINKS, src.approved.linkedTo(id)),
     step,
     version: () => [store.version(), src.approved.version(), src.links(), src.hosts().flatMap(h => h.prs.map(p => [p.url, p.head, p.title]))],
     carry: p => {

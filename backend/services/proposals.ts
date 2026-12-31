@@ -4,7 +4,6 @@ import { t } from '../core/text.ts'
 import { Gate, type Rule, ruleName } from '../settings/automations.ts'
 import { load as loadSettings, set as setSetting } from '../settings/settings.ts'
 import { By, type Engine, type Settled } from './proposals/engine.ts'
-import { sharedEngine } from './proposals/kinds.ts'
 import { decide } from './proposals/policy.ts'
 import { type Result, bad, ok } from '../core/result.ts'
 
@@ -28,10 +27,10 @@ export type ProposalWorld = {
   engine: Engine
 }
 
-const proposalWorld = (): ProposalWorld => ({
+const proposalWorld = (engine: Engine): ProposalWorld => ({
   rules: rulesNow,
   saveRules: rules => void setSetting('automations', rules),
-  engine: sharedEngine(),
+  engine,
 })
 
 type Approval = { body?: string; images?: readonly string[]; dropImages?: readonly string[]; always?: boolean; drop?: readonly string[]; skipImages?: boolean }
@@ -42,7 +41,9 @@ export type ProposalServices = {
   dismiss(p: Proposal): Promise<Result>
 }
 
-export function proposalServices(w: ProposalWorld = proposalWorld()): ProposalServices {
+export const openProposals = (engine: Engine): ProposalServices => proposalServices(proposalWorld(engine))
+
+export function proposalServices(w: ProposalWorld): ProposalServices {
   function said(r: Settled, unsaved = ''): Result {
     const text = r.message || t(r.ok ? 'approvals.notes.done' : 'approvals.notes.failed')
     const message = unsaved ? `${text} · ${unsaved}` : text

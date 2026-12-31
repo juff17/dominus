@@ -9,7 +9,9 @@ import type { Pipe } from '../../clients/forge/pipelines.ts'
 const log = logger('monitors')
 const YOU = { session: '', pane: '', tmux: '' }
 
-export async function retryJob(engine: Pick<Engine, 'propose' | 'dismiss'>, pipe: Pipe, job: PipeJob): Promise<Result> {
+export type Retrying = Pick<Engine, 'propose' | 'dismiss'>
+
+export async function retryJob(engine: Retrying, pipe: Pipe, job: PipeJob): Promise<Result> {
   const failed = (err: string): Result => bad(t('monitors.pipes.notes.notDone', { what: t('monitors.pipes.notes.retry', { what: job.name }), err }))
   try {
     const { p, started } = await engine.propose({ kind: JobKind.Retry, pipelineUrl: pipe.url, job: { id: job.id, name: job.name, stage: job.stage } }, YOU, true)

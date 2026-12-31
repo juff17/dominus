@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { after, before, test } from 'node:test'
 import type { Agent } from '../agents/classify.ts'
-import { type DaemonBox, daemonBox } from '../../tests/daemon-box.ts'
-import { pullUrl } from '../../tests/fixtures/names.ts'
+import { type DaemonBox, daemonBox, until } from '../../tests/daemon-box.ts'
+import { PROJECT, pullUrl } from '../../tests/fixtures/names.ts'
 
 let d: DaemonBox
 let agents: Agent[]
@@ -19,7 +20,7 @@ const refused = async (method: string, path: string, o: Parameters<DaemonBox['re
 const get = async <T>(path: string, caller?: Agent): Promise<T> => (await d.ask('GET', path, { caller })).json as T
 
 before(async () => {
-  d = await daemonBox()
+  d = await daemonBox({ rules: { 'github-opened-me-monitor': { isOn: true } } })
   agents = await d.look()
   await d.ask('GET', '/v1/prs?refresh=true')
 })
@@ -166,4 +167,22 @@ test('log watchers and reports: a watcher ends in the future, and only its own a
   await refused('PATCH', '/v1/watchers/none', { body: { name: 'x' } }, [404, 'not-found'])
   await refused('PATCH', '/v1/reports/none', { body: { state: 'done' } }, [404, 'not-found'])
   assert.deepEqual(await get('/v1/reports'), { reports: [] })
+})
+
+test('what an agent hands over with its push is kept for the PR’s monitor once you approve the push', async () => {
+  const path = d.file('dominus', 'approvals', '1001-push-gizmo.json')
+  const text = 'Retries stay at 7, because the vendor asked for it.'
+  writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), handoff: text }))
+  const said = (await d.ask('POST', '/v1/proposals/1001-push-gizmo/approve?wait=true')).json as { isOk: boolean; message: string }
+  assert.equal(said.isOk, true, said.message)
+  const [kept] = JSON.parse(readFileSync(d.file('agent-hub', 'monitors', 'handoffs.json'), 'utf8'))[pullUrl(77)]
+  assert.deepEqual([kept.text, kept.session, kept.isOpening], [text, 's-mon', false])
+})
+
+test('a PR just opened is read, and gets its monitor when a rule asks for one', async () => {
+  const reads = () => d.w.calls('forge-calls').filter(c => c.includes('graphql')).length
+  const before = reads()
+  d.hub.tell('pr opened', { id: 'p1', forge: 'gh', host: 'github.com', repo: PROJECT, number: 78, url: pullUrl(78), openedBy: 's-work' })
+  await until(() => reads() > before, 'the PRs read again')
+  await until(() => d.w.calls('claude-calls').some(c => c.args.at(-1)?.includes(`pr-babysit ${pullUrl(78)}`)), 'its monitor started')
 })

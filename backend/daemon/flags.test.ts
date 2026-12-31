@@ -19,7 +19,7 @@ const { gitAsync } = await import('../services/diff.ts')
 const { Problem } = await import('../server/http.ts')
 
 type Agent = import('../agents/classify.ts').Agent
-type Context = import('./context.ts').Context
+type Context = import('../server/context.ts').Context
 type Request = import('../server/http.ts').Request
 
 const setFlags = (on: boolean) => writeFileSync(SETTINGS, JSON.stringify({ 'approvals.flags': on }))
@@ -47,7 +47,7 @@ const agentIn = (cwd: string, id = 's-flags'): Agent => ({ id, title: 'refunds',
 const ctxOf = (a: Agent) => ({ log: logger('dominusd'), agent: () => a, publish: () => {} }) as unknown as Context
 
 async function call(a: Agent | null, body: unknown): Promise<{ status: number; json?: unknown } | [number, string]> {
-  const r = flagRoutes(ctxOf(a ?? agentIn('')))[0]
+  const r = flagRoutes(ctxOf(a ?? agentIn(''))).routes[0]
   try {
     const out = await r.handler({ caller: a, params: {}, query: new URLSearchParams(), body: async () => body } as unknown as Request)
     return out as { status: number; json?: unknown }
@@ -58,7 +58,7 @@ async function call(a: Agent | null, body: unknown): Promise<{ status: number; j
 }
 
 async function changes(a: Agent) {
-  const r = changeRoutes(ctxOf(a)).find(x => x.method === 'GET' && x.path === '/v1/agents/{agentId}/changes')
+  const r = changeRoutes(ctxOf(a)).routes.find(x => x.method === 'GET' && x.path === '/v1/agents/{agentId}/changes')
   assert.ok(r)
   const out = (await r.handler({ params: { agentId: a.id }, query: new URLSearchParams() } as unknown as Request)) as { json: { review: unknown; files: { path: string; review?: unknown }[] } }
   return out.json
@@ -125,7 +125,7 @@ test('a weaker test is flagged by Dominus, whatever the agent says, and its kind
 })
 
 async function mark(a: Agent, body: unknown): Promise<unknown> {
-  const r = flagRoutes(ctxOf(a)).find(x => x.path === '/v1/agents/{agentId}/flags/reviewed')
+  const r = flagRoutes(ctxOf(a)).routes.find(x => x.path === '/v1/agents/{agentId}/flags/reviewed')
   assert.ok(r)
   try {
     return ((await r.handler({ caller: null, params: { agentId: a.id }, query: new URLSearchParams(), body: async () => body } as unknown as Request)) as { json: unknown }).json

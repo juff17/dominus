@@ -1,7 +1,8 @@
 import { join } from 'node:path'
 import { AgentState, wasCut } from '../agents/classify.ts'
 import { respawnOnce } from '../agents/respawn.ts'
-import type { Job } from '../agents/stopped.ts'
+import type { Job as BgJob } from '../agents/stopped.ts'
+import type { Module } from '../server/module.ts'
 import { transcriptReader } from '../agents/tail.ts'
 import { logger } from '../core/log.ts'
 import { isOnline } from '../core/online.ts'
@@ -12,12 +13,13 @@ import { writeNote } from '../services/notes.ts'
 import { nudge } from '../agents/nudge.ts'
 import { load as settings } from '../settings/settings.ts'
 import { agentClients } from '../agents/clients.ts'
-import type { Context } from './context.ts'
+import type { Context } from '../server/context.ts'
+import type { Job } from '../core/jobs.ts'
 
 const STEP_MS = 1000
 const RESPAWN_MS = 60_000
 
-export function openCarryOn(ctx: Pick<Context, 'state' | 'agent' | 'onAgentClosed' | 'job'>, jobs: () => readonly Job[] | null): CarryOn {
+export function openCarryOn(ctx: Pick<Context, 'state' | 'agent'>, listed: () => readonly BgJob[] | null): Partial<Module> & { carryOn: CarryOn } {
   const log = logger('carry-on')
   const clients = agentClients(log)
   const transcripts = transcriptReader(join(CLAUDE_DIR, 'projects'))
@@ -28,7 +30,7 @@ export function openCarryOn(ctx: Pick<Context, 'state' | 'agent' | 'onAgentClose
   }
   const c = carryOn({
     agents: () => ctx.state()?.agents ?? null,
-    jobs,
+    jobs: listed,
     isOn,
     isOnline: () => isOnline(),
     wasCut: s => wasCut(transcripts.read(s), Number.POSITIVE_INFINITY),
@@ -39,20 +41,21 @@ export function openCarryOn(ctx: Pick<Context, 'state' | 'agent' | 'onAgentClose
     now: Date.now,
     log,
   })
-  ctx.onAgentClosed(a => c.closed(a.id))
   let wasOn: boolean | null = null
-  ctx.job({
-    name: 'follow sessions at work',
-    everyMs: STEP_MS,
-    run: () => {
-      const on = isOn()
-      if (on !== wasOn) {
-        wasOn = on
-        startAtLogin(on, log)
-      }
-      c.look()
+  const jobs: Job[] = [
+    {
+      name: 'follow sessions at work',
+      everyMs: STEP_MS,
+      run: () => {
+        const on = isOn()
+        if (on !== wasOn) {
+          wasOn = on
+          startAtLogin(on, log)
+        }
+        c.look()
+      },
     },
-  })
-  ctx.job({ name: 'carry on', everyMs: STEP_MS, run: c.act })
-  return c
+    { name: 'carry on', everyMs: STEP_MS, run: c.act },
+  ]
+  return { carryOn: c, jobs, on: [{ 'agent closed': a => c.closed(a.id) }] }
 }

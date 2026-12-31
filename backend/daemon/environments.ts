@@ -6,23 +6,28 @@ import { reloadPlaywright } from '../services/playwright.ts'
 import { useEnvironment } from '../services/tickets/environment.ts'
 import { type EnvironmentInput, EnvironmentProblem, type VariableInput, environmentsFile, listEnvironments, removeEnvironment, saveEnvironment } from '../settings/environments.ts'
 import { agentClients } from '../agents/clients.ts'
-import type { Context } from './context.ts'
-import { Problem, type Route, bool, conflict, invalid, isObj, none, notFound, objectBody, ok, route, str } from '../server/http.ts'
+import type { Context } from '../server/context.ts'
+import { Problem, bool, conflict, invalid, isObj, none, notFound, objectBody, ok, route, str } from '../server/http.ts'
 import { RouteScope } from '../server/auth.ts'
+import { type Module, type Part, resource } from '../server/module.ts'
+import type { Job } from '../core/jobs.ts'
 
 const SWEEP_MS = 60_000
 
-export function sweepTestRuns(ctx: Pick<Context, 'state' | 'job'>): void {
+export function sweepTestRuns(ctx: Pick<Context, 'state'>): Partial<Module> {
   mendSlots()
   const sweep = testRunSweeper()
-  ctx.job({
-    name: 'sweep test environments',
-    everyMs: SWEEP_MS,
-    run: () => {
-      const state = ctx.state()
-      if (state) sweep(state.agents)
+  const jobs: Job[] = [
+    {
+      name: 'sweep test environments',
+      everyMs: SWEEP_MS,
+      run: () => {
+        const state = ctx.state()
+        if (state) sweep(state.agents)
+      },
     },
-  })
+  ]
+  return { jobs }
 }
 
 function inputOf(body: unknown): EnvironmentInput {
@@ -46,10 +51,12 @@ const checked = <T>(work: () => T): T => {
   }
 }
 
-export function environmentRoutes(ctx: Context): Route[] {
+export function environmentRoutes(ctx: Context): Part {
   const clients = agentClients(logger('environments'))
-  ctx.resource('/v1/environments', () => fileVersion(environmentsFile()))
-  return [
+  const resources = [
+    resource('/v1/environments', () => fileVersion(environmentsFile())),
+  ]
+  const routes = [
     route('GET', '/v1/environments', RouteScope.Read, () => ok(listEnvironments())),
 
     route('POST', '/v1/environments', RouteScope.Admin, async req => {
@@ -81,4 +88,5 @@ export function environmentRoutes(ctx: Context): Route[] {
       return none()
     }),
   ]
+  return { routes, resources }
 }

@@ -2,14 +2,14 @@ import { type Proposal, ProposalStatus, readApprovals, readProposalFile, readPro
 import { file } from '../core/contract.ts'
 import { filesVersion } from '../core/versions.ts'
 import { t } from '../core/text.ts'
-import { alwaysPlaces, canAlways, proposalServices } from '../services/proposals.ts'
+import { alwaysPlaces, canAlways, openProposals } from '../services/proposals.ts'
 import { changeOf, gitAsync } from '../services/diff.ts'
 import { errorMessage, logger } from '../core/log.ts'
-import { summary } from '../services/snapshot.ts'
+import { proposalLists, summary } from '../services/snapshot.ts'
 import { agentsIn } from '../services/close-cleanup.ts'
-import { postedOn, sharedEngine, treeUsersFrom } from '../services/proposals/kinds.ts'
+import { openEngine, openHistory } from '../services/proposals/kinds.ts'
 import { postedComments } from '../services/proposals/retract.ts'
-import { By, runExec } from '../services/proposals/engine.ts'
+import { By, type Engine, runExec } from '../services/proposals/engine.ts'
 import { openFrom, openReview } from '../services/proposals/open.ts'
 import { commentLink } from '../services/proposals/review.ts'
 import { fileOf, shotOf } from '../services/proposals/pictures.ts'
@@ -23,15 +23,21 @@ import { isFlagsOn, reviewFlag, uncheckedOf, withReview } from './flags.ts'
 import { headReader, worktreeLines } from '../services/flags.ts'
 import { reviewFiles } from '../services/changes.ts'
 import { sigOf } from '../services/viewed.ts'
-import { type Context, actionBody as body } from './context.ts'
-import { type Route, Problem, bool, conflict, flag, invalid, none, notFound, objectBody, ok, pathsOf, route, str, strings } from '../server/http.ts'
+import { type Context, actionBody as body } from '../server/context.ts'
+import { Problem, bool, conflict, flag, invalid, none, notFound, objectBody, ok, pathsOf, route, str, strings } from '../server/http.ts'
 import { RouteScope } from '../server/auth.ts'
+import { type Part, resource } from '../server/module.ts'
+import type { Job } from '../core/jobs.ts'
+import { openedPr, settledHandoff } from '../services/proposals/told.ts'
+import type { ApprovalHistory } from '../services/approval-history.ts'
+import type { PrsOf } from '../clients/forge/agent-prs.ts'
+import { keepHistory } from './approval-history.ts'
 
 const MOST_PASTED = 20
 
-function fullProposal(p: Proposal, ctx: Context) {
+function fullProposal(p: Proposal, ctx: Context, prsOf: PrsOf) {
   return {
-    ...summary(p, ctx.agents(), ctx.prsOf),
+    ...summary(p, ctx.agents(), prsOf),
     pr: p.pr ?? null,
     body: p.body ?? null,
     bodyWas: p.body_was ?? null,
@@ -173,9 +179,22 @@ const FIELDS: Record<string, ReadonlySet<string>> = Object.fromEntries(
   }).map(([kind, fields]) => [kind, new Set(['kind', ...fields])]),
 )
 
-export function proposalRoutes(ctx: Context): Route[] {
-  const svc = proposalServices()
-  const eng = sharedEngine()
+export type Approvals = { engine: Engine; history: ApprovalHistory }
+
+export function openApprovals(ctx: Context, prsOf: PrsOf): Approvals {
+  const history = openHistory()
+  const engine = openEngine({ postedOn: history.postedOn, treeUsers: path => (ctx.state()?.isListed ? agentsIn(path, ctx.agents()) : null) })
+  engine.onSettled(p => {
+    ctx.tell('approval settled', { id: p.id, kind: p.kind, handoff: settledHandoff(p) })
+    const opened = openedPr(p)
+    if (opened) ctx.tell('pr opened', opened)
+  })
+  keepHistory(ctx, history, engine, prsOf)
+  return { engine, history }
+}
+
+export function proposalRoutes(ctx: Context, { engine: eng, history }: Approvals, prsOf: PrsOf): Part {
+  const svc = openProposals(eng)
   const own = (req: { caller: Agent | null; params: Record<string, string> }) => {
     const a = needCaller(req)
     const p = readProposalFile(req.params.proposalId, file('approvals'))
@@ -183,19 +202,21 @@ export function proposalRoutes(ctx: Context): Route[] {
     return p
   }
   const isProposalFile = (name: string) => name.endsWith('.json')
-  ctx.resource('/v1/proposals', () => filesVersion(file('approvals'), isProposalFile))
-  treeUsersFrom(path => (ctx.state()?.isListed ? agentsIn(path, ctx.agents()) : null))
-  eng.settleCutOff()
-  ctx.job({
-    name: 'run scheduled approvals',
-    everyMs: SCHEDULE_TICK_MS,
-    run: async () => {
-      if (await eng.tick()) ctx.publish()
+  const resources = [
+    resource('/v1/proposals', () => filesVersion(file('approvals'), isProposalFile)),
+  ]
+  const jobs: Job[] = [
+    {
+      name: 'run scheduled approvals',
+      everyMs: SCHEDULE_TICK_MS,
+      run: async () => {
+        if (await eng.tick()) ctx.publish()
+      },
     },
-  })
-  return [
+  ]
+  const routes = [
     route('GET', '/v1/proposals', RouteScope.Read, req => {
-      const { proposals, handed, scheduled } = ctx.snapshot({ revs: false })
+      const { proposals, handed, scheduled } = proposalLists(readProposals(), ctx.agents(), prsOf)
       const mine = (list: typeof proposals) => (req.caller ? list.filter(p => p.agentId === req.caller?.id) : list)
       return ok({ proposals: mine(proposals), handed: mine(handed), scheduled: mine(scheduled) })
     }),
@@ -204,7 +225,7 @@ export function proposalRoutes(ctx: Context): Route[] {
 
     route('GET', '/v1/posted-comments', RouteScope.Read, async req => {
       try {
-        return ok({ comments: await postedComments({ exec: runExec }, req.query.get('prUrl') ?? '', postedOn) })
+        return ok({ comments: await postedComments({ exec: runExec }, req.query.get('prUrl') ?? '', history.postedOn) })
       } catch (err) {
         throw asProblem(err)
       }
@@ -213,7 +234,7 @@ export function proposalRoutes(ctx: Context): Route[] {
     route('GET', '/v1/proposals/{proposalId}', RouteScope.Read, async req => {
       const p = readProposals().find(x => x.id === req.params.proposalId) ?? readOne(req.params.proposalId)
       if (!p || (req.caller && !ownsProposal(req.caller, p, ctx.agents()))) throw notFound(t('tray.act.approvalGone'))
-      const full = fullProposal(p, ctx)
+      const full = fullProposal(p, ctx, prsOf)
       if (!isLive(p) || !full.push) return ok(full)
       try {
         const { commits } = await openReview(git, p)
@@ -375,4 +396,5 @@ export function proposalRoutes(ctx: Context): Route[] {
       return none()
     }),
   ]
+  return { routes, resources, jobs }
 }

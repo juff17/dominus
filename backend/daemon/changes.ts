@@ -4,11 +4,12 @@ import { t } from '../core/text.ts'
 import { type Base, ChangesError, changesOf, fileDiffOf, isCommit, reviewFiles } from '../services/changes.ts'
 import { gitAsync } from '../services/diff.ts'
 import { markAllViewed, sigOf, viewedOf } from '../services/viewed.ts'
-import type { Context } from './context.ts'
+import type { Context } from '../server/context.ts'
 import { worktreeReview } from './flags.ts'
-import { Problem, type Route, bool, flag, invalid, notFound, objectBody, ok, pathsOf, route, str } from '../server/http.ts'
+import { Problem, bool, flag, invalid, notFound, objectBody, ok, pathsOf, route, str } from '../server/http.ts'
 import { Level } from '../core/log.ts'
 import { RouteScope } from '../server/auth.ts'
+import type { Part } from '../server/module.ts'
 
 function baseOf(q: URLSearchParams): Base | undefined {
   const b = q.get('base')
@@ -26,14 +27,14 @@ async function read<T>(f: () => Promise<T>): Promise<T> {
   }
 }
 
-export function changeRoutes(ctx: Context): Route[] {
+export function changeRoutes(ctx: Context): Part {
   const agent = (id: string): Agent => {
     const a = ctx.agent(id)
     if (!a) throw notFound(t('desktop.api.agentGone'))
     if (!a.cwd) throw new Problem(422, 'not-a-repo', t('desktop.api.noFolderOf', { title: a.title }))
     return a
   }
-  return [
+  const routes = [
     route('GET', '/v1/agents/{agentId}/changes', RouteScope.Read, async req => {
       const a = agent(req.params.agentId)
       const base = baseOf(req.query)
@@ -71,4 +72,5 @@ export function changeRoutes(ctx: Context): Route[] {
       return ok(await read(() => fileDiffOf(gitAsync, a.cwd, path, { base, space: flag(req.query, 'space'), full: flag(req.query, 'full'), rev: req.query.get('rev') ?? '' })))
     }),
   ]
+  return { routes }
 }

@@ -25,13 +25,15 @@ import { dropNote, editNote, writeNote } from '../services/notes.ts'
 import type { Result } from '../core/result.ts'
 import { startStream } from '../services/watchers/logs-stream.ts'
 import { defaultFolder, load as settings } from '../settings/settings.ts'
-import { type ActionResult, type Context, actionBody } from './context.ts'
-import { type Request, type Route, Problem, atMost, conflict, flag, invalid, isObj, limitOf, none, notFound, objectBody, ok, oneOf, route, str, strings } from '../server/http.ts'
+import { type ActionResult, type Context, actionBody } from '../server/context.ts'
+import { Problem, type Request, atMost, conflict, flag, invalid, isObj, limitOf, none, notFound, objectBody, ok, oneOf, route, str, strings } from '../server/http.ts'
 import { LIMIT_MOST, aroundAsk, envOf, levelsOf, nearest, placeOf, podPlace, queryOf, reading, searchAll, whenOf } from './logs-ask.ts'
 import { transcriptPage } from './transcript.ts'
 import { SourceId } from '../services/logs/place.ts'
 import { RouteScope } from '../server/auth.ts'
 import { LogsRole } from '../agents/shared-settings.ts'
+import { type Module, type Part, resource } from '../server/module.ts'
+import type { Job } from '../core/jobs.ts'
 
 const STEP_MS = 2000
 const TURNS_READ = 200
@@ -45,7 +47,7 @@ const started = (r: Result<{ name: string; jobId?: string; isHeld?: boolean }>):
 const isAntigravity = (sessionId: string): boolean => sessionId !== '' && findTranscript(join(CLAUDE_DIR, 'projects'), { sessionId, cwd: '', coder: CoderId.Antigravity }) !== null
 const holdKey = (id: string): string => `log watcher ${id}`
 
-export function openLogs(ctx: Context, svc: AgentServices, isCut: (session: string) => boolean = () => false): Logs {
+export function openLogs(ctx: Context, svc: Pick<AgentServices, 'start' | 'restart' | 'close'>, isCut: (session: string) => boolean): Partial<Module> & { logs: Logs } {
   const log = logger('logs')
   const codeFolder = (): string | null => {
     const set = settings()['general.folder']
@@ -136,20 +138,23 @@ export function openLogs(ctx: Context, svc: AgentServices, isCut: (session: stri
       log.warn('login not written', { path: loginFile, err: errorMessage(err) })
     }
   }
-  ctx.onAgentClosed(a => watchers.closed(a.id, a.jobId))
-  ctx.job({
-    name: 'check log watchers',
-    everyMs: Math.max(100, STEP_MS * pace),
-    run: async () => {
-      chats.settle()
-      await watchers.step()
+  const jobs: Job[] = [
+    {
+      name: 'check log watchers',
+      everyMs: Math.max(100, STEP_MS * pace),
+      run: async () => {
+        chats.settle()
+        await watchers.step()
+      },
     },
-  })
-  ctx.resource('/v1/logs/chats', () => chats.version())
-  ctx.resource('/v1/logs/comments', () => chats.version())
-  ctx.resource('/v1/watchers', () => [watchers.version(), reports.version(), settings()['logs.maxWatchers']])
-  ctx.resource('/v1/reports', () => reports.version())
-  return { hub, chats, watchers, reports }
+  ]
+  const resources = [
+    resource('/v1/logs/chats', () => chats.version()),
+    resource('/v1/logs/comments', () => chats.version()),
+    resource('/v1/watchers', () => [watchers.version(), reports.version(), settings()['logs.maxWatchers']]),
+    resource('/v1/reports', () => reports.version()),
+  ]
+  return { logs: { hub, chats, watchers, reports }, jobs, resources, on: [{ 'agent closed': a => watchers.closed(a.id, a.jobId) }] }
 }
 
 const waitCommand = (id: string): string => `${stable(bin('dominus-watch-logs'))} hub ${id}`
@@ -208,14 +213,14 @@ function chatting<T>(work: () => T): T {
   }
 }
 
-export function logRoutes(ctx: Context, l: Logs): Route[] {
+export function logRoutes(ctx: Context, l: Logs): Part {
   const { hub, chats } = l
   const needComment = (id: string): Comment => {
     const c = chats.commentOf(readAsked(id).id)
     if (!c) throw notFound('That comment is gone')
     return c
   }
-  return [
+  const routes = [
     route('GET', '/v1/logs/places', RouteScope.Read, async req => {
       const at = req.query.get('path')
       return ok(await hub.choices(at ? placeOf(at, 'path') : null))
@@ -364,4 +369,5 @@ export function logRoutes(ctx: Context, l: Logs): Route[] {
       throw invalid('reply', 'Give a reply, or state resolved')
     }),
   ]
+  return { routes }
 }

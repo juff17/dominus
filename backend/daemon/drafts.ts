@@ -15,19 +15,19 @@ import { nudge } from '../agents/nudge.ts'
 import { BgWhatKind } from '../agents/start.ts'
 import { closeFiledWriters } from '../services/tickets/filed-cleanup.ts'
 import { type DraftsService, type Written, draftsService } from '../services/tickets/draft-service.ts'
-import { DRAFT_ID, type Draft, type DraftFields, DraftRefused, DraftState, type DraftStore, NOTE_MOST, current, draftStore } from '../services/tickets/drafts.ts'
+import { DRAFT_ID, type Draft, type DraftFields, DraftRefused, DraftState, NOTE_MOST, current, draftStore } from '../services/tickets/drafts.ts'
 import { isCustomId } from '../clients/jira/field-values.ts'
 import { ticketsDir } from '../services/tickets/ticket-world.ts'
 import { defaultFolder, load as settings } from '../settings/settings.ts'
-import { servicesOf } from './agents.ts'
 import { agentClients } from '../agents/clients.ts'
-import type { Context } from './context.ts'
+import type { Context } from '../server/context.ts'
 import { Why } from '../clients/jira/tracker.ts'
-import { Problem, type Route, conflict, flag, invalid, none, notFound, objectBody, ok, route, str, strings } from '../server/http.ts'
+import { Problem, conflict, flag, invalid, none, notFound, objectBody, ok, route, str, strings } from '../server/http.ts'
 import type { Tickets } from './tickets.ts'
-import { Tone } from '../core/result.ts'
+import { type Result, Tone } from '../core/result.ts'
 import { RouteScope } from '../server/auth.ts'
 import { picture, typeOf } from '../core/pictures.ts'
+import { type Module, type Part, resource } from '../server/module.ts'
 
 const CLOSE_TICK_MS = 2000
 const NOTES_TICK_MS = 2000
@@ -35,15 +35,8 @@ const STOP_MS = 20_000
 
 const agentsOf = (ctx: Context) => (ctx.state() ? ctx.agents() : null)
 
-function watchFiled(ctx: Context, store: DraftStore): void {
-  const svc = servicesOf(ctx)
-  const world = { store, settings, agents: () => agentsOf(ctx), closable, close: (a: Agent) => svc.close(a, ''), now: Date.now, log: ctx.log }
-  ctx.job({ name: 'close filed writers', everyMs: CLOSE_TICK_MS, run: () => closeFiledWriters(world) })
-}
-
-export function openDrafts(ctx: Context, k: Tickets): DraftsService {
+export function openDrafts(ctx: Context, k: Tickets, close: (a: Agent) => Promise<Result>): Partial<Module> & { drafts: DraftsService } {
   const store = draftStore(join(ticketsDir(), 'drafts'))
-  watchFiled(ctx, store)
   const clients = agentClients(ctx.log)
   const drafts = draftsService({
     store,
@@ -70,8 +63,14 @@ export function openDrafts(ctx: Context, k: Tickets): DraftsService {
     },
     installed: skill => installedSkills().some(s => s.id === skill),
   })
-  ctx.job({ name: 'wake draft writers', everyMs: NOTES_TICK_MS, run: drafts.wakeWriters })
-  return drafts
+  const filed = { store, settings, agents: () => agentsOf(ctx), closable, close, now: Date.now, log: ctx.log }
+  return {
+    drafts,
+    jobs: [
+      { name: 'close filed writers', everyMs: CLOSE_TICK_MS, run: () => closeFiledWriters(filed) },
+      { name: 'wake draft writers', everyMs: NOTES_TICK_MS, run: drafts.wakeWriters },
+    ],
+  }
 }
 
 const REFUSED: Record<string, number> = { 'not-found': 404, 'not-yours': 403, stale: 409, filed: 409, filing: 409, writing: 409, invalid: 422, 'not-set-up': 422 }
@@ -135,8 +134,10 @@ const writtenOf = (o: Record<string, unknown>): Omit<Written, 'repo'> => {
   return { title: str(o, 'title', { required: true }) ?? '', body: str(o, 'body', { required: true, empty: true }) ?? '', ...(fields ? { fields } : {}), ...(why ? { why } : {}) }
 }
 
-export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
-  ctx.resource('/v1/tickets/drafts', () => [d.list().map(x => [x.id, x.state, x.version, x.updatedAt, x.writer.state, x.isUnseen])])
+export function draftRoutes(ctx: Context, d: DraftsService): Part {
+  const resources = [
+    resource('/v1/tickets/drafts', () => [d.list().map(x => [x.id, x.state, x.version, x.updatedAt, x.writer.state, x.isUnseen])]),
+  ]
   const ticketImages = imagesDir(Kind.Ticket)
   const act = async (fn: () => unknown) => {
     try {
@@ -148,7 +149,7 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
     }
   }
 
-  return [
+  const routes = [
     route('GET', '/v1/tickets/drafts', RouteScope.Read, req => {
       if (req.caller) throw new Problem(403, 'forbidden', 'A writer reads its own draft with get_ticket_draft')
       return ok({ drafts: d.list(), unseen: d.unseen() })
@@ -317,4 +318,5 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
       }) as Promise<ReturnType<typeof none>>
     }),
   ]
+  return { routes, resources }
 }

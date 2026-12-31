@@ -3,7 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import { rulesWith } from '../../settings/rule-fixtures.test.ts'
-import { sharedEngine } from '../proposals/kinds.ts'
+import { openEngine } from '../proposals/kinds.ts'
 import { approvalsDir, every, loadNotes, notesPath, prBase } from './babysit.ts'
 import { type Box, box, capture } from './fixtures/box.ts'
 import type { MergeRun } from './pr-after.ts'
@@ -134,6 +134,7 @@ test('no pipeline in ten minutes, or one still going a day later, ends the watch
   assert.ok(day.endedAt() > 1 && day.endedAt() < 1.5, JUST_OVER)
 })
 
+const engine = openEngine({ postedOn: () => new Set(), treeUsers: () => null })
 const waiting = () => every().filter((p): p is { id: string; kind: string; title: string } => typeof p === 'object' && p !== null && 'kind' in p && p.kind === 'follow')
 
 test('on Ask me, one approval waits, and approving it starts the watch on main', async () => {
@@ -143,7 +144,7 @@ test('on Ask me, one approval waits, and approving it starts the watch on main',
     const [p] = waiting()
     if (!p || seen) return
     seen = p.title
-    return sharedEngine().approve(p.id)
+    return engine.approve(p.id)
   }
   const [code, lines, asked] = await watch([run(job(1, 'unit', 'success'))], { sleep: async () => { void tick(); await new Promise(setImmediate) } })
   assert.equal(code, 0)
@@ -159,11 +160,11 @@ test('on Ask me, one approval waits, and approving it starts the watch on main',
 test('rejected, withdrawn or left unanswered, it ends without reading main', async () => {
   rule({ gate: 'ask' })
   const answer = (act: (id: string) => unknown) => ({ sleep: async () => { for (const p of waiting()) await act(p.id); } })
-  const [, no, askedNo] = await watch([run()], answer(id => sharedEngine().reject(id)))
+  const [, no, askedNo] = await watch([run()], answer(id => engine.reject(id)))
   assert.match(no.at(-2) ?? '', /rejected by the user: the watch ends/)
   assert.deepEqual([no.at(-1)?.split(' ')[0], askedNo], ['[done]', []])
   session = 'withdrawn'
-  const [, gone, askedGone] = await watch([run()], answer(id => sharedEngine().withdraw(id)))
+  const [, gone, askedGone] = await watch([run()], answer(id => engine.withdraw(id)))
   assert.match(gone.at(-1) ?? '', /^\[done\] the question about watching main was withdrawn/)
   session = 'late'
   const two = slowClock(2 * 3_600_000)
@@ -177,7 +178,7 @@ test('an answer given while no watch ran counts, however late the next watch com
   rule({ gate: 'ask' })
   const stop = new Error('killed')
   await assert.rejects(watch([run()], { sleep: async () => { throw stop } }), /killed/)
-  await Promise.all(waiting().map(p => sharedEngine().approve(p.id)))
+  await Promise.all(waiting().map(p => engine.approve(p.id)))
   const [code, lines, asked] = await watch([run(job(1, 'unit', 'success'))], { now: () => Date.now() + 3 * 3_600_000 })
   assert.equal(code, 0)
   assert.equal(lines.at(-1), '[done] the pipeline on main passed for cccccccc, so the watch ends')
@@ -195,7 +196,7 @@ test('a question lost with a reboot is asked again by the next watch', async () 
   assert.equal(waiting().length, 1)
   rmSync(approvalsDir(), { recursive: true })
   writeFileSync(join(hub, 'login'), 'after')
-  const [code, lines] = await watch([run(job(1, 'unit', 'success'))], { sleep: async () => void (await Promise.all(waiting().map(p => sharedEngine().approve(p.id)))) })
+  const [code, lines] = await watch([run(job(1, 'unit', 'success'))], { sleep: async () => void (await Promise.all(waiting().map(p => engine.approve(p.id)))) })
   assert.equal(code, 0)
   assert.equal(lines[0], '[after] waiting for the user in Approvals: watch main for cccccccc until it finishes?')
   assert.equal(lines.at(-1), '[done] the pipeline on main passed for cccccccc, so the watch ends')
@@ -204,7 +205,7 @@ test('a question lost with a reboot is asked again by the next watch', async () 
 
 test('a merge commit the user said no to watching keeps its follows note, so dominusd starts no second monitor on that run either', async () => {
   rule({ gate: 'ask' })
-  await watch([run()], { sleep: async () => { for (const p of waiting()) await sharedEngine().reject(p.id) } })
+  await watch([run()], { sleep: async () => { for (const p of waiting()) await engine.reject(p.id) } })
   assert.equal(notes().follows, MERGE, 'Keep the follows note when the user says no to watching the merge commit. dominusd reads it for a day to start no second monitor on that run, and a run the user said no to must get none either.')
 })
 

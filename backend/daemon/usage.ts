@@ -4,7 +4,9 @@ import { CONF, JOBS_SOCKET, STATE, TABS_SOCKET, realOf } from '../core/paths.ts'
 import { memoryOf } from '../core/proc-usage.ts'
 import { timedProcesses } from '../core/procfs.ts'
 import { usageRecorder } from '../services/usage.ts'
-import type { Context } from './context.ts'
+import type { Context } from '../server/context.ts'
+import type { Job } from '../core/jobs.ts'
+import type { Module } from '../server/module.ts'
 
 const EVERY_MS = 5 * 60_000
 const FIRST_MS = 10_000
@@ -17,7 +19,7 @@ export function isAppOf(root: string): (cmdline: string) => boolean {
   }
 }
 
-export function openUsage(ctx: Context): void {
+export function recordUsage(ctx: Context): Partial<Module> {
   const isApp = isAppOf(dirname(CONF))
   const { record } = usageRecorder({
     dir: join(STATE, 'usage'),
@@ -28,5 +30,8 @@ export function openUsage(ctx: Context): void {
     awakeMs: () => performance.now(),
     log: ctx.log,
   })
-  ctx.job({ name: 'record usage', everyMs: EVERY_MS, firstMs: FIRST_MS, run: record })
+  const jobs: Job[] = [
+    { name: 'record usage', everyMs: EVERY_MS, firstMs: FIRST_MS, run: record },
+  ]
+  return { jobs }
 }

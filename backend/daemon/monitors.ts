@@ -5,7 +5,6 @@ import { monitorsOf } from '../agents/board.ts'
 import { markStopped } from '../agents/client.ts'
 import { file } from '../core/contract.ts'
 import { errorMessage, logger } from '../core/log.ts'
-import { sharedEngine } from '../services/proposals/kinds.ts'
 import { processes } from '../core/procfs.ts'
 import { fileVersion, filesVersion } from '../core/versions.ts'
 import { join } from 'node:path'
@@ -13,7 +12,7 @@ import { CLAUDE_DIR, JOBS_DIR, RUN } from '../core/paths.ts'
 import { claimRestart, restartedDir } from '../agents/respawn.ts'
 import { findTranscript, transcriptReader } from '../agents/tail.ts'
 import { attachedFile, disarm, isArming, monitorsDir } from '../services/monitors/attach.ts'
-import { handoffsFile, readHandoffs, recordHandoff, settledHandoff } from '../services/monitors/handoff.ts'
+import { handoffsFile, readHandoffs, recordHandoff } from '../services/monitors/handoff.ts'
 import { handoffPart } from '../core/prompts/monitor.ts'
 import { typedPart } from '../settings/prompts.ts'
 import { readTurns } from './transcript.ts'
@@ -28,15 +27,12 @@ import { monitorsWorld } from '../services/monitors/monitors-world.ts'
 import { attachDefaults, effortChoices } from '../services/monitors/options.ts'
 import { MODEL_IDS } from '../settings/models.ts'
 import { dropNote, readNotes, writeNote } from '../services/notes.ts'
-import { openedPr } from '../services/monitors/opened.ts'
 import { redMain } from '../services/monitors/red-main.ts'
 import { authorLine, authorOf, watchedUrls } from '../services/monitors/links.ts'
 import type { AgainResult } from '../agents/holds.ts'
 import { type Watching, loginId, monitorResumer, resumeArgv, wasCutShort } from '../services/monitors/resume.ts'
 import { BgWhatKind, type Start } from '../agents/start.ts'
-import type { ClosePicks } from '../services/close-picks.ts'
-import { servicesOf } from './agents.ts'
-import { POLL_TICK_MS, closeEnded, watchMerges } from './monitor-cleanup.ts'
+import { type CleanupDeps, POLL_TICK_MS, closeEnded, watchMerges } from './monitor-cleanup.ts'
 
 const picked = <T extends string>(o: Record<string, unknown>, key: string, values: readonly T[]): T | undefined => (str(o, key) ? oneOf(o, key, values) : undefined)
 import { type Gate, type Pipe, gateKey, gateSig, keepMsOf, parsePipeTarget, pipeKey, shownGates, shownPipe } from '../clients/forge/pipelines.ts'
@@ -44,28 +40,30 @@ import { repoKey } from '../clients/forge/checkout.ts'
 import { monitorUrl, roleCounts } from '../services/monitors/rows.ts'
 import { stopMonitor, stopMonitorCheck } from '../services/monitors/stop.ts'
 import { JobCan, type PipeJob, type PipeRead, RETRIES, canOf, canRetryAll, isMissing, isProduction } from '../clients/forge/pipe-jobs.ts'
-import { retryJob } from '../services/monitors/retry.ts'
+import { type Retrying, retryJob } from '../services/monitors/retry.ts'
 import { type Result, warn } from '../core/result.ts'
 import { pipeFrom } from '../settings/pipe-from.ts'
 import { load as settings, settingsFile } from '../settings/settings.ts'
-import { type Context, actionBody } from './context.ts'
-import { agentsPart } from './context.ts'
-import { Problem, type Route, conflict, flag, imagesOf, invalid, isObj, none, notFound, objectBody, ok, oneOf, route, str, strings } from '../server/http.ts'
+import { type Context, actionBody } from '../server/context.ts'
+import { agentsPart } from '../server/context.ts'
+import { Problem, conflict, flag, imagesOf, invalid, isObj, none, notFound, objectBody, ok, oneOf, route, str, strings } from '../server/http.ts'
 import { type Agent, MonitorState } from '../agents/classify.ts'
 import { RouteScope } from '../server/auth.ts'
 import { sameUrl } from '../core/pr-label.ts'
 import { inUse } from '../clients/forge/hosts.ts'
 import { forgeCall } from '../clients/forge/call.ts'
+import { type Module, type Part, resource, type Events } from '../server/module.ts'
 
 const WATCH_PIPELINES_MS = 2 * 60_000
 const WATCH_MAIN_MS = 5 * 60_000
 
-export function openMonitors(ctx: Context, picks: ClosePicks): Monitors {
+export function openMonitors(ctx: Context, deps: CleanupDeps): Partial<Module> & { monitors: Monitors } {
+  const { prs, close } = deps
   const projects = join(CLAUDE_DIR, 'projects')
   const log = logger('monitors')
   const { start } = agentClients(log)
   const authorLinesOf = (url: string, openedBy?: string): string => {
-    const a = authorOf(url, ctx.agents(), ctx.listedPrsOf, openedBy)
+    const a = authorOf(url, ctx.agents(), prs.listedPrsOf, openedBy)
     const handoffs = readHandoffs(url, handoffsFile(), log)
     if (!a) return handoffPart(handoffs, [])
     const transcript = findTranscript(projects, { sessionId: a.id, cwd: a.cwd, coder: a.coder })
@@ -74,31 +72,7 @@ export function openMonitors(ctx: Context, picks: ClosePicks): Monitors {
   }
   const m = monitors(monitorsWorld(start), () => ctx.agents(), readProposals, authorLinesOf)
   m.findClones()
-  ctx.prsFrom(() => m.data.hosts)
-  ctx.job({ name: 'read prs', everyMs: POLL_TICK_MS, run: m.poll })
-  sharedEngine().onSettled(p => {
-    const settled = settledHandoff(p)
-    if (!settled) return
-    recordHandoff(settled.url, settled.handoff, Date.now(), handoffsFile(), log)
-    log.info('handoff saved', { id: p.id, kind: p.kind, chars: settled.handoff.text.length })
-  })
-  sharedEngine().onSettled(p => {
-    const opened = openedPr(p)
-    if (!opened) return
-    const { forge, url } = opened
-    void m
-      .startOpened(opened)
-      .catch(err => log.error('opened pr monitor not started', { id: url, err: errorMessage(err) }))
-      .then(() => {
-        log.info('prs read after open', { id: p.id, forge })
-        return m.refreshForge(forge)
-      })
-      .catch(err => log.warn('prs not read after open', { id: p.id, forge, err: errorMessage(err) }))
-  })
-  watchMerges(ctx, m, picks, log)
-  closeEnded(ctx, m, log)
-  resumeMonitors(ctx, start, log)
-  ctx.onAgentClosed(a => disarm(m.data, watchedUrls(a), a.lastWatch?.endedAt ?? Date.now(), log))
+  const resumer = resumeMonitors(ctx, start, log)
   const watcher = autoWatcher({
     settings,
     hosts: () => m.data.hosts,
@@ -115,7 +89,6 @@ export function openMonitors(ctx: Context, picks: ClosePicks): Monitors {
     now: Date.now,
     log,
   })
-  ctx.job({ name: 'watch own pipelines', everyMs: WATCH_PIPELINES_MS, run: watcher.look })
   const main = redMain({
     settings,
     hosts: () => m.data.hosts,
@@ -127,11 +100,39 @@ export function openMonitors(ctx: Context, picks: ClosePicks): Monitors {
     now: Date.now,
     log,
   })
-  ctx.job({ name: 'watch main', everyMs: WATCH_MAIN_MS, run: main.look })
-  return m
+  const onOpened = async ({ id, forge, url, ...pr }: Events['pr opened']): Promise<void> => {
+    await m.startOpened({ ...pr, forge, url }).catch(err => log.error('opened pr monitor not started', { id: url, err: errorMessage(err) }))
+    log.info('prs read after open', { id, forge })
+    await m.refreshForge(forge).catch(err => log.warn('prs not read after open', { id, forge, err: errorMessage(err) }))
+  }
+  return {
+    monitors: m,
+    jobs: [
+      { name: 'read prs', everyMs: POLL_TICK_MS, run: m.poll },
+      ...watchMerges(ctx, m, deps, log),
+      ...closeEnded(ctx, m, close, log),
+      { name: 'resume monitors', everyMs: POLL_TICK_MS, run: resumer.step },
+      { name: 'watch own pipelines', everyMs: WATCH_PIPELINES_MS, run: watcher.look },
+      { name: 'watch main', everyMs: WATCH_MAIN_MS, run: main.look },
+    ],
+    on: [
+      {
+        'approval settled': ({ id, kind, handoff }) => {
+          if (!handoff) return
+          recordHandoff(handoff.url, handoff.handoff, Date.now(), handoffsFile(), log)
+          log.info('handoff saved', { id, kind, chars: handoff.handoff.text.length })
+        },
+        'pr opened': pr => void onOpened(pr),
+        'agent closed': a => {
+          disarm(m.data, watchedUrls(a), a.lastWatch?.endedAt ?? Date.now(), log)
+          resumer.closed(a.id)
+        },
+      },
+    ],
+  }
 }
 
-function resumeMonitors(ctx: Context, start: Start, log: ReturnType<typeof logger>): void {
+function resumeMonitors(ctx: Context, start: Start, log: ReturnType<typeof logger>): ReturnType<typeof monitorResumer> {
   const transcripts = transcriptReader(join(CLAUDE_DIR, 'projects'))
   const resume = async (id: string, s: Watching): Promise<string> => {
     const plan = { cwd: s.cwd, name: s.title, argv: resumeArgv(id, s.monitors) }
@@ -141,7 +142,7 @@ function resumeMonitors(ctx: Context, start: Start, log: ReturnType<typeof logge
     }
     return (await start(plan, s.cwd, { id, kind: BgWhatKind.Monitor, title: s.title, isAuto: true, again, fields: { resumed: true } })).err
   }
-  const resumer = monitorResumer({
+  return monitorResumer({
     agents: () => ctx.state()?.agents.filter(a => !isHiddenRole(a.role)) ?? null,
     login: loginId(join(RUN, 'login')),
     isOn: () => settings()['hub.restartStopped'],
@@ -153,8 +154,6 @@ function resumeMonitors(ctx: Context, start: Start, log: ReturnType<typeof logge
     now: Date.now,
     log,
   })
-  ctx.onAgentClosed(a => resumer.closed(a.id))
-  ctx.job({ name: 'resume monitors', everyMs: POLL_TICK_MS, run: resumer.step })
 }
 
 const hostView = (h: { forge: string; host: string; at: number; ms?: number; ok: boolean; me?: string; missed?: string[]; isPartial?: true; why?: unknown; err?: unknown; until?: number }) => ({
@@ -302,17 +301,18 @@ function jobsView(pipe: Pipe, { jobs, isLive }: PipeRead) {
   }
 }
 
-export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
-  const svc = servicesOf(ctx)
+export function monitorRoutes(ctx: Context, m: Monitors, { retrying, closeSession }: { retrying: Retrying; closeSession: (a: Agent) => Promise<Result> }): Part {
   const log = logger('monitors')
   const watched = agentsPart(ctx, a => [a.id, a.title, a.state, a.stopped ?? false, a.monitors.map(x => [x.key, x.state, x.event?.at ?? 0, x.ended?.at ?? 0])])
   const proposals = () => filesVersion(file('approvals'), name => name.endsWith('.json'))
-  ctx.resource('/v1/monitors', () => [watched(), proposals(), fileVersion(attachedFile()), m.data.hosts.map(h => [h.at, h.ok])])
-  ctx.resource('/v1/prs', () => [m.data.refreshing, m.data.hosts.map(h => [h.at, h.ok]), m.data.checkouts.size, [...m.data.autoWaits], watched(), proposals(), fileVersion(settingsFile()), [...m.reviewStates()].map(([url, r]) => `${r.state} ${url}`)])
-  ctx.resource('/v1/pipelines', () => {
-    const p = m.data.pipes
-    return [p.refreshing, p.rev, m.arePipesBehind(), p.hosts.map(h => [h.at, h.ok]), p.skipped, [...p.dismissed], proposals(), fileVersion(settingsFile()), Math.floor(Date.now() / 60_000)]
-  })
+  const resources = [
+    resource('/v1/monitors', () => [watched(), proposals(), fileVersion(attachedFile()), m.data.hosts.map(h => [h.at, h.ok])]),
+    resource('/v1/prs', () => [m.data.refreshing, m.data.hosts.map(h => [h.at, h.ok]), m.data.checkouts.size, [...m.data.autoWaits], watched(), proposals(), fileVersion(settingsFile()), [...m.reviewStates()].map(([url, r]) => `${r.state} ${url}`)]),
+    resource('/v1/pipelines', () => {
+      const p = m.data.pipes
+      return [p.refreshing, p.rev, m.arePipesBehind(), p.hosts.map(h => [h.at, h.ok]), p.skipped, [...p.dismissed], proposals(), fileVersion(settingsFile()), Math.floor(Date.now() / 60_000)]
+    }),
+  ]
   const jobNow = async (params: Record<string, string>): Promise<{ pipe: Pipe; job: PipeJob; isLive: boolean }> => {
     const pipe = pipeOf(m, params.pipelineKey)
     const { jobs, isLive } = await fromForge(() => m.jobsOf(pipe))
@@ -320,7 +320,7 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
     if (!job) throw notFound(t('desktop.api.jobGone'))
     return { pipe, job, isLive }
   }
-  return [
+  const routes = [
     route('GET', '/v1/monitors', RouteScope.Read, () => ok(runningView(m))),
     route('POST', '/v1/monitors/{monitorKey}/stop', RouteScope.Act, async req => {
       const key = req.params.monitorKey
@@ -334,11 +334,11 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
         processes,
         kill: (pid: number, sig: NodeJS.Signals) => process.kill(pid, sig),
         markStopped,
-        close: (a: Agent) => svc.close(a, '', { whileBusy: true, isAsked: true }),
+        close: closeSession,
       }
       const r = await stopMonitor(found, w)
       if (r.isOk) disarm(m.data, [monitorUrl(found)], found.startedAt, log)
-      if (r.isOk && found.task === SESSION_WATCH) ctx.agentClosed(found.agent)
+      if (r.isOk && found.task === SESSION_WATCH) ctx.tell('agent closed', found.agent)
       return ok(actionBody(r))
     }),
 
@@ -406,7 +406,7 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
 
     route('POST', '/v1/pipelines/{pipelineKey}/jobs/{jobId}/retry', RouteScope.Approve, async req => {
       const { pipe, job, isLive } = await jobNow(req.params)
-      return ctx.act(req, 'retry job', { id: job.id, pipeline: pipeKey(pipe) }, async () => actionBody(RETRIES.has(canOf(pipe.forge, job, isLive)) ? await retryJob(sharedEngine(), pipe, job) : moved(job.name)))
+      return ctx.act(req, 'retry job', { id: job.id, pipeline: pipeKey(pipe) }, async () => actionBody(RETRIES.has(canOf(pipe.forge, job, isLive)) ? await retryJob(retrying, pipe, job) : moved(job.name)))
     }),
 
     route('POST', '/v1/pipelines/{pipelineKey}/jobs/{jobId}/cancel', RouteScope.Approve, async req => {
@@ -447,4 +447,5 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
       return none()
     }),
   ]
+  return { routes, resources }
 }

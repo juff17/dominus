@@ -7,11 +7,12 @@ import { t } from '../core/text.ts'
 import { pastLinks } from '../services/past-links.ts'
 import { type ReopenWorld, WHERE, Where, reopen, reopenRefusal } from '../services/history.ts'
 import { load as settings } from '../settings/settings.ts'
-import { type Context, actionBody as body } from './context.ts'
-import { type Route, conflict, limitOf, none, notFound, objectBody, ok, oneOf, route } from '../server/http.ts'
+import { type Context, actionBody as body } from '../server/context.ts'
+import { conflict, limitOf, none, notFound, objectBody, ok, oneOf, route } from '../server/http.ts'
 import type { PastLinkReader } from './session-links.ts'
 import { transcriptPage } from './transcript.ts'
 import { RouteScope } from '../server/auth.ts'
+import { type Part, resource } from '../server/module.ts'
 
 const MOST = 5000
 const MOST_IDS = 50
@@ -33,11 +34,12 @@ export function reopenWorld(ctx: Pick<Context, 'log'>): ReopenWorld {
 
 type LinkSources = PastLinkReader & { ticketUrl: (key: string) => string }
 
-export function historyRoutes(ctx: Context, past: History, src: LinkSources, w: ReopenWorld = reopenWorld(ctx)): Route[] {
+export function historyRoutes(ctx: Context, past: History, src: LinkSources, w: ReopenWorld = reopenWorld(ctx)): Part {
   const onBoard = () => new Set(ctx.agents().map(a => a.id))
-  ctx.resource('/v1/history', () => [past.version(), [...onBoard()].sort().join(',')])
-  ctx.resource('/v1/history/*/links', src.version)
-
+  const resources = [
+    resource('/v1/history', () => [past.version(), [...onBoard()].sort().join(',')]),
+    resource('/v1/history/*/links', src.version),
+  ]
   const need = (id: string): Past => {
     const p = past.find(id, onBoard())
     if (p) return p
@@ -45,7 +47,7 @@ export function historyRoutes(ctx: Context, past: History, src: LinkSources, w: 
     throw notFound(t('desktop.history.gone'))
   }
 
-  return [
+  const routes = [
     route('GET', '/v1/history', RouteScope.Read, req => {
       const q = (req.query.get('q') ?? '').trim().toLowerCase()
       const limit = limitOf(req.query, 200, MOST)
@@ -84,4 +86,5 @@ export function historyRoutes(ctx: Context, past: History, src: LinkSources, w: 
       return none()
     }),
   ]
+  return { routes, resources }
 }

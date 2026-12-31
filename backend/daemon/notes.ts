@@ -1,14 +1,15 @@
 import { t } from '../core/text.ts'
 import { DETAIL_MOST, MESSAGE_MOST, TITLE_MOST, URL_MOST, dropNote, isWebUrl, readNotes, writeNote } from '../services/notes.ts'
 import { ownsNote } from '../server/caller.ts'
-import type { Context } from './context.ts'
-import { type Route, Problem, invalid, none, notFound, objectBody, ok, route, str } from '../server/http.ts'
+import type { Context } from '../server/context.ts'
+import { Problem, invalid, none, notFound, objectBody, ok, route, str } from '../server/http.ts'
 import { RouteScope } from '../server/auth.ts'
+import type { Part } from '../server/module.ts'
 
 const FIELDS = new Set(['title', 'message', 'detail', 'url'])
 
-export function noteRoutes(ctx: Context, dismissed: (id: string) => void): Route[] {
-  return [
+export function noteRoutes(ctx: Context, dismissed: (id: string) => void): Part {
+  const routes = [
     route('POST', '/v1/notes', RouteScope.Propose, async req => {
       const o = objectBody(await req.body())
       for (const k of Object.keys(o)) if (!FIELDS.has(k)) throw invalid(k, `${k} is not a field of a note`)
@@ -46,4 +47,5 @@ export function noteRoutes(ctx: Context, dismissed: (id: string) => void): Route
       return none()
     }),
   ]
+  return { routes }
 }

@@ -8,13 +8,14 @@ import { FilingState, type Item, STORE, add, change, filerAlive, filingState, fi
 import { fileVersion } from '../core/versions.ts'
 import { handedAgent } from '../services/todos/agent.ts'
 import { type HandoffHow, type TodoServices, todoServices } from '../services/todos/work.ts'
-import { type ActionResult, type Context, actionBody as body } from './context.ts'
-import { type Route, conflict, invalid, none, notFound, ok, route } from '../server/http.ts'
+import { type ActionResult, type Context, actionBody as body } from '../server/context.ts'
+import { conflict, invalid, none, notFound, ok, route } from '../server/http.ts'
 import type { Body } from '../server/endpoint.ts'
 import { TODO_API } from '../services/todos/api.ts'
 import { CATEGORIES, ItemBy, TYPES } from '../services/todos/words.ts'
 import { serving } from '../server/serve.ts'
 import { RouteScope } from '../server/auth.ts'
+import { type Part, resource } from '../server/module.ts'
 
 const log = logger('todo')
 const serve = serving(TODO_API)
@@ -93,12 +94,14 @@ function todosVersion(ctx: Context): () => unknown {
   }
 }
 
-export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): Route[] {
+export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): Part {
   moveOldStoreOnce()
-  ctx.resource('/v1/todos', todosVersion(ctx))
-  ctx.resource('/v1/repos', () => fileVersion(STORE))
+  const resources = [
+    resource('/v1/todos', todosVersion(ctx)),
+    resource('/v1/repos', () => fileVersion(STORE)),
+  ]
   const handing = new Set<string>()
-  return [
+  const routes = [
     serve('GET /v1/todos', ({ query, answer }) => {
       const items = load().filter(i => query.done || !i.done)
       const agentOf = handedIds(ctx)
@@ -166,4 +169,5 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
       })
     }),
   ]
+  return { routes, resources }
 }

@@ -8,7 +8,7 @@ import type { Agent } from '../agents/classify.ts'
 import { rec } from '../core/json.ts'
 import { logger } from '../core/log.ts'
 import { changeRoutes } from './changes.ts'
-import type { Context } from './context.ts'
+import type { Context } from '../server/context.ts'
 import { Problem, type Request } from '../server/http.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'changes-routes-'))
@@ -22,7 +22,7 @@ const folder = (name: string): string => {
 const answer = async (path: string, cwd: string, query = ''): Promise<unknown> => {
   const agent = { id: 'a', title: 'draft-writer', cwd } as Agent
   const ctx = { log: logger('dominusd'), agent: () => agent } as unknown as Context
-  const found = changeRoutes(ctx).find(r => r.method === 'GET' && r.path === path)
+  const found = changeRoutes(ctx).routes.find(r => r.method === 'GET' && r.path === path)
   assert.ok(found)
   try {
     const { status, json } = (await found.handler({ params: { agentId: 'a' }, query: new URLSearchParams(query) } as unknown as Request)) as { status: number; json?: unknown }

@@ -9,9 +9,10 @@ import { load, parseHosts, parseList, reset, resetAll, setMany, settingsFile, va
 import { fileVersion } from '../core/versions.ts'
 import { type InstalledSkill, installedSkills } from '../core/skills.ts'
 import { RowType, skillChoices } from '../settings/rows.ts'
-import type { Context } from './context.ts'
-import { type Route, invalid, notFound, objectBody, ok, route, str } from '../server/http.ts'
+import type { Context } from '../server/context.ts'
+import { invalid, notFound, objectBody, ok, route, str } from '../server/http.ts'
 import { RouteScope } from '../server/auth.ts'
+import { type Part, resource } from '../server/module.ts'
 
 function rowView(r: object, values: Record<string, unknown>, skills: () => InstalledSkill[]) {
   const out: Record<string, unknown> = {}
@@ -62,11 +63,13 @@ function promptOf(id: string): PromptFile {
   return id as PromptFile
 }
 
-export function settingsRoutes(ctx: Context): Route[] {
-  ctx.resource('/v1/settings', () => fileVersion(settingsFile()))
-  ctx.resource('/v1/terminal', () => fileVersion(settingsFile()))
-  ctx.resource('/v1/prompts', () => PROMPT_IDS.map(id => fileVersion(fileOf(id))))
-  return [
+export function settingsRoutes(ctx: Context): Part {
+  const resources = [
+    resource('/v1/settings', () => fileVersion(settingsFile())),
+    resource('/v1/terminal', () => fileVersion(settingsFile())),
+    resource('/v1/prompts', () => PROMPT_IDS.map(id => fileVersion(fileOf(id)))),
+  ]
+  const routes = [
     route('GET', '/v1/settings', RouteScope.Read, () => ok(settingsView())),
 
     route('GET', '/v1/terminal', RouteScope.Read, () => {
@@ -116,4 +119,5 @@ export function settingsRoutes(ctx: Context): Route[] {
       return ok(view)
     }),
   ]
+  return { routes, resources }
 }

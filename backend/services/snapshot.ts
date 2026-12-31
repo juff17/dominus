@@ -6,7 +6,7 @@ import type { AgentdState } from '../agents/tick.ts'
 import { text } from '../core/coerce.ts'
 import { num, str } from '../core/json.ts'
 import { t } from '../core/text.ts'
-import type { AgentPr } from '../clients/forge/agent-prs.ts'
+import type { AgentPr, PrsOf } from '../clients/forge/agent-prs.ts'
 import { type FamilySources, type PrFamily, prFamilies } from './monitors/families.ts'
 import { type Note, readNotes } from './notes.ts'
 import { agentOf, sessionOf } from '../agents/owner.ts'
@@ -23,11 +23,9 @@ export function staleness(steppedAt: number, now = Date.now()): string {
 }
 
 export type ApiAgent = Agent & { isWatcher: boolean; isStopped: boolean; lane: Lane | null; where: string; prs: AgentPr[]; tickets: string[]; pastMonitors: KeptMonitor[]; closesWhenMerged: boolean | null }
-export type TicketsOf = () => Readonly<Record<string, readonly string[]>>
+type TicketsOf = () => Readonly<Record<string, readonly string[]>>
 
-export type PrsOf = (a: Pick<Agent, 'id' | 'cwd' | 'branch'>) => AgentPr[]
 const noPrs: PrsOf = () => []
-const noTickets: TicketsOf = () => ({})
 
 export type ProposalSummary = {
   id: string
@@ -86,8 +84,14 @@ function aboutOf(p: Proposal, work: Work, prs: readonly AgentPr[]): ProposalSumm
   return { ref: '', title: p.subject || work.branch || work.agent }
 }
 
-type Openings = Pick<FamilySources, 'openersOf' | 'prOf'> & { linksOf: (id: string) => SessionLinks; closesOf: (a: Agent) => boolean | null }
-const noOpenings: Openings = { openersOf: () => [], prOf: () => null, linksOf: () => NO_LINKS, closesOf: () => null }
+export type SnapshotLinks = Pick<FamilySources, 'openersOf' | 'prOf'> & {
+  prsOf: PrsOf
+  listedPrsOf: PrsOf
+  ticketsOf: TicketsOf
+  linksOf: (id: string) => SessionLinks
+  closesOf: (a: Agent) => boolean | null
+}
+type Seen = { state: AgentdState | null; proposals: readonly Proposal[]; steppedAt: number; revs: () => Record<string, string> }
 
 type ApiNote = Note & { agentId: string | null }
 
@@ -133,36 +137,29 @@ export function summary(p: Proposal & { running?: unknown; result?: { ok?: boole
 
 export const apiAgent = (a: Agent, prsOf: PrsOf = noPrs, tickets: readonly string[] = [], kept: SessionLinks = NO_LINKS, closesWhenMerged: boolean | null = null): ApiAgent => ({ ...a, isWatcher: watches(a), isStopped: Boolean(a.stopped), lane: laneOf(a), where: where(a, 0), prs: prsOf(a), tickets: [...tickets], pastMonitors: pastMonitors(kept, a), closesWhenMerged })
 
-export function buildSnapshot(
-  state: AgentdState | null,
-  readProposals: () => Proposal[],
-  steppedAt: number,
-  revs: () => Record<string, string> = () => ({}),
-  prsOf: PrsOf = noPrs,
-  listedPrsOf: PrsOf = prsOf,
-  ticketsOf: TicketsOf = noTickets,
-  openings: Openings = noOpenings,
-): Snapshot {
+type ProposalLists = Pick<Snapshot, 'proposals' | 'handed' | 'scheduled'>
+
+export function proposalLists(proposals: readonly Proposal[], agents: readonly Agent[], prsOf: PrsOf): ProposalLists {
+  const all = proposals.map(p => summary(p, agents, prsOf)).sort((a, b) => b.at - a.at)
+  return { proposals: all.filter(waitsOnYou), handed: all.filter(p => p.status === 'handed'), scheduled: all.filter(p => p.status === 'scheduled') }
+}
+
+export function buildSnapshot({ state, proposals, steppedAt, revs }: Seen, w: SnapshotLinks): Snapshot {
   const list = state?.agents ?? []
-  const kept = new Map(list.map(a => [a.id, openings.linksOf(a.id)]))
-  const linked = ticketsOf()
+  const kept = new Map(list.map(a => [a.id, w.linksOf(a.id)]))
+  const linked = w.ticketsOf()
   const tickets = new Map(list.map(a => [a.id, [...new Set([...(linked[a.id] ?? []), ...(kept.get(a.id)?.tickets ?? [])])]]))
-  const prs = new Map(list.map(a => [a.id, listedPrsOf(a)]))
-  const listed = (a: Pick<Agent, 'id'>): AgentPr[] => prs.get(a.id) ?? []
-  const all = readProposals()
-    .map(p => summary(p, list, prsOf))
-    .sort((a, b) => b.at - a.at)
-  const props = all.filter(waitsOnYou)
+  const prs = new Map(list.map(a => [a.id, w.listedPrsOf(a)]))
+  const listedPrs = (a: Pick<Agent, 'id'>): AgentPr[] => prs.get(a.id) ?? []
+  const listed = proposalLists(proposals, list, w.prsOf)
   const notes = readNotes().map(n => ({ ...n, agentId: agentOf(list, n.session, n.pane, n.tmux)?.id ?? null }))
   const c = counts(list)
   return {
     at: state?.at ?? 0,
-    agents: list.map(a => apiAgent(a, listed, tickets.get(a.id), kept.get(a.id), openings.closesOf(a))),
-    families: prFamilies(list, { ...openings, prsOf: listed, ticketsOf: id => tickets.get(id) ?? [], keptOf: id => kept.get(id)?.prs ?? [] }),
-    counts: { ...c, monitors: monitorsOf(list).length, proposals: props.filter(p => p.isOnApprovals).length, notes: notes.length },
-    proposals: props,
-    handed: all.filter(p => p.status === 'handed'),
-    scheduled: all.filter(p => p.status === 'scheduled'),
+    agents: list.map(a => apiAgent(a, listedPrs, tickets.get(a.id), kept.get(a.id), w.closesOf(a))),
+    families: prFamilies(list, { openersOf: w.openersOf, prOf: w.prOf, prsOf: listedPrs, ticketsOf: id => tickets.get(id) ?? [], keptOf: id => kept.get(id)?.prs ?? [] }),
+    counts: { ...c, monitors: monitorsOf(list).length, proposals: listed.proposals.filter(p => p.isOnApprovals).length, notes: notes.length },
+    ...listed,
     notes,
     untrusted: heldStarts.list(),
     stale: staleness(steppedAt),

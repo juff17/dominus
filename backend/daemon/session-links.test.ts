@@ -7,7 +7,8 @@ import type { Agent } from '../agents/classify.ts'
 import type { Past } from '../agents/history.ts'
 import type { AgentdState } from '../agents/tick.ts'
 import type { HostResult } from '../clients/forge/prs.ts'
-import type { LinkedPr } from '../services/approval-history.ts'
+import type { OpenSessionLinks } from './session-links.ts'
+import type { LinkedPr, Opened } from '../services/approval-history.ts'
 import { APP_PROJECT, pullUrl } from '../../tests/fixtures/names.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'session-links-daemon-'))
@@ -16,8 +17,8 @@ process.env.XDG_RUNTIME_DIR = root
 process.env.XDG_STATE_HOME = root
 process.env.AGENT_HUB_SETTINGS = join(root, 'settings.json')
 process.env.AGENT_HUB_LOG_DIR ??= root
-const { logger } = await import('../core/log.ts')
-const { createContext } = await import('./context.ts')
+const { agentPrs } = await import('../services/monitors/agent-work.ts')
+const { buildSnapshot } = await import('../services/snapshot.ts')
 const { openSessionLinks } = await import('./session-links.ts')
 
 const url = (n: number) => pullUrl(n, APP_PROJECT)
@@ -25,23 +26,23 @@ const agent = (id: string, o: Partial<Agent> = {}) => ({ id, kind: 'bg', title: 
 const past = (id: string, o: Partial<Past> = {}) => ({ id, jobId: `job-${id}`, title: id, cwd: root, branch: '', ticket: '', prompt: '', ...o }) as Past
 const listed = (n: number) => [{ forge: 'gh', host: 'github.com', ok: false, prs: [{ forge: 'gh', host: 'github.com', repo: APP_PROJECT, number: n, url: url(n), title: 'Fix', head: 'x' }] }] as unknown as HostResult[]
 
-function started(o: { hosts?: HostResult[]; linked?: LinkedPr[]; projects?: string } = {}) {
-  const ctx = createContext(logger('dominusd'), () => [])
-  let hosts = o.hosts ?? []
-  ctx.prsFrom(() => hosts)
-  const links = openSessionLinks(ctx, { approved: { linkedTo: () => o.linked ?? [], version: () => '' }, links: () => ({}), hosts: () => hosts, projects: o.projects ?? root })
-  const show = (...agents: Agent[]) => ctx.setState({ at: 1, agents } as unknown as AgentdState)
+type Started = { hosts?: HostResult[]; linked?: LinkedPr[]; projects?: string; opened?: Record<string, Opened[]>; tickets?: Record<string, string[]> }
+function started(o: Started = {}) {
+  const hosts = () => o.hosts ?? []
+  let state: AgentdState | null = null
+  const { prsOf, listedPrsOf, prOf } = agentPrs({ hosts, openedBy: id => o.opened?.[id] ?? [], reviewedBy: () => [], proposals: () => [] })
+  const snapshot = () => buildSnapshot({ state, proposals: [], steppedAt: 0, revs: () => ({}) }, { prsOf, listedPrsOf, prOf, openersOf: () => [], ticketsOf: () => o.tickets ?? {}, linksOf: id => links.ofAgent(id), closesOf: () => null })
+  const links: OpenSessionLinks = openSessionLinks({ state: () => state, publish: () => {} }, { approved: { linkedTo: () => o.linked ?? [], version: () => '' }, links: () => ({}), hosts, prsOf, snapshot, projects: o.projects ?? root })
+  const show = (...agents: Agent[]) => void (state = { at: 1, agents })
   const seen = () => {
-    const { agents, families } = ctx.snapshot()
+    const { agents, families } = snapshot()
     return { prs: families.map(f => f.ref), tickets: agents[0].tickets, monitors: agents[0].pastMonitors.map(m => m.description) }
   }
-  return { ctx, links, show, seen, setHosts: (h: HostResult[]) => void (hosts = h) }
+  return { links, show, seen }
 }
 
 test('a session stopped and resumed under a new job keeps its PR, ticket and monitor after they ended', async () => {
-  const one = started({ hosts: listed(4) })
-  one.ctx.openedFrom(id => (id === 's' ? [{ url: url(4), ticket: '', at: 1 }] : []))
-  one.ctx.ticketsFrom(() => ({ s: ['AB-1'] }))
+  const one = started({ hosts: listed(4), opened: { s: [{ url: url(4), ticket: '', at: 1 }] }, tickets: { s: ['AB-1'] } })
   one.show(agent('s', { monitors: [{ key: 'k', task: 't', description: 'api logs', kind: 'log-watcher', command: '', state: 'watching', startedAt: 1, history: [], event: null }] as unknown as Agent['monitors'] }))
   await one.links.step()
 

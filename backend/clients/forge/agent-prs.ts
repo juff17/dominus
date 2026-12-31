@@ -7,6 +7,7 @@ import type { HostResult, Pr } from './prs.ts'
 
 export type AgentPr = { forge: ForgeId; host: string; repo: string; number: number; url: string; title: string; ref: string }
 
+export type PrsOf = (a: { id: string; cwd: string; branch: string }) => AgentPr[]
 export type RemotesOf = (cwd: string) => ReadonlySet<string>
 
 const NONE: ReadonlySet<string> = new Set()

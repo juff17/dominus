@@ -21,15 +21,19 @@ import { checkoutRemotes, type RemotesOf } from '../clients/forge/agent-prs.ts'
 import type { HostResult } from '../clients/forge/prs.ts'
 import type { RunRow } from '../services/monitors/rows.ts'
 import { type ReopenWorld, Where, reopen, reopenRefusal } from '../services/history.ts'
-import { actionBody, agentsPart, type Context } from './context.ts'
-import { Problem, type Route, bool, conflict, flag, invalid, notFound, objectBody, ok, oneOf, route, str } from '../server/http.ts'
+import { actionBody, agentsPart, type Context } from '../server/context.ts'
+import { Problem, bool, conflict, flag, invalid, notFound, objectBody, ok, oneOf, route, str } from '../server/http.ts'
 import { RouteScope } from '../server/auth.ts'
 import { sameUrl } from '../core/pr-label.ts'
 import { forgeCall } from '../clients/forge/call.ts'
+import { type Module, type Part, resource } from '../server/module.ts'
+import type { Job } from '../core/jobs.ts'
+import type { Opened } from '../services/approval-history.ts'
 
 const log = logger('dominusd')
 
-export type Tickets = { m: TicketsModel; svc: TicketsService; envFile: string; isOpened: boolean }
+type OpenedBy = (session: string) => readonly Opened[]
+export type Tickets = { m: TicketsModel; svc: TicketsService; envFile: string; isOpened: boolean; reviewedBy: (a: Agent) => readonly string[]; ofAgents: () => Record<string, string[]>; url: (key: string) => string }
 
 type TrailSources = { hosts: () => readonly HostResult[]; running: () => readonly RunRow[]; past: History; remotes?: RemotesOf }
 
@@ -60,7 +64,7 @@ function trailWorld(ctx: Pick<Context, 'agents'>, src: TrailSources, remotes: Re
   return { live: liveOf(agents), pasts: pasts(onBoardOf(agents)), hosts: src.hosts(), remotes, now: Date.now() }
 }
 
-export function followTicketPrs(ctx: Context, k: Tickets, src: TrailSources): void {
+export function followTicketPrs(ctx: Context, k: Tickets, src: TrailSources): Partial<Module> {
   const remotes = src.remotes ?? checkoutRemotes()
   const pasts = pastsMemo(src.past)
   const follow = followPrs({
@@ -73,29 +77,30 @@ export function followTicketPrs(ctx: Context, k: Tickets, src: TrailSources): vo
     now: Date.now,
   })
   let seen: readonly HostResult[] | null = null
-  ctx.job({
-    name: 'follow ticket prs',
-    everyMs: FOLLOW_TICK_MS,
-    run: async () => {
-      const hosts = src.hosts()
-      if (hosts === seen || !Object.keys(k.m.links).length) return
-      seen = hosts
-      if (await follow.step()) ctx.publish()
+  const jobs: Job[] = [
+    {
+      name: 'follow ticket prs',
+      everyMs: FOLLOW_TICK_MS,
+      run: async () => {
+        const hosts = src.hosts()
+        if (hosts === seen || !Object.keys(k.m.links).length) return
+        seen = hosts
+        if (await follow.step()) ctx.publish()
+      },
     },
-  })
+  ]
+  return { jobs }
 }
 
-export function openTickets(ctx: Context): Tickets {
+export function openTickets(ctx: Context, openedBy: OpenedBy): Tickets {
   const w = world(() => ctx.agents(), agentClients(logger('tickets')).start)
   const m = startModel(setupOf(w), prefsOf(settings()))
   const svc = ticketsService(m, w)
   svc.load()
-  ctx.ticketsFrom(() => agentTickets(m.links, ctx.agents(), ctx.openedBy))
-  ctx.reviewedFrom(a => reviewedUrls(m.links, a))
-  return { m, svc, envFile: w.envFile, isOpened: false }
+  return { m, svc, envFile: w.envFile, isOpened: false, reviewedBy: a => reviewedUrls(m.links, a), ofAgents: () => agentTickets(m.links, ctx.agents(), openedBy), url: svc.url }
 }
 
-export function agentTickets(links: TicketsModel['links'], agents: readonly Agent[], openedBy: Context['openedBy']): Record<string, string[]> {
+export function agentTickets(links: TicketsModel['links'], agents: readonly Agent[], openedBy: OpenedBy): Record<string, string[]> {
   const linked = ticketsOfAgents({ links, agents: [...agents] })
   return Object.fromEntries(
     agents.flatMap(({ id }) => {
@@ -107,7 +112,7 @@ export function agentTickets(links: TicketsModel['links'], agents: readonly Agen
 
 type SessionTicket = { key: string; url: string | null }
 
-export function openedTickets(k: Pick<Tickets, 'm' | 'svc'>, agents: readonly { id: string }[], openedBy: Context['openedBy']): Record<string, SessionTicket[]> {
+export function openedTickets(k: Pick<Tickets, 'm' | 'svc'>, agents: readonly { id: string }[], openedBy: OpenedBy): Record<string, SessionTicket[]> {
   const linked = ticketsOfAgents(k.m)
   return Object.fromEntries(
     agents.flatMap(({ id }) => {
@@ -117,7 +122,7 @@ export function openedTickets(k: Pick<Tickets, 'm' | 'svc'>, agents: readonly { 
   )
 }
 
-function ticketsView(k: Tickets, opened: Record<string, SessionTicket[]>, trail?: { world: Pick<TrailWorld, 'live' | 'pasts' | 'hosts'>; monitors: (url: string) => PrMonitor[] }) {
+function ticketsView(k: Tickets, opened: Record<string, SessionTicket[]>, trail: { world: Pick<TrailWorld, 'live' | 'pasts' | 'hosts'>; monitors: (url: string) => PrMonitor[] }) {
   k.svc.agents()
   const { m } = k
   const tickets = m.board ? [...m.board.unassigned.map(x => ({ ...x, lane: 'unassigned' as const })), ...m.board.mine.map(x => ({ ...x, lane: 'mine' as const }))] : []
@@ -137,8 +142,8 @@ function ticketsView(k: Tickets, opened: Record<string, SessionTicket[]>, trail?
       isMoving: !!m.moving[x.key],
       startFailed: m.failed[x.key] ?? null,
       agents: Object.fromEntries(ROLES.map(r => [r, null as string | null]).concat(agentsOf(m, x.key).map(({ role, agent }) => [role, agent.id]))),
-      pr: trail ? prView(m.links[x.key], trail.world.hosts, trail.monitors) : null,
-      ended: trail ? endedOf(m.links[x.key], trail.world) : {},
+      pr: prView(m.links[x.key], trail.world.hosts, trail.monitors),
+      ended: endedOf(m.links[x.key], trail.world),
     })),
   }
 }
@@ -164,27 +169,28 @@ const loginView = (file: string) => {
   return { ...v, fromEnv: v.fromEnv.map(key => Object.keys(FIELDS).find(f => FIELDS[f] === key) ?? key) }
 }
 
-export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reopenIn?: ReopenWorld): Route[] {
+export function ticketRoutes(ctx: Context, k: Tickets, src: TrailSources & { openedBy: OpenedBy }, reopenIn: ReopenWorld): Part {
   const found = new Map<string, BoardChoice>()
   const agentsShown = agentsPart(ctx, a => [a.id, a.kind, a.title, a.state])
   const columns = () => (k.m.board ? [...k.m.board.unassigned, ...k.m.board.mine].map(x => x.column) : [])
-  const pasts = src && pastsMemo(src.past)
+  const pasts = pastsMemo(src.past)
   const trail = () => {
-    if (!src || !pasts) return undefined
     const agents = ctx.agents()
     const running = src.running()
     return { world: { live: liveOf(agents), pasts: pasts(onBoardOf(agents)), hosts: src.hosts() }, monitors: (url: string) => attachedMonitors(running, url) }
   }
   const trailShown = () => {
     const t = trail()
-    if (!t || !k.m.board) return null
+    if (!k.m.board) return null
     return [...k.m.board.unassigned, ...k.m.board.mine].map(x => [prView(k.m.links[x.key], t.world.hosts, t.monitors), endedOf(k.m.links[x.key], t.world)])
   }
-  const opened = () => openedTickets(k, ctx.agents(), ctx.openedBy)
+  const opened = () => openedTickets(k, ctx.agents(), src.openedBy)
   const textOf = ticketTexts(() => k.svc.tracker())
-  ctx.resource('/v1/tickets', () => [k.m.fetchedAt, k.m.fetch, k.m.setup, k.m.links, k.m.me?.id ?? '', settings()['tickets.showDone'], agentsShown(), columns(), k.m.moving, k.m.failed, src?.past.version() ?? '', trailShown(), opened()])
-  ctx.resource('/v1/jira', () => [fileVersion(k.envFile), JIRA_KEYS.map(key => !!process.env[key])])
-  return [
+  const resources = [
+    resource('/v1/tickets', () => [k.m.fetchedAt, k.m.fetch, k.m.setup, k.m.links, k.m.me?.id ?? '', settings()['tickets.showDone'], agentsShown(), columns(), k.m.moving, k.m.failed, src.past.version(), trailShown(), opened()]),
+    resource('/v1/jira', () => [fileVersion(k.envFile), JIRA_KEYS.map(key => !!process.env[key])]),
+  ]
+  const routes = [
     route('GET', '/v1/jira', RouteScope.Read, () => ok(loginView(k.envFile))),
 
     route('PUT', '/v1/jira', RouteScope.Admin, async req => {
@@ -282,7 +288,6 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
       const key = req.params.ticketKey
       const role = req.params.role as Role
       if (!ROLES.includes(role)) throw invalid('role', 'role is work or review')
-      if (!src || !reopenIn) throw new Problem(503, 'starting', t('tray.stale.starting'))
       k.svc.agents()
       if (agentsOf(k.m, key).some(a => a.role === role)) throw conflict('has-agent', t('desktop.api.ticketHasAgent', { role }))
       const link = k.m.links[key]?.[role]
@@ -327,4 +332,5 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
       })
     }),
   ]
+  return { routes, resources }
 }

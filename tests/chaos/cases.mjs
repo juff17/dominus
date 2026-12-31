@@ -80,7 +80,7 @@ async function answersFast(api, what) {
   assert.ok(ms < ALIVE_MS, `the rest of Dominus took ${Math.round(ms)} ms to answer while ${what}`)
 }
 
-const SETTLES_CUT = { file: '/daemon/proposals.ts', from: 'eng.settleCutOff()', to: '', says: /looks like it was never approved/ }
+const SETTLES_CUT = { file: '/daemon/connect.ts', from: 'approvals.engine.settleCutOff()', to: '', says: /looks like it was never approved/ }
 
 /** @type {[string, string, import('./fault.mjs').Kill, 'waiting' | 'unclear' | 'finished'][]} */
 const STEPS = [

@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { type Agent, MonitorState } from '../agents/classify.ts'
 import { readProposals } from '../agents/proposals.ts'
 import { gitSync } from '../core/git.ts'
-import type { logger } from '../core/log.ts'
+import type { Logger } from '../core/log.ts'
 import { closable } from '../services/agents.ts'
 import type { ClosePicks } from '../services/close-picks.ts'
 import { mergeCleanup } from '../services/merge-cleanup.ts'
@@ -16,17 +16,20 @@ import { closeOverWatches } from '../services/monitors/watch-over.ts'
 import { writeNote } from '../services/notes.ts'
 import { sessionOf } from '../agents/owner.ts'
 import { load as settings } from '../settings/settings.ts'
-import { servicesOf } from './agents.ts'
-import type { Context } from './context.ts'
+import type { Result } from '../core/result.ts'
+import type { AgentPrs } from '../services/monitors/agent-work.ts'
+import type { Context } from '../server/context.ts'
 import { sameUrl } from '../core/pr-label.ts'
 import { forgeCall } from '../clients/forge/call.ts'
+import type { Job } from '../core/jobs.ts'
 
 export const POLL_TICK_MS = 5000
 
 const hasProposal = (a: Agent): boolean => readProposals().some(p => sessionOf(p, [a]))
 
-export function watchMerges(ctx: Context, m: Monitors, picks: ClosePicks, log: ReturnType<typeof logger>): void {
-  const svc = servicesOf(ctx)
+export type CleanupDeps = { prs: AgentPrs; picks: ClosePicks; close: (a: Agent) => Promise<Result> }
+
+export function watchMerges(ctx: Context, m: Monitors, { prs, picks, close }: CleanupDeps, log: Logger): Job[] {
   const call = forgeCall()
   const merges = mergeWatch({ call, log, file: join(monitorsDir(), 'open-prs.json'), now: Date.now })
   const cleanup = mergeCleanup({
@@ -38,49 +41,50 @@ export function watchMerges(ctx: Context, m: Monitors, picks: ClosePicks, log: R
     },
     log,
     agents: () => ctx.agents(),
-    prsOf: ctx.workPrsOf,
+    prsOf: prs.workPrsOf,
     pickOf: picks.of,
-    isOpeningPr: ctx.isOpeningPr,
+    isOpeningPr: prs.isOpeningPr,
     hasProposal,
     closable,
-    close: a => svc.close(a, ''),
+    close,
     babysitLive: (pr, session) => m.running().some(r => r.kind === MonitorKind.Pr && r.m.agent.id === session && r.m.state !== MonitorState.Ended && sameUrl(r.url) === sameUrl(pr.url)),
     file: join(monitorsDir(), 'merge-cleanup.json'),
     now: Date.now,
   })
   let seen: readonly HostResult[] | null = null
-  ctx.job({
-    name: 'clean up merges',
-    everyMs: POLL_TICK_MS,
-    run: async () => {
-      if (!cleanup.isWanted()) {
-        seen = null
-        return
-      }
-      const hosts = m.data.hosts
-      if (hosts !== seen) {
-        seen = hosts
-        cleanup.open(hosts.flatMap(h => (h.ok ? h.prs.map(p => p.url) : [])))
-        for (const ended of await merges.seen(hosts)) await cleanup.gone(ended)
-        merges.save()
-      }
-      await cleanup.tick()
+  return [
+    {
+      name: 'clean up merges',
+      everyMs: POLL_TICK_MS,
+      run: async () => {
+        if (!cleanup.isWanted()) {
+          seen = null
+          return
+        }
+        const hosts = m.data.hosts
+        if (hosts !== seen) {
+          seen = hosts
+          cleanup.open(hosts.flatMap(h => (h.ok ? h.prs.map(p => p.url) : [])))
+          for (const ended of await merges.seen(hosts)) await cleanup.gone(ended)
+          merges.save()
+        }
+        await cleanup.tick()
+      },
     },
-  })
+  ]
 }
 
-export function closeEnded(ctx: Context, m: Monitors, log: ReturnType<typeof logger>): void {
-  const svc = servicesOf(ctx)
+export function closeEnded(ctx: Context, m: Monitors, close: CleanupDeps['close'], log: Logger): Job[] {
   const step = closeOverWatches({
     agents: () => ctx.agents(),
     hasProposal,
     isWatched: isPrWatched,
     targetEnd: targetEnd({ hosts: () => m.data.hosts, call: forgeCall() }),
     closable,
-    close: a => svc.close(a, ''),
+    close,
     file: join(monitorsDir(), 'closed-monitors.json'),
     now: Date.now,
     log,
   })
-  ctx.job({ name: 'close ended monitors', everyMs: POLL_TICK_MS, run: step })
+  return [{ name: 'close ended monitors', everyMs: POLL_TICK_MS, run: step }]
 }

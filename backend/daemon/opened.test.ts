@@ -19,8 +19,9 @@ process.env.XDG_RUNTIME_DIR = root
 process.env.XDG_STATE_HOME = root
 process.env.AGENT_HUB_SETTINGS = join(root, 'settings.json')
 process.env.AGENT_HUB_LOG_DIR ??= root
-const { logger } = await import('../core/log.ts')
-const { createContext } = await import('./context.ts')
+const { agentPrs } = await import('../services/monitors/agent-work.ts')
+const { buildSnapshot } = await import('../services/snapshot.ts')
+const { NO_LINKS } = await import('../services/session-links.ts')
 const { agentTickets, openedTickets } = await import('./tickets.ts')
 const { mergeCleanup } = await import('../services/merge-cleanup.ts')
 const { reviewedUrls } = await import('../services/tickets/trail.ts')
@@ -36,14 +37,20 @@ const opened = [
 ]
 const openedBy = (id: string) => (id === 'a1' ? opened : [])
 
+type Linked = Partial<Parameters<typeof agentPrs>[0]> & { ticketsOf?: () => Record<string, string[]> }
+function linked({ ticketsOf = () => ({}), ...o }: Linked) {
+  const w = { hosts: () => hosts, openedBy: () => [], reviewedBy: () => [], proposals: () => [], ...o }
+  const prs = agentPrs(w)
+  const links = { prsOf: prs.prsOf, listedPrsOf: prs.listedPrsOf, prOf: prs.prOf, openersOf: () => [], ticketsOf, linksOf: () => NO_LINKS, closesOf: () => null }
+  const snapshot = (...agents: Agent[]) => buildSnapshot({ state: { at: 1, agents } as AgentdState, proposals: w.proposals(), steppedAt: 0, revs: () => ({}) }, links)
+  return { ...prs, snapshot }
+}
+
 test('a session outside a git repo lists the PRs it opened in the repos below it, and its next proposal is not filed under one of them', () => {
   const next: Proposal = { id: 'p', kind: 'open', status: 'pending', title: 'p', at: 1, claude_session: 'a1', pr: { forge: 'gitlab', repo: 'docs', ref: 'AB-9-x', number: '' } }
-  const ctx = createContext(logger('dominusd'), () => [next])
-  ctx.setState({ at: 1, agents: [parent] } as unknown as AgentdState)
-  ctx.prsFrom(() => hosts)
-  assert.deepEqual(ctx.snapshot().agents[0].prs, [])
-  ctx.openedFrom(openedBy)
-  const snap = ctx.snapshot()
+  const proposals = () => [next]
+  assert.deepEqual(linked({ proposals }).snapshot(parent).agents[0].prs, [])
+  const snap = linked({ proposals, openedBy }).snapshot(parent)
   assert.deepEqual(snap.agents[0].prs.map(p => [p.repo, p.ref]), [['o/api', '!4'], ['o/web', '!5']])
   assert.equal(snap.proposals[0].work.mr, null)
 })
@@ -59,18 +66,12 @@ test("each agent carries its ticket first, then the ones it opened, once each, a
   const links = { 'AB-9': { work: { name: 'x', at: 1, jobId: 'job-1' } }, 'AB-4': { review: { name: 'x', at: 1, jobId: 'job-2' } } }
   const other = { ...parent, id: 'a2', jobId: 'job-3' }
   assert.deepEqual(agentTickets(links, [parent, other], openedBy), { a1: ['AB-9', 'AB-4', 'AB-5'] })
-  const ctx = createContext(logger('dominusd'))
-  ctx.setState({ at: 1, agents: [parent, other] } as unknown as AgentdState)
-  assert.deepEqual(ctx.snapshot().agents.map(a => a.tickets), [[], []])
-  ctx.ticketsFrom(() => agentTickets(links, [parent, other], openedBy))
-  assert.deepEqual(ctx.snapshot().agents.map(a => a.tickets), [['AB-9', 'AB-4', 'AB-5'], []])
+  const { snapshot } = linked({ ticketsOf: () => agentTickets(links, [parent, other], openedBy) })
+  assert.deepEqual(snapshot(parent, other).agents.map(a => a.tickets), [['AB-9', 'AB-4', 'AB-5'], []])
 })
 
 test('a session that opened PRs on several branches closes only once every one of them merged', async () => {
-  const ctx = createContext(logger('dominusd'))
-  ctx.setState({ at: 1, agents: [parent] } as unknown as AgentdState)
-  ctx.prsFrom(() => hosts)
-  ctx.openedFrom(openedBy)
+  const prs = linked({ openedBy })
   const closed: string[] = []
   const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
   const c = mergeCleanup({
@@ -79,7 +80,7 @@ test('a session that opened PRs on several branches closes only once every one o
     note: () => {},
     log: quiet,
     agents: () => [parent],
-    prsOf: ctx.listedPrsOf,
+    prsOf: prs.listedPrsOf,
     pickOf: () => undefined,
     isOpeningPr: () => false,
     hasProposal: () => false,
@@ -105,10 +106,7 @@ test('a session whose first PR merged stays open while its other PRs wait in App
   let waiting: Proposal[] = [proposal('p1')]
   const mine = [{ url: mr('o/api', 4).url, ticket: 'AB-4', at: MIN }]
   let read = { ...hosts[0], at: 10 * MIN, prs: [mr('o/api', 4)] } as unknown as HostResult
-  const ctx = createContext(logger('dominusd'), () => waiting)
-  ctx.setState({ at: 1, agents: [parent] } as unknown as AgentdState)
-  ctx.prsFrom(() => [read])
-  ctx.openedFrom(() => mine)
+  const prs = linked({ hosts: () => [read], openedBy: () => mine, proposals: () => waiting })
   const closed: string[] = []
   const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
   const c = mergeCleanup({
@@ -117,9 +115,9 @@ test('a session whose first PR merged stays open while its other PRs wait in App
     note: () => {},
     log: quiet,
     agents: () => [parent],
-    prsOf: ctx.workPrsOf,
+    prsOf: prs.workPrsOf,
     pickOf: () => undefined,
-    isOpeningPr: ctx.isOpeningPr,
+    isOpeningPr: prs.isOpeningPr,
     hasProposal: a => waiting.some(p => p.claude_session === a.id),
     closable: () => 'yes' as never,
     close: async a => {
@@ -155,12 +153,8 @@ test('a session whose first PR merged stays open while its other PRs wait in App
 })
 
 test('a PR just opened on a host that can’t be read holds its session, and one that never got listed doesn’t', () => {
-  const ctx = createContext(logger('dominusd'), () => [])
-  const at = (host: object) => {
-    ctx.prsFrom(() => [{ ...hosts[0], prs: [], ...host } as unknown as HostResult])
-    return ctx.isOpeningPr(parent)
-  }
-  ctx.openedFrom(() => [{ url: mr('o/web', 5).url, ticket: '', at: 60_000 }])
+  const justOpened = () => [{ url: mr('o/web', 5).url, ticket: '', at: 60_000 }]
+  const at = (host: object) => linked({ hosts: () => [{ ...hosts[0], prs: [], ...host } as unknown as HostResult], openedBy: justOpened }).isOpeningPr(parent)
   assert.equal(at({ ok: false, at: 900_000 }), true)
   assert.equal(at({ at: 119_000 }), true)
   assert.equal(at({ at: 120_000 }), false)
@@ -177,12 +171,9 @@ test('a reviewer closes when the PR it reviews merges, whether it was started on
   ]
   const mark = { ...mr('o/api', 4), ref: '!4', state: 'open', at: 1 } as PrMark
   const links = { 'AB-4': { work: { name: 'w', at: 1, jobId: 'gone', prs: [mark] }, review: { name: 'r', at: 1, jobId: 'job-by-ticket' } } }
-  const ctx = createContext(logger('dominusd'))
-  ctx.setState({ at: 1, agents } as unknown as AgentdState)
-  ctx.prsFrom(() => hosts)
-  ctx.reviewedFrom(a => reviewedUrls(links, a))
-  assert.deepEqual(agents.map(a => ctx.workPrsOf(a).map(p => p.ref)), [['!4'], ['!4'], ['!5'], []])
-  assert.deepEqual(ctx.snapshot().agents.map(a => a.prs), [[], [], [], []], 'a reviewed PR is not listed as the reviewer’s own')
+  const prs = linked({ reviewedBy: a => reviewedUrls(links, a) })
+  assert.deepEqual(agents.map(a => prs.workPrsOf(a).map(p => p.ref)), [['!4'], ['!4'], ['!5'], []])
+  assert.deepEqual(prs.snapshot(...agents).agents.map(a => a.prs), [[], [], [], []], 'a reviewed PR is not listed as the reviewer’s own')
   const closed: string[] = []
   const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
   const c = mergeCleanup({
@@ -191,9 +182,9 @@ test('a reviewer closes when the PR it reviews merges, whether it was started on
     note: () => {},
     log: quiet,
     agents: () => agents,
-    prsOf: ctx.workPrsOf,
+    prsOf: prs.workPrsOf,
     pickOf: () => undefined,
-    isOpeningPr: ctx.isOpeningPr,
+    isOpeningPr: prs.isOpeningPr,
     hasProposal: () => false,
     closable: () => 'yes' as never,
     close: async a => {
@@ -216,12 +207,11 @@ test('a session on main works on your PR from main, not on someone else’s', ()
   writeFileSync(join(cwd, '.git', 'config'), '[remote "origin"]\n\turl = git@gitlab.com:o/api.git\n')
   const onMain = { ...parent, cwd, branch: 'main' } as Agent
   const theirs = { ...mr('o/api', 8), head: 'main', mine: false }
-  const ctx = createContext(logger('dominusd'))
-  ctx.prsFrom(() => [{ ...hosts[0], prs: [theirs, { ...mr('o/api', 9), head: 'main', mine: true }] } as unknown as HostResult])
-  assert.deepEqual(ctx.prsOf(onMain).map(p => p.ref), ['!8', '!9'])
-  assert.deepEqual(ctx.workPrsOf(onMain).map(p => p.ref), ['!9'])
-  assert.deepEqual(ctx.workPrsOf({ ...onMain, prompt: `/dominus:check ${theirs.url} --review-only` }).map(p => p.ref), ['!8', '!9'])
-  assert.deepEqual(ctx.workPrsOf({ ...onMain, prompt: `/dominus:pr-babysit ${mr('o/api', 7).url}` }), [], 'a monitor of another PR only runs in that folder')
+  const prs = linked({ hosts: () => [{ ...hosts[0], prs: [theirs, { ...mr('o/api', 9), head: 'main', mine: true }] } as unknown as HostResult] })
+  assert.deepEqual(prs.prsOf(onMain).map(p => p.ref), ['!8', '!9'])
+  assert.deepEqual(prs.workPrsOf(onMain).map(p => p.ref), ['!9'])
+  assert.deepEqual(prs.workPrsOf({ ...onMain, prompt: `/dominus:check ${theirs.url} --review-only` }).map(p => p.ref), ['!8', '!9'])
+  assert.deepEqual(prs.workPrsOf({ ...onMain, prompt: `/dominus:pr-babysit ${mr('o/api', 7).url}` }), [], 'a monitor of another PR only runs in that folder')
 })
 
 test('a ticket’s worker is not counted as a reviewer of its PRs', () => {

@@ -8,11 +8,12 @@ import { load, set, settingsFile } from '../settings/settings.ts'
 import type { HostResult } from '../clients/forge/prs.ts'
 import { type Looked, type PeopleWorld, lookUp, seenPeople, unknownNames } from '../services/people.ts'
 import type { Board } from '../clients/jira/tracker.ts'
-import type { Context } from './context.ts'
-import { type Route, conflict, invalid, notFound, objectBody, ok, oneOf, route, str } from '../server/http.ts'
+import type { Context } from '../server/context.ts'
+import { conflict, invalid, notFound, objectBody, ok, oneOf, route, str } from '../server/http.ts'
 import { RouteScope } from '../server/auth.ts'
 import { configuredHosts } from '../clients/forge/hosts.ts'
 import { forgeCall } from '../clients/forge/call.ts'
+import { type Part, resource } from '../server/module.ts'
 
 export type Sources = {
   hosts: () => readonly HostResult[]
@@ -105,7 +106,7 @@ function answer(app: ForgeApp, typed: string, r: Looked) {
   return { status: r.status, message: t(`automations.notes.${{ off: 'noHost', invalid: 'badName', unchecked: 'notChecked' }[r.status]}`, words) }
 }
 
-export function automationRoutes(ctx: Context, src: Sources): Route[] {
+export function automationRoutes(ctx: Context, src: Sources): Part {
   const seen: Sources = { log: ctx.log, ...src }
   const call = src.call ?? forgeCall(LOOK_MS)
   const people: PeopleWorld = {
@@ -116,15 +117,17 @@ export function automationRoutes(ctx: Context, src: Sources): Route[] {
     call,
     log: ctx.log,
   }
-  ctx.resource('/v1/automations', () => [
-    fileVersion(settingsFile()),
-    fileVersion(environmentsFile()),
-    src.board()?.id,
-    src.board()?.columns.map(c => [c.id, c.name]),
-    seenPeople(src.hosts()).map(p => [p.app, p.name]),
-    FORGE_APPS.map(app => reposOf(app, src)),
-  ])
-  return [
+  const resources = [
+    resource('/v1/automations', () => [
+      fileVersion(settingsFile()),
+      fileVersion(environmentsFile()),
+      src.board()?.id,
+      src.board()?.columns.map(c => [c.id, c.name]),
+      seenPeople(src.hosts()).map(p => [p.app, p.name]),
+      FORGE_APPS.map(app => reposOf(app, src)),
+    ]),
+  ]
+  const routes = [
     route('GET', '/v1/automations', RouteScope.Read, () => ok(automationsView(seen))),
 
     route('PUT', '/v1/automations/{app}/{event}', RouteScope.Admin, async req => {
@@ -148,4 +151,5 @@ export function automationRoutes(ctx: Context, src: Sources): Route[] {
       return ok(answer(app, name, r))
     }),
   ]
+  return { routes, resources }
 }

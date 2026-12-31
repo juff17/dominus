@@ -11,22 +11,26 @@ import { repoKey } from '../clients/forge/checkout.ts'
 import type { HostResult } from '../clients/forge/prs.ts'
 import { load as settings } from '../settings/settings.ts'
 import { RouteScope } from '../server/auth.ts'
-import type { Context } from './context.ts'
-import { type Route, bool, conflict, invalid, none, notFound, objectBody, route } from '../server/http.ts'
+import type { Context } from '../server/context.ts'
+import { bool, conflict, invalid, none, notFound, objectBody, route } from '../server/http.ts'
+import type { Part } from '../server/module.ts'
 
 export const openClosePicks = (ctx: Context): ClosePicks => closePicks({ file: join(monitorsDir(), 'close-picks.json'), log: ctx.log, now: Date.now })
 
-export function closePickRoutes(ctx: Context, picks: ClosePicks, hosts: () => readonly HostResult[]): Route[] {
+export type ClosesWhenMerged = (a: Agent) => boolean | null
+
+export function closesWhenMergedOf(picks: ClosePicks, hosts: () => readonly HostResult[]): ClosesWhenMerged {
   const remotes = checkoutRemotes()
   const forgesOf = (a: Agent): ForgeId[] => {
     const keys = a.cwd ? [...remotes(a.cwd)] : []
     return hosts().flatMap(h => (keys.some(k => k.startsWith(repoKey(h.host, ''))) ? [h.forge] : []))
   }
-  const closesWhenMerged = (a: Agent): boolean | null =>
+  return a =>
     isWatcher(a) || closeQuestion(a, '', true).refuse !== undefined ? null : (picks.of(a.id) ?? closesByRule(settings().automations, forgesOf(a)))
-  ctx.closesFrom(closesWhenMerged)
+}
 
-  return [
+export function closePickRoutes(ctx: Context, picks: ClosePicks, closesWhenMerged: ClosesWhenMerged): Part {
+  const routes = [
     route('PUT', '/v1/agents/{agentId}/close-when-merged', RouteScope.Act, async req => {
       const a = ctx.agent(req.params.agentId)
       if (!a) throw notFound(t('desktop.api.agentGone'))
@@ -39,4 +43,5 @@ export function closePickRoutes(ctx: Context, picks: ClosePicks, hosts: () => re
       return none()
     }),
   ]
+  return { routes }
 }

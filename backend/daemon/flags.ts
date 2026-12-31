@@ -7,9 +7,10 @@ import { ChangesError, type ReviewFiles, reviewFiles } from '../services/changes
 import { type Git, gitAsync } from '../services/diff.ts'
 import { type FileReview, type Lines, type Review, checkOf, findWeakened, markFlag, reviewOf, reviewedFlags, saveCheck, sigsOf, takeCheck, worktreeLines } from '../services/flags.ts'
 import { sigOf } from '../services/viewed.ts'
-import type { Context } from './context.ts'
-import { Problem, type Request, type Route, bool, conflict, notFound, objectBody, ok, route, str } from '../server/http.ts'
+import type { Context } from '../server/context.ts'
+import { Problem, type Request, bool, conflict, notFound, objectBody, ok, route, str } from '../server/http.ts'
 import { RouteScope } from '../server/auth.ts'
+import type { Part } from '../server/module.ts'
 
 export const isFlagsOn = (): boolean => settings()['approvals.flags'] === true
 
@@ -60,8 +61,8 @@ export async function reviewFlag(ctx: Context, req: Request, id: string, more: {
   return ok({ id: flag, reviewed })
 }
 
-export function flagRoutes(ctx: Context, git: Git = gitAsync): Route[] {
-  return [
+export function flagRoutes(ctx: Context, git: Git = gitAsync): Part {
+  const routes = [
     route('PUT', '/v1/flags', RouteScope.Propose, async req => {
       const a = needCaller(req)
       if (!isFlagsOn()) throw conflict('flags-off', t('desktop.api.flagsOff'))
@@ -87,4 +88,5 @@ export function flagRoutes(ctx: Context, git: Git = gitAsync): Route[] {
       return reviewFlag(ctx, req, a.id)
     }),
   ]
+  return { routes }
 }

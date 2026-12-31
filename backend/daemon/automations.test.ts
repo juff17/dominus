@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { after, beforeEach, test } from 'node:test'
 import type { HostResult } from '../clients/forge/prs.ts'
 import type { Board } from '../clients/jira/tracker.ts'
+import type { Context } from '../server/context.ts'
 import type { Problem, Request } from '../server/http.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'automations-api-'))
@@ -14,7 +15,6 @@ process.env.XDG_STATE_HOME = root
 process.env.AGENT_HUB_SETTINGS = join(root, 'settings.json')
 process.env.AGENT_HUB_LOG_DIR ??= root
 const { logger } = await import('../core/log.ts')
-const { createContext } = await import('./context.ts')
 const { automationRoutes, automationsView } = await import('./automations.ts')
 const { settingsRoutes } = await import('./settings.ts')
 const { aRule } = await import('../settings/rule-fixtures.test.ts')
@@ -26,7 +26,7 @@ const HOSTS = [{ forge: 'gh', host: 'github.com', me: 'jo', at: 1, ms: 1, ok: tr
 
 let board: Board | null = BOARD
 const asked: string[] = []
-const ctx = createContext(logger('dominusd'), () => [])
+const ctx = { log: logger('dominusd'), publish: () => {} } as unknown as Context
 const src = {
   hosts: () => HOSTS,
   clones: () => new Map([['github.com/acme/docs', '/c/docs'], ['gitlab.com/acme/api', '/c/api']]),
@@ -38,7 +38,7 @@ const src = {
     throw new Error('gh: Not Found (HTTP 404)')
   },
 }
-const table = [...automationRoutes(ctx, src), ...settingsRoutes(ctx)]
+const table = [...automationRoutes(ctx, src).routes, ...settingsRoutes(ctx).routes]
 
 async function call(method: string, path: string, body: unknown = {}): Promise<{ status: number; json: View & Record<string, unknown> }> {
   for (const r of table) {

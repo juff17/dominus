@@ -2,12 +2,13 @@ import type { LogLine } from '../core/logline.ts'
 import { KINDS, LIMITS as REPORT_LIMITS, type Report, ReportError, ReportKind, ReportState } from '../services/logs/reports.ts'
 import { RuleError, readRules, sayRule } from '../services/logs/wake.ts'
 import { LIMITS, LimitReached, type Patch, type Watcher, type WatcherView } from '../services/logs/watchers.ts'
-import type { Context } from './context.ts'
-import { type Request, type Route, Problem, atMost, conflict, invalid, notFound, num, objectBody, ok, oneOf, route, str, strings } from '../server/http.ts'
+import type { Context } from '../server/context.ts'
+import { Problem, type Request, atMost, conflict, invalid, notFound, num, objectBody, ok, oneOf, route, str, strings } from '../server/http.ts'
 import { type Logs, notYours } from './logs.ts'
 import { placeOf } from './logs-ask.ts'
 import { Tone } from '../core/result.ts'
 import { RouteScope } from '../server/auth.ts'
+import type { Part } from '../server/module.ts'
 
 const ME = 'me'
 const MOST_REPORTS = 200
@@ -25,7 +26,7 @@ async function ruled<T>(work: () => Promise<T> | T): Promise<T> {
   }
 }
 
-export function watcherRoutes(ctx: Context, l: Logs): Route[] {
+export function watcherRoutes(ctx: Context, l: Logs): Part {
   const { hub, chats, watchers, reports } = l
   const own = (req: Request): Watcher => {
     const x = req.caller ? watchers.ofAgent(req.caller) : undefined
@@ -53,7 +54,7 @@ export function watcherRoutes(ctx: Context, l: Logs): Route[] {
     return services
   }
 
-  return [
+  const routes = [
     route('GET', '/v1/watchers', RouteScope.Read, () => {
       const views = watchers.views()
       const kept = new Set(views.map(x => x.id))
@@ -182,4 +183,5 @@ export function watcherRoutes(ctx: Context, l: Logs): Route[] {
       return ok(reportView(r))
     }),
   ]
+  return { routes }
 }
