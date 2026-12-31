@@ -1,4 +1,4 @@
-import { type Proposal, ProposalStatus, readApprovals, readProposalFile, readProposals } from '../../agents/proposals.ts'
+import { type Proposal, ProposalStatus, readApprovals, readProposalFile, readProposals, runningNow } from '../../agents/proposals.ts'
 import { file } from '../../core/contract.ts'
 import { stateFolder } from '../../core/state-file.ts'
 import { t } from '../../core/text.ts'
@@ -182,7 +182,8 @@ export function proposalRoutes(ctx: Context, { engine: eng, history }: Approvals
     }),
 
     serve('POST /v1/proposals/{proposalId}/approve', ({ params, body: { body: reply, always, drop, images, dropImages, skipImages }, isWaiting }) => {
-      const p = waiting(params.proposalId)
+      const p: Proposal & { running?: unknown } = waiting(params.proposalId)
+      if (runningNow(p.running)) throw conflict('running', t('desktop.api.alreadySending'))
       if (always && !canAlways(p)) throw new Problem(422, 'invalid', t('desktop.api.noAlways'), '', [{ field: 'always', message: t('desktop.api.noAlways') }])
       return ctx.act({ isWaiting }, 'approve proposal', { id: p.id, kind: p.kind }, () =>
         svc.approve(p, { always, ...(reply !== undefined ? { body: reply } : {}), ...(images?.length ? { images } : {}), ...(dropImages?.length ? { dropImages } : {}), ...(drop?.length ? { drop } : {}), ...(skipImages !== undefined ? { skipImages } : {}) }).then(body),

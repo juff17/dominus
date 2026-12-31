@@ -35,6 +35,18 @@ test('one that was sent stays held until the backend no longer lists it', () => 
   assert.equal(s.begin('a'), true)
 })
 
+test('one that was sent is let go when it comes back with a newer result, though the list without it was missed', () => {
+  let now = 100
+  const s = sends(() => now)
+  s.begin('a')
+  now = 200
+  s.end('a', true)
+  const failed = (at: number) => ({ proposals: [{ ...p('a'), result: { at } }] })
+  assert.deepEqual(running(s.mark(failed(50))), ['a'], 'why it failed the time before says nothing of this send')
+  assert.deepEqual(running(s.mark(failed(300))), [])
+  assert.equal(s.begin('a'), true)
+})
+
 test('the next one is the first below that isn’t being sent, then the closest above', () => {
   const list = [p('a'), p('b'), p('c', true), p('d')]
   assert.equal(nextFree(list, 'b')?.id, 'd')

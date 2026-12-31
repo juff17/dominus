@@ -172,11 +172,11 @@ export function useToast(): Toast | null {
 }
 
 export type Acted<T = unknown> = { isOk: true; message: string; body: T } | { isOk: false; message: string; body: unknown }
-export async function act<T>(method: string, path: string, body?: unknown, once?: IdempotencyKey, tell: (r: Result, status: number) => void = say): Promise<Acted<T>> {
+export async function act<T>(method: string, path: string, body?: unknown, once?: IdempotencyKey, tell: (r: Result, reply: Reply) => void = say): Promise<Acted<T>> {
   const r = await call<T>(method, waiting(path), body, once?.key)
   once?.heard(r.status)
   const { isOk, message } = messageOf(r)
-  tell({ isOk, message }, r.status)
+  tell({ isOk, message }, r)
   if (!isNumbered() || !live.isUp) readAgain('all')
   return isOk ? { isOk, message, body: r.body } : { isOk, message, body: r.body }
 }

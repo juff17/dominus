@@ -13,11 +13,13 @@ const LAYOUTS = { 'Side by side': '.cd-pair', Inline: '.cd-line' }
 
 const isChanged = n => n % 4 === 0 && (n < SAME[0] || n > SAME[1])
 const line = (n, isNew) => `export const value${n} = compute(${n}, ${isNew && isChanged(n) ? '"new"' : '"old"'})${n % 10 === 5 ? ` // ${'a long note '.repeat(30).trim()}` : ''}`
-const text = isNew => Array.from({ length: LINES }, (_, i) => line(i + 1, isNew)).join('\n')
+const BLANKS = [30, 31, 47]
+const text = (isNew, top = []) => [...top, ...Array.from({ length: LINES }, (_, i) => (BLANKS.includes(i + 1) ? '' : line(i + 1, isNew)))].join('\n')
 
 let t
 let page
 let long
+let file
 let body
 
 before(async () => {
@@ -28,8 +30,9 @@ before(async () => {
         const r = spawnSync('git', ['-C', api, '-c', 'user.name=Test', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' })
         assert.equal(r.status, 0, r.stderr)
       }
+      file = join(api, 'long.ts')
       const files = isNew => {
-        writeFileSync(join(api, 'long.ts'), `${text(isNew)}\n`)
+        writeFileSync(file, `${text(isNew)}\n`)
         writeFileSync(join(api, 'zed.ts'), `export const zed = ${isNew ? 2 : 1}\n`)
       }
       files(false)
@@ -65,6 +68,16 @@ beforeEach(async () => {
 
 const pick = name => page.getByTestId('changes').getByRole('radio', { name }).click()
 const rowOf = n => long.locator('[data-row]').filter({ hasText: new RegExp(`value${n} `) })
+const copySelection = async () => {
+  await t.app.evaluate(({ clipboard }) => clipboard.writeText('nothing copied'))
+  await page.keyboard.press('Control+C')
+  const text = await until('the copied text', async () => {
+    const said = await t.app.evaluate(({ clipboard }) => clipboard.readText())
+    return said !== 'nothing copied' && said
+  })
+  await page.evaluate(() => getSelection().empty())
+  return text
+}
 const drawn = () => long.locator('[data-row]').count()
 
 const rowAt = n =>
@@ -153,23 +166,63 @@ for (const [name, row] of Object.entries(LAYOUTS)) {
     assert.ok((await long.locator('.cd-flagged').count()) > 0)
   })
 
+  test(`${name}: lines that aren’t drawn copy as they do drawn, blank ones too`, async () => {
+    await pick(name)
+    await long.locator(row).first().waitFor()
+    const copied = async isDrawn => {
+      const isPicked = await long.evaluate((el, want) => {
+        const block = el.querySelector('[data-block]')
+        if (Boolean(block.querySelector('[data-row]')) !== want) return false
+        getSelection().selectAllChildren(block)
+        return true
+      }, isDrawn)
+      return isPicked && copySelection()
+    }
+    const drawnText = await copied(true)
+    const twice = n => (name === 'Inline' ? [line(n, false)] : [line(n, false), line(n, false)])
+    const blanks = name === 'Inline' ? ['', ''] : ['', '', '', '']
+    assert.ok(drawnText.includes([...twice(29), ...blanks, line(32, false), line(32, true), ...twice(33)].join('\n')), drawnText.slice(-3000))
+    await goTo(2000)
+    const awayText = await until('the first lines to leave', () => copied(false))
+    assert.deepEqual(awayText.split('\n'), drawnText.split('\n'))
+  })
+
+  test(`${name}: a line in view stays put while the file changes far above it`, async () => {
+    await pick(name)
+    await long.locator(row).first().waitFor()
+    try {
+      await goTo(2400)
+      const was = await rowAt(2400)
+      for (const count of [3, 70]) {
+        const top = Array.from({ length: count }, (_, i) => `// note ${count} ${i} ${'long words '.repeat(i % 5 ? 1 : 40)}`)
+        writeFileSync(file, `${text(true, top)}\n`)
+        // ast-grep-ignore: await-in-loop
+        await until(`${count} more lines`, async () => new RegExp(`\\+${600 + count}\\b`).test(await long.locator('.cd-head').innerText()))
+        // ast-grep-ignore: await-in-loop
+        await until('the new line numbers', async () => (await rowOf(2400).last().locator('.cd-n').allInnerTexts()).includes(String(2400 + count)))
+        // ast-grep-ignore: await-in-loop
+        assert.ok(Math.abs((await rowAt(2400)) - was) <= 1, `${count} lines above moved it from ${was} to ${await rowAt(2400)}`)
+      }
+    } finally {
+      writeFileSync(file, `${text(true)}\n`)
+    }
+    await until('the file as it was', async () => (await rowOf(2400).last().locator('.cd-n').last().innerText()) === '2400')
+  })
+
   test(`${name}: text copies whole across lines that aren’t drawn`, async () => {
     await pick(name)
     await long.locator(row).first().waitFor()
-    const start = await rowOf(3).first().locator('.cd-t').first().boundingBox()
-    await page.mouse.click(start.x + 1, start.y + 5)
+    await rowOf(3).first().locator('.hljs-keyword').first().waitFor()
+    await rowOf(3).first().locator('.cd-t').first().click({ position: { x: 1, y: 5 } })
     await goTo(2900)
-    const end = await rowOf(2901).first().locator('.cd-t').first().boundingBox()
-    await page.keyboard.down('Shift')
-    await page.mouse.click(end.x + 1, end.y + 5)
-    await page.keyboard.up('Shift')
-    const copied = await page.evaluate(() => String(getSelection()))
+    await rowOf(2901).first().locator('.hljs-keyword').first().waitFor()
+    await rowOf(2901).first().locator('.cd-t').first().click({ position: { x: 1, y: 5 }, modifiers: ['Shift'] })
+    const copied = await copySelection()
     const lines = copied.split('\n').filter(Boolean)
-    const wanted = Array.from({ length: 2898 }, (_, i) => i + 3).filter(n => n < 1204 || n > 1800).flatMap(n => (isChanged(n) ? [line(n, false), line(n, true)] : name === 'Inline' ? [line(n, true)] : [line(n, true), line(n, true)]))
+    const wanted = Array.from({ length: 2898 }, (_, i) => i + 3).filter(n => !BLANKS.includes(n) && (n < 1204 || n > 1800)).flatMap(n => (isChanged(n) ? [line(n, false), line(n, true)] : name === 'Inline' ? [line(n, true)] : [line(n, true), line(n, true)]))
     const got = lines.filter(l => l.startsWith('export'))
     const at = wanted.findIndex((l, i) => l !== got[i])
     assert.deepEqual([got.length, at, got[at]], [wanted.length, -1, undefined], `line ${at} should be ${wanted[at]}`)
-    await page.evaluate(() => getSelection().empty())
   })
 }
 
@@ -184,6 +237,35 @@ test('a note to the agent keeps its words and the cursor while its line is far o
   assert.equal(await note.inputValue(), 'Half a thought')
   assert.equal(await note.evaluate(el => el === document.activeElement), true)
   await body.evaluate(el => el.scrollTo(0, 0))
+  await note.press('Escape')
+})
+
+test('a note keeps its box, the cursor and the focus while the agent adds lines above it', async () => {
+  await pick('Inline')
+  const target = rowOf(200).last()
+  await goTo(200)
+  await target.hover()
+  await target.locator('.cd-plus').click()
+  const note = page.getByRole('textbox', { name: /^Note to/ })
+  await note.fill('Half a thought')
+  await note.evaluate(el => {
+    el.setSelectionRange(4, 4)
+    globalThis.noteBox = el
+  })
+  try {
+    for (const count of [1, 70]) {
+      writeFileSync(file, `${text(true, Array.from({ length: count }, (_, i) => `// ${i}`))}\n`)
+      // ast-grep-ignore: await-in-loop
+      await until(`${count} more lines`, async () => new RegExp(`\\+${600 + count}\\b`).test(await long.locator('.cd-head').innerText()))
+      // ast-grep-ignore: await-in-loop
+      await until('the note under its line’s new place', () => long.evaluate((el, n) => [...el.querySelectorAll('.cd-line.cd-add, .cd-line')].some(x => x.children[1]?.textContent === '200' && x.textContent.includes(`value${n} `)), 200 - count))
+      // ast-grep-ignore: await-in-loop
+      assert.deepEqual(await note.evaluate(el => [el === globalThis.noteBox, el === document.activeElement, el.value, el.selectionStart]), [true, true, 'Half a thought', 4], `${count} lines`)
+    }
+  } finally {
+    writeFileSync(file, `${text(true)}\n`)
+  }
+  await until('the file as it was', async () => (await rowOf(200).last().locator('.cd-n').last().innerText()) === '200')
   await note.press('Escape')
 })
 
