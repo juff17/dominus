@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
+import { CHOICES, chatIn, parserTalk, uses } from '../../tests/e2e/chat-world.mjs'
 import { changedRepo } from './changed-repo.mjs'
 import { commentSource, launch, until } from './harness.mjs'
 import { SIZES, measure } from './measure.mjs'
@@ -9,6 +10,8 @@ let t
 let page
 
 const LONG = 'Investigate why the nightly reconciliation job for the payments ledger drops rows when the upstream export arrives late and retries twice'
+
+const LONG_COMMAND = `npm test -- checkout --reporter=spec --grep='${LONG}'`
 
 const problems = []
 
@@ -24,6 +27,8 @@ async function resize(width, height) {
     return w === width && h === height
   })
 }
+
+const showAs = view => t.d.call('PATCH', '/v1/settings', { 'general.agentView': view })
 
 const sidebar = () => page.locator('nav[aria-label=Dominus]').evaluate(n => n.getBoundingClientRect().width)
 async function setSidebar(open) {
@@ -53,8 +58,27 @@ const STATES = [
     { hover: true },
   ],
   [
+    'session, chat with a permission prompt',
+    async () => {
+      await showAs('chat')
+      await page.mouse.move(1, 1)
+      await t.nav('board')
+      await page.locator('section[aria-label="Needs you"] [data-agent=s-perm]').click()
+      await page.getByTestId('chat').getByRole('region', { name: 'Permission' }).waitFor()
+    },
+  ],
+  [
+    'session, chat with its skills open',
+    async () => {
+      await page.getByRole('textbox', { name: 'Message flaky-test' }).fill('/')
+      await page.getByRole('listbox', { name: 'Skills and commands' }).getByRole('option').first().waitFor()
+    },
+  ],
+  [
     'session, terminal',
     async () => {
+      await page.getByRole('textbox', { name: 'Message flaky-test' }).fill('')
+      await showAs('terminal')
       await page.mouse.move(1, 1)
       await t.nav('board')
       await page.locator('section[aria-label="Needs you"] [data-agent=s-perm]').click()
@@ -226,7 +250,9 @@ const only = process.env.LAYOUT_SIZES?.split(',').map(s => s.split('x').map(Numb
 const sizes = only ?? SIZES
 
 before(async () => {
-  t = await launch()
+  t = await launch({
+    prepare: w => chatIn(w, { id: 's-perm', job: 'job-perm', folder: 'api', status: 'waiting', entries: [...parserTalk, uses('b1', 'Bash', { command: LONG_COMMAND, description: LONG })], permission: { id: 'b1', command: LONG_COMMAND, choices: CHOICES } }),
+  })
   page = t.page
   page.setDefaultTimeout(5000)
   const r = await t.d.call('POST', '/v1/agents?wait=true', { folder: join(t.w.root, 'projects', 'web'), prompt: LONG, inWorktree: false, trustFolder: true })

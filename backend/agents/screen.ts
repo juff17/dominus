@@ -1,0 +1,126 @@
+import { createHash } from 'node:crypto'
+
+const RULE = /^\s*─{8,}/
+const PROMPT = /^\s*❯/
+const OPTION = /^\s*(?:❯\s*)?(\d)\.\s+(.*\S)\s*$/
+const PICKED = /^\s*❯\s*\d\.\s/
+const FOOTER_LINES = 6
+
+const ESC = '\u001b'
+const CODE = new RegExp(`${ESC}(?:\\[([0-9;:]*)([A-Za-z])|\\][^\\u0007${ESC}]*(?:\\u0007|${ESC}\\\\)|[()][A-Z0-9])`, 'g')
+
+export const squash = (s: string): string => s.replace(/\s+/g, '')
+
+export const plainScreen = (screen: string): string => screen.replace(CODE, '')
+
+function withoutDim(line: string): string {
+  let isDim = false
+  let at = 0
+  let out = ''
+  for (const m of line.matchAll(CODE)) {
+    if (!isDim) out += line.slice(at, m.index)
+    at = m.index + m[0].length
+    if (m[2] !== 'm') continue
+    const codes = (m[1] || '0').split(';')
+    if (codes.includes('2') && !['38', '48'].includes(codes[0])) isDim = true
+    else if (codes.some(c => c === '0' || c === '22')) isDim = false
+  }
+  return isDim ? out : out + line.slice(at)
+}
+
+export function promptBox(screen: string): { typed: string } | null {
+  const styled = screen.split('\n')
+  const lines = styled.map(plainScreen)
+  const top = lines.findLastIndex((l, i) => PROMPT.test(l) && RULE.test(lines[i - 1] ?? ''))
+  if (top < 0) return null
+  const end = lines.findIndex((l, i) => i > top && RULE.test(l))
+  if (end < 0) return null
+  const typed = styled.slice(top, end).map(withoutDim).join('\n').replace(PROMPT, '').trim()
+  return { typed }
+}
+
+export type Choice = { n: number; label: string }
+
+function linesOn(screen: string): string[] {
+  const lines = plainScreen(screen).split('\n').map(l => l.trimEnd())
+  while (lines.length && !lines.at(-1)) lines.pop()
+  return lines
+}
+
+export function choicesOn(screen: string): Choice[] {
+  const lines = linesOn(screen)
+  const picked = lines.findLastIndex(l => PICKED.test(l))
+  if (picked < 0) return []
+  let first = picked
+  for (let i = picked; i >= 0 && lines[i]; i--) {
+    if (OPTION.exec(lines[i])?.[1] !== '1') continue
+    first = i
+    break
+  }
+  const out: Choice[] = []
+  let at = first
+  for (; at < lines.length && lines[at]; at++) {
+    const m = OPTION.exec(lines[at])
+    if (m && Number(m[1]) === out.length + 1) out.push({ n: Number(m[1]), label: m[2] })
+    else if (out.length && /^\s{3,}\S/.test(lines[at])) out[out.length - 1].label += ` ${lines[at].trim()}`
+    else break
+  }
+  return lines.length - at > FOOTER_LINES ? [] : out
+}
+
+export const showsWords = (screen: string, words: string): boolean => squash(plainScreen(screen)).includes(squash(words))
+
+export function tickedOn(screen: string): Set<number> {
+  const ticked = [...plainScreen(screen).matchAll(/^\s*(?:❯\s*)?(\d)\.\s+\[[✔✓xX]\]/gm)]
+  return new Set(ticked.map(m => Number(m[1])))
+}
+
+export function promptId(screen: string): string {
+  const choices = choicesOn(screen)
+  return choices.length ? createHash('sha256').update(squash([dialogOn(screen) || plainScreen(screen), ...choices.map(c => c.label)].join('\n'))).digest('hex').slice(0, 24) : ''
+}
+
+const LINE = /^\s*[─╌▔]{8,}\s*$/
+const PROCEED = /^\s*Do you want /
+
+export function dialogOn(screen: string): string {
+  const lines = linesOn(screen)
+  const first = lines.findLastIndex(l => OPTION.exec(l)?.[1] === '1')
+  const top = lines.slice(0, Math.max(0, first)).findLastIndex(l => RULE.test(l))
+  if (top < 0) return ''
+  const text = lines.slice(top + 1, first).filter(l => !LINE.test(l) && !PROCEED.test(l))
+  const indent = Math.min(...text.filter(Boolean).map(l => l.length - l.trimStart().length))
+  return text.map(l => l.slice(indent)).join('\n').trim()
+}
+
+const ASKS = /^\s{1,3}Ask\b(.*)$/
+const FEET = /^\s*(?:❯\s*)?(?:Next|Submit)$/
+const TICK = /^\[[ ✔✓xX]\]\s*/
+const OWN = /^Type something else$/i
+
+export type ScreenQuestion = { question: string; isMany: boolean; isOneOfMany: boolean; options: { label: string; description: string }[] }
+
+export function questionOn(screen: string): ScreenQuestion | null {
+  const lines = linesOn(screen)
+  const top = lines.findLastIndex((l, i) => ASKS.test(l) && RULE.test(lines[i - 1] ?? ''))
+  if (top < 0) return null
+  const first = lines.findIndex((l, i) => i > top && OPTION.exec(l)?.[1] === '1')
+  const question = lines.slice(top + 1, first).map(l => l.trim()).filter(Boolean).join(' ')
+  if (first < 0 || !question) return null
+  const options: { label: string; description: string }[] = []
+  let isMany = false
+  for (const l of lines.slice(first)) {
+    const m = OPTION.exec(l)
+    if (m && Number(m[1]) === options.length + 1) {
+      isMany ||= TICK.test(m[2])
+      options.push({ label: m[2].replace(TICK, ''), description: '' })
+    } else if (!l || FEET.test(l)) break
+    else {
+      const last = options[options.length - 1]
+      last.description = [last.description, l.trim()].filter(Boolean).join(' ')
+    }
+  }
+  const own = options.findIndex(o => OWN.test(o.label))
+  if (own !== options.length - 1 || own < 1) return null
+  return { question, isMany, isOneOfMany: /\sSubmit\s*$/.test(lines[top]), options: options.slice(0, own) }
+}

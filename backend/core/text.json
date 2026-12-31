@@ -237,6 +237,14 @@
         "label": "Coding agent",
         "sub": "Which coding agent Dominus starts by default"
       },
+      "general.agentView": {
+        "label": "Show agents as",
+        "sub": "**Chat**: messages, tool calls and questions. The terminal stays one tab away\n**Terminal**: the agent’s own terminal",
+        "choices": {
+          "chat": "Chat",
+          "terminal": "Terminal"
+        }
+      },
       "general.terminalTextSize": {
         "label": "Terminal text size",
         "sub": "From 8 to 32, in every terminal in the desktop app. In a terminal, Ctrl and + or - changes it, and Ctrl+0 puts it back to 13",
@@ -1022,6 +1030,20 @@
       "work": "worker",
       "review": "reviewer"
     }
+  },
+  "chat": {
+    "interrupted": "Interrupted",
+    "denied": "Denied",
+    "compacted": "The conversation was shortened to free up context",
+    "image": "[image]",
+    "lines": "{n} lines",
+    "stopped": "{title} is stopped. Restart it to send it a message.",
+    "noTerminal": "Dominus can’t reach this agent’s terminal.",
+    "menuOpen": "Its terminal shows a menu. Finish there first.",
+    "halfTyped": "There is unsent text in its terminal. Send or clear it there first.",
+    "notTaken": "The agent didn’t take it. Look at its terminal.",
+    "questionGone": "It no longer asks that. Look at what it asks now.",
+    "answerAll": "Answer every question first."
   },
   "desktop": {
     "api": {

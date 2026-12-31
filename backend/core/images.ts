@@ -39,6 +39,14 @@ export function imagesLine(images: readonly Image[]): string {
   return imagesPrompt(images.map(i => `${placeholder(i.n)} is ${i.path}`).join(', '))
 }
 
+const [ATTACHED, READ_THEM] = imagesPrompt('\n').split('\n')
+
+export function withoutImagesLine(text: string): { text: string; images: number } {
+  const from = text.lastIndexOf(ATTACHED)
+  if (from < 0 || !text.trimEnd().endsWith(READ_THEM)) return { text, images: 0 }
+  return { text: text.slice(0, from).trimEnd(), images: text.slice(from).match(PLACEHOLDERS)?.length ?? 0 }
+}
+
 const pad = (n: number): string => String(n).padStart(2, '0')
 function fileName(ext: string, now: number): string {
   const d = new Date(now)

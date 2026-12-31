@@ -10,12 +10,13 @@ import { Glyph, ICON, Icon } from '../icons.tsx'
 import { Empty, useEscape } from '../ui.tsx'
 import { claimTab, popOut, takeTerminal, useDesk } from '../windows.ts'
 import { Agentview } from './session.tsx'
+import { mainTab, tabAt, useAgentView } from '../agentpane.ts'
 import { ToolSlot } from '../pagetools.tsx'
 import { WinButtons } from './winbuttons.tsx'
 import { Button, IconButton } from '../button.tsx'
 
 type PopPage = Extract<PopAddress, { kind: typeof PopKind.Page }>['page']
-const TAB_NAME: Record<PopTab, string> = { terminal: 'Terminal', shell: 'Shell', changes: 'Changes', diagrams: 'Diagrams' }
+const TAB_NAME: Record<PopTab, string> = { chat: 'Chat', terminal: 'Terminal', shell: 'Shell', changes: 'Changes', diagrams: 'Diagrams' }
 const pageName = (page: string): string => PAGES.find(p => p.id === page)?.label ?? page
 const lookOf = (a: Agent) => (a.isStopped ? STATE.stopped : STATE[a.state])
 
@@ -60,9 +61,10 @@ function PopBar({ glyph, title, back }: { glyph: preact.ComponentChildren; title
   )
 }
 
-export function PopSession({ id, first }: { id: string; first: PopTab }) {
+export function PopSession({ id, first }: { id: string; first?: PopTab }) {
   const { snapshot } = useLive()
-  const [tab, setTab] = useState<PopTab>(first)
+  const [picked, setTab] = useState(first)
+  const tab = tabAt(picked, useAgentView())
   const last = useRef<Agent | null>(null)
   const live = snapshot?.agents.find(x => x.id === id)
   if (live) last.current = live
@@ -90,7 +92,7 @@ export function PopSession({ id, first }: { id: string; first: PopTab }) {
       />
       <PopBody>
         {shown ? (
-          <Agentview a={shown} tab={tab} ended={!live} onTab={onTab} />
+          <Agentview a={shown} tab={picked} ended={!live} onTab={onTab} />
         ) : snapshot ? (
           <Empty>
             <span class="pop-msg">
@@ -147,6 +149,7 @@ export function Elsewhere({ agentId, at, isShown }: { agentId: string; at: OpenW
 export function WindowsMenu() {
   const { open } = useDesk()
   const { snapshot } = useLive()
+  const main = mainTab(useAgentView())
   const [isOpen, setOpen] = useState(false)
   const box = useRef<HTMLSpanElement>(null)
   useEscape(() => setOpen(false))
@@ -170,7 +173,7 @@ export function WindowsMenu() {
     const a = address.kind === PopKind.Agent ? snapshot?.agents.find(x => x.id === address.id) : undefined
     const look = a ? lookOf(a) : STATE.ended
     const needs = a?.state === State.Needs && !a.isStopped ? ' · needs you' : ''
-    const sub = address.kind === PopKind.Page ? 'Whole page' : a ? `${TAB_NAME[address.tab ?? PopTab.Terminal]}${needs}` : 'Ended'
+    const sub = address.kind === PopKind.Page ? 'Whole page' : a ? `${TAB_NAME[address.tab ?? main]}${needs}` : 'Ended'
     return (
       <button type="button" key={id} class="menu-opt" role="menuitem" onClick={pick(() => D().win.show(id))}>
         <Ink aria-hidden="true" class="windows-mark" tone={address.kind === PopKind.Page ? undefined : look.tone} color="var(--dim)">

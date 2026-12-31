@@ -18,9 +18,22 @@ const LAST_WORDS_MS = 5000
 const slug = p => p.replace(/[^a-zA-Z0-9]/g, '-')
 const iso = ms => new Date(ms).toISOString()
 
+const COMMANDS = [
+  { name: 'dominus:check', description: '(dominus) Review and test one change in a single run', argumentHint: '[ticket | PR | branch]' },
+  { name: 'dominus:review', description: '(dominus) Review a change without testing it', argumentHint: '[ticket | PR | branch]' },
+  { name: 'dominus:test', description: '(dominus) Test a change in the running app', argumentHint: '[ticket | PR | branch]' },
+  { name: 'review', description: 'Review a pull request', argumentHint: '[PR]', builtin: true },
+  { name: 'code-review', description: 'Review the current diff for bugs', argumentHint: '[low | medium | high]', builtin: true },
+  { name: 'compact', description: 'Free up context by summarizing the conversation so far', argumentHint: '', builtin: true },
+  { name: 'usage', description: 'Show session cost and plan usage', argumentHint: '', aliases: ['cost', 'stats'], builtin: true },
+  { name: 'model', description: 'Set the AI model', argumentHint: '<model>', builtin: true },
+  { name: 'agents', description: '(removed) Ask Claude to manage subagents', argumentHint: '', builtin: true },
+]
+
 const CLAUDE = `
-import { appendFileSync, readFileSync, unlinkSync, writeFileSync, mkdirSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, unlinkSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { chatScreen } from ${JSON.stringify(join(import.meta.dirname, 'chat-screen.mjs'))}
 import { changeJobs } from ${JSON.stringify(join(import.meta.dirname, 'jobs.mjs'))}
 const W = process.env.E2E_WORLD
 const args = process.argv.slice(2)
@@ -65,6 +78,11 @@ if (args[0] === 'agents') {
   if (!j) { process.stderr.write('no such job\\n'); process.exit(1) }
   session(j.sessionId, j.id, j.cwd, j.name, 'again')
   process.stdout.write('Respawned ' + j.id + '\\n')
+} else if (args.includes('stream-json')) {
+  process.stdin.once('data', () => process.stdout.write(JSON.stringify({ type: 'control_response', response: { subtype: 'success', response: { commands: ${JSON.stringify(COMMANDS)} } } }) + '\\n'))
+  setInterval(() => {}, 1000)
+} else if (args[0] === 'attach' && existsSync(join(W, 'chat-' + args[1] + '.json'))) {
+  chatScreen(join(W, 'chat-' + args[1] + '.json'))
 } else if (args[0] === 'attach') {
   process.stdout.write('attached to ' + args[1] + '\\r\\n> ')
   process.stdin.on('data', d => {

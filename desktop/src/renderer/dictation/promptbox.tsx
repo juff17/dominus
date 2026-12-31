@@ -24,15 +24,21 @@ type Props = {
   onSubmit?: () => void
   onCancel?: () => void
   onPaste?: (e: ClipboardEvent) => void
+  onKey?: (e: KeyboardEvent) => boolean
+  foot?: (mic: ComponentChildren) => ComponentChildren
   children?: ComponentChildren
 }
 
-export function PromptBox({ label, value, onChange, rows = 1, id, placeholder, maxLength, isDisabled = false, isSending = false, isFocused = false, box, submitOn, onSubmit, onCancel, onPaste, children }: Props) {
+export function PromptBox({ label, value, onChange, rows = 1, id, placeholder, maxLength, isDisabled = false, isSending = false, isFocused = false, box, submitOn, onSubmit, onCancel, onPaste, onKey, foot, children }: Props) {
   const own = useRef<HTMLTextAreaElement>(null)
   const el = box ?? own
   const dictation = useDictation(el, onChange, isDisabled || isSending)
   useDom(el, box => (isFocused ? box.focus() : undefined), [])
   const onKeyDown = (e: KeyboardEvent) => {
+    if (onKey?.(e)) {
+      e.preventDefault()
+      return
+    }
     if (e.key === 'Escape' && onCancel) {
       e.stopPropagation()
       onCancel()
@@ -42,6 +48,7 @@ export function PromptBox({ label, value, onChange, rows = 1, id, placeholder, m
     e.preventDefault()
     onSubmit()
   }
+  const mic = dictation.isOn && !isDisabled && !isSending && <MicButton d={dictation} />
   return (
     <div class="prompt" data-dictation={dictation.phase}>
       <div class="prompt-box">
@@ -60,7 +67,7 @@ export function PromptBox({ label, value, onChange, rows = 1, id, placeholder, m
           style={{ minHeight: rows * 20 }}
         />
         {children}
-        {dictation.isOn && !isDisabled && !isSending && <MicButton d={dictation} />}
+        {foot ? foot(mic) : mic}
       </div>
       <Said d={dictation} />
     </div>

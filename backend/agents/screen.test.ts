@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { choicesOn, dialogOn, promptBox, questionOn, tickedOn } from './screen.ts'
+
+const RULE = '─'.repeat(80)
+const DASHES = '╌'.repeat(80)
+const screen = (...lines: string[]): string => `${lines.join('\n')}\n\n\n`
+const box = (typed: string): string => screen('● Done.', '', RULE, `❯ ${typed}`, RULE, '  ? for shortcuts')
+
+test('the prompt box: empty, typed in, on several lines, and with only a dim suggestion', () => {
+  assert.deepEqual(promptBox(box('')), { typed: '' })
+  assert.deepEqual(promptBox(box('fix it')), { typed: 'fix it' })
+  assert.deepEqual(promptBox(box('one\n  two')), { typed: 'one\n  two' })
+  assert.deepEqual(promptBox(box('\u001b[2mTry "fix the tests"\u001b[0m')), { typed: '' })
+  assert.deepEqual(promptBox(box('\u001b[38;2;1;2;3mfix it\u001b[39m')), { typed: 'fix it' }, 'a color whose code holds a 2 is not dim')
+})
+
+test('no prompt box while a menu covers it, though an old message shows ❯', () => {
+  assert.equal(promptBox(screen('❯ /model', '▔'.repeat(80), '  Select model', '  ❯ 1. Opus', '    2. Haiku')), null)
+})
+
+const PERMISSION = screen(
+  '● Running the tests', RULE, ' Bash command', ' Run the tests', DASHES, ' npm test -- checkout', DASHES, ' Do you want to proceed?',
+  ' ❯ 1. Yes', '   2. Yes, and don’t ask again for: npm test *', '      in this folder', '   3. No', '', ' esc to cancel',
+)
+
+test('the choices of a permission prompt, a wrapped one on one line', () => {
+  assert.deepEqual(choicesOn(PERMISSION), [{ n: 1, label: 'Yes' }, { n: 2, label: 'Yes, and don’t ask again for: npm test * in this folder' }, { n: 3, label: 'No' }])
+})
+
+test('what a permission prompt asks, without its rules', () => {
+  assert.equal(dialogOn(PERMISSION), 'Bash command\nRun the tests\nnpm test -- checkout')
+})
+
+test('a numbered list in a reply is no choice', () => {
+  assert.deepEqual(choicesOn(screen('● Pick one:', '  1. Yes', '  2. No', '', RULE, '❯ ', RULE)), [])
+})
+
+test('one question with its options, without the one for your own words', () => {
+  const s = screen(RULE, '  Ask · Size', '', '  Pick a size?', '', '  ❯ 1. Small', '       Choose small', '    2. Large', '       Choose large,', '       or wait', '    3. Type something else', '', '  enter to select')
+  assert.deepEqual(questionOn(s), { question: 'Pick a size?', isMany: false, isOneOfMany: false, options: [{ label: 'Small', description: 'Choose small' }, { label: 'Large', description: 'Choose large, or wait' }] })
+})
+
+test('one of several questions, with ticks', () => {
+  const s = screen(RULE, '  Ask  Fruits ✔   Color   Submit', '', '  Pick fruits?', '', '  ❯ 1. [✔] Apple', '    2. [ ] Pear', '    3. [ ] Type something else', '       Next', '', '  space to toggle')
+  assert.deepEqual(questionOn(s), { question: 'Pick fruits?', isMany: true, isOneOfMany: true, options: [{ label: 'Apple', description: '' }, { label: 'Pear', description: '' }] })
+  assert.deepEqual([...tickedOn(s)], [1])
+})
+
+test('a permission prompt is no question', () => {
+  assert.equal(questionOn(PERMISSION), null)
+})

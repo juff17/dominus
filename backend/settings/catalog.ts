@@ -1,3 +1,4 @@
+import { AgentView } from './agent-view.ts'
 import { EDITORS, EDITOR_IDS, TERMINALS, TERMINAL_IDS } from './apps.ts'
 import { MERGES, Merge } from '../core/prompts/merge.ts'
 import { Effort, FILER_MODELS, MODEL_IDS, ModelId } from './models.ts'
@@ -21,6 +22,7 @@ export const MODE: readonly Mode[] = Object.values(Mode)
 export const EffortChoice = { Default: 'default', ...Effort } as const
 export type EffortChoice = (typeof EffortChoice)[keyof typeof EffortChoice]
 export const EFFORT: readonly EffortChoice[] = Object.values(EffortChoice)
+const AGENT_VIEWS: readonly AgentView[] = Object.values(AgentView)
 const CodeColor = { Dominus: 'dominus', GithubDark: 'github-dark', GithubDarkDimmed: 'github-dark-dimmed', OneDark: 'one-dark', VsDark: 'vs-dark', Monokai: 'monokai', Dracula: 'dracula', Nord: 'nord', TokyoNight: 'tokyo-night', GruvboxDark: 'gruvbox-dark', SolarizedDark: 'solarized-dark' } as const
 type CodeColor = (typeof CodeColor)[keyof typeof CodeColor]
 const CODE_COLORS: readonly CodeColor[] = Object.values(CodeColor)
@@ -50,6 +52,7 @@ const DEFINED = [
     head('folders'),
     file('general.folder', { dir: true }),
     head('appearance'),
+    choice('general.agentView', AGENT_VIEWS, AgentView.Terminal),
     choice('general.codeColors', CODE_COLORS, CodeColor.Dominus),
     number('general.terminalTextSize', TERMINAL_TEXT.start, { min: TERMINAL_TEXT.min, max: TERMINAL_TEXT.max }),
   ]),

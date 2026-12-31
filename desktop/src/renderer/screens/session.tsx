@@ -8,6 +8,9 @@ import { Empty, HIGH_CONTEXT, useEscape } from '../ui.tsx'
 import { ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { type ChangeView, type Changes, ChangesTab, changesPath } from './changes.tsx'
 import { isAgentView } from '../agentview.ts'
+import { mainTab, tabAt, useAgentView } from '../agentpane.ts'
+import { AgentView } from '../../../../backend/settings/agent-view.ts'
+import { Chat } from './chat/chat.tsx'
 import { PopTab } from '../../main/popaddress.ts'
 import { popAgent, setTyper, shellOf, typerElsewhere, useHold } from '../windows.ts'
 import { Elsewhere, PopButton } from './popout.tsx'
@@ -101,16 +104,17 @@ const StopButton = ({ a, stop }: { a: Agent; stop: (a: Agent) => Promise<void> }
   </Button>
 )
 
-const tabOf = (tab: string | undefined): PopTab => Object.values(PopTab).find(t => t === tab) ?? PopTab.Terminal
-
 export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, onTab }: { a: Agent; tab?: string; visit?: number; stop?: (a: Agent) => Promise<void>; ended?: boolean; onShell?: (open: boolean) => void; onTab?: (tab: PopTab) => void }) {
-  const [tab, setTabState] = useState(tabOf(first))
+  const view = useAgentView()
+  const main = mainTab(view)
+  const [picked, setTabState] = useState(first)
+  const tab = tabAt(picked, view)
   const setTab = (next: PopTab) => {
     setTabState(next)
     onTab?.(next)
   }
   useAdjust(() => {
-    if (visit) setTabState(tabOf(first))
+    if (visit) setTabState(first)
   }, [visit])
   useEffect(() => {
     onShell?.(tab === 'shell')
@@ -146,6 +150,7 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
           label="Session views"
           at={tab}
           tabs={[
+            ...(view === AgentView.Chat ? [{ id: PopTab.Chat, name: 'Chat' }] : []),
             { id: PopTab.Terminal, name: 'Terminal' },
             { id: PopTab.Shell, name: 'Shell' },
             { id: PopTab.Changes, name: 'Changes', count: changes.data?.files.length, isOff: ended, title: ended ? 'This agent has ended. Its changes are in its folder.' : undefined },
@@ -153,9 +158,10 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
           ]}
           onPick={setTab}
         />
-        {(tab === 'terminal' || tab === 'diagrams' || (tab === 'changes' && !ended)) && <AgentTerminal a={a} isShown={tab === 'terminal'} onTyper={onTyper} />}
+        {(tab === main || tab === 'diagrams' || (tab === 'changes' && !ended)) && <AgentPane a={a} isShown={tab === main} ended={ended} onTyper={onTyper} onTerminal={() => setTab(PopTab.Terminal)} />}
+        {tab === PopTab.Terminal && main !== tab && <AgentTerminal a={a} />}
         {pane}
-        {tab === 'shell' && <ShellTerminal a={a} onExit={() => setTab('terminal')} />}
+        {tab === 'shell' && <ShellTerminal a={a} onExit={() => setTab(main)} />}
         {tab === 'diagrams' && <SessionDiagrams agent={a} list={drawn ?? []} />}
       </section>
       {stop && (
@@ -167,11 +173,19 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
   )
 }
 
+type AgentPaneProps = AgentTerminalProps & { ended?: boolean; onTerminal?: () => void }
+
+export function AgentPane({ ended, onTerminal, ...props }: AgentPaneProps) {
+  const view = useAgentView()
+  if (!view) return <div class="term" hidden={props.isShown === false} />
+  return view === AgentView.Chat ? <Chat a={props.a} isShown={props.isShown} ended={ended} onTyper={props.onTyper} onTerminal={onTerminal} /> : <AgentTerminal {...props} />
+}
+
 type AgentTerminalProps = { a: Agent; isShown?: boolean; onTyper?: (t: Typer | null) => void; onLeft?: () => void }
 
 const OFFER_AGAIN_MS = 1000
 
-export function AgentTerminal(props: AgentTerminalProps) {
+function AgentTerminal(props: AgentTerminalProps) {
   const { a, isShown = true, onTyper } = props
   const { isMine, elsewhere } = useHold(a.id, isShown)
   const isElsewhere = elsewhere !== null

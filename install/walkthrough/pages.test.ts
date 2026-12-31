@@ -11,6 +11,7 @@ import { type Current, type Forges, type Prompts, defaultTerminal, forgeSwitches
 const now: Current = {
   coders: ['claude'],
   desktop: true,
+  view: 'terminal',
   editor: 'code',
   editorCommand: '',
   editors: [{ value: 'code', name: 'VS Code' }],
@@ -30,7 +31,7 @@ const noCheck = async () => ({ ok: false as const, why: 'failed' as const, err: 
 
 type Fake = { coders?: string[]; desktop: boolean; editor: string; command?: string; restart: boolean; folder: string; terminal?: TerminalChoice; path?: string; args?: string; forges?: Forges }
 function fake(answers: Fake) {
-  const shown: { pages: string[]; desktop?: boolean; select?: unknown; terminal?: unknown; terminals?: string[]; argsDefault?: string; forges?: unknown; forgeChoices?: string[] } = { pages: [] }
+  const shown: { pages: string[]; desktop?: boolean; view?: unknown; select?: unknown; terminal?: unknown; terminals?: string[]; argsDefault?: string; forges?: unknown; forgeChoices?: string[] } = { pages: [] }
   const ask: Prompts = {
     checkbox: async c => (answers.coders ?? c.choices.filter(ch => ch.checked).map(ch => ch.value)) as never,
     select: async c => {
@@ -38,6 +39,10 @@ function fake(answers: Fake) {
         shown.forges = c.default
         shown.forgeChoices = c.choices.map(ch => ch.name)
         return (answers.forges ?? c.default) as never
+      }
+      if (/show your agents/.test(c.message)) {
+        shown.view = c.default
+        return c.default as never
       }
       if (/External terminal/.test(c.message)) {
         shown.terminal = c.default
@@ -81,10 +86,10 @@ function fake(answers: Fake) {
   return { ask, screen, shown }
 }
 
-test('eight pages with the desktop app, each saying where you are', async () => {
+test('nine pages with the desktop app, each saying where you are', async () => {
   const f = fake({ desktop: true, editor: 'code', restart: false, folder: 'enter' })
   await runPages(f.ask, f.screen, now, noCheck)
-  assert.deepEqual(f.shown.pages, ['1/8', '2/8', '3/8', '4/8', '5/8', '6/8', '7/8', '8/8'])
+  assert.deepEqual(f.shown.pages, ['1/9', '2/9', '3/9', '4/9', '5/9', '6/9', '7/9', '8/9', '9/9'])
   assert.equal(f.shown.select, 'code')
 })
 
@@ -97,7 +102,7 @@ test('the first page asks whether to install the desktop app, defaulting to the 
 test('without the desktop app there is no editor page, and the editor is left as it was', async () => {
   const f = fake({ desktop: false, editor: 'zed', restart: false, folder: 'enter' })
   const picked = await runPages(f.ask, f.screen, now, noCheck)
-  assert.deepEqual(f.shown.pages, ['1/8', '2/8', '3/6', '4/6', '5/6', '6/6'])
+  assert.deepEqual(f.shown.pages, ['1/9', '2/9', '3/6', '4/6', '5/6', '6/6'])
   assert.equal(f.shown.select, undefined, 'never asked')
   assert.equal(f.shown.terminal, undefined, 'never asked')
   assert.equal(picked.desktop, false)
@@ -108,7 +113,17 @@ test('without the desktop app there is no editor page, and the editor is left as
 test('the answers come back as picked; Enter on the folder keeps the hub’s default unset', async () => {
   const f = fake({ desktop: true, editor: 'zed', restart: true, folder: 'enter' })
   const picked = await runPages(f.ask, f.screen, now, noCheck)
-  assert.deepEqual(picked, { coders: ['claude'], desktop: true, editor: 'zed', editorCommand: '', terminal: 'konsole', terminalPath: '', terminalArgs: '-e', restartStopped: true, folder: '', forges: 'github', jira: null })
+  assert.deepEqual(picked, { coders: ['claude'], desktop: true, view: 'chat', editor: 'zed', editorCommand: '', terminal: 'konsole', terminalPath: '', terminalArgs: '-e', restartStopped: true, folder: '', forges: 'github', jira: null })
+})
+
+test('a new install starts on the chat, and install run again keeps the view you have', async () => {
+  const fresh = fake({ desktop: true, editor: 'code', restart: false, folder: 'enter' })
+  assert.equal((await runPages(fresh.ask, fresh.screen, now, noCheck)).view, 'chat')
+  const again = fake({ desktop: true, editor: 'code', restart: false, folder: 'enter' })
+  assert.equal((await runPages(again.ask, again.screen, { ...now, hasAnswered: true }, noCheck)).view, 'terminal')
+  const none = fake({ desktop: false, editor: 'code', restart: false, folder: 'enter' })
+  assert.equal((await runPages(none.ask, none.screen, now, noCheck)).view, 'terminal')
+  assert.equal(none.shown.view, undefined, 'never asked')
 })
 
 test('the terminals on this computer are offered, with the one install runs in picked already', async () => {
