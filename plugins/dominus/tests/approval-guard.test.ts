@@ -336,9 +336,69 @@ test('the source of the headers script can be read, and only read', t => {
   )
 })
 
-test('a plain read of the headers script beside a secret file is still refused', t => {
+test('the source of the headers script can be read in a longer command, when every part of it only reads', t => {
   const g = guard(t)
-  expectAll(g, [`cat backend/bin/lib/mcp-headers.ts ${g.run}/agent-hub/mcp.token`, `head -5 backend/bin/lib/mcp-headers.ts ${g.run}/agent-hub/api.token`], 'deny')
+  const source = 'backend/bin/lib/mcp-headers.ts'
+  expectAll(
+    g,
+    [
+      `cat ${source}; ls`,
+      'cd backend && cat bin/lib/mcp-headers.ts',
+      `cat ${source} | head -40`,
+      `cat ${source} 2>/dev/null | grep -n "token(" | cut -c1-200`,
+      `cat ${source} 2>&1 | wc -l`,
+      `cat ${source}\ngit log --oneline -5 -- backend/mcp`,
+      `sed -n '1,40p;60p' ${source}; rg -n token backend/mcp`,
+      `git show origin/main:${source}; git -C /tmp/repo grep -n token`,
+      `for f in ${source} backend/mcp/http.ts; do echo "== $f"; cat -n $f; done`,
+      `if cat ${source}; then echo ok; fi`,
+    ],
+    'allow',
+  )
+  expectAll(
+    g,
+    [
+      `cat ${source}; python3 x.py`,
+      `cat ${source}; node $_`,
+      `cat ${source}; $X`,
+      `cat ${source}; PATH=/tmp/bin ls`,
+      `cat ${source}; PATH=/tmp/bin; ls`,
+      `cat ${source}; export PATH=/tmp/bin`,
+      `cat() { node "$@"; }; cat ${source}`,
+      `cat ${source} | xargs -0 node -e`,
+      `cat ${source} | tee /tmp/x.ts`,
+      `cat ${source} 2>/tmp/x.ts; ls`,
+      `cat ${source} > /dev/null.ts; ls`,
+      `cat ${source} "2>&1" > /tmp/x.ts`,
+      `cat < ${source}; ls`,
+      `cat ${source} # it's fine\nls`,
+      `cat ${source} $'a'; ls`,
+      `cat ${source}; echo "$(node x)"`,
+      `cat ${source}; echo "\`node x\`"`,
+      `cat ${source} 'open; ls`,
+      `for f in ${source}; do node $f; done`,
+      `for f in '-s1e node ${source}'; do sed -n 1p $f; done`,
+      `sed -n '1e node ${source}' x; ls`,
+      `sed -n 1p x -i ${source}; ls`,
+      `sed ${source}; ls`,
+      `rg --pre node . x; cat ${source}`,
+      `rg --pre=node . x; cat ${source}`,
+      `rg --hostname-bin node x; cat ${source}`,
+      `git show --output=/tmp/x.ts HEAD:${source}; ls`,
+      `git grep -nOnode x; cat ${source}`,
+      `git diff --ext-diff; cat ${source}`,
+      `git show --textconv HEAD:${source}; ls`,
+      `git -c alias.x='!node x' x; cat ${source}`,
+      `git checkout ${source}; ls`,
+      `git; cat ${source}`,
+    ],
+    'deny',
+  )
+})
+
+test('a read of the headers script beside a secret file is still refused', t => {
+  const g = guard(t)
+  expectAll(g, [`cat backend/bin/lib/mcp-headers.ts; cat ${g.run}/agent-hub/mcp.token`, `cat backend/bin/lib/mcp-headers.ts ${g.run}/agent-hub/mcp.token`,`head -5 backend/bin/lib/mcp-headers.ts ${g.run}/agent-hub/api.token`], 'deny')
 })
 
 test('settings that approve by themselves are out of an agent’s reach', t => {
