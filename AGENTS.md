@@ -11,6 +11,7 @@ Rules a tool can check live in the checks, not here. When a check fails, its mes
 | After each change, about 2 s | `npm run check`: types, ratchets, knip, lint rules, links |
 | After each change | `./test.sh changed`: the unit tests your changes reach |
 | You changed an API route or its spec | `./test.sh api contract` |
+| You changed an endpoint in a `backend/services/**/api.ts` | `npm run spec`, which writes its part of the spec |
 | You changed a screen | the test file in `desktop/tests` that covers it, not the whole `desktop` suite |
 
 To start the app, or drive it from a script, follow `docs/run-app.md`.
@@ -23,6 +24,7 @@ Pre-commit runs the check and every unit and hub test. CI runs everything. Don't
 
 - `backend/` is layered, lowest first: core, settings, agents, services, then bin, daemon, mcp and release.
 - `desktop/src/main` is Electron, `desktop/src/renderer` is the app, and `docs/api/openapi.yaml` is the contract of the API between it and dominusd.
+- An endpoint is described once, with Zod, in the `api.ts` beside its service, as `backend/services/todos/api.ts` does. Its checks, its spec, the app's types and the agents' tool inputs come from there. Most endpoints aren't moved yet: write a new one this way, and leave the rest until their module moves.
 - Every word a user reads is in `backend/core/text.json`, or in the component that shows it.
 - Colors, sizes and corners are in `theme/app.json`, buttons in `desktop/src/renderer/button.tsx`, icons in `icons.tsx`, other shared parts in `parts.tsx`, and styles in `styles/`. `docs/design.md` says how they fit together.
 - Hooks to use in place of `useEffect` are in `desktop/src/renderer/effects.ts`.
