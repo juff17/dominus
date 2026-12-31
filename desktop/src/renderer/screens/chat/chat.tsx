@@ -1,76 +1,48 @@
-import { useMemo, useRef } from 'preact/hooks'
+import { useMemo, useState } from 'preact/hooks'
+import type { Subagent } from '../../../../../backend/services/chat/items.ts'
 import { type Agent, State, ago, useOnce } from '../../api.ts'
 import { actOn } from '../../endpoints.ts'
 import { Button } from '../../button.tsx'
-import { useDom } from '../../effects.ts'
 import { Glyph } from '../../icons.tsx'
-import { ShowOlder } from '../../paging.tsx'
-import { Banner, Ink } from '../../parts.tsx'
+import { Ink } from '../../parts.tsx'
 import { STATE, Tone } from '../../states.ts'
 import { Empty } from '../../ui.tsx'
 import { AskCard, TerminalOnly, useAsk } from './ask.tsx'
 import { Composer } from './composer.tsx'
+import { Flow } from './flow.tsx'
 import { ChatBlock, You } from './items.tsx'
-import { blocksOf, openGroup } from './model.ts'
+import { blocksOf, halted, latestOf, openGroup } from './model.ts'
+import { Strip } from './strip.tsx'
+import { SubChat } from './subchat.tsx'
 import { useTalk } from './talk.ts'
 
-const NEAR_END = 60
 const SAME_TURN_MS = 400
 
 type ChatProps = { a: Agent; isShown?: boolean; ended?: boolean; onTerminal: () => void }
 
 export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps) {
   const chat = useTalk(a, isShown && !ended)
-  const { talk, sending } = chat
+  const { sending } = chat
+  const isLive = !a.isStopped && !ended
+  const talk = useMemo(() => (isLive ? chat.talk : halted(chat.talk)), [chat.talk, isLive])
+  const [opened, setOpened] = useState<Subagent | null>(null)
   const { ask, reload } = useAsk(a, isShown && !ended)
   const [isRestarting, once] = useOnce()
-  const flow = useRef<HTMLDivElement>(null)
-  const isAtEnd = useRef(true)
-  const below = useRef<number | null>(null)
-  const isBusy = !a.isStopped && !ended && a.state === State.Working
+  const isBusy = isLive && a.state === State.Working
   const blocks = useMemo(() => blocksOf([...talk.items, ...talk.running]), [talk.items, talk.running])
   const isReading = !ended && !chat.isRead && !talk.items.length
   const latest = openGroup(blocks, isBusy || a.state === State.Needs)
-  useDom(
-    flow,
-    el => {
-      if (below.current !== null) {
-        el.scrollTop = el.scrollHeight - below.current
-        below.current = null
-      } else if (isAtEnd.current) el.scrollTop = el.scrollHeight
-    },
-    [talk, sending, ask, isBusy, isShown, chat.notSent, chat.menu],
-  )
   const settled = () => {
     reload()
     setTimeout(reload, SAME_TURN_MS)
   }
-  const holdPlace = () => {
-    const el = flow.current
-    if (!el?.clientHeight) return false
-    below.current = el.scrollHeight - el.scrollTop
-    return true
-  }
   const placeholder = ask?.kind === 'permission' ? 'Say what to do instead, which denies it' : ask?.kind === 'question' ? 'Say something else, which skips the question' : ''
   return (
     <div class="chat" hidden={!isShown} data-testid="chat">
-      <div
-        ref={flow}
-        class="chat-flow"
-        role="log"
-        aria-label="Chat"
-        onScroll={e => {
-          const el = e.currentTarget
-          isAtEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END
-        }}
-      >
-        <div class="chat-column">
-          {talk.hasOlder && <ShowOlder older={{ ...chat.paging, loaded: talk.items.length, load: () => void chat.older(holdPlace) }} />}
-          {chat.why && (
-            <Banner tone={Tone.Danger} role="alert">
-              Couldn’t read the chat: {chat.why}
-            </Banner>
-          )}
+      {opened ? (
+        <SubChat key={opened.id} a={a} x={latestOf(talk, opened)} isShown={isShown && !ended} isLive={isLive} back="Back to chat" onBack={() => setOpened(null)} />
+      ) : (
+        <Flow label="Chat" hasOlder={talk.hasOlder} why={chat.why} paging={chat.paging} loaded={talk.items.length} onOlder={chat.older} follows={[talk, sending, ask, isBusy, isShown, chat.notSent, chat.menu]}>
           {ended && !talk.items.length && <Empty isSmall>This agent has ended. Its chat is under Past.</Empty>}
           {isReading && (
             <Empty isSmall isLate>
@@ -79,7 +51,7 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
           )}
           {!ended && chat.isRead && !chat.why && !talk.items.length && !sending.length && <Empty isSmall>Nothing said yet.</Empty>}
           {blocks.map(b => (
-            <ChatBlock key={b.n} b={b} isLatest={b.n === latest} />
+            <ChatBlock key={b.n} b={b} isLatest={b.n === latest} onOpen={setOpened} />
           ))}
           {isBusy && (
             <div class={isReading ? 'chat-live late' : 'chat-live'} role="status">
@@ -99,13 +71,14 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
             <You key={s.id} text={s.text} images={s.images} isWaiting />
           ))}
           {chat.menu && <TerminalOnly text={`${chat.menu} opened a menu that only the terminal can show.`} toTerminal={onTerminal} />}
-        </div>
-      </div>
-      {!ended && (
+        </Flow>
+      )}
+      {!ended && (!opened || ask) && (
         <div class="chat-foot">
           {chat.notSent && <TerminalOnly isBad text={`Not sent. ${chat.notSent}`} toTerminal={onTerminal} />}
           {ask && <AskCard a={a} ask={ask} settled={settled} skip={chat.stop} toTerminal={onTerminal} />}
-          {a.isStopped ? (
+          {!opened && <Strip tasks={talk.tasks} agents={talk.agents} isBusy={isBusy} onOpen={setOpened} />}
+          {opened ? null : a.isStopped ? (
             <div class="chat-says">
               <span class="grow">This agent is stopped. Restart it to carry on.</span>
               <Button kind="main" disabled={isRestarting} onClick={() => void once(() => actOn('POST /v1/agents/{agentId}/restart', { agentId: a.id }))}>

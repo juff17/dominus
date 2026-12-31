@@ -52,6 +52,7 @@ export const Agent = z.object({
   cmd: z.string().describe('What it is doing or asks, as one line: Bash(npm test)'),
   since: z.number(),
   stateSince: z.number(),
+  startedAt: z.number().describe('When its process started; left out when it isn’t known').optional(),
   prompt: z.string(),
   ctx: z.number().optional(),
   model: z.string().optional(),

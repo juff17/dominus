@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { type Api, RESULT, filled, from0, image } from '../../server/endpoint.ts'
-import { ChatItem, Question } from './items.ts'
+import { ChatItem, Question, Subagent, Task } from './items.ts'
 
 const MOST_CHARS = 100_000
 
@@ -46,6 +46,7 @@ export const CHAT_API = {
     query: z.object({
       since: z.string().optional().describe('The version of the page before. Only what changed since is sent, unless isWhole says otherwise'),
       before: from0.describe('The items before this one, for scrolling back'),
+      subagent: z.string().optional().describe('The id of one of its subagents, to read that one’s conversation instead'),
     }),
     replies: {
       200: {
@@ -58,6 +59,8 @@ export const CHAT_API = {
           running: z.array(ChatItem).describe('Tool calls that began but are not in the conversation yet'),
           queued: z.array(z.object({ text: z.string(), images: z.int() })).describe('Messages that wait for the agent’s step to end'),
           problem: z.string().describe('Why the conversation can’t be read, or empty'),
+          tasks: z.array(Task).describe('The agent’s own task list, in order. A new list takes the place of one that is all done'),
+          agents: z.array(Subagent).describe('The subagents that work now, and the ones started since your last message'),
           mode: z.string().describe('The permission mode, such as auto, or empty when unknown'),
         }),
       },

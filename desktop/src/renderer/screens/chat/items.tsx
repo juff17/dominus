@@ -4,6 +4,7 @@ import { ICON, Icon } from '../../icons.tsx'
 import { Ink, LineCount } from '../../parts.tsx'
 import { Tone, counted } from '../../states.ts'
 import { Prose } from '../draft-markdown.tsx'
+import { AgentRows, type OpenAgent } from './agents.tsx'
 import { type Block, type ToolItem, summary } from './model.ts'
 
 const TOOL_ICON: Record<string, string> = { Bash: ICON.terminal, Edit: ICON.code, NotebookEdit: ICON.code, Grep: ICON.search, Glob: ICON.search, WebSearch: ICON.search, WebFetch: ICON.external, Agent: ICON.session, Task: ICON.session, Monitor: ICON.eye }
@@ -98,7 +99,15 @@ function Answered({ x }: { x: ToolItem }) {
   )
 }
 
-function OneBlock({ b, isLatest }: { b: Block; isLatest: boolean }) {
+type BlockProps = { b: Block; isLatest: boolean; onOpen: OpenAgent }
+
+function OneBlock({ b, isLatest, onOpen }: BlockProps) {
+  if (b.kind === 'agents')
+    return (
+      <div class="chat-tools">
+        <AgentRows agents={b.agents} onOpen={onOpen} />
+      </div>
+    )
   if (b.kind === 'tools') return <Tools tools={b.tools} isLatest={isLatest} />
   if (b.kind === 'asked') return <Answered x={b.tool} />
   const { item } = b
@@ -111,8 +120,8 @@ function OneBlock({ b, isLatest }: { b: Block; isLatest: boolean }) {
   )
 }
 
-const isSame = (was: { b: Block; isLatest: boolean }, now: { b: Block; isLatest: boolean }): boolean => {
-  if (was.isLatest !== now.isLatest || was.b.kind !== now.b.kind) return false
+const isSame = (was: BlockProps, now: BlockProps): boolean => {
+  if (was.isLatest !== now.isLatest || was.b.kind !== now.b.kind || now.b.kind === 'agents') return false
   if (was.b.kind === 'item' && now.b.kind === 'item') return was.b.item === now.b.item
   if (was.b.kind === 'asked' && now.b.kind === 'asked') return was.b.tool === now.b.tool
   if (was.b.kind !== 'tools' || now.b.kind !== 'tools') return false

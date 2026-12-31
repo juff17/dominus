@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { CHOICES, QUESTIONS, chatIn, parserTalk, reply, said, uses } from '../../tests/e2e/chat-world.mjs'
+import { CHOICES, QUESTIONS, chatIn, got, parserTalk, plans, reply, said, subagentIn, task, uses } from '../../tests/e2e/chat-world.mjs'
 import { changedRepo } from './changed-repo.mjs'
 import { PNG, holdsPlace, launch, until } from './harness.mjs'
 
@@ -15,13 +15,18 @@ const open = async id => {
   await chat().waitFor()
 }
 
+const starts = (id, description) => [uses(id, 'Agent', { description, prompt: description }), got(id, 'Launched')]
+const withHelpers = [...plans('Find where the line is lost', 'Fix the loop', 'Add tests', 'Test Windows newlines', 'Check the import', 'Update the changelog', 'Open the PR'), ...task(1, 'completed'), ...task(2, 'completed'), ...task(3, 'completed'), ...task(4, 'in_progress'), ...starts('a1', 'Check the callers of parse()'), ...starts('a2', 'Find loops with the same bug')]
+
 before(async () => {
   t = await launch({
     prepare: w => {
       w.box.settings({ 'general.agentView': 'chat' })
       w.box.write(join(w.root, 'no-commands'), '')
       changedRepo(join(w.root, 'projects', 'api'))
-      chatIn(w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: [...parserTalk, reply('Checking the callers.'), uses('p5', 'Read', { file_path: 'src/import.js' })] })
+      chatIn(w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: [...parserTalk, reply('Checking the callers.'), ...withHelpers, uses('p5', 'Read', { file_path: 'src/import.js' })] })
+      subagentIn(w, { id: 's-work', folder: 'web', agent: 'agent-1', call: 'a1', name: 'Check the callers of parse()', entries: [said('Find every caller of parse()'), uses('g1', 'Grep', { pattern: 'parse(' })] })
+      subagentIn(w, { id: 's-work', folder: 'web', agent: 'agent-2', call: 'a2', name: 'Find loops with the same bug', isFinished: true, entries: [said('Find the same bug elsewhere'), reply('Found 1 more, in src/import.js.')] })
       chatIn(w, { id: 's-perm', job: 'job-perm', folder: 'api', status: 'waiting', entries: [said('Find the flaky test'), uses('b1', 'Bash', { command: 'npm test -- checkout' })], permission: { id: 'b1', command: 'npm test -- checkout', choices: CHOICES } })
       chatIn(w, { id: 's-done', job: 'job-done', folder: 'api', status: 'waiting', entries: [said('Fix it'), uses('ask', 'AskUserQuestion', { questions: QUESTIONS })], asked: 'ask', questions: QUESTIONS })
     },
@@ -39,6 +44,31 @@ test('chat: the talk with its tool calls folded, the last ones open, and a patch
   await chat().getByRole('button', { name: /^Edit src\/parse\.js/ }).click()
   await chat().getByText('+ if (line) push(line)').waitFor()
   await chat().getByText('src/import.js', { exact: true }).waitFor()
+})
+
+test('chat: the strip over the box keeps the tasks and agents in sight, five tasks at most until you ask for all', async () => {
+  await open('s-work')
+  const strip = chat().getByRole('region', { name: 'Tasks and agents' })
+  const head = strip.getByRole('button', { name: /^Tasks 3 of 7/ })
+  assert.match(await head.innerText(), /Test Windows newlines[\s\S]*1 agent working/)
+  assert.equal(await strip.getByRole('listitem').count(), 0)
+  await head.click()
+  assert.deepEqual(await strip.getByRole('listitem').allInnerTexts(), ['Add tests', 'Test Windows newlines', 'Check the import', 'Update the changelog', 'Open the PR'])
+  await until('the end of the chat in sight', () => chat().getByRole('log').evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight < 2))
+  await strip.getByRole('button', { name: 'Show all 7 tasks' }).click()
+  assert.equal(await strip.getByRole('listitem').count(), 7)
+  await strip.getByRole('button', { name: /^Check the callers/ }).waitFor()
+  await head.click()
+})
+
+test('chat: a subagent opens in place of the chat, read only, and Back to chat returns', async () => {
+  await open('s-work')
+  await chat().getByRole('log').getByRole('button', { name: /^Find loops with the same bug/ }).click()
+  await chat().getByRole('log', { name: 'Find loops with the same bug' }).getByText('Found 1 more').waitFor()
+  assert.equal(await box().count(), 0)
+  await chat().getByRole('button', { name: 'Back to chat' }).click()
+  await chat().getByText('The loop in').waitFor()
+  await box().waitFor()
 })
 
 test('chat: a / list Claude Code couldn’t give is asked for again the next time / opens it', async () => {

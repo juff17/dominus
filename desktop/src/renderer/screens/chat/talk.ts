@@ -54,7 +54,8 @@ export type Talking = {
   stop: () => Promise<void>
 }
 
-export function useTalk(a: Agent, isShown: boolean): Talking {
+export function useTalk(a: Agent, isShown: boolean, subagent?: string): Talking {
+  const whose = { agentId: a.id, ...(subagent ? { subagent } : {}) }
   const [talk, setTalk] = useState<Talk>(NO_TALK)
   const [sending, setSending] = useState<readonly Sending[]>([])
   const [why, setWhy] = useState('')
@@ -80,7 +81,7 @@ export function useTalk(a: Agent, isShown: boolean): Talking {
     busy.current = true
     try {
       const { version } = live.current
-      const r = await send('GET /v1/agents/{agentId}/chat', { agentId: a.id, ...(version ? { since: version } : {}) })
+      const r = await send('GET /v1/agents/{agentId}/chat', { ...whose, ...(version ? { since: version } : {}) })
       if (r.status === 200) {
         if (r.body.version !== version) keep(merged(live.current, r.body))
         heard(r.body.problem)
@@ -119,7 +120,7 @@ export function useTalk(a: Agent, isShown: boolean): Talking {
       paged({ isLoading: true, hasFailed: false })
       const firstOf = (t: Talk) => t.items[0]?.n ?? 0
       const before = firstOf(live.current)
-      const r = await send('GET /v1/agents/{agentId}/chat', { agentId: a.id, before })
+      const r = await send('GET /v1/agents/{agentId}/chat', { ...whose, before })
       if (r.status === 200) {
         if (firstOf(live.current) === before && holdPlace()) keep(withOlder(live.current, r.body))
       } else say({ isOk: false, message: `Couldn’t read the older messages: ${messageOf(r).message}` })

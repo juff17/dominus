@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { CHOICES, QUESTIONS, chatIn, parserTalk, reply, said, uses } from './chat-world.mjs'
+import { CHOICES, QUESTIONS, chatIn, got, parserTalk, plans, reply, said, subagentIn, task, uses } from './chat-world.mjs'
 import { check } from './openapi.mjs'
 import { world } from './world.mjs'
 
@@ -54,6 +54,17 @@ test('the talk comes whole, then only what changed', async () => {
   assert.deepEqual([next.isWhole, next.items], [false, []])
   assert.equal((await chat('s-nobody')).status, 404)
   assert.equal((await chat('s-work', '?before=-1')).status, 422)
+})
+
+test('the talk carries the agent’s tasks and subagents, and each subagent’s own conversation', async () => {
+  subagentIn(w, { id: 's-work', folder: 'web', agent: 'agent-1', call: 'a1', name: 'Check the callers', entries: [said('Find every caller'), uses('g1', 'Grep', { pattern: 'parse' })] })
+  chatIn(w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: [said('Fix it'), ...plans('Fix the loop', 'Add a test'), ...task(1, 'in_progress'), uses('a1', 'Agent', { description: 'Check the callers', prompt: 'Find every caller' }), got('a1', 'Launched')] })
+  const { body } = await chat('s-work')
+  assert.deepEqual(body.tasks.map(x => [x.text, x.state]), [['Fix the loop', 'doing'], ['Add a test', 'todo']])
+  assert.deepEqual(body.agents.map(x => [x.id, x.state, x.doing]), [['agent-1', 'working', 'Grep parse']])
+  const own = (await chat('s-work', '?subagent=agent-1')).body
+  assert.deepEqual(own.items.map(i => i.kind), ['you', 'tool'])
+  assert.equal((await chat('s-work', '?subagent=agent-9')).status, 404)
 })
 
 test('a message is typed into the agent’s own prompt, whole, also a skill on several lines', async () => {

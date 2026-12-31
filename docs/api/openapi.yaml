@@ -743,6 +743,10 @@ paths:
           description: The version of the page before. Only what changed since is sent, unless isWhole says otherwise
           schema: { type: string }
         - { in: query, name: before, description: 'The items before this one, for scrolling back', schema: { type: integer, minimum: 0 } }
+        - in: query
+          name: subagent
+          description: The id of one of its subagents, to read that one’s conversation instead
+          schema: { type: string }
       responses:
         '200':
           description: The items, oldest first
@@ -765,8 +769,16 @@ paths:
                       additionalProperties: false
                     description: Messages that wait for the agent’s step to end
                   problem: { type: string, description: 'Why the conversation can’t be read, or empty' }
+                  tasks:
+                    type: array
+                    items: { $ref: '#/components/schemas/ChatTask' }
+                    description: The agent’s own task list, in order. A new list takes the place of one that is all done
+                  agents:
+                    type: array
+                    items: { $ref: '#/components/schemas/ChatSubagent' }
+                    description: The subagents that work now, and the ones started since your last message
                   mode: { type: string, description: 'The permission mode, such as auto, or empty when unknown' }
-                required: [ version, isWhole, items, hasOlder, running, queued, problem, mode ]
+                required: [ version, isWhole, items, hasOlder, running, queued, problem, tasks, agents, mode ]
                 additionalProperties: false
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -4764,6 +4776,7 @@ components:
         cmd: { type: string, description: 'What it is doing or asks, as one line: Bash(npm test)' }
         since: { type: number }
         stateSince: { type: number }
+        startedAt: { type: number, description: When its process started; left out when it isn’t known }
         prompt: { type: string }
         ctx: { type: number }
         model: { type: string }
@@ -5310,7 +5323,8 @@ components:
             del: { type: integer }
             questions: { type: array, items: { $ref: '#/components/schemas/ChatQuestion' }, description: What AskUserQuestion asked }
             answers: { type: array, items: { type: string }, description: 'The answer to each question, once given' }
-          required: [ kind, n, at, id, name, what, input, about, state, note, out, add, del, questions, answers ]
+            agent: { anyOf: [ { $ref: '#/components/schemas/ChatSubagent' }, { type: 'null' } ], description: 'The subagent it started, once it runs' }
+          required: [ kind, n, at, id, name, what, input, about, state, note, out, add, del, questions, answers, agent ]
           additionalProperties: false
         - type: object
           properties:
@@ -5335,6 +5349,23 @@ components:
             required: [ label, description ]
             additionalProperties: false
       required: [ question, header, isMany, options ]
+      additionalProperties: false
+    ChatSubagent:
+      type: object
+      properties:
+        id: { type: string, description: Give it as subagent to read its own conversation }
+        name: { type: string, description: 'What it was asked to do, in a few words' }
+        type: { type: string, description: 'The kind of agent, such as Explore' }
+        state: { type: string, enum: [ working, done, failed, stopped ] }
+        doing: { type: string, description: 'Its last tool call while it works, then the first line of its report' }
+        startedAt: { type: number }
+        endedAt: { type: number, description: 0 while it works }
+      required: [ id, name, type, state, doing, startedAt, endedAt ]
+      additionalProperties: false
+    ChatTask:
+      type: object
+      properties: { id: { type: string }, text: { type: string }, state: { type: string, enum: [ todo, doing, done ] } }
+      required: [ id, text, state ]
       additionalProperties: false
     ChatAsk:
       oneOf:

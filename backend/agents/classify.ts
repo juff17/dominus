@@ -64,6 +64,7 @@ export type Agent = {
   cmd: string
   since: number
   stateSince: number
+  startedAt?: number
   prompt: string
   ctx: number
   model: string
@@ -361,6 +362,7 @@ export function classify({ session, t, launched = '', resumed = null, recorded =
     cmd: act.cmd,
     since: act.since,
     stateSince,
+    ...(session.startedAt ? { startedAt: session.startedAt } : {}),
     prompt: promptLine(watcher ? start : t.prompt?.text),
     ctx: t.ctx,
     model: t.model,

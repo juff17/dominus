@@ -2,6 +2,10 @@ import * as z from 'zod'
 
 export const ItemKind = { You: 'you', Agent: 'agent', Tool: 'tool', Notice: 'notice' } as const
 export const ToolState = { Running: 'running', Done: 'done', Failed: 'failed' } as const
+export const SubagentState = { Working: 'working', Done: 'done', Failed: 'failed', Stopped: 'stopped' } as const
+export type SubagentState = (typeof SubagentState)[keyof typeof SubagentState]
+export const TaskState = { Todo: 'todo', Doing: 'doing', Done: 'done' } as const
+export type TaskState = (typeof TaskState)[keyof typeof TaskState]
 
 const n = z.int().describe('Its place in the conversation, from 0. A tool call keeps its place when its result comes')
 const at = z.number()
@@ -10,6 +14,22 @@ export const Question = z
   .object({ question: z.string(), header: z.string(), isMany: z.boolean().describe('More than one option may be picked'), options: z.array(z.object({ label: z.string(), description: z.string() })) })
   .meta({ id: 'ChatQuestion' })
 export type Question = z.output<typeof Question>
+
+export const Subagent = z
+  .object({
+    id: z.string().describe('Give it as subagent to read its own conversation'),
+    name: z.string().describe('What it was asked to do, in a few words'),
+    type: z.string().describe('The kind of agent, such as Explore'),
+    state: z.enum(SubagentState),
+    doing: z.string().describe('Its last tool call while it works, then the first line of its report'),
+    startedAt: at,
+    endedAt: at.describe('0 while it works'),
+  })
+  .meta({ id: 'ChatSubagent' })
+export type Subagent = z.output<typeof Subagent>
+
+export const Task = z.object({ id: z.string(), text: z.string(), state: z.enum(TaskState) }).meta({ id: 'ChatTask' })
+export type Task = z.output<typeof Task>
 
 export const ChatItem = z
   .discriminatedUnion('kind', [
@@ -31,6 +51,7 @@ export const ChatItem = z
       del: z.int(),
       questions: z.array(Question).describe('What AskUserQuestion asked'),
       answers: z.array(z.string()).describe('The answer to each question, once given'),
+      agent: Subagent.nullable().describe('The subagent it started, once it runs'),
     }),
     z.object({ kind: z.literal(ItemKind.Notice), n, at, text: z.string(), isBad: z.boolean() }),
   ])
