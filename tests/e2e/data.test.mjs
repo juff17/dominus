@@ -198,7 +198,7 @@ test('going back to a version that keeps files writes them first, and updating a
   rmSync(join(newer, 'backend'), { recursive: true })
   symlinkSync(join(REPO, 'backend'), join(newer, 'backend'))
   const seen = join(w.root, 'older-ran')
-  writeFileSync(join(older, 'backend', 'bin', 'dominusd'), `#!/bin/sh\ncp "${w.env.TODO_FILE}" "${seen}"\n`)
+  writeFileSync(join(older, 'backend', 'bin', 'dominusd'), `#!/bin/sh\ncp "${w.env.TODO_FILE}" "${seen}"\nrm -f '${w.sock}'\nexec '${process.execPath}' -e 'require("node:http").createServer((_, res) => res.end("{}", () => process.exit())).listen(process.argv[1])' '${w.sock}'\n`)
   chmodSync(join(older, 'backend', 'bin', 'dominusd'), 0o755)
   symlinkSync(join('versions', '0.2.0'), join(root, 'current'))
 
