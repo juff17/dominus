@@ -2,7 +2,7 @@ import { loginCommand } from './cli.ts'
 import { type Fields, Level, type Logger, errorMessage, logger, warnOnce } from './log.ts'
 import { decodePart } from './parse.ts'
 import { inPath, isRunnable } from './paths.ts'
-import { LONGEST_LINK, isProject } from './pr-label.ts'
+import { LONGEST_LINK, isNumbered } from './pr-label.ts'
 import type { RunResult, Runner } from './proc.ts'
 
 const log = logger('forge')
@@ -109,18 +109,18 @@ export function forHost(host: string): ForgeKind | null {
 export function parsePrUrl(url: string): { repo: Repo; number: number } | null {
   const [host, path] = splitUrl(url) ?? ['', '']
   const gh = /^(.+?)\/pull\/(\d+)/.exec(path)
-  if (gh && isProject(gh[1])) return { repo: repoAt(ForgeKind.Github, host, gh[1]), number: Number(gh[2]) }
+  if (gh && isNumbered(gh[1], gh[2])) return { repo: repoAt(ForgeKind.Github, host, gh[1]), number: Number(gh[2]) }
   const gl = /^(.+?)\/-\/merge_requests\/(\d+)/.exec(path)
-  if (gl && isProject(gl[1])) return { repo: repoAt(ForgeKind.Gitlab, host, gl[1]), number: Number(gl[2]) }
+  if (gl && isNumbered(gl[1], gl[2])) return { repo: repoAt(ForgeKind.Gitlab, host, gl[1]), number: Number(gl[2]) }
   return null
 }
 
 export function parsePipelineUrl(url: string): { repo: Repo; id: number } | null {
   const [host, path] = splitUrl(url) ?? ['', '']
   const gh = /^([^/]+\/[^/]+)\/actions\/runs\/(\d+)/.exec(path)
-  if (gh && isProject(gh[1])) return { repo: repoAt(ForgeKind.Github, host, gh[1]), id: Number(gh[2]) }
+  if (gh && isNumbered(gh[1], gh[2])) return { repo: repoAt(ForgeKind.Github, host, gh[1]), id: Number(gh[2]) }
   const gl = /^(.+?)\/-\/pipelines\/(\d+)/.exec(path)
-  if (gl && isProject(gl[1])) return { repo: repoAt(ForgeKind.Gitlab, host, gl[1]), id: Number(gl[2]) }
+  if (gl && isNumbered(gl[1], gl[2])) return { repo: repoAt(ForgeKind.Gitlab, host, gl[1]), id: Number(gl[2]) }
   return null
 }
 

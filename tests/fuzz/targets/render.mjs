@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { REPO } from '../../harness.mjs'
-import { unclean } from '../clean.mjs'
+import { notOneOf, unclean } from '../clean.mjs'
 import { fromDesktop } from '../desktop.mjs'
 import { bent, text, value } from '../junk.mjs'
 import { PROJECT, pullUrl } from '../../fixtures/names.ts'
@@ -28,7 +28,8 @@ export async function open() {
   const { changeStarts, inlineRows, noteLine, noteText, parseHunks, splitRows } = await fromDesktop('renderer/diffrows.ts')
   const { filesOf, langOf, linesOfHtml, tokensFor } = await fromDesktop('renderer/highlight.ts')
   const { mainRoute, popAddress, popHash, popOfHash, routeHash, routeOfHash } = await fromDesktop('main/popaddress.ts')
-  const { eventRows, eventText, tagColor, tagLabel } = await fromDesktop('renderer/screens/event-history.ts')
+  const { eventRows, eventText, tagLabel, tagTone } = await fromDesktop('renderer/screens/event-history.ts')
+  const { Tone } = await fromDesktop('renderer/states.ts')
   const { matching, startedOver, typedPath, upFrom } = await fromDesktop('renderer/folderpath.ts')
   const hljs = createRequire(join(REPO, 'desktop/package.json'))('highlight.js')
   const notes = { forge: 0, markdown: 0, diffs: 0, code: 0, refs: 0, routes: 0, events: 0 }
@@ -109,7 +110,7 @@ export async function open() {
       const event = { line, tag: line.slice(1, line.indexOf(']')), at: 1 }
       eventText(event)
       eventRows([{ task: 't', startedAt: 1, ended: null, events: [event] }])
-      return typeof tagColor(event.tag, line) === 'string' && typeof tagLabel(event.tag) === 'string' ? '' : `the tag ${event.tag} has no color or label`
+      return notOneOf(tagTone(event.tag, line), Object.values(Tone), 'a tag’s tone') || (typeof tagLabel(event.tag) === 'string' ? '' : `the tag ${event.tag} has no label`)
     },
   }
 

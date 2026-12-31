@@ -408,3 +408,7 @@ test('a status, trigger or conclusion named like something every object has is a
 test('a pipeline target whose project leads elsewhere is refused', () => {
   for (const text of ['https://gitlab.com/a/b%2F..%2Fc/-/pipelines/1', 'https://github.com/a/../actions/runs/1', 'gitlab.com/a/../b@main']) assert.equal(parsePipeTarget(text), null, text)
 })
+
+test('a pipeline target whose number is too big to hold exactly is refused', () => {
+  for (const n of ['9007199254740993', '9'.repeat(400)]) for (const url of [`https://github.com/jd/gizmo/actions/runs/${n}`, `https://gitlab.example.com/platform/api/-/pipelines/${n}`]) assert.equal(parsePipeTarget(url), null, url)
+})

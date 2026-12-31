@@ -17,4 +17,6 @@ export const named = (ref: string, title: string): string => (ref && title ? `${
 
 export const isProject = (project: string): boolean => !/[?#%\s\p{Cc}]/u.test(project) && project.split('/').every(p => p !== '' && p !== '.' && p !== '..')
 
+export const isNumbered = (project: string, n: string): boolean => isProject(project) && Number.isSafeInteger(Number(n))
+
 export const LONGEST_LINK = 4000
