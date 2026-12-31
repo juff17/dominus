@@ -13,7 +13,6 @@
         "heads": {
           "startup": "Startup",
           "folders": "Folders",
-          "sandbox": "Sandbox",
           "appearance": "Appearance"
         }
       },
@@ -217,20 +216,6 @@
         "sub": "Whole words only, in any case",
         "empty": "none"
       },
-      "sandbox.agents": {
-        "label": "Run agents in the sandbox",
-        "sub": "**As each switch says**: each agent follows its own Run in the sandbox switch, in New agent, Todo and Tickets\n**All of them**: every agent Dominus starts, even Tickets’ reviewer, whose app can’t be reached from inside the sandbox\n**None of them**: no agent runs in the sandbox",
-        "choices": {
-          "each": "As each switch says",
-          "all": "All of them",
-          "none": "None of them"
-        },
-        "note": "Needs bubblewrap and socat, and on Ubuntu an AppArmor profile. After turning it on, run the installer once more."
-      },
-      "sandbox.localSockets": {
-        "label": "Allow local sockets",
-        "sub": "Lets sandboxed agents reach Unix sockets on this computer, such as a local database’s. That includes the tab server’s tmux, through which an agent could run commands outside the sandbox. Linux can’t allow one socket alone, so it’s all of them or none."
-      },
       "general.codeColors": {
         "label": "Code colors",
         "sub": "How code is colored in the desktop app’s diffs, as in an editor’s color theme",
@@ -294,11 +279,6 @@
           "never": "Never merge",
           "pr": "Open PR"
         }
-      },
-      "newAgent.task.sandbox": {
-        "label": "Run in the sandbox",
-        "sub": "Shell commands can write only in the folder the agent starts in, can’t read secrets, and reach the network through a proxy",
-        "note": "Needs bubblewrap and socat, and on Ubuntu an AppArmor profile. After turning it on, run the installer once more."
       },
       "worktree.fetch": {
         "label": "Fetch before a worktree",
@@ -416,11 +396,6 @@
           "never": "Never merge",
           "pr": "Open PR"
         }
-      },
-      "todo.handoff.sandbox": {
-        "label": "Run in the sandbox",
-        "sub": "Shell commands can write only in the folder the agent starts in, can’t read secrets, and reach the network through a proxy",
-        "note": "Needs bubblewrap and socat, and on Ubuntu an AppArmor profile. After turning it on, run the installer once more."
       },
       "todo.filing.model": {
         "label": "Model",
@@ -713,11 +688,6 @@
           "opened": "Opened"
         }
       },
-      "tickets.sandbox": {
-        "label": "Run in the sandbox",
-        "sub": "For the worker and reviewer. Shell commands can write only in the folder the agent starts in, can’t read secrets, and reach the network through a proxy. The app a reviewer tests can’t be reached from inside the sandbox.",
-        "note": "Needs bubblewrap and socat, and on Ubuntu an AppArmor profile. After turning it on, run the installer once more."
-      },
       "monitors.pipelines.keepMins": {
         "label": "Keep finished",
         "sub": "How long a passed or canceled pipeline shows after it ended. Failed ones stay, and Hide removes one sooner. Empty keeps them.",
@@ -796,15 +766,9 @@
       "newSession": "New session",
       "stopped": "stopped, with no process"
     },
-    "sandbox": {
-      "holdsHome": "A sandboxed agent can’t start in {path}: it holds your home folder, which the sandbox can’t keep it out of. Pick a project folder, or set Settings › General › Default folder to one.",
-      "holdsCheckout": "A sandboxed agent can’t start in {path}: it holds Dominus itself, whose code runs outside the sandbox. Start it in a worktree of Dominus, or another folder.",
-      "worktreeFailed": "Couldn’t make a worktree for the agent in {path}: {err}",
-      "packagesMissing": {
-        "one": "A sandboxed agent can’t start: the sandbox needs {packages}, which isn’t installed. Run ~/.local/share/dominus/current/install.sh in a terminal to install it (sudo), or turn off Run in the sandbox.",
-        "other": "A sandboxed agent can’t start: the sandbox needs {packages}, which aren’t installed. Run ~/.local/share/dominus/current/install.sh in a terminal to install them (sudo), or turn off Run in the sandbox."
-      },
-      "apparmorMissing": "A sandboxed agent can’t start: Ubuntu’s AppArmor would stop every command it runs. Run ~/.local/share/dominus/current/install.sh in a terminal once (sudo) to give the sandbox its own AppArmor profile, or turn on Settings › General › Allow local sockets."
+    "worktreeFailed": "Couldn’t make a worktree for the agent in {path}: {err}",
+    "antigravity": {
+      "readOnly": "AGY can’t run read-only: it doesn’t follow the rules that stop an agent writing files. Set Settings › General › Coding agent to Claude for reviews."
     },
     "trust": {
       "held": "Claude doesn’t trust {folder} yet. Trust it on the Board to start {title}",
@@ -1044,7 +1008,6 @@
       "writing": "Writing a ticket draft: {title}",
       "notWriting": "The ticket draft {title} needs no writer any more, so none started",
       "startFailed": "{key}: the agent didn’t start: {err}",
-      "noBranch": "{key}: a sandboxed {role} can’t start in Dominus itself, and Dominus has no branch for {key} to start it in. Start a worker on it first",
       "started": "✻ Started a {role} on {key} · it’s in Dominus as a background agent",
       "startedLeft": "Started a {role} on {key}, but {why}",
       "taken": "{name} has the ticket in Jira now, so it wasn’t assigned to you or moved",
@@ -1173,8 +1136,6 @@
     "noneCalled": "No environment is called {name}. There are: {names}.",
     "noneYet": "There are no environments yet. The user adds them in Settings › Environments.",
     "cannotRead": "{key}: couldn’t read {variable} of {name}. Unlock your keyring, or enter it again in Settings › Environments",
-    "sandboxed": "{key}: environments don’t work in the sandbox yet, and Settings › General › Sandbox runs every agent in it. Change that, or start the agent without one",
-    "sandboxedChat": "Environments don’t work in the sandbox yet, and Settings › General › Sandbox runs every agent in it.",
     "notWritten": "{key}: couldn’t prepare the environment: {err}"
   },
   "automations": {

@@ -5,12 +5,11 @@ import type { Session } from './sessions.ts'
 import { readLines } from './tail.ts'
 import { type Transcript, addEntry, emptyTranscript, eventTag, parseNotification } from './transcript.ts'
 import { counts, monitorsOf, watches } from './board.ts'
-import { type LaunchSpec, MONITORS, ROLES, Role, jobIdOf, launch, ticketSessionOf } from './launch.ts'
-import { sandboxRules } from './sandbox.ts'
+import { type LaunchSpec, MONITORS, ROLES, Role, coderRefusal, jobIdOf, launch, ticketSessionOf } from './launch.ts'
 import { agentSettings, monitorSettings } from './shared-settings.ts'
 import { pullUrl, REPO_NAME } from '../../tests/fixtures/names.ts'
 
-const SHARED = (role: string) => agentSettings(false, false, undefined, undefined, { DOMINUS_ROLE: role })
+const SHARED = (role: string) => agentSettings(false, { DOMINUS_ROLE: role })
 import { permissionTool, promptShown, showsPermission } from './permission.ts'
 import { clean } from '../core/plain.ts'
 import { promptLine } from './text.ts'
@@ -18,7 +17,7 @@ import { systemPrompt } from '../settings/prompts.ts'
 import { type BgChild, BgTimeout, startBg } from './launch.ts'
 import { EventEmitter } from 'node:events'
 import { lanes } from './lanes-fixture.test.ts'
-import { GENERAL, SANDBOX } from '../core/prompts/shared.ts'
+import { GENERAL, READ_ONLY } from '../core/prompts/shared.ts'
 import { ROLE_LINE, TICKET_CORE } from '../core/prompts/ticket.ts'
 
 const SYSTEM = ['--append-system-prompt', systemPrompt([GENERAL])]
@@ -717,7 +716,7 @@ test('jobIdOf: the job claude --bg printed, or its attach hint, else nothing', (
 
 test('launch: PR babysitters and log watchers', () => {
   const pr = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: ' https://github.com/jd/gizmo/pull/91 ' })
-  assert.deepEqual(pr.argv, ['claude', '--bg', '--name', 'monitor #91', ...SYSTEM, '--settings', monitorSettings(false, false, undefined, undefined, { DOMINUS_ROLE: 'monitor' }), '/dominus:pr-babysit https://github.com/jd/gizmo/pull/91'])
+  assert.deepEqual(pr.argv, ['claude', '--bg', '--name', 'monitor #91', ...SYSTEM, '--settings', monitorSettings(false, { DOMINUS_ROLE: 'monitor' }), '/dominus:pr-babysit https://github.com/jd/gizmo/pull/91'])
   const attached = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: pullUrl(91), extra: 'until: merged;\n brief: be  quick ' })
   assert.equal(attached.argv.at(-1), `/dominus:pr-babysit https://github.com/jd/gizmo/pull/91 until: merged; brief: be quick`)
   const shot = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: pullUrl(91), extra: 'brief: like [Image #1]', images: [{ n: 1, path: '/i/a.png' }] })
@@ -751,9 +750,9 @@ test('clean strips escape sequences from other people\'s text', () => {
 test('every agent the hub starts gets the general prompt once: tasks, hand-offs, ticket roles and monitors', () => {
   const specs: LaunchSpec[] = [
     { kind: 'task', cwd: '/p', prompt: 'go' },
-    { kind: 'task', cwd: '/p', prompt: 'go', agent: 'todo-handoff', worktree: true, sandbox: true },
+    { kind: 'task', cwd: '/p', prompt: 'go', agent: 'todo-handoff', worktree: true },
     ...ROLES.map(role => ({ kind: 'ticket' as const, cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'], role })),
-    { kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [], role: Role.Review, readOnly: ['/p'] },
+    { kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [], role: Role.Review, readOnly: true },
     ...MONITORS.map(m => ({ kind: 'monitor' as const, skill: m.id, cwd: '/p', target: 'https://x/pull/1' })),
   ]
   for (const spec of specs) {
@@ -771,34 +770,26 @@ test('a ticket session’s role and key are read back from its first prompt', ()
   assert.equal(ticketSessionOf('/dominus:pr-babysit https://x/pull/1'), null)
 })
 
-test('an agent runs in the sandbox only when its spec asks, and a monitor never does', () => {
+test('no agent runs in a sandbox, and only a read-only one is told so', () => {
   const settings = (argv: string[]) => JSON.parse(argv[argv.indexOf('--settings') + 1])
-  const rules = sandboxRules(false, '/p').sandbox
-  assert.equal(settings(launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv).sandbox, undefined)
-  assert.deepEqual(settings(launch({ kind: 'task', cwd: '/p', prompt: 'go', sandbox: true }).argv).sandbox, rules)
-  assert.deepEqual(settings(launch({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [], sandbox: true }).argv).sandbox, rules)
-  const mon = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1', sandbox: true })
-  assert.equal(settings(mon.argv).sandbox, undefined)
-  assert.equal(mon.sandboxed, false)
-  assert.ok(systemOf(launch({ kind: 'task', cwd: '/p', prompt: 'go', sandbox: true }).argv).includes(SANDBOX))
-  assert.ok(!systemOf(launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv).includes(SANDBOX), 'no rules without the sandbox')
-  const ticket = launch({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'], sandbox: true }).argv
-  assert.equal(systemOf(ticket), systemPrompt([SANDBOX, GENERAL]))
-  const keyed = launch({ kind: 'ticket', key: 'A-1', role: 'review', scope: 'test', cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'], sandbox: true }).argv
-  assert.equal(systemOf(keyed), systemPrompt([SANDBOX, TICKET_CORE, ROLE_LINE.review, GENERAL]))
-  assert.equal(settings(keyed).env.DOMINUS_TICKET_ROLE, 'review')
-  assert.equal(settings(keyed).env.DOMINUS_TICKET, 'A-1')
-  assert.equal(settings(launch({ kind: 'ticket', cwd: '/p', url: 'https://x/pull/1', lines: [], sandbox: true }).argv).env?.DOMINUS_TICKET_ROLE, undefined, 'a PR review is no ticket session')
-  assert.ok(!systemOf(mon.argv).includes(SANDBOX))
+  const ticket: LaunchSpec = { kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'] }
+  const specs: LaunchSpec[] = [{ kind: 'task', cwd: '/p', prompt: 'go' }, ticket, { ...ticket, readOnly: true }, { kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' }]
+  for (const spec of specs) assert.equal(settings(launch(spec).argv).sandbox, undefined, spec.kind)
+  assert.equal(systemOf(launch(ticket).argv), systemPrompt([GENERAL]))
+  assert.equal(systemOf(launch({ ...ticket, readOnly: true }).argv), systemPrompt([READ_ONLY, GENERAL]))
 })
 
-test('the sandbox settings are strict, and tell rm-guard', () => {
-  const s = sandboxRules(false)
-  assert.equal(s.sandbox.enabled, true)
-  assert.equal(s.sandbox.autoAllowBashIfSandboxed, true)
-  assert.equal(s.sandbox.allowUnsandboxedCommands, false, 'no retries outside the sandbox')
-  assert.equal(s.sandbox.failIfUnavailable, true, 'no unsandboxed agent when bubblewrap is missing')
-  assert.equal(s.env.DOMINUS_SANDBOX, '1', "jigsaw's rm-guard reads it")
+test('only a read-only start on Antigravity is refused, since agy doesn’t follow the deny rules', () => {
+  const refusals = [{ readOnly: true, coder: 'antigravity' }, { coder: 'antigravity' }, { readOnly: true, coder: 'claude' }] as const
+  assert.deepEqual(refusals.map(spec => coderRefusal(spec) !== null), [true, false, false])
+})
+
+test('a ticket agent carries its role and key, and a PR review carries neither', () => {
+  const settings = (argv: string[]) => JSON.parse(argv[argv.indexOf('--settings') + 1])
+  const keyed = launch({ kind: 'ticket', key: 'A-1', role: 'review', scope: 'test', cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'] }).argv
+  assert.equal(systemOf(keyed), systemPrompt([TICKET_CORE, ROLE_LINE.review, GENERAL]))
+  assert.deepEqual([settings(keyed).env.DOMINUS_TICKET_ROLE, settings(keyed).env.DOMINUS_TICKET], ['review', 'A-1'])
+  assert.equal(settings(launch({ kind: 'ticket', cwd: '/p', url: 'https://x/pull/1', lines: [] }).argv).env?.DOMINUS_TICKET_ROLE, undefined, 'a PR review is no ticket session')
 })
 
 const PLAN = launch({ kind: 'task', cwd: '/p', prompt: 'go' })

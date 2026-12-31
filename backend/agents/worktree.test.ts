@@ -34,35 +34,28 @@ test('a new worktree takes the next free name when one is taken', async t => {
   assert.deepEqual(second, { path: join(repo, '.claude', 'worktrees', 'fix-it-2'), branch: 'worktree-fix-it-2' })
 })
 
-test("a ticket's worker gets a new branch named for it when there's no earlier work", async t => {
-  const repo = await repoWithCommit(t)
-  const made = await ticketWorktree(io, repo, 'AB-21', 'AB-21-let-propose-comment')
-  assert.deepEqual(made, { path: join(repo, '.claude', 'worktrees', 'AB-21-let-propose-comment'), branch: 'AB-21-let-propose-comment', found: false })
-  assert.equal(await git(join(repo, '.claude', 'worktrees', 'AB-21-let-propose-comment'), 'branch', '--show-current'), 'AB-21-let-propose-comment')
-})
-
 test("a ticket's earlier worktree is reused, and its branch is found in any case but not inside a longer key", async t => {
   const repo = await repoWithCommit(t)
   await git(repo, 'worktree', 'add', '-q', '-b', 'AB-210-other', join(repo, '.claude', 'worktrees', 'AB-210-other'))
   const path = join(repo, '.claude', 'worktrees', 'earlier')
   await git(repo, 'worktree', 'add', '-q', '-b', 'ab-21-earlier', path)
-  assert.deepEqual(await ticketWorktree(io, repo, 'AB-21', 'AB-21-new'), { path, branch: 'ab-21-earlier', found: true })
+  assert.deepEqual(await ticketWorktree(io, repo, 'AB-21'), { path, branch: 'ab-21-earlier' })
 })
 
 test("a ticket's branch without a worktree gets one, and a reviewer with nothing to review gets null", async t => {
   const repo = await repoWithCommit(t)
-  assert.equal(await ticketWorktree(io, repo, 'AB-21', null), null)
+  assert.equal(await ticketWorktree(io, repo, 'AB-21'), null)
   await git(repo, 'branch', 'AB-21-done')
-  const made = await ticketWorktree(io, repo, 'AB-21', null)
-  assert.deepEqual(made, { path: join(repo, '.claude', 'worktrees', 'AB-21-done'), branch: 'AB-21-done', found: true })
+  const made = await ticketWorktree(io, repo, 'AB-21')
+  assert.deepEqual(made, { path: join(repo, '.claude', 'worktrees', 'AB-21-done'), branch: 'AB-21-done' })
 })
 
 test("a branch name with a slash gets a flat folder, and the next free one when that is taken", async t => {
   const repo = await repoWithCommit(t)
   await git(repo, 'branch', 'feature/AB-21-done')
   mkdirSync(join(repo, '.claude', 'worktrees', 'feature-AB-21-done'), { recursive: true })
-  const made = await ticketWorktree(io, repo, 'AB-21', null)
-  assert.deepEqual(made, { path: join(repo, '.claude', 'worktrees', 'feature-AB-21-done-2'), branch: 'feature/AB-21-done', found: true })
+  const made = await ticketWorktree(io, repo, 'AB-21')
+  assert.deepEqual(made, { path: join(repo, '.claude', 'worktrees', 'feature-AB-21-done-2'), branch: 'feature/AB-21-done' })
 })
 
 test("a ticket's worktree deleted by hand is made again on its branch, and a locked one is left for its owner", async t => {
@@ -71,11 +64,11 @@ test("a ticket's worktree deleted by hand is made again on its branch, and a loc
   const path = join(repo, '.claude', 'worktrees', 'AB-21-work')
   await git(repo, 'worktree', 'add', '-q', '-b', 'AB-21-work', path)
   rmSync(path, { recursive: true, force: true })
-  assert.deepEqual(await ticketWorktree(io, repo, 'AB-21', null), { path, branch: 'AB-21-work', found: true })
+  assert.deepEqual(await ticketWorktree(io, repo, 'AB-21'), { path, branch: 'AB-21-work' })
   assert.equal(await git(path, 'branch', '--show-current'), 'AB-21-work')
   await git(repo, 'worktree', 'lock', path)
   rmSync(path, { recursive: true, force: true })
-  const locked = await ticketWorktree(io, repo, 'AB-21', null)
+  const locked = await ticketWorktree(io, repo, 'AB-21')
   assert.ok(locked && 'err' in locked)
   assert.match(await git(repo, 'worktree', 'list', '--porcelain'), /^locked$/m)
 })
@@ -83,7 +76,7 @@ test("a ticket's worktree deleted by hand is made again on its branch, and a loc
 test("a checkout with the ticket's branch out is the answer itself, as git won't add a second worktree for it", async t => {
   const repo = await repoWithCommit(t)
   await git(repo, 'checkout', '-q', '-b', 'AB-21-here')
-  assert.deepEqual(await ticketWorktree(io, repo, 'AB-21', null), { path: repo, branch: 'AB-21-here', found: true })
+  assert.deepEqual(await ticketWorktree(io, repo, 'AB-21'), { path: repo, branch: 'AB-21-here' })
 })
 
 async function repoWithOrigin(t: { after: (fn: () => void) => void }): Promise<{ repo: string; bare: string }> {
@@ -135,15 +128,6 @@ test("the fetch and remote set-head before a new worktree run nothing the checko
   assert.deepEqual(ran, [], RAN_CONFIG)
   assert.equal(await git(made.path, 'rev-parse', 'HEAD'), tip, 'the fetch still ran, through the real upload-pack')
   assert.equal((await run(['git', '-C', made.path, 'rev-parse', '--abbrev-ref', '@{upstream}'])).ok, false, RAN_CONFIG)
-})
-
-test("a ticket's new branch fetches first and starts from origin's default branch", async t => {
-  const { repo, bare } = await repoWithOrigin(t)
-  const tip = await git(bare, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit-tree', 'master^{tree}', '-p', 'master', '-m', 'pushed later')
-  await git(bare, 'update-ref', 'refs/heads/master', tip)
-  const made = await ticketWorktree(io, repo, 'AB-21', 'AB-21-new')
-  assert.ok(made && !('err' in made))
-  assert.equal(await git(made.path, 'rev-parse', 'HEAD'), tip)
 })
 
 test('with fetching off, a known origin default is still the base', async t => {

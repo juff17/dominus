@@ -7,7 +7,7 @@ import { TREES, treeAt } from '../core/repos.ts'
 
 type Io = { run: Runner; log: Pick<Logger, 'info' | 'warn' | 'error'>; fetch?: boolean }
 export type Made = { path: string; branch: string } | { err: string }
-export type TicketTree = { path: string; branch: string; found: boolean } | { err: string }
+export type TicketTree = { path: string; branch: string } | { err: string }
 
 const worktrees = (repo: string): string => join(repo, '.claude', 'worktrees')
 const flat = (branch: string): string => branch.replaceAll('/', '-')
@@ -74,7 +74,7 @@ const holdsKey = (key: string) => {
   return (branch: string) => re.test(branch)
 }
 
-export async function ticketWorktree(io: Io, cwd: string, key: string, fresh: string | null): Promise<TicketTree | null> {
+export async function ticketWorktree(io: Io, cwd: string, key: string): Promise<TicketTree | null> {
   const repo = realpathSync(cwd)
   const has = holdsKey(key)
   await fetchOrigin(io, repo)
@@ -87,7 +87,7 @@ export async function ticketWorktree(io: Io, cwd: string, key: string, fresh: st
   })
   const trees = listed.filter(tree => !isMissing(tree.path))
   const tree = trees.find(({ path }) => path !== repo) ?? trees[0]
-  if (tree) return { ...tree, found: true }
+  if (tree) return tree
   if (listed.length) await prune(io, repo)
   const refs = await io.run(['git', ...NO_FSMONITOR, '-C', repo, 'for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes/origin'])
   if (!refs.ok) return { err: (refs.err || refs.out).trim() }
@@ -106,11 +106,9 @@ export async function ticketWorktree(io: Io, cwd: string, key: string, fresh: st
       return { err }
     }
     io.log.info('agent worktree made', { id: key, path, branch })
-    return { path, branch, found: true }
+    return { path, branch }
   }
-  if (!fresh) return null
-  const made = await newWorktree({ ...io, fetch: false }, repo, fresh, dir => dir)
-  return 'err' in made ? made : { ...made, found: false }
+  return null
 }
 
 export function worktreeOf(cwd: string, branch: string): { repo: string; dir: string } | null {

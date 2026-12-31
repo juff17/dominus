@@ -132,10 +132,7 @@ The walkthrough (install/walkthrough, Node with @inquirer/prompts) first asks
 whether to install the desktop app, then the editor it opens and the terminal
 Show in opens agents in (both with the desktop app only), restarting stopped
 agents, the default folder, GitHub, GitLab or both (the logins the review
-checks), whether the agents the hub starts run in Claude
-Code's sandbox (on Ubuntu, with the AppArmor profile it needs: a copy of bwrap
-that Claude Code's managed sandbox.bwrapPath names; turned on later in
-Settings, run this again), and, optionally, the Jira login for Tickets.
+checks), and, optionally, the Jira login for Tickets.
 dominusd, and the skills and hooks it needs from Claude Code (the dominus
 plugin in plugins/dominus/), are always installed, with the diagram-pane
 plugin (plugins/diagram-pane/) for the desktop app's Diagrams. Answers go to
@@ -200,13 +197,13 @@ run_walkthrough() {
   esac
 }
 
-apt=() toolkits=() refresh=() claude=0 plugin=0 agy_plugin=0 diagrams=0 bwrap=0 electron=0 desktop=keep
+apt=() toolkits=() refresh=() claude=0 plugin=0 agy_plugin=0 diagrams=0 old_sandbox=0 electron=0 desktop=keep
 read_plan() {
   local step rest
   while read -r step rest; do
     case $step in
       apt) read -ra apt <<<"$rest" ;;
-      bwrap) bwrap=1 ;;
+      old-sandbox) old_sandbox=1 ;;
       claude) claude=1 ;;
       plugin) plugin=1 ;;
       agy-plugin) agy_plugin=1 ;;
@@ -220,14 +217,14 @@ read_plan() {
 }
 
 install_system() {
-  if ((${#apt[@]} || bwrap)); then sudo -v; fi
   if ((${#apt[@]})); then
+    sudo -v
     echo "==> apt: ${apt[*]}"
     sudo apt-get update || echo "apt-get update failed (a broken source?): installing from the lists apt has" >&2
     sudo apt-get install -y "${apt[@]}"
   fi
-  if ((bwrap)) && ! allow_bwrap_userns; then
-    echo "Sandboxed agents can't run commands without it: run ./install.sh again where sudo works, or turn on Settings › General › Allow local sockets" >&2
+  if ((old_sandbox)) && ! remove_old_sandbox; then
+    echo "The old sandbox's files are still there. They do no harm: run ./install.sh again where sudo works to remove them" >&2
   fi
   if ((claude)); then
     echo "==> Claude Code"
@@ -239,33 +236,15 @@ BWRAP_COPY=/usr/local/libexec/dominus/bwrap
 BWRAP_PROFILE=/etc/apparmor.d/dominus-bwrap
 BWRAP_SETTINGS=/etc/claude-code/managed-settings.d/dominus.json
 
-allow_bwrap_userns() {
-  local system
-  if ! system=$(command -v bwrap); then
-    echo "bwrap isn't installed, so the sandbox can't get its AppArmor profile" >&2
-    return 1
+remove_old_sandbox() {
+  local root=${DOMINUS_SYSTEM_ROOT:-}
+  echo "==> Removing the files of the sandbox older versions of Dominus had (sudo)"
+  sudo rm -f "$root$BWRAP_SETTINGS" || return 1
+  if [[ -f $root$BWRAP_PROFILE ]]; then
+    sudo apparmor_parser -R "$root$BWRAP_PROFILE" || echo "    AppArmor keeps the old profile until the next restart" >&2
+    sudo rm -f "$root$BWRAP_PROFILE" || return 1
   fi
-  echo "==> [sandbox] bwrap copy with its own AppArmor profile: $BWRAP_COPY (sudo)"
-  sudo install -D -m 755 -o root -g root "$system" "$BWRAP_COPY" || return 1
-  sudo tee "$BWRAP_PROFILE" >/dev/null <<EOF || return 1
-abi <abi/4.0>,
-include <tunables/global>
-
-profile dominus-bwrap "$BWRAP_COPY" flags=(unconfined) {
-  userns,
-
-  include if exists <local/dominus-bwrap>
-}
-EOF
-  sudo apparmor_parser -r "$BWRAP_PROFILE" || return 1
-  echo "==> [sandbox] Claude Code managed setting sandbox.bwrapPath: $BWRAP_SETTINGS (sudo)"
-  sudo install -d -m 755 -o root -g root "$(dirname "$BWRAP_SETTINGS")" || return 1
-  printf '{ "sandbox": { "bwrapPath": "%s" } }\n' "$BWRAP_COPY" | sudo tee "$BWRAP_SETTINGS" >/dev/null || return 1
-  sudo chmod 644 "$BWRAP_SETTINGS" || return 1
-  if ! "$BWRAP_COPY" --ro-bind / / --dev /dev --proc /proc -- unshare --user --map-root-user true 2>/dev/null; then
-    echo "The sandbox's bwrap copy still can't make the user namespace Claude Code's sandbox needs" >&2
-    return 1
-  fi
+  sudo rm -f "$root$BWRAP_COPY" || return 1
 }
 
 install_plugins() {

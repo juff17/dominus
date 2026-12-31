@@ -105,14 +105,6 @@ export type AntigravityLaunchSpec = {
   mode?: string
   resume?: string
   prompt?: string
-  sandbox?: boolean
-  readOnly?: readonly string[]
-}
-
-export function antigravityRefusal(spec: Pick<AntigravityLaunchSpec, 'sandbox' | 'readOnly'>): string | null {
-  if (spec.readOnly?.length) return 'Antigravity cannot run read-only until the shared sandbox lands.'
-  if (spec.sandbox) return 'Antigravity cannot run sandboxed until the shared sandbox lands.'
-  return null
 }
 
 const AGY_MODEL_FAMILY: Record<string, { id: string; label: string }> = {

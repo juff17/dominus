@@ -2,9 +2,8 @@ import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 
 import { launch } from '../agents/launch.ts'
-import { mainCheckoutOf } from '../agents/sandbox.ts'
+import { mainCheckoutOf } from '../agents/main-checkout.ts'
 import { type Agent, AgentState } from '../agents/classify.ts'
-import { sandboxHostRefusal } from '../agents/sandbox-host.ts'
 import { findTranscript } from '../agents/tail.ts'
 import { Kind, imagesDir } from '../core/images.ts'
 import { errorMessage } from '../core/log.ts'
@@ -78,7 +77,7 @@ export function openDrafts(ctx: Context, k: Tickets): DraftsService {
     store,
     now: Date.now,
     agents: () => agentsOf(ctx),
-    start: (spec, again, title) => startInBackground({ spawn, claude: claudeBin(), host, log: ctx.log, sandboxHost: sockets => sandboxHostRefusal(sockets) }, launch(spec), spec.cwd, { id: spec.id, kind: BgWhatKind.Agent, title, again, fields: { model: spec.model, effort: spec.effort } }),
+    start: (spec, again, title) => startInBackground({ spawn, claude: claudeBin(), host, log: ctx.log }, launch(spec), spec.cwd, { id: spec.id, kind: BgWhatKind.Agent, title, again, fields: { model: spec.model, effort: spec.effort } }),
     stop: jobId => (host.has(jobId) ? host.stop(jobId) : run([claudeBin(), 'stop', jobId], { timeout: STOP_MS })),
     tell: (a, prompt) => {
       const at = Date.now()

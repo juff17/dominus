@@ -7,7 +7,7 @@ import { type Logger, errorMessage, logger, onceLogger } from '../core/log.ts'
 import { realOf } from '../core/paths.ts'
 import { withFileLock } from '../core/state-file.ts'
 import { t } from '../core/text.ts'
-import { mainCheckoutOf } from './sandbox.ts'
+import { mainCheckoutOf } from './main-checkout.ts'
 
 const log = logger('trust')
 const quiet = onceLogger(log)

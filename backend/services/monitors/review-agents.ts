@@ -83,11 +83,11 @@ const prSpec = (pr: Pr, clone: string, worktree: string, sha: string) => ({
 export type TestEnv = { line: string; env: Record<string, string> }
 
 export function reviewSpec(pr: Pr, clone: string, worktree: string, sha: string, v: Settings, scope: Scope, testEnv?: TestEnv): TicketSpec {
-  const { model, mode, effort, sandbox } = roleSettings(v, Role.Review)
+  const { model, mode, effort } = roleSettings(v, Role.Review)
   const base = { ...prSpec(pr, clone, worktree, sha), role: Role.Review, scope, proof: pr.mine && isTesting(scope), name: `review ${refOf(pr)}`, model, mode, effort }
-  if (!isTesting(scope)) return { ...base, readOnly: [clone, worktree] }
-  if (!testEnv) return { ...base, sandbox }
-  return { ...base, hub: [...base.hub, testEnv.line], env: testEnv.env, sandbox: false }
+  if (!isTesting(scope)) return { ...base, readOnly: true }
+  if (!testEnv) return base
+  return { ...base, hub: [...base.hub, testEnv.line], env: testEnv.env }
 }
 
 export type ReviewAgentsWorld = EnvironmentWorld & {
@@ -147,7 +147,7 @@ export function reviewAgents(w: ReviewAgentsWorld): ReviewAgents {
     w.log.debug('review agent starting', { id: pr.url, scope, cwd: clone, ...(due.env ? { env: due.env } : {}) })
     let err = coderRefusal(reviewSpec(pr, clone, clone, '', w.settings(), scope, due.env ? { line: '', env: {} } : undefined)) ?? ''
     let job = ''
-    const picked = due.env && !err ? pickEnvironment(refOf(pr), Role.Review, scope, due.env, w.settings(), w) : null
+    const picked = due.env && !err ? pickEnvironment(refOf(pr), Role.Review, scope, due.env, w) : null
     if (picked && 'isOk' in picked) err = picked.message
     const testEnv = picked && !('isOk' in picked) ? picked : null
     if (!err)

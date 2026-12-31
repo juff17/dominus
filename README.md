@@ -23,8 +23,7 @@ its skills, hooks and MCP server.
 
 The installer brings everything else:
 
-- tmux, jq, ImageMagick and libsecret-tools from apt, plus bubblewrap and socat if you turn the
-  sandbox on.
+- tmux, jq, ImageMagick and libsecret-tools from apt.
 - Claude Code, from its own installer.
 - The Claude Code plugins: `dominus`, `diagram-pane`, and the official pr-review-toolkit and
   playwright.
@@ -61,10 +60,7 @@ The installer brings everything else:
 6. **GitHub, GitLab or both:** what Monitors read and your approvals go out to. The review checks
    the `gh` or `glab` login only for what you pick, and Settings › GitHub and Settings › GitLab can
    change it later, or add a GitHub Enterprise or self-managed GitLab host.
-7. **Sandbox:** run the agents Dominus starts in Claude Code's sandbox? Their commands can write
-   only in their own folder, can't read your keys or `.env` files, and reach the network through a
-   proxy.
-8. **Jira** for Tickets, optional: the site, email, token kind and token, checked with Jira before
+7. **Jira** for Tickets, optional: the site, email, token kind and token, checked with Jira before
    saving. Skip it and set it later in Settings › Jira. [Tokens](#tokens) lists the scopes.
 
 Your answers are kept:
@@ -324,7 +320,7 @@ worktree), then what you typed in Add details. The hub's own instructions for wo
 then yours from Settings, are in the session's system prompt. Before it starts the worker, the hub
 assigns the ticket to you and moves it to the started column. The ticket guard hook keeps every ticket
 session, whatever its skill, from moving the ticket, editing fields other than the assignee, or
-posting comments itself. The model, permission mode, effort, sandbox and worktree are the role's,
+posting comments itself. The model, permission mode, effort and worktree are the role's,
 and the ticket board tracks the session the same way.
 
 **What stays the same with any skill.** The hub's own instructions say what must come out, so
@@ -388,12 +384,11 @@ run-app page" and it writes one, tries it and proposes the PR. Dominus's own is
   the desktop app and for diagrams alike. The installer writes `/etc/apparmor.d/dominus` for every
   version at once (`~/.local/share/dominus/versions/*/desktop/electron/electron`), so updates need
   no sudo.
-- **The sandbox on Ubuntu.** Ubuntu's AppArmor stops Claude Code's sandbox from running any
-  command. With the sandbox on, the installer copies bwrap to `/usr/local/libexec/dominus/bwrap`,
-  gives the copy its own AppArmor profile, and points every Claude Code sandbox at it with the
-  managed setting `sandbox.bwrapPath` (`/etc/claude-code/managed-settings.d/dominus.json`).
-- **Turning the sandbox on later.** After you turn it on in Settings, run the installer once more.
-  Until then a sandboxed agent won't start, and says so.
+- **No sandbox.** Agents run as you, without Claude Code's sandbox. Deny rules and the approval guard
+  refuse the commands they know, and a script can get past both. Older versions had a sandbox, and
+  the installer offers to remove the bwrap copy, AppArmor profile and managed setting it left. It
+  leaves all three alone when you added to that setting's file. If you turned on Claude Code's own
+  sandbox, Ubuntu's AppArmor may stop its commands once they are gone.
 - **Diagrams draw with Dominus's own Electron**, not a browser you install. So Electron is set up
   even with the desktop app unticked: a checkout gets `desktop/node_modules`, and Ubuntu gets the
   AppArmor profile above.
@@ -713,12 +708,11 @@ code and its tests, or before you trust a change in one of these areas:
 | Area | Code | Time |
 |---|---|---|
 | `guard` | `plugins/dominus/lib/ts` | 5 min |
-| `sandbox` | `backend/agents/sandbox-policy.ts` | 3 s |
 | `proposals` | `backend/services/proposals` | 20 min |
 | `redaction` | `backend/core/redact.ts` | 10 s |
 
 ```bash
-npm run mutation                            # all four areas
+npm run mutation                            # all three areas
 npm run mutation -- guard redaction         # the ones you name
 npm run mutation -- --changed               # only the lines this branch changed since origin/main
 npm run mutation -- guard --file <path>     # only one file of an area
@@ -914,7 +908,7 @@ update, so write what changes for them, not how it was built:
 - **Approvals history.** Pick a PR, ticket or branch and read everything sent for it.
 
 ### Fixed
-- **Sandboxed commands start faster.** They no longer search your whole home folder.
+- **Closed groups stay closed.** The sidebar keeps the ones you closed after a restart.
 ```
 
 Pick the group with the first question that gets a yes:

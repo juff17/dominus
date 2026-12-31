@@ -17,11 +17,8 @@ export const MADE_WORKTREE = `You start in your own worktree, made for this task
 export const FOUND_WORKTREE =
   `You start in the worktree of this ticket's existing branch, which the hub found: carry on from the work already on it, do all the work there, and make no other, except a throwaway one a skill has you make and remove. ${NO_STASH}`
 
-export const SANDBOX =
-  "Your shell commands run in a sandbox. Run gh, glab, docker and git fetch and pull as single commands, with nothing chained, piped or redirected, or they run without the user's login and network. Never push or open a PR yourself: propose it with the dominus MCP tools (propose_open for a new PR, propose_push for one already open), and the hub runs it once the user approves. Stage with git add -u or by folder: git add -A and git add . fail here."
-
 export const READ_ONLY =
-  "You are read-only: your shell commands run in a sandbox that can't write the repo, and editing files, committing and pushing are denied, so don't try. Run gh, glab and git fetch as single commands, with nothing chained, piped or redirected, or they run without the user's login and network. Post nothing yourself: propose each comment with the dominus MCP tools, and the hub posts it once the user approves. Write any script you make only in your scratchpad directory."
+  "You are read-only: editing files, committing and pushing are denied, so don't try, and don't change files in the repo with shell commands either. Post nothing yourself: propose each comment with the dominus MCP tools, and the hub posts it once the user approves. Write any script you make only in your scratchpad directory."
 
 export const DRAFT_WRITER =
   "You write a ticket draft and never touch the repo: editing files, committing and pushing are denied, so don't try, and don't change files with shell commands either. Save every version with the dominus MCP tool save_ticket_draft, never as a local file, and never file the ticket yourself: the user submits it from the desktop app. Once it's saved, end your turn: never wait or poll for the user's notes, because Dominus resumes this session with a new message when one comes."

@@ -1,5 +1,4 @@
 import { spawn } from 'node:child_process'
-import { sandboxHostRefusal } from '../agents/sandbox-host.ts'
 import { createHost } from '../agents/coders/host.ts'
 import { JOBS_DIR, JOBS_SOCKET, bin, claudeBin, expandHome } from '../core/paths.ts'
 import { tmuxOf } from '../core/tmux.ts'
@@ -42,7 +41,7 @@ function todoView(i: Item, now = Date.now(), agentId: string | null = null) {
 const todoWorld = (): TodoServices => {
   const { tabs: hostTmux } = tmuxOf({ log, socket: JOBS_SOCKET })
   const host = createHost({ dir: JOBS_DIR, tmux: hostTmux, log })
-  return todoServices({ spawn, kill: pid => process.kill(pid), isFiler: filerAlive, settings, claude: () => claudeBin(), host, node: process.execPath, todoCli: bin('dominus-todo'), sandboxHost: sockets => sandboxHostRefusal(sockets) })
+  return todoServices({ spawn, kill: pid => process.kill(pid), isFiler: filerAlive, settings, claude: () => claudeBin(), host, node: process.execPath, todoCli: bin('dominus-todo') })
 }
 
 async function handOff(todoSvc: TodoServices, items: readonly Item[], folder: string, how: HandoffHow): Promise<ActionResult> {

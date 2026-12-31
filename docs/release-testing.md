@@ -62,9 +62,6 @@ virsh -c qemu:///system snapshot-revert dominus-test clean
 4. Follow README › Install from What you need on, exactly as it's written. Check that:
    - The walkthrough's pages work in a terminal, and the review lists everything that's missing.
    - sudo asks once, and on Ubuntu once more for Electron's AppArmor profile.
-   - With the sandbox on and Settings › General › Allow local sockets off, a sandboxed agent's
-     shell commands run. Turn it on in at least one pass. This is the only check that Claude
-     Code's sandbox still needs no more than the installer sets up.
    - Each step in After you install works as written, the logins included.
    - `dominus` and **Dominus** in the app menu open the app, with its icon.
    - An agent started from New agent in a cloned repo shows in Agents, and a proposal it makes

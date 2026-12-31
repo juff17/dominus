@@ -39,7 +39,6 @@ function world(dir: string, clock: { now: number }) {
     assign: async () => ({ ok: true, value: null }),
   }
   const w: World = {
-    sandboxHost: () => null,
     env: () => ENV,
     envSet: () => setup.env,
     envFile: join(dir, '.env'),

@@ -103,7 +103,7 @@ printf '%s\\t%s\\n' "$DOMINUS_ROLE" "$*" > "${join(w.root, 'agy-args')}"
 exec sleep 60
 `)
   chmodSync(join(w.bin, 'agy'), 0o755)
-  const started = await d.call('POST', '/v1/agents?wait=true', { folder, prompt: 'Check agy launch', model: 'opus', effort: 'high', permissionMode: 'auto', inWorktree: false, isSandboxed: false })
+  const started = await d.call('POST', '/v1/agents?wait=true', { folder, prompt: 'Check agy launch', model: 'opus', effort: 'high', permissionMode: 'auto', inWorktree: false })
   assert.equal(started.body.isOk, true, started.body.message)
   let found
   for (let i = 0; i < 100 && !found; i++) {

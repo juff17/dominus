@@ -3,10 +3,9 @@ import { type Brings, Dialog, act, currentNav, home, openDialog, openWhenListed,
 import { FolderField } from './folderfield.tsx'
 import { useAdjust, useSync } from '../effects.ts'
 import { Check, Dialog as Frame } from '../parts.tsx'
-import { ImageFor, Pick, Switch, Thumbs, usePasted } from '../ui.tsx'
+import { ImageFor, Pick, Thumbs, usePasted } from '../ui.tsx'
 import { PromptBox } from '../dictation/promptbox.tsx'
 import { TrustNotice } from './trust.tsx'
-import { SandboxMode, Starter, sandboxMode, sandboxed } from '../../../../backend/agents/sandbox-policy.ts'
 import { CoderId } from '../../../../backend/agents/coders/coder.ts'
 import { EFFORTS, fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
 import { Button } from '../button.tsx'
@@ -33,7 +32,7 @@ export function NewAgent() {
   const { images, paste, remove } = usePasted(ImageFor.Agent)
   const [folder, setFolder] = useState(home(newAgent?.folder ?? ''))
   const [branch, setBranch] = useState<Branch>(Branch.Worktree)
-  const picked = useRef<{ model?: string; mode?: string; effort?: string; sandbox?: boolean; branch?: Branch; skill?: string }>({})
+  const picked = useRef<{ model?: string; mode?: string; effort?: string; branch?: Branch; skill?: string }>({})
   const [model, setModel] = useState('default')
   const [mode, setMode] = useState('auto')
   const [effort, setEffort] = useState('medium')
@@ -44,8 +43,6 @@ export function NewAgent() {
   const skills = [...choicesOf(settings.data, 'agents.skill', []), NO_SKILL]
   const isAgy = savedValue(settings.data, 'general.coder') === CoderId.Antigravity
   const hasSkills = !isAgy
-  const [sandbox, setSandbox] = useState(false)
-  const [sandboxSetBy, setSandboxSetBy] = useState<'each' | 'all' | 'none'>('each')
   const [busy, setBusy] = useState(false)
   const [jump, setJump] = useState(true)
   const keyOf = useIdempotencyKey()
@@ -63,9 +60,6 @@ export function NewAgent() {
     setMode(mine.mode ?? v('newAgent.task.mode', 'auto'))
     setEffort(fitEffort(startModel, mine.effort ?? v('newAgent.task.effort', 'medium')))
     setSkill(mine.skill ?? v<string | null>('agents.skill', null))
-    const values = Object.fromEntries(rows)
-    setSandbox(sandboxed(Starter.Task, values, mine.sandbox))
-    setSandboxSetBy(sandboxMode(values))
     setBranch(mine.branch ?? v('newAgent.task.branch', Branch.Worktree))
   }, [settings.data])
   useAdjust(() => {
@@ -80,19 +74,6 @@ export function NewAgent() {
   }, [folder])
   const check = useApi<{ path: string; exists: boolean; isGitRepo: boolean; untrusted?: { folder: string; brings: Brings[] } | null }>(checked ? `/v1/folders/check?path=${encodeURIComponent(checked)}` : null)
   const isMissing = check.data?.path === folder.trim() && !check.data.exists
-  const notRepo = sandboxSetBy === SandboxMode.Each && check.data?.path === folder.trim() && check.data.exists && !check.data.isGitRepo
-  const cannotSandbox = isAgy && sandboxSetBy === SandboxMode.Each
-  const inSandbox = sandbox && !notRepo && !cannotSandbox
-  const sandboxNote =
-    isAgy && sandboxSetBy === SandboxMode.All
-      ? 'Settings › General › Sandbox runs every agent in the sandbox, which AGY can’t run in yet'
-      : sandboxSetBy !== SandboxMode.Each
-        ? `Settings › General › Sandbox runs ${sandboxSetBy === SandboxMode.All ? 'every agent in the sandbox' : 'no agent in the sandbox'}`
-        : cannotSandbox
-          ? 'AGY can’t run in the sandbox yet, so the agent runs outside it'
-          : notRepo
-            ? 'The folder isn’t a git repo, so the agent runs outside the sandbox'
-            : undefined
   const untrusted = check.data?.path === folder.trim() ? check.data.untrusted : null
   const start = async () => {
     if (!prompt.trim() || !folder || !settings.data || sending.current) return
@@ -105,7 +86,6 @@ export function NewAgent() {
       permissionMode: mode,
       effort,
       ...(hasSkills && skill !== null ? { skill } : {}),
-      isSandboxed: inSandbox,
       inWorktree: branch === Branch.Worktree,
       ...(untrusted ? { trustFolder: true } : {}),
       images: images.map(({ path }, i) => ({ n: i + 1, path })),
@@ -208,18 +188,6 @@ export function NewAgent() {
               </div>
             </>
           )}
-          <span class="lbl">Options</span>
-          <div class="agent-switches">
-            <Switch
-              label="Run in the sandbox"
-              on={inSandbox}
-              onChange={on => ((picked.current.sandbox = on), setSandbox(on))}
-              disabled={sandboxSetBy !== SandboxMode.Each || notRepo || cannotSandbox}
-              title={sandboxNote}
-            >
-              Run in the sandbox
-            </Switch>
-          </div>
         </div>
       </div>
     </Frame>

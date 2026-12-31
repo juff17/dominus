@@ -12,8 +12,7 @@ process.env.AGENT_HUB_PROMPTS = join(root, 'prompts')
 process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'shared-settings-test-')), 'settings.json')
 const { APPEND_SYSTEM, launch, worktreeRepo } = await import('./launch.ts')
 const { set } = await import('../settings/settings.ts')
-const { sandboxRules } = await import('./sandbox.ts')
-const { LogsRole, logsSettings, sharedSettings, withSandbox } = await import('./shared-settings.ts')
+const { LogsRole, logsSettings, sharedSettings } = await import('./shared-settings.ts')
 const { PromptFile, instructions } = await import('../settings/prompts.ts')
 const { GENERAL, OWN_WORKTREE } = await import('../core/prompts/shared.ts')
 
@@ -21,11 +20,10 @@ const FILE = fileURLToPath(new URL('./claude-settings.json', import.meta.url))
 const raw = readFileSync(FILE, 'utf8')
 const file = JSON.parse(raw)
 const settingsOf = (argv: string[]) => JSON.parse(argv[argv.indexOf('--settings') + 1])
-const RULES = sandboxRules(false)
 
 test('the shipped file works on any machine: no secrets, env, home paths, or marketplace that others can’t add', () => {
   assert.equal(file.env, undefined, 'no environment values')
-  assert.equal(file.sandbox, undefined, 'the sandbox is sandbox.json’s alone')
+  assert.equal(file.sandbox, undefined, 'no sandbox')
   assert.equal(file.statusLine, undefined, 'no status line, as it runs a script other machines don’t have')
   assert.doesNotMatch(raw, /\/home\/|\/Users\//i, 'no path into anyone’s home')
   assert.doesNotMatch(raw, /token|secret|password|api[_-]?key/i)
@@ -60,12 +58,11 @@ test('an installed Dominus names the current link, never the version behind it, 
   assert.deepEqual(settingsOf(launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv).extraKnownMarketplaces.dominus.source, source)
 })
 
-test('every agent starts with the shared settings, sandboxed or not', () => {
+test('every agent starts with the shared settings', () => {
   const specs: LaunchSpec[] = [
     { kind: 'task', cwd: '/p', prompt: 'go' },
-    { kind: 'task', cwd: '/p', prompt: 'go', sandbox: true },
     { kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [] },
-    { kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [], sandbox: true },
+    { kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [], readOnly: true },
     { kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' },
   ]
   for (const spec of specs) {
@@ -76,7 +73,7 @@ test('every agent starts with the shared settings, sandboxed or not', () => {
     for (const rule of file.permissions.deny) assert.ok(s.permissions.deny.includes(rule), rule)
   }
   const shared = sharedSettings()
-  assert.deepEqual(settingsOf(launch(specs[0]).argv), { ...shared, env: { ...shared.env, DOMINUS_ROLE: 'new' } }, 'unsandboxed: the shared settings as they are, with the role it was started for')
+  assert.deepEqual(settingsOf(launch(specs[0]).argv), { ...shared, env: { ...shared.env, DOMINUS_ROLE: 'new' } }, 'the shared settings as they are, with the role it was started for')
 })
 
 test('a monitor starts without the browser server, and every other agent keeps it', () => {
@@ -93,36 +90,6 @@ test('a monitor starts without the browser server, and every other agent keeps i
     { kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [] },
   ]
   for (const spec of workers) assert.equal(settingsOf(launch(spec).argv).enabledPlugins[BROWSER], true)
-})
-
-test('a sandboxed agent’s settings hold every sandbox rule unchanged', () => {
-  for (const localSockets of [false, true]) {
-    const s = settingsOf(launch({ kind: 'task', cwd: '/p', prompt: 'go', sandbox: true, localSockets }).argv)
-    assert.equal(s.sandbox.network.allowAllUnixSockets, localSockets, 'sockets closed unless Allow local sockets is on')
-    s.sandbox.network.allowAllUnixSockets = false
-    assert.deepEqual(s.sandbox, sandboxRules(false, '/p').sandbox)
-    assert.deepEqual(s.env, { ...RULES.env, DOMINUS_ROLE: 'new' })
-    for (const list of ['allow', 'ask', 'deny'] as const) for (const rule of RULES.permissions[list]) assert.ok(s.permissions[list].includes(rule), `${list} ${rule}`)
-  }
-})
-
-test('the merge never loosens the sandbox: its keys win, and the shared file can’t allow writes past it', () => {
-  const shared = { model: 'opus', sandbox: { enabled: false }, env: { DOMINUS_SANDBOX: '0', OTHER: '1' }, permissions: { defaultMode: 'auto', allow: ['Read', 'Edit', 'Write(/etc/**)', 'MultiEdit', 'NotebookEdit', 'Bash(git commit:*)'], ask: ['Bash(git push)'], deny: ['Read(~/.ssh/**)'] } }
-  const m = withSandbox(shared, RULES) as typeof RULES & { model: string; permissions: { defaultMode: string } }
-  assert.deepEqual(m.sandbox, RULES.sandbox)
-  assert.equal(m.env.DOMINUS_SANDBOX, '1')
-  assert.equal(m.env.OTHER, '1')
-  assert.equal(m.model, 'opus')
-  assert.equal(m.permissions.defaultMode, 'auto')
-  assert.deepEqual(m.permissions.allow.filter((r: string) => !RULES.permissions.allow.includes(r)), ['Read', 'Bash(git commit:*)'])
-  assert.ok(m.permissions.ask.includes('Bash(git push)'), 'the shared file’s asks only tighten')
-  assert.ok(m.permissions.deny.includes('Read(~/.ssh/**)'))
-})
-
-test('a sandboxed agent can’t write the shipped settings file', () => {
-  const backend = join(dirname(dirname(dirname(FILE))), 'backend')
-  assert.ok(RULES.sandbox.filesystem.denyWrite.includes(backend), backend)
-  assert.ok(FILE.startsWith(backend + '/'))
 })
 
 test('a model, mode or effort picked in Dominus goes as a flag; Default leaves the file’s', () => {
@@ -150,8 +117,7 @@ test('a logs watcher that is resumed keeps every read-only flag it started with'
 test('every agent’s settings go inline as one JSON value, never as a file the next agent would read', () => {
   const specs: LaunchSpec[] = [
     { kind: 'task', cwd: '/p', prompt: 'go' },
-    { kind: 'task', cwd: '/p', prompt: 'go', sandbox: true },
-    { kind: 'task', cwd: '/p', prompt: 'go', readOnly: ['/p'] },
+    { kind: 'task', cwd: '/p', prompt: 'go', readOnly: true },
     { kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [] },
     { kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' },
     { kind: 'draft', cwd: '/p', id: 'd1', lines: [] },
@@ -230,7 +196,7 @@ test('an Antigravity agent with its own worktree gets one made in its repo, unle
     return worktreeRepo(spec, launch(spec))
   }
   assert.deepEqual([made({}), made({ cwd: join(repo, 'src') })], [repo, repo])
-  assert.deepEqual([made({ worktree: false }), made({ sandbox: true }), made({ cwd: root }), made({ coder: 'claude' })], [null, null, null, null])
+  assert.deepEqual([made({ worktree: false }), made({ readOnly: true }), made({ cwd: root }), made({ coder: 'claude' })], [null, null, null, null])
   const rules = (coder: 'claude' | 'antigravity') => {
     const { argv } = launch({ kind: 'task', cwd: repo, prompt: 'go', worktree: true, coder })
     return argv[argv.indexOf(APPEND_SYSTEM) + 1] ?? ''

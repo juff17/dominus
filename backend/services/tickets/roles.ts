@@ -1,5 +1,4 @@
 import { Role } from '../../agents/launch.ts'
-import { sandboxed } from '../../agents/sandbox-policy.ts'
 import { t } from '../../core/text.ts'
 import { type Settings, row } from '../../settings/catalog.ts'
 import { type Failure, Refusal, type Ticket, Why } from './tracker.ts'
@@ -9,10 +8,9 @@ const skillRow = (role: Role) => (role === Role.Review ? 'tickets.review.skill' 
 
 export const roleSkill = (role: Role): string => row(skillRow(role)).default
 
-export function roleSettings(v: Settings, role: Role): { model: string; mode: string; effort: string; skill: string; sandbox: boolean } {
+export function roleSettings(v: Settings, role: Role): { model: string; mode: string; effort: string; skill: string } {
   const rows = rowsOf(role)
-  const starter = role === Role.Review ? 'ticket-review' : 'ticket-work'
-  return { model: v[`${rows}.model`], mode: v[`${rows}.mode`], effort: v[`${rows}.effort`], skill: v[skillRow(role)], sandbox: sandboxed(starter, v) }
+  return { model: v[`${rows}.model`], mode: v[`${rows}.mode`], effort: v[`${rows}.effort`], skill: v[skillRow(role)] }
 }
 
 const NAME_MAX = 80

@@ -12,7 +12,7 @@ const log = logger('environments')
 
 const USAGE = 'Usage: dominus-env [--run <id>] -- <command> [arguments]\nRuns one command with the variables of the environment this session uses. Secrets in its output show as their names.\n'
 const NONE =
-  "dominus-env: this session has no environment to read. If the user named one, call the dominus tool use_environment with its name, also when it worked before a restart of the computer. If that doesn't help, the session runs in the sandbox, where environments don't work: ask the user to start a new agent with one picked.\n"
+  "dominus-env: this session has no environment to read. If the user named one, call the dominus tool use_environment with its name, also when it worked before a restart of the computer. If that doesn't help, ask the user to start a new agent with one picked.\n"
 
 const LEFT_OPEN_MS = 1000
 

@@ -9,7 +9,6 @@ import { PIPE_FROM, PIPE_FROM_DEFAULT } from './pipe-from.ts'
 import { PromptFile } from './prompts.ts'
 import { TerminalChoice } from './terminal.ts'
 import { TERMINAL_TEXT } from './terminal-size.ts'
-import { SandboxMode } from './sandbox-mode.ts'
 import { REPLACEMENT, STANDARD_WORDS } from './dictation.ts'
 import { SCOPES, Scope } from '../core/scope.ts'
 
@@ -50,9 +49,6 @@ const DEFINED = [
     bool('general.tray', true),
     head('folders'),
     file('general.folder', { dir: true }),
-    head('sandbox'),
-    choice('sandbox.agents', ['each', 'all', 'none'], SandboxMode.Each),
-    bool('sandbox.localSockets', false),
     head('appearance'),
     choice('general.codeColors', CODE_COLORS, CodeColor.Dominus),
     number('general.terminalTextSize', TERMINAL_TEXT.start, { min: TERMINAL_TEXT.min, max: TERMINAL_TEXT.max }),
@@ -127,7 +123,6 @@ const DEFINED = [
     ...agent('newAgent.task', ModelChoice.Opus),
     choice('newAgent.task.branch', ['worktree', 'current'], 'worktree'),
     choice('newAgent.task.merge', MERGES, Merge.Pr),
-    bool('newAgent.task.sandbox', false),
     bool('worktree.fetch', true),
     prompt(PromptFile.Task),
     head('folders'),
@@ -142,7 +137,6 @@ const DEFINED = [
     choice('todo.handoff.effort', EFFORT, EffortChoice.Medium),
     choice('todo.handoff.branch', ['worktree', 'branch'], 'worktree'),
     choice('todo.handoff.merge', MERGES, Merge.Pr),
-    bool('todo.handoff.sandbox', false),
     prompt(PromptFile.TodoHandoff),
     head('filing'),
     choice('todo.filing.model', FILER_MODELS, ModelChoice.Haiku),
@@ -155,7 +149,6 @@ const DEFINED = [
     head('agents'),
     file('tickets.folder', { dir: true }),
     bool('tickets.findRepo', true),
-    bool('tickets.sandbox', false),
     head('repoFinder'),
     choice('locate.model', MODEL_IDS, ModelChoice.Haiku),
     choice('locate.effort', EFFORT, EffortChoice.Low),

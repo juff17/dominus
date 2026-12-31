@@ -61,9 +61,7 @@ ah_log() {
     if [[ -z $named ]]; then args+=(claude_session "$CLAUDE_CODE_SESSION_ID"); fi
   fi
   ah_log_line "${args[@]}"
-  ah_log_append "$dir" "$2" ||
-    { [[ -n ${AGENT_HUB_SANDBOX_LOG_DIR:-} ]] && ah_log_append "$AGENT_HUB_SANDBOX_LOG_DIR" "$2"; } ||
-    true
+  ah_log_append "$dir" "$2" || true
 }
 
 ah_log_append() {

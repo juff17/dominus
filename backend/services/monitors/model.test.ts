@@ -16,7 +16,7 @@ const { MOST_PRS, pipeQueries, readCache } = await import('./cache.ts')
 const { runRows } = await import('./rows.ts')
 const { disarm } = await import('./attach.ts')
 const { load } = await import('../../settings/settings.ts')
-const SHARED = (await import('../../agents/shared-settings.ts')).monitorSettings(false, false, undefined, undefined, { DOMINUS_ROLE: 'monitor' })
+const SHARED = (await import('../../agents/shared-settings.ts')).monitorSettings(false, { DOMINUS_ROLE: 'monitor' })
 const { GENERAL } = await import('../../core/prompts/shared.ts')
 const { systemPrompt } = await import('../../settings/prompts.ts')
 const SYSTEM = ['--append-system-prompt', systemPrompt([GENERAL])]
@@ -123,7 +123,6 @@ function world(dir: string, more: Partial<MonitorsWorld> = {}) {
     known: () => [],
     home: dir,
     now: () => NOW,
-    sandboxHost: () => null,
     ...more,
   }
   return { w, calls, settings }
@@ -766,24 +765,6 @@ test('polling: a PR that asks you to review gets its reviewer from a poll, with 
     m.poll()
     await settle()
     assert.ok(calls.some(c => c[0] === 'run' && c.includes('refs/pull/78/head')))
-  } finally {
-    done()
-  }
-})
-
-test('a reviewer that would be sandboxed doesn’t start on a computer that can’t run the sandbox', async () => {
-  const { dir, done } = fresh()
-  try {
-    cloneOf(dir, REPO_NAME, CLONE_URL)
-    const { w, calls, settings } = world(dir, { sandboxHost: () => 'set the sandbox up' })
-    Object.assign(settings, { automations: rulesWith({ 'github-asked-me-review': { isOn: true } }) })
-    w.forge = { fetch: async () => host([{ ...PR, author: 'sam', mine: false, review: true, asked: true }]) }
-    w.run = async args => ({ ok: true, out: args.includes('remote') ? `origin\t${CLONE_URL} (fetch)` : 'abc123def4567890', err: '', exit: 0 })
-    const m = monitors(w, () => [], () => [])
-    await m.refreshForge('gh')
-    await settle()
-    assert.deepEqual(calls.filter(c => c[0] === 'spawn'), [])
-    assert.match(m.reviewStates().get(PR.url)?.note ?? '', /set the sandbox up/)
   } finally {
     done()
   }

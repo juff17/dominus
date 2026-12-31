@@ -97,7 +97,7 @@ test('the rule is read from the base commit, so the same diff cannot turn it off
 test('a file outside the runs folder, or not a picture, is refused', async t => {
   const b = box(t, UI)
   const head = b.commit('app/board.tsx', 'x')
-  await assert.rejects(b.ask(head, { images: [b.write(join(b.root, 'secret.png'), PNG)] }), refused(/Not in a test run’s folder/), 'An agent names the picture and dominusd reads it outside the sandbox, so take it only from the runs folder or its own store, or any file could be shown or uploaded.')
+  await assert.rejects(b.ask(head, { images: [b.write(join(b.root, 'secret.png'), PNG)] }), refused(/Not in a test run’s folder/), 'An agent names the picture and dominusd reads it, so take it only from the runs folder or its own store, or any file could be shown or uploaded.')
   await assert.rejects(b.ask(head, { images: [b.write(join(dirname(b.shot), 'key.png'), 'ssh-rsa')] }), refused(/Not a picture/), 'Check a picture by its first bytes, because dominusd uploads what an agent names.')
   await assert.rejects(b.ask(head, { images: ['board.png'] }), refused(/absolute path/))
 })

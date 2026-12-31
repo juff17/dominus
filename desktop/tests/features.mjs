@@ -251,7 +251,7 @@ export const FEATURES = [
   },
   {
     id: 'settings',
-    does: 'Every setting in sections, each saved as it changes, with logins, prompts, environments, dictation and the sandbox.',
+    does: 'Every setting in sections, each saved as it changes, with logins, prompts, environments and dictation.',
     code: ['desktop/src/renderer/screens/settings.tsx', 'backend/settings/catalog.ts'],
     routes: ['/v1/settings', '/v1/settings/{key}', '/v1/prompts', '/v1/logins'],
     tests: ['desktop/tests/tasks.test.mjs', 'desktop/tests/layout.test.mjs', 'tests/e2e/api.test.mjs', 'tests/e2e/monitors-settings.test.mjs'],
@@ -267,7 +267,7 @@ export const FEATURES = [
   },
   {
     id: 'new-agent',
-    does: 'The dialog that starts an agent: folder, task with pasted images or dictation, model, effort, work skill, worktree and sandbox.',
+    does: 'The dialog that starts an agent: folder, task with pasted images or dictation, model, effort, work skill and worktree.',
     code: ['desktop/src/renderer/screens/newagent.tsx', 'backend/services/launch.ts'],
     routes: ['/v1/agents', '/v1/folders', '/v1/images', '/v1/dictation/sessions'],
     tests: ['desktop/tests/newagent.test.mjs', 'desktop/tests/dictation.test.mjs', 'desktop/tests/app.test.mjs'],

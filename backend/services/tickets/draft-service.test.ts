@@ -75,13 +75,11 @@ test('Create ticket starts a read-only writer in the repo with the skill and the
   const r = await svc.create({ ask: 'gates show their wait', repo, images: ['/img/a.png'] })
   assert.ok(r.ok)
   const spec = started[0]
-  assert.deepEqual([spec.cwd, spec.readOnly, spec.sandbox, spec.revise, spec.skill], [repo, undefined, undefined, false, undefined])
+  assert.deepEqual([spec.cwd, spec.readOnly, spec.revise, spec.skill], [repo, undefined, false, undefined])
   const plan = launch(spec)
   assert.match(plan.argv.at(-1) ?? '', new RegExp(`^/dominus:ticket-write write draft ${r.value.id}\\nDraft: ${r.value.id} \\(jira\\)\\nBoard: AB board\\nRepo: .*\\nAsked: gates show their wait\\n`))
   assert.match(plan.argv[plan.argv.indexOf('--append-system-prompt') + 1], /You write a ticket draft and never touch the repo/)
-  assert.equal(plan.sandboxed, false)
   const settings = JSON.parse(plan.argv[plan.argv.indexOf('--settings') + 1])
-  assert.equal(settings.sandbox, undefined)
   for (const rule of ['Edit', 'Write', 'Bash(git commit*)', 'Bash(git push*)']) assert.ok(settings.permissions.deny.includes(rule), rule)
   assert.equal(settings.env.DOMINUS_READ_ONLY, '1')
   assert.equal(r.value.writer?.jobId, 'job1')
@@ -93,7 +91,7 @@ test('a writer that finds the repo itself starts in a folder holding the Dominus
   const svc = draftsService({ ...w, folder: () => parent })
   assert.ok((await svc.create({ ask: 'x' })).ok)
   const plan = launch(started[0])
-  assert.deepEqual([plan.cwd, plan.sandboxed, plan.refused], [parent, false, undefined])
+  assert.deepEqual([plan.cwd, plan.refused], [parent, undefined])
 })
 
 test('another installed skill writes the draft by its own name; one not installed is refused', async () => {

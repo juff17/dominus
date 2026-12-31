@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, realpathSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { CONF } from '../../core/paths.ts'
 import { MADE_WORKTREE, OWN_WORKTREE } from '../../core/prompts/shared.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import type { Item } from './store.ts'
@@ -14,9 +13,10 @@ process.env.TODO_FILE = join(scratch, 'todos.json')
 process.env.AGENT_HUB_SETTINGS = join(scratch, 'settings.json')
 const { todoServices } = await import('./work.ts')
 const { add, change } = await import('./store.ts')
+const { set } = await import('../../settings/settings.ts')
 const { heldStarts } = await import('../../agents/holds.ts')
 
-const svc = todoServices({ sandboxHost: () => null, spawn: () => assert.fail('nothing runs'), kill: () => assert.fail('nothing is killed'), isFiler: () => false, settings: () => ({}) as Settings, claude: () => 'claude', node: 'node', todoCli: 'dominus-todo' })
+const svc = todoServices({ spawn: () => assert.fail('nothing runs'), kill: () => assert.fail('nothing is killed'), isFiler: () => false, settings: () => ({}) as Settings, claude: () => 'claude', node: 'node', todoCli: 'dominus-todo' })
 
 test('what a hand-off says once the agents start, or fail to', () => {
   const a = { title: 'One' }
@@ -30,16 +30,16 @@ test('what a hand-off says once the agents start, or fail to', () => {
   assert.deepEqual(said(svc.handoffResult([a], [], new Error('EROFS'))), ['bad', 'EROFS'])
 })
 
-const checkout = realpathSync(dirname(CONF))
+const checkout = realpathSync(mkdtempSync(join(scratch, 'repo-')))
+mkdirSync(join(checkout, '.git'))
 const item: Item = { id: 'abc1', title: 'Tidy the prompts', cat: 'task', note: '', created: 1, done: null, root: checkout, repo: 'dominus' }
 const here = { folder: checkout, root: checkout, repo: 'dominus', worktree: '', branch: '' }
-const sandboxedSettings = () => ({ 'sandbox.agents': 'all', 'worktree.fetch': false }) as unknown as Settings
+const NO_FETCH = { 'worktree.fetch': false } as Settings
 
 function world(gitOk: boolean, over: object = {}, answer = { out: 'backgrounded job-1\n', exit: 0 }) {
   const git: string[][] = []
   const spawned: { args: readonly string[]; cwd: string }[] = []
   const w = todoServices({
-    sandboxHost: () => null,
     spawn: (_cmd, args, opts) => {
       spawned.push({ args, cwd: String(opts.cwd) })
       const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), unref: () => {} })
@@ -51,7 +51,7 @@ function world(gitOk: boolean, over: object = {}, answer = { out: 'backgrounded 
     },
     kill: () => assert.fail('nothing is killed'),
     isFiler: () => false,
-    settings: () => ({ ...sandboxedSettings(), ...over }),
+    settings: () => ({ ...NO_FETCH, ...over }),
     skills: { plugin: () => true, skills: () => [] },
     claude: () => 'claude',
     node: 'node',
@@ -66,7 +66,13 @@ function world(gitOk: boolean, over: object = {}, answer = { out: 'backgrounded 
   return { w, git, spawned }
 }
 
-test('a sandboxed hand-off in the Dominus checkout starts in a worktree made for it', async () => {
+const onAgy = (t: { after(fn: () => void): void }) => {
+  set('general.coder', 'antigravity')
+  t.after(() => void set('general.coder', 'claude'))
+}
+
+test('a hand-off to Antigravity, which makes no worktree itself, starts in one made for it', async t => {
+  onAgy(t)
   const { w, git, spawned } = world(true)
   const r = await w.handOffOne(item, here, { worktree: true, model: 'opus' })
   assert.equal(r.error, undefined)
@@ -82,18 +88,11 @@ test('a sandboxed hand-off in the Dominus checkout starts in a worktree made for
   assert.ok(!prompt.includes(OWN_WORKTREE))
 })
 
-test("a sandboxed hand-off in the checkout says so when the worktree can't be made", async () => {
+test("a hand-off to Antigravity says so when the worktree can't be made", async t => {
+  onAgy(t)
   const { w, spawned } = world(false)
   const r = await w.handOffOne(item, here, { worktree: true, model: 'opus' })
   assert.match(r.error ?? '', /Couldn’t make a worktree .*not allowed/)
-  assert.equal(spawned.length, 0)
-})
-
-test('a sandboxed hand-off on this branch in the checkout is still refused', async () => {
-  const { w, git, spawned } = world(true)
-  const r = await w.handOffOne(item, here, { worktree: false, model: 'opus' })
-  assert.match(r.error ?? '', /Dominus itself/)
-  assert.equal(git.length, 0)
   assert.equal(spawned.length, 0)
 })
 

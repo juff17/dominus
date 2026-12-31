@@ -1,7 +1,7 @@
 backend/agents/coders/jobs.ts 14
 backend/agents/marks.ts 16
 backend/core/lock.ts 14
-backend/core/log.ts 41
+backend/core/log.ts 26
 backend/daemon/agents.ts 12
 backend/daemon/opened.test.ts 29
 backend/daemon/proposals.ts 10
@@ -37,7 +37,7 @@ plugins/diagram-pane/hooks/mermaid.ts 9
 plugins/diagram-pane/hooks/svg.ts 9
 plugins/dominus/lib/ts/approval-guard.ts 18
 plugins/dominus/lib/ts/guard-words.ts 6
-plugins/dominus/lib/ts/log.ts 42
+plugins/dominus/lib/ts/log.ts 27
 plugins/dominus/lib/ts/ticket-guard.ts 6
 tests/e2e/api.test.mjs 11
 tests/e2e/diagrams.test.mjs 19

@@ -132,67 +132,6 @@ test('the hooks’ and the Ghostty workspace’s tab socket is the contract’s'
   assert.match(readFileSync(join(GHOSTTY, 'bin', 'lib', 'workspace.sh'), 'utf8'), new RegExp(`^GL_TABS_SOCKET=\\$\\{GHOSTTY_TABS_SOCKET:-${tabs.default}\\}$`, 'm'))
 })
 
-test('the sandbox protects the state folder the contract names', () => {
-  const state = `${contract.dirs.state.fallback}/${contract.dirs.state.name}`
-  const sandboxJson = JSON.parse(readFileSync(join(CONF, 'agents', 'sandbox.json'), 'utf8')).sandbox.filesystem
-  for (const [name, f] of Object.entries(contract.files)) {
-    const path = `${contract.dirs[f.dir].fallback}/${contract.dirs[f.dir].name}/${f.path}`
-    if (f.dir === 'state') assert.deepEqual(sandboxJson.allowWrite.filter(w => path === w || path.startsWith(`${w}/`)), [], `${name} is under a folder the sandbox opens`)
-  }
-  assert.ok(sandboxJson.denyWrite.includes(`${state}/${contract.files.settings.path}`))
-})
-
-test('a sandboxed agent can’t write what waits in Approvals or the notes, also one started before they moved there', () => {
-  const fs = JSON.parse(readFileSync(join(CONF, 'agents', 'sandbox.json'), 'utf8')).sandbox.filesystem
-  const { fallback, name } = contract.dirs.closedState
-  for (const f of ['approvals', 'notes']) {
-    assert.equal(contract.files[f].dir, 'closedState', `${f} left the closed state folder. dominusd acts on these files, so keep them where no sandboxed agent can write.`)
-    const path = `${fallback}/${name}/${contract.files[f].path}`
-    assert.deepEqual(fs.allowWrite.filter(w => path.startsWith(`${w}/`)), [], `${path} is under a folder the sandbox opens. A session started before its rules changed could forge an approval.`)
-  }
-  assert.ok(fs.denyWrite.includes(`${fallback}/${name}`), 'an agent whose own folder holds it can’t write it either')
-})
-
-function homePaths() {
-  const box = sandbox('shared-paths-home')
-  try {
-    /** @type {Record<string, string | undefined>} */
-    const env = { ...box.env }
-    for (const d of Object.values(contract.dirs)) delete env[d.env]
-    delete env.XDG_CONFIG_HOME
-    const m = f => JSON.stringify(join(CONF, f))
-    const got = nodeJson(
-      { env },
-      `const environments = await import(${m('settings/environments.ts')})
-const store = await import(${m('services/logs/store.ts')})
-console.log(JSON.stringify({ environments: environments.environmentsFile(), secrets: environments.secretsFile(), center: store.centerDir() }))`,
-    )
-    const home = box.home
-    const tilde = p => {
-      assert.ok(p.startsWith(`${home}/`), p)
-      return `~/${p.slice(home.length + 1)}`
-    }
-    return Object.fromEntries(Object.entries(got).map(([k, p]) => [k, tilde(p)]))
-  } finally {
-    box.cleanup()
-  }
-}
-
-test('a sandboxed agent can neither write the test environments nor read their secrets', () => {
-  const { environments, secrets } = homePaths()
-  const fs = JSON.parse(readFileSync(join(CONF, 'agents', 'sandbox.json'), 'utf8')).sandbox.filesystem
-  const under = (p, dir) => p === dir || p.startsWith(`${dir}/`)
-  const message = 'environments.json moved where a sandboxed agent can write it. Keep it in ~/.config/dominus, because an agent that changes a URL there would send a test password to its own server.'
-  for (const p of [environments, secrets]) assert.deepEqual(fs.allowWrite.filter(w => under(p, w)), [], `${p}: ${message}`)
-  assert.ok(fs.denyRead.includes(secrets), `${secrets} stays in denyRead, so no sandboxed agent reads a test password`)
-})
-
-test('the sandbox may not write log-center, where the logs screen keeps what drives its agents', () => {
-  const { center } = homePaths()
-  const fs = JSON.parse(readFileSync(join(CONF, 'agents', 'sandbox.json'), 'utf8')).sandbox.filesystem
-  assert.ok(fs.denyWrite.includes(center), `${center}: log-center left the sandbox’s denyWrite. The logs screen’s chats, watchers and reports drive agents, so agents must not be able to write them.`)
-})
-
 test('dominusd, the approval guard and install agree on where .env is', async () => {
   const dominusd = (await import(join(CONF, 'settings', 'env.ts'))).envFile
   const guard = (await import(join(REPO, 'plugins', 'dominus', 'lib', 'ts', 'envfile.ts'))).envFiles

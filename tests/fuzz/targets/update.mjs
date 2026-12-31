@@ -118,7 +118,7 @@ export async function open(root) {
     shown = brokenJson(r, JSON.stringify(mutated(r, plugins, 0.2)))
     if (typeof pluginVersion(shown) !== 'string') return 'a plugin version that is no text'
     const file = join(work, 'answers.json')
-    const answers = brokenJson(r, JSON.stringify(mutated(r, { folder: '~', sandbox: true, terminal: 'ghostty' }, 0.2)))
+    const answers = brokenJson(r, JSON.stringify(mutated(r, { folder: '~', desktop: true, terminal: 'ghostty' }, 0.2)))
     writeFileSync(file, answers)
     loadAnswers(file)
     return unclean(parseAptShow(bent(r, APT, ['\n', ': ', 'Size', '1e999'])))

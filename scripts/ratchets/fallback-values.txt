@@ -1,12 +1,11 @@
 backend/agents/coders/jobs.ts 1
 backend/agents/lifetime.ts 1
+backend/agents/main-checkout.ts 1
 backend/agents/marks.ts 4
 backend/agents/orphans.ts 1
 backend/agents/panes.ts 1
 backend/agents/proposals.ts 2
 backend/agents/roles.ts 1
-backend/agents/sandbox-host.ts 2
-backend/agents/sandbox.ts 1
 backend/agents/sessions.ts 1
 backend/agents/stopped.ts 1
 backend/agents/tail.ts 1
@@ -58,7 +57,7 @@ backend/services/watchers/shared.ts 5
 backend/settings/settings.ts 2
 desktop/src/main/releasenotes.ts 1
 desktop/src/main/updates.ts 2
-install/walkthrough/probe.ts 3
+install/walkthrough/probe.ts 2
 install/walkthrough/terminal.ts 1
 plugins/diagram-pane/hooks/pane.tsx 2
 plugins/dominus/lib/ts/approval-guard.ts 2

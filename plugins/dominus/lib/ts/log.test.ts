@@ -7,7 +7,7 @@ import { afterEach, beforeEach, test } from 'node:test'
 
 import { Level, logger } from './log.ts'
 
-const WHY = 'A logger wrote through a planted link or blocked on a FIFO. Open log files with O_NOFOLLOW and O_NONBLOCK and write only to a plain file, because sandboxed agents can write some log folders.'
+const WHY = 'A logger wrote through a planted link or blocked on a FIFO. Open log files with O_NOFOLLOW and O_NONBLOCK and write only to a plain file, because agents can write the log folders.'
 
 let dir = ''
 const was = process.env.AGENT_HUB_LOG_DIR
@@ -41,7 +41,7 @@ test('the plugin logger returns at once from a FIFO planted at its log, so a hoo
   assert.equal(lstatSync(join(dir, 'piped.log')).isFIFO(), true, WHY)
 })
 
-const NAMES = ['AGENT_HUB_LOG_LEVEL', 'AGENT_HUB_DEBUG', 'AGENT_HUB_SANDBOX_LOG_DIR', 'CLAUDE_CODE_SESSION_ID', 'AGENT_HUB_LOG_DIR'] as const
+const NAMES = ['AGENT_HUB_LOG_LEVEL', 'AGENT_HUB_DEBUG', 'CLAUDE_CODE_SESSION_ID', 'AGENT_HUB_LOG_DIR'] as const
 function having(vars: Partial<Record<(typeof NAMES)[number], string>>, work: () => void): void {
   const before = NAMES.map(name => process.env[name])
   for (const name of NAMES) if (name in vars || name !== 'AGENT_HUB_LOG_DIR') delete process.env[name]
@@ -127,11 +127,9 @@ test('a log over 1 MB is set aside on the first write, then looked at every 100'
   assert.equal(existsSync(join(dir, 'even.log.1')), false)
 })
 
-test('a log folder that can’t be written falls back to the sandbox’s own, or to nothing', () => {
+test('a log folder that can’t be written loses the line and stops nothing', () => {
   const blocked = join(dir, 'file')
   writeFileSync(blocked, '')
-  having({ AGENT_HUB_LOG_DIR: blocked, AGENT_HUB_SANDBOX_LOG_DIR: join(dir, 'other') }, () => logger('moved').error('kept'))
-  assert.match(readFileSync(join(dir, 'other', 'moved.log'), 'utf8'), /ERROR moved: kept/)
   having({ AGENT_HUB_LOG_DIR: blocked }, () => assert.doesNotThrow(() => logger('moved').error('lost')))
 })
 

@@ -145,7 +145,7 @@ export function PastView({ p }: { p: PastAgent }) {
       </section>
       <Inspector isDocked isOpen={details} close={() => setDetails(false)}>
         <OpenIn folder={p.hasFolder ? p.cwd : null} />
-        <SessionFacts note="Reopen carries on this conversation in its own folder. Reopen in new worktree makes a fresh one on its branch. Either way it runs with the shared settings and sandbox, and moves back up to the live groups.">
+        <SessionFacts note="Reopen carries on this conversation in its own folder. Reopen in new worktree makes a fresh one on its branch. Either way it runs with the shared settings, and moves back up to the live groups.">
           <dt class="sub">Ended</dt>
           <Ink as="dd" tone={h.tone}>{h.name}</Ink>
           <dt class="sub">Started</dt>

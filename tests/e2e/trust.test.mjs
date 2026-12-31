@@ -16,7 +16,7 @@ async function call(method, path, body) {
 }
 const untrusted = async () => (await call('GET', '/v1/snapshot')).body.untrusted
 const started = () => w.calls('claude-calls').filter(c => c.args[0] === '--session-id')
-const ask = (folder, prompt, more = {}) => call('POST', '/v1/agents?wait=true', { folder, prompt, inWorktree: false, isSandboxed: false, ...more })
+const ask = (folder, prompt, more = {}) => call('POST', '/v1/agents?wait=true', { folder, prompt, inWorktree: false, ...more })
 function repo(name) {
   const dir = join(w.root, 'projects', name)
   mkdirSync(join(dir, '.git'), { recursive: true })

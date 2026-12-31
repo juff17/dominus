@@ -4,9 +4,9 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { BWRAP, bwrapAllowed, nestedUsernsBlocked, realHost } from '../../backend/agents/sandbox-host.ts'
 import { logger, warnOnce } from '../../backend/core/log.ts'
 import { packagesCurrent } from '../../backend/release/packages.ts'
+import { hasOldSandbox } from './old-sandbox.ts'
 import { type AptInfo, Kind, type Probe, REPO_PLUGINS, TOOLKITS, parseAptShow } from './plan.ts'
 
 const log = logger('install')
@@ -44,7 +44,7 @@ function agyCommand(): string | null {
   return existsSync(local) ? local : null
 }
 
-function installed(pkgs: string[]): Set<string> {
+function installed(pkgs: readonly string[]): Set<string> {
   const r = run('dpkg-query', ['-W', '-f', '${Package} ${db:Status-Status}\\n', ...pkgs])
   return new Set(r.out.split('\n').flatMap(l => (/^(\S+) installed$/.exec(l.trim()) ? [l.split(' ')[0]] : [])))
 }
@@ -83,24 +83,6 @@ const desktopReady = (kind: Kind): boolean => electronReady(kind) && read(launch
 export const needsProfile = (kind: Kind, readFile = read): boolean =>
   readFile('/proc/sys/kernel/apparmor_restrict_unprivileged_userns').trim() === '1' && !readFile(profileOf(kind)).includes(`"${electronGlob(kind)}"`)
 
-const bytesOf = (file: string): Buffer | null => {
-  try {
-    return readFileSync(file)
-  } catch (err) {
-    warnOnce(log, 'file unreadable', err, { path: file })
-    return null
-  }
-}
-
-function needsBwrapProfile(): boolean {
-  const host = realHost()
-  if (!nestedUsernsBlocked(host)) return false
-  const system = run('sh', ['-c', 'command -v bwrap']).out.trim()
-  const ours = bytesOf(BWRAP)
-  const theirs = system ? bytesOf(system) : null
-  return !bwrapAllowed(host) || !ours || !theirs || !ours.equals(theirs)
-}
-
 export function aptListsEmpty(dir = '/var/lib/apt/lists'): boolean {
   try {
     return !readdirSync(dir).some(f => /_Packages(\.|$)/.test(f))
@@ -110,9 +92,9 @@ export function aptListsEmpty(dir = '/var/lib/apt/lists'): boolean {
   }
 }
 
-const BINARY: Record<string, string> = { bubblewrap: 'bwrap', 'libsecret-tools': 'secret-tool' }
+const BINARY: Record<string, string> = { 'libsecret-tools': 'secret-tool' }
 
-export function probe(pkgs: string[], kind: Kind = Kind.Dev): Probe {
+export function probe(pkgs: readonly string[], kind: Kind = Kind.Dev): Probe {
   const apt = onPath('apt-get')
   const listed = apt ? installed(pkgs) : new Set<string>()
   const info = Object.fromEntries(pkgs.filter(p => apt && !listed.has(p)).map(p => [p, aptInfo(p)]))
@@ -134,6 +116,6 @@ export function probe(pkgs: string[], kind: Kind = Kind.Dev): Probe {
     desktop: desktopReady(kind),
     electron: electronReady(kind),
     apparmor: needsProfile(kind),
-    bwrapProfile: needsBwrapProfile(),
+    oldSandbox: hasOldSandbox(),
   }
 }

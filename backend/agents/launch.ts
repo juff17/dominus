@@ -1,7 +1,7 @@
 import { basename } from 'node:path'
 import { WORK_SKILL, skillCommand } from '../core/hub-skills.ts'
 import { skillLine } from '../core/skills.ts'
-import { DRAFT_WRITER, OWN_WORKTREE, READ_ONLY, REVIEW_FLAGS, SANDBOX, workSkillLine } from '../core/prompts/shared.ts'
+import { DRAFT_WRITER, OWN_WORKTREE, READ_ONLY, REVIEW_FLAGS, workSkillLine } from '../core/prompts/shared.ts'
 import { ROLE_LINE, ROLE_NAME, TICKET_CORE } from '../core/prompts/ticket.ts'
 import { type Image, imageList, imagesLine, withoutImages } from '../core/images.ts'
 import { PromptFile, PromptId, instructions, systemPrompt, typedText, withTyped } from '../settings/prompts.ts'
@@ -9,14 +9,14 @@ import { fitEffort } from '../settings/models.ts'
 import { load as settings } from '../settings/settings.ts'
 import { repoRoot } from '../settings/prefs.ts'
 import { rec } from '../core/json.ts'
+import { t } from '../core/text.ts'
 import { type Scope, scopeFlag } from '../core/scope.ts'
 import { short } from './text.ts'
-import { antigravityLaunchArgs, antigravityRefusal } from './coders/antigravity.ts'
+import { antigravityLaunchArgs } from './coders/antigravity.ts'
 import { CoderId } from './coders/coder.ts'
-import { isCheckout, sandboxRefusal } from './sandbox.ts'
 import { AgentRole, RESUMED_ENV, ROLE_ENV } from './roles.ts'
 import { TEST_ENV } from './test-env.ts'
-import { LogsRole, agentSettings, logsBuiltIns, logsSettings, monitorSettings, writerSettings } from './shared-settings.ts'
+import { LogsRole, agentSettings, logsBuiltIns, logsSettings, monitorSettings } from './shared-settings.ts'
 import { LOGS_CHAT, LOGS_WATCHER } from '../core/prompts/logs.ts'
 
 export const SpecKind = { Task: 'task', Monitor: 'monitor', Ticket: 'ticket', Draft: 'draft', Logs: 'logs' } as const
@@ -28,9 +28,7 @@ type SpecBase = {
   model?: string
   mode?: string
   effort?: string
-  sandbox?: boolean
-  localSockets?: boolean
-  readOnly?: string[]
+  readOnly?: boolean
   prompt?: string
   name?: string
   images?: Image[]
@@ -52,7 +50,7 @@ const BEFORE_ROLE_FACT: Record<Role, string> = { work: 'ticket-work', review: 'c
 const ROLE_PROMPT: Record<Role, PromptId> = { work: PromptId.Ticket, review: PromptId.Review }
 
 export type TicketSpec = SpecBase & { kind: typeof SpecKind.Ticket; key?: string; url: string; lines: string[]; role?: Role; scope?: Scope; skill?: string; fix?: boolean; proof?: boolean; hub?: string[]; env?: Record<string, string> }
-export type DraftSpec = SpecBase & { kind: typeof SpecKind.Draft; id: string; lines: string[]; skill?: string; revise?: boolean; resume?: string; sandbox?: never; localSockets?: never; readOnly?: never }
+export type DraftSpec = SpecBase & { kind: typeof SpecKind.Draft; id: string; lines: string[]; skill?: string; revise?: boolean; resume?: string; readOnly?: never }
 type LogsSpec = Pick<SpecBase, 'cwd' | 'model' | 'effort' | 'prompt'> & { kind: typeof SpecKind.Logs; role: LogsRole; name: string; gate: string; command?: string; hook?: string; resume?: string }
 type AgentSpec = TaskSpec | MonitorSpec | TicketSpec | DraftSpec
 export type LaunchSpec = AgentSpec | LogsSpec
@@ -74,7 +72,7 @@ export function ticketSessionOf(said: string): TicketSession | null {
   return key ? { role, key } : { role }
 }
 
-export type LaunchPlan = { cwd: string; argv: string[]; name: string; coder?: CoderId; sandboxed?: boolean; localSockets?: boolean; refused?: string; takesEnvironment?: boolean }
+export type LaunchPlan = { cwd: string; argv: string[]; name: string; coder?: CoderId; refused?: string; takesEnvironment?: boolean }
 
 export const slug = (s: string): string =>
   String(s)
@@ -116,8 +114,6 @@ export const MONITORS: MonitorSkill[] = [
 ]
 const monitor = (id: string): MonitorSkill | undefined => MONITORS.find(m => m.id === id)
 
-const socketsOf = (spec: AgentSpec): boolean => spec.localSockets ?? settings()['sandbox.localSockets']
-
 export const APPEND_SYSTEM = '--append-system-prompt'
 const SETTINGS = '--settings'
 
@@ -125,12 +121,10 @@ const roleOf = (spec: TaskSpec | TicketSpec): Role | undefined => spec.role ?? (
 
 const coderOf = (spec: Pick<SpecBase, 'coder'>): CoderId => spec.coder ?? settings()['general.coder']
 
-export const coderRefusal = (spec: Pick<SpecBase, 'coder' | 'sandbox' | 'readOnly'>): string | null => (coderOf(spec) === CoderId.Antigravity ? antigravityRefusal(spec) : null)
+export const coderRefusal = (spec: Pick<SpecBase, 'coder' | 'readOnly'>): string | null => (spec.readOnly && coderOf(spec) === CoderId.Antigravity ? t('agents.antigravity.readOnly') : null)
 
 export function worktreeRepo(spec: TaskSpec, plan: LaunchPlan): string | null {
-  if (!spec.worktree) return null
-  if (plan.coder === CoderId.Antigravity) return plan.refused ? null : repoRoot(spec.cwd)
-  return plan.refused && isCheckout(spec.cwd) ? spec.cwd : null
+  return spec.worktree && plan.coder === CoderId.Antigravity && !plan.refused ? repoRoot(spec.cwd) : null
 }
 
 const flagRules = (): string[] => (settings()['approvals.flags'] ? [`${REVIEW_FLAGS}\n\n${instructions(PromptFile.Flags)}`] : [])
@@ -143,7 +137,7 @@ function standingRules(spec: AgentSpec): (string | false | undefined)[] {
   return [
     spec.kind === SpecKind.Task && !spec.resume && spec.skill && workSkillLine(spec.skill),
     spec.kind === SpecKind.Task && spec.worktree && coderOf(spec) === CoderId.Claude && OWN_WORKTREE,
-    spec.readOnly ? READ_ONLY : spec.sandbox && SANDBOX,
+    spec.readOnly && READ_ONLY,
     ...(spec.hub ?? []),
     ...(spec.key && role ? [TICKET_CORE, ROLE_LINE[role]] : []),
     ...(spec.readOnly ? [] : flagRules()),
@@ -166,7 +160,7 @@ function options(spec: AgentSpec): string[] {
   opts.push(APPEND_SYSTEM, systemPrompt(standingRules(spec)))
   const env = launchEnv(spec)
   const settingsFor = agentRole(spec) === AgentRole.Monitor ? monitorSettings : agentSettings
-  opts.push(SETTINGS, spec.kind === SpecKind.Draft ? writerSettings(env) : settingsFor(sandboxed(spec), socketsOf(spec), spec.readOnly, spec.cwd, env))
+  opts.push(SETTINGS, settingsFor(cannotWrite(spec), env))
   return opts
 }
 
@@ -194,9 +188,9 @@ function launchEnv(spec: AgentSpec): Record<string, string> | undefined {
   return Object.keys(env).length ? env : undefined
 }
 
-const sandboxed = (spec: AgentSpec): boolean => spec.kind !== SpecKind.Draft && (Boolean(spec.readOnly) || (Boolean(spec.sandbox) && spec.kind !== SpecKind.Monitor))
+const cannotWrite = (spec: AgentSpec): boolean => spec.kind === SpecKind.Draft || Boolean(spec.readOnly)
 
-const takesEnvironment = (spec: AgentSpec): boolean => (spec.kind === SpecKind.Ticket || spec.kind === SpecKind.Task) && !sandboxed(spec) && !spec.env?.[TEST_ENV]
+const takesEnvironment = (spec: AgentSpec): boolean => (spec.kind === SpecKind.Ticket || spec.kind === SpecKind.Task) && !spec.readOnly && !spec.env?.[TEST_ENV]
 
 export function withEnv(plan: LaunchPlan, env: Record<string, string>): LaunchPlan {
   const at = plan.argv.indexOf(SETTINGS) + 1
@@ -248,11 +242,11 @@ export function launch(spec: LaunchSpec): LaunchPlan {
     const { prompt: told, name } = job(spec)
     const resume = spec.kind === SpecKind.Task ? spec.resume : undefined
     const prompt = spec.kind === SpecKind.Task && (spec.blank || spec.resume) ? undefined : told
-    const refused = antigravityRefusal(spec)
+    const refused = coderRefusal(spec)
     const args = antigravityLaunchArgs({ model: spec.model, effort: spec.effort, mode: spec.mode, resume, prompt })
     const rules = systemPrompt(standingRules(spec))
     const env = launchEnv(spec)
-    const cfg = spec.kind === SpecKind.Draft ? writerSettings(env) : agentSettings(false, socketsOf(spec), spec.readOnly, spec.cwd, env)
+    const cfg = agentSettings(cannotWrite(spec), env)
     return {
       cwd: spec.cwd,
       argv: ['agy', ...args, APPEND_SYSTEM, rules, SETTINGS, cfg],
@@ -267,17 +261,13 @@ export function launch(spec: LaunchSpec): LaunchPlan {
   if (spec.kind === SpecKind.Task && spec.blank) return promptless(spec, opts, spec.name || 'new-session')
   const { prompt: told, name } = job(spec)
   const prompt = told.startsWith('-') ? ` ${told}` : told
-  const sandbox = sandboxed(spec)
-  const refused = sandbox ? sandboxRefusal(spec.cwd) : null
   const named = spec.kind === SpecKind.Task ? [] : ['--name', name]
   const resumed = spec.kind === SpecKind.Draft && spec.resume ? ['--resume', spec.resume] : []
-  return { cwd: spec.cwd, argv: ['claude', '--bg', ...named, ...resumed, ...opts, prompt], name, sandboxed: sandbox, ...(sandbox ? { localSockets: socketsOf(spec) } : {}), ...(refused ? { refused } : {}), ...(takesEnvironment(spec) ? { takesEnvironment: true } : {}) }
+  return { cwd: spec.cwd, argv: ['claude', '--bg', ...named, ...resumed, ...opts, prompt], name, ...(takesEnvironment(spec) ? { takesEnvironment: true } : {}) }
 }
 
 function promptless(spec: TaskSpec, args: string[], name: string): LaunchPlan {
-  const sandbox = sandboxed(spec)
-  const refused = sandbox ? sandboxRefusal(spec.cwd) : null
-  return { cwd: spec.cwd, argv: ['claude', '--bg', ...args], name, sandboxed: sandbox, ...(sandbox ? { localSockets: socketsOf(spec) } : {}), ...(refused ? { refused } : {}), ...(takesEnvironment(spec) ? { takesEnvironment: true } : {}) }
+  return { cwd: spec.cwd, argv: ['claude', '--bg', ...args], name, ...(takesEnvironment(spec) ? { takesEnvironment: true } : {}) }
 }
 
 export function jobIdOf(out: string): string {

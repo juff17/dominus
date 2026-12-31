@@ -1,8 +1,10 @@
 import type { ClaudeSettings } from './shared-settings.ts'
 
-const SANDBOXED_AGAIN = ['docker *', 'git pull *', 'git push *']
-
 export const READ_ONLY_DENY = [
+  'Read(**/.env.production)',
+  'Read(**/.env.prod)',
+  'Read(**/.env.staging)',
+  'Read(**/.env.stage)',
   'Edit',
   'Write',
   'MultiEdit',
@@ -61,13 +63,18 @@ export const READ_ONLY_DENY = [
   'Bash(glab api *--field*)',
   'Bash(glab api *--raw-field*)',
   'Bash(glab api *--input*)',
+  'Bash(gh auth token*)',
+  'Bash(gh auth status*)',
+  'Bash(glab auth status*)',
+  'mcp__*__merge_*',
+  'mcp__*__delete_*',
+  'mcp__*__push_files',
+  'mcp__*__create_or_update_file',
   'mcp__github__*',
   'mcp__gitlab__*',
 ]
 
 const WRITE_ALLOWS = /^(Edit|Write|MultiEdit|NotebookEdit)(\(|$)|^Bash\((git (commit|push)|gh pr create|glab mr create)\b/
-
-type Sandbox = { excludedCommands?: string[]; filesystem?: { denyWrite?: string[] } & Record<string, unknown> } & Record<string, unknown>
 
 export function withoutWrites(settings: ClaudeSettings): ClaudeSettings {
   const p = settings.permissions ?? {}
@@ -79,21 +86,5 @@ export function withoutWrites(settings: ClaudeSettings): ClaudeSettings {
       deny: [...new Set([...(p.deny ?? []), ...READ_ONLY_DENY])],
     },
     env: { ...settings.env, DOMINUS_READ_ONLY: '1' },
-  }
-}
-
-export function withReadOnly(settings: ClaudeSettings, closed: readonly string[]): ClaudeSettings {
-  const s = withoutWrites(settings)
-  const sandbox = (s.sandbox ?? {}) as Sandbox
-  const fs = sandbox.filesystem ?? {}
-  return {
-    ...s,
-    sandbox: {
-      ...sandbox,
-      enabled: true,
-      allowUnsandboxedCommands: false,
-      excludedCommands: (sandbox.excludedCommands ?? []).filter(c => !SANDBOXED_AGAIN.includes(c)),
-      filesystem: { ...fs, denyWrite: [...new Set([...(fs.denyWrite ?? []), ...closed])] },
-    },
   }
 }

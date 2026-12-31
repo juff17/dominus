@@ -4,7 +4,6 @@ import { join } from 'node:path'
 
 import { type Host, createHost } from '../../agents/coders/host.ts'
 import type { BgSpawn } from '../../agents/launch.ts'
-import { sandboxHostRefusal } from '../../agents/sandbox-host.ts'
 import { pluginInstalled } from '../../core/hub-skills.ts'
 import { logger } from '../../core/log.ts'
 import { JOBS_DIR, JOBS_SOCKET, claudeBin } from '../../core/paths.ts'
@@ -37,7 +36,6 @@ export type MonitorsWorld = {
   known: () => string[]
   home: string
   now: () => number
-  sandboxHost: (localSockets: boolean) => string | null
 }
 
 export const monitorsWorld = (runner: Runner = run): MonitorsWorld => ({
@@ -56,5 +54,4 @@ export const monitorsWorld = (runner: Runner = run): MonitorsWorld => ({
   known: () => savedRecents(),
   home: homedir(),
   now: Date.now,
-  sandboxHost: sockets => sandboxHostRefusal(sockets),
 })

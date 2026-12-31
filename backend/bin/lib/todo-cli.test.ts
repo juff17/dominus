@@ -39,11 +39,10 @@ const logged = () => {
   }
 }
 
-test('a tab server out of reach, as from the sandbox, leaves the item without its start time, quietly', () => {
+test('a tab server out of reach, as from Claude Code’s own sandbox, leaves the item without its start time, quietly', () => {
   const env = { TMUX_PANE: '%3', TMUX: `/run/tmux/${TABS_SOCKET},1,2` }
   const refused = () => ({ ok: false, out: '', err: 'error connecting to /run/tmux/ghostty (Operation not permitted)', exit: 1 })
   assert.deepEqual(tab(env, refused), { pane: '%3' })
-  assert.deepEqual(tab({ ...env, DOMINUS_SANDBOX: '1' }, refused), { pane: '%3' })
   assert.doesNotMatch(logged(), /WARN/)
 })
 
@@ -91,12 +90,4 @@ test('a mistake says why on stderr and exits 1; help says how on stdout', () => 
   const help = todo('help')
   assert.equal(help.status, 0)
   assert.match(help.stdout, /^dominus-todo add \[--cat C\]/)
-})
-
-test('in a sandbox that closes the list, a change says to use the todo tools', { skip: process.getuid?.() === 0 }, () => {
-  const shut = join(ROOT, 'shut')
-  mkdirSync(shut, { mode: 0o500 })
-  const r = spawnSync(process.execPath, [SHIM, 'add', 'x'], { cwd: ROOT, env: { ...env, TODO_FILE: join(shut, 'todos.json'), DOMINUS_SANDBOX: '1' }, encoding: 'utf8', timeout: 10_000 })
-  assert.equal(r.status, 1)
-  assert.equal(r.stderr, 'dominus-todo: a sandboxed agent can’t change the todo list here. Use the dominus todo tools\n')
 })
