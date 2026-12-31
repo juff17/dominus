@@ -22,6 +22,7 @@ import { type AgainResult, holdRestart } from './holds.ts'
 import { claimRestart, respawnOnce, restartedDir } from './respawn.ts'
 import { type JobRoles, jobFacts } from './roles.ts'
 import { createHost, mergeJobs } from './coders/host.ts'
+import { type JobLook, LOOK_MS, jobChanges } from './job-changes.ts'
 import { type HostJob, listHostJobs, updateHostJob } from './coders/jobs.ts'
 
 export const TICK_MS = 1000
@@ -136,6 +137,7 @@ export function createAgentd({
   const orphans = orphanSweeper({ dir: approvals, sessionsDir: SESSIONS, dismiss })
   const transcripts = transcriptReader(join(claudeDir, 'projects'), undefined, now)
   const place = jobPlacer(claudeDir)
+  const changes = jobChanges(claudeDir)
   const facts = jobFacts(claudeDir, jobsDir)
   const roles: JobRoles = jobId => facts(jobId).role
   const resumedNames = new Map<string, Named | null>()
@@ -159,6 +161,7 @@ export function createAgentd({
   let stopped: Agent[] = []
   const stoppedCache = new Map<string, Agent>()
   let jobsAt = Number.NEGATIVE_INFINITY
+  let lookedAt = Number.NEGATIVE_INFINITY
   let listing: Promise<void> | null = null
   let jobsKnown = false
   const startedAt = now()
@@ -223,33 +226,48 @@ export function createAgentd({
     return classify({ session: s, t, launched, resumed: resumedOf(s, t), recorded: roles(s.jobId), subs, pane, reviewedAt: seen.get(s.sessionId) ?? 0, review: files, alive, stopped: stopped.get(s.sessionId), now: at })
   }
 
-  function refreshStopped(live: Set<string>, at: number): void {
-    if (listing || at - jobsAt < JOBS_SCAN_MS) return
-    jobsAt = at
-    listing = Promise.all([listJobs(), host.listJobs()])
-      .then(([text, hosted]) => readJobs(text, hosted, live))
-      .catch(err => warnOnce(log, 'agent list unreadable', err, { cmd: [CLAUDE, ...LIST_JOBS] }))
+  function refreshStopped(list: readonly Session[], live: Set<string>, at: number): void {
+    if (listing || (at - lookedAt < LOOK_MS && at - jobsAt < JOBS_SCAN_MS)) return
+    lookedAt = at
+    listing = lookAtJobs(list, live, at)
+      .catch(err => {
+        changes.failed(now())
+        warnOnce(log, 'agent list unreadable', err, { cmd: [CLAUDE, ...LIST_JOBS] })
+      })
       .finally(() => {
         listing = null
       })
   }
 
+  async function lookAtJobs(list: readonly Session[], live: Set<string>, at: number): Promise<void> {
+    const changed = await changes.look(list, at)
+    if (!changed && at - jobsAt < JOBS_SCAN_MS) return
+    jobsAt = at
+    const [text, hosted] = await Promise.all([changed ? listJobs() : null, host.listJobs()])
+    if (changed) takeList(changed, text)
+    showJobs(hosted, live)
+  }
+
   let legacy: Job[] | null = null
   const waitedForJobs = (): boolean => jobsKnown || now() - startedAt >= JOBS_WAIT_MS
 
-  function readJobs(text: string | null, hosted: { ok: true; jobs: Job[] } | { ok: false; err: string }, live: Set<string>): void {
-    if (text !== null) {
-      try {
-        const all = allJobs(JSON.parse(text))
-        if (all) {
-          legacy = place(all)
-        } else {
-          warnOnce(log, 'agent list unreadable', new Error('not a list'), { cmd: [CLAUDE, ...LIST_JOBS] })
-        }
-      } catch (err) {
-        warnOnce(log, 'agent list unreadable', err, { cmd: [CLAUDE, ...LIST_JOBS] })
-      }
+  function takeList(look: JobLook, text: string | null): void {
+    if (text === null) {
+      changes.failed(now())
+      return
     }
+    try {
+      const all = allJobs(JSON.parse(text))
+      if (!all) throw new Error('not a list')
+      changes.listed(look, all)
+      legacy = place(all)
+    } catch (err) {
+      changes.failed(now())
+      warnOnce(log, 'agent list unreadable', err, { cmd: [CLAUDE, ...LIST_JOBS] })
+    }
+  }
+
+  function showJobs(hosted: { ok: true; jobs: Job[] } | { ok: false; err: string }, live: Set<string>): void {
     if (!isClaudeHere()) legacy ??= []
     if (!hosted.ok) {
       warnOnce(log, 'hosted jobs unreadable', new Error(hosted.err), { dir: jobsDir })
@@ -396,7 +414,7 @@ export function createAgentd({
       }
     })
     checker?.refresh(byFiles ? agents.filter(a => (a.state === AgentState.Done || a.state === AgentState.Idle) && a.cwd && !watches(a)).map(a => ({ id: a.id, cwd: a.cwd, since: a.since })) : [], at)
-    refreshStopped(live, at)
+    refreshStopped(list, live, at)
     agents.push(...stopped.filter(a => !live.has(a.id)))
     transcripts.keep(live)
     for (const id of resumedNames.keys()) if (!live.has(id)) resumedNames.delete(id)
