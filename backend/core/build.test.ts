@@ -56,6 +56,19 @@ test('a new build is told once, when the commit moved, and never without one', (
   assert.equal(isTold, false)
 })
 
+test('a new build that could not be told is told again at the next check', () => {
+  let now = A
+  let tries = 0
+  const check = newBuildCheck(() => {
+    if (++tries === 1) throw new Error('ENOSPC')
+  }, () => now)
+  now = B
+  assert.throws(check, /ENOSPC/)
+  check()
+  check()
+  assert.equal(tries, 2)
+})
+
 test('a release follows the current link: it moves when an update or dominus use moves it', async () => {
   const { releaseBuild, installBuild } = await import('./build.ts')
   const { symlinkSync, renameSync } = await import('node:fs')
