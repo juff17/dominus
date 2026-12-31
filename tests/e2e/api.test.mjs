@@ -284,12 +284,19 @@ test('changes: the files an agent changed, one file’s diff, and what is refuse
   }
 })
 
+const WATCHED = [
+  '/v1/agents/*/diagrams', '/v1/approval-history', '/v1/automations', '/v1/diagrams', '/v1/dictation', '/v1/environments', '/v1/history', '/v1/history/*/links', '/v1/hub',
+  '/v1/jira', '/v1/logins', '/v1/logs/chats', '/v1/logs/comments', '/v1/monitors', '/v1/pipelines', '/v1/prompts', '/v1/proposals', '/v1/prs',
+  '/v1/reports', '/v1/repos', '/v1/settings', '/v1/terminal', '/v1/tickets', '/v1/tickets/drafts', '/v1/todos', '/v1/watchers',
+]
+
 test('the snapshot versions each resource a client fetches, and a change moves its version', async () => {
   const revs = async () => (await get('/v1/snapshot')).body.revs
   const steady = async () => JSON.stringify({ ...(await revs()), '/v1/pipelines': '' })
   await until('two reads in a row with the same versions', async () => new Set([await steady(), await steady()]).size === 1)
   const was = await revs()
-  for (const path of ['/v1/todos', '/v1/repos', '/v1/settings', '/v1/prs', '/v1/pipelines', '/v1/monitors', '/v1/tickets', '/v1/proposals', '/v1/approval-history', '/v1/agents/*/diagrams', '/v1/diagrams']) assert.ok(was[path], `no version for ${path}`)
+  assert.deepEqual(Object.keys(was).sort(), WATCHED, 'the app fetches one of these again only when its version here moves')
+  for (const path of WATCHED) assert.ok(was[path], `no version for ${path}`)
   const added = await post('/v1/todos', { title: 'Version me', category: 'docs', folder: join(w.root, 'projects', 'web') })
   const now = await revs()
   assert.notEqual(now['/v1/todos'], was['/v1/todos'])

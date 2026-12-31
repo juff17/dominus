@@ -2,6 +2,11 @@ id: no-loose-interval
 valid:
   - "const jobs = [{ name: 'read prs', everyMs: 5000, run: poll }]"
   - "setTimeout(done, 50)"
+  - "import { setTimeout as sleep } from 'node:timers/promises'"
 invalid:
   - "setInterval(() => poll(), 5000).unref()"
   - "const timer = globalThis.setInterval(poll, 5000)"
+  - "import { setInterval as every } from 'node:timers'"
+  - "import timers from 'timers'"
+  - "const { setInterval: every } = await import('node:timers')"
+  - "import { setInterval as every } from 'node:timers/promises'"

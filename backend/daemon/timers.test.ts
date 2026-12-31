@@ -11,6 +11,8 @@ const DRAFT = {
   provider: 'jira', board: { id: '42', name: 'Payments', project: 'ENG' }, ask: 'Limit the exports', repo: '', skill: '', images: [], createdAt: 1, updatedAt: 1, fields: {}, writers: 1, earlier: [],
   versions: [{ n: 1, by: 'agent', at: 1, title: '[api] Limit the exports', body: 'As a user' }],
 }
+const ATTACHED = { watch: { pipeline: true, comments: true, rebase: true, ping: false }, until: 'merged', model: '', effort: '', brief: '' }
+const ARMING_MS = 180_000
 const link = (jobId: string) => ({ name: jobId, at: 1, jobId })
 const FILED = { ...DRAFT, id: 'dfiled1', state: 'filed', notes: [], writer: link('job-done'), closing: [link('job-done')], filed: { key: 'ENG-5', url: '', at: 1, attached: 0 } }
 const NOTED = { ...DRAFT, id: 'dnoted1', state: 'ready', notes: [{ id: 'n1', at: 2, text: 'Say which exports' }], writer: link('job-gone'), closing: [] }
@@ -59,6 +61,7 @@ before(async () => {
     settings: { 'monitors.githubPoll': 120 },
     rules: { 'github-merged-session-close': { isOn: true }, 'jira-filed-draft-close': { isOn: true } },
     prepare: w => {
+      w.box.write(join(w.box.state, 'agent-hub', 'monitors', 'attached.json'), { [pullUrl(77)]: { ...ATTACHED, at: Date.now() } })
       for (const x of [FILED, NOTED]) w.box.write(join(w.box.state, 'agent-hub', 'tickets', 'drafts', `${x.id}.json`), x)
     },
   })
@@ -110,6 +113,28 @@ test('every five seconds the running monitors and each session’s links are sav
   assert.deepEqual(Object.keys(monitorsFile('closed-monitors.json').closed), ['s-over'])
 })
 
+test('a monitor you close is not resumed at the next start, and its PR may get a new one at once', async () => {
+  assert.ok('s-mon' in monitorsFile('running.json').sessions)
+  d.show(agents.map(a => (a.id === 's-mon' ? { ...a, lastWatch: undefined } : a)))
+  const closedAt = Date.now()
+  assert.ok(closedAt - monitorsFile('attached.json')[pullUrl(77)].at < ARMING_MS)
+  assert.equal((await d.ask('POST', '/v1/agents/s-mon/close')).status, 200)
+  assert.deepEqual(Object.keys(monitorsFile('running.json').sessions), [])
+  assert.ok(closedAt - monitorsFile('attached.json')[pullUrl(77)].at >= ARMING_MS, 'its PR still counts as about to be watched')
+  await clock.pass(5000)
+  assert.deepEqual(Object.keys(monitorsFile('running.json').sessions), [], 'it was saved again while its session ends')
+})
+
+test('an agent you close is no longer kept as at work, or an outage would bring it back', async () => {
+  const inWork = () => Object.keys(readJson(d.file('agent-hub', 'in-work.json')).sessions).sort()
+  assert.deepEqual(inWork(), ['s-perm', 's-work'])
+  assert.equal((await d.ask('POST', '/v1/agents/s-work/close')).status, 200)
+  d.show(agents.filter(a => a.id !== 's-work'))
+  await clock.pass(1000)
+  await until(() => !inWork().includes('s-work'), 'the closed agent forgotten')
+  assert.deepEqual(inWork(), ['s-perm'])
+})
+
 test('once the PRs are read, the next five seconds save them for the merge clean-up', async () => {
   assert.deepEqual(monitorsFile('open-prs.json')?.hosts ?? [], [])
   assert.equal((await d.ask('GET', '/v1/prs?refresh=true')).status, 200)
@@ -151,7 +176,7 @@ test('your own pipelines are looked for every two minutes, main and the memory u
   const before = reads()
   await clock.pass(300_000)
   await until(() => reads() > before, 'the PRs read again', () => clock.pass(5000))
-  await until(() => forge(/actions\/runs\?.*actor=/), 'your own runs read', () => clock.pass(60_000))
+  await until(() => forge(/actions\/runs\?actor=\S*per_page=20\b/), 'your own runs read', () => clock.pass(60_000))
   await until(() => forge(/actions\/runs\?.*branch=main/), 'main’s runs read', () => clock.pass(60_000))
   await until(() => existsSync(usage) && readdirSync(usage).length > 0, 'the memory use saved', () => clock.pass(300_000))
 })

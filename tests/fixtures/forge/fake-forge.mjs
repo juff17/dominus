@@ -72,7 +72,8 @@ if (args.includes('-X')) {
     process.stderr.write(`${cli}: ${problem} (HTTP 404)\n`)
     process.exit(1)
   }
-  process.stdout.write('{}')
+  const answer = join(process.env.FAKE_FORGE_SAID ?? HERE, `${cli}-${method}`, `${path.replaceAll('/', '_')}.json`)
+  process.stdout.write(existsSync(answer) ? readFileSync(answer, 'utf8') : '{}')
   process.exit(0)
 }
 const path = existsSync(said) ? said : join(HERE, name)

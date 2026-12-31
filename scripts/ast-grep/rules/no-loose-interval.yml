@@ -14,3 +14,7 @@ rule:
   any:
     - pattern: setInterval($$$)
     - pattern: $O.setInterval($$$)
+    - kind: string
+      regex: ^['"](node:)?timers['"]$
+    - kind: import_specifier
+      has: { field: name, regex: ^setInterval$ }
