@@ -1,0 +1,23 @@
+id: sync-run-time-limit
+language: Tsx
+severity: error
+message: This command has no time limit, so a program that hangs holds everything up. Add timeout to its options.
+note: execFileSync, execSync and spawnSync block the whole process until the program ends.
+ignores: ["**/*.test.*", "**/tests/**"]
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        regex: ^((child_process|cp)\.)?(execFileSync|execSync|spawnSync)$
+    - not:
+        has:
+          field: arguments
+          has:
+            kind: object
+            has:
+              any:
+                - kind: pair
+                  has: { field: key, regex: ^timeout$ }
+                - kind: shorthand_property_identifier
+                  regex: ^timeout$

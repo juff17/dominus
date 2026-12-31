@@ -8,7 +8,7 @@ if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !/^\d+$/.test(id)) {
   process.exit(2)
 }
 
-const gh = (...args: string[]): string => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+const gh = (...args: string[]): string => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: 120_000 })
 const run = JSON.parse(gh('api', `repos/${repo}/actions/runs/${id}`)) as Run & { run_attempt: number; conclusion: string | null }
 
 function testsOf(job: Job): string[] {

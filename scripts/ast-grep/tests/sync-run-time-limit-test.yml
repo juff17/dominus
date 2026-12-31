@@ -1,0 +1,10 @@
+id: sync-run-time-limit
+valid:
+  - "execFileSync('gh', args, { encoding: 'utf8', timeout: GH_MS })"
+  - "spawnSync('git', ['status'], { cwd, timeout })"
+  - "execFile('gh', args, done)"
+  - "runSync(['git', 'status'], { timeout: GIT_MS })"
+invalid:
+  - "execFileSync('gh', ['api', path], { encoding: 'utf8', maxBuffer })"
+  - "spawnSync('git', ['status'])"
+  - "execSync('npm ci')"
