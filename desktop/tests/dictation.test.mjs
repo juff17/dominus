@@ -213,14 +213,26 @@ test('the chat has the mic beside Send while dictation is on, and sends only whe
   await mic(chat).waitFor({ state: 'detached' })
 })
 
+const announced = async change => {
+  const revOf = snapshot => snapshot.revs['/v1/dictation']
+  const was = revOf((await t.d.get('/v1/snapshot')).body)
+  const live = t.d.events()
+  try {
+    change()
+    await live.until(e => e.event === 'snapshot' && revOf(e.data) !== was)
+  } finally {
+    live.stop()
+  }
+}
+
 test('with the speech model gone no mic shows, and it comes back once installed', async () => {
   await set(true)
   const chat = await openChat()
   await mic(chat).waitFor()
   const speech = join(t.w.env.DOMINUS_HOME, 'speech')
-  renameSync(speech, `${speech}-away`)
+  await announced(() => renameSync(speech, `${speech}-away`))
   await mic(chat).waitFor({ state: 'detached' })
   await chat.getByRole('button', { name: 'Attach an image' }).waitFor()
-  renameSync(`${speech}-away`, speech)
+  await announced(() => renameSync(`${speech}-away`, speech))
   await mic(chat).waitFor()
 })
