@@ -1,4 +1,6 @@
 import { text } from '../core/coerce.ts'
+import { withoutImagesLine } from '../core/images.ts'
+import { t } from '../core/text.ts'
 import { typedPart } from '../settings/prompts.ts'
 
 export const firstLine = (s: unknown): string =>
@@ -17,7 +19,10 @@ export const short = (s: string, n: number): string => {
   return chars.length > n ? `${chars.slice(0, n - 1).join('')}…` : s
 }
 
-export const promptLine = (s: unknown): string => firstLine(typedPart(s)) || firstLine(s)
+export function promptLine(s: unknown): string {
+  const sent = withoutImagesLine(text(s))
+  return firstLine(typedPart(sent.text)) || firstLine(sent.text) || (sent.images ? t('chat.image') : '')
+}
 
 const GIST_MOST = 280
 

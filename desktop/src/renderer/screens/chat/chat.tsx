@@ -91,12 +91,12 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
               </span>
             </div>
           )}
-          {talk.queued.map((text, i) => (
-            <You key={i} text={text} isWaiting />
+          {talk.queued.map(({ text, images }, i) => (
+            <You key={i} text={text} images={images} isWaiting />
           ))}
           {talk.queued.length > 0 && <span class="chat-under sub small">Waits for this step to end</span>}
           {sending.map(s => (
-            <You key={s.id} text={s.text} isWaiting />
+            <You key={s.id} text={s.text} images={s.images} isWaiting />
           ))}
           {chat.menu && <TerminalOnly text={`${chat.menu} opened a menu that only the terminal can show.`} toTerminal={onTerminal} />}
         </div>

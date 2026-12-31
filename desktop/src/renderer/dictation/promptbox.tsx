@@ -50,11 +50,12 @@ export function PromptBox({ label, value, onChange, rows = 1, id, placeholder, m
     if (e.key !== 'Enter' || e.isComposing || !onSubmit || !submitOn) return
     if (submitOn === SubmitOn.Enter ? e.shiftKey : !(e.ctrlKey || e.metaKey)) return
     e.preventDefault()
-    onSubmit()
+    if (hasText || !isHearing) onSubmit()
   }
   const hasMic = dictation.isOn && !isDisabled && !isSending
   const isHearing = dictation.phase !== Phase.Off
   const hasText = value.trim() !== ''
+  const canSend = hasText || (!isHearing && (pictures?.images.length ?? 0) > 0)
   return (
     <div class="prompt" data-dictation={dictation.phase}>
       {pictures && <Thumbs images={pictures.images} remove={pictures.remove} />}
@@ -80,9 +81,9 @@ export function PromptBox({ label, value, onChange, rows = 1, id, placeholder, m
             {dictation.phase === Phase.Listening ? <Wave /> : isHearing ? <span class="sub small grow" role="status">{WAITS[dictation.phase]}</span> : <span class="sub small grow">{note}</span>}
             {hasMic && <MicButton d={dictation} />}
             {acts}
-            {send && !isHearing && !hasText && send.idle}
-            {send && (isHearing || hasText) && (
-              <Button kind="main" class="prompt-send" aria-label={send.label} title={submitOn === SubmitOn.Enter ? `${send.label} (Enter)` : send.label} disabled={!hasText || send.isBlocked} onClick={onSubmit}>
+            {send && !isHearing && !canSend && send.idle}
+            {send && (isHearing || canSend) && (
+              <Button kind="main" class="prompt-send" aria-label={send.label} title={submitOn === SubmitOn.Enter ? `${send.label} (Enter)` : send.label} disabled={!canSend || send.isBlocked} onClick={onSubmit}>
                 <Icon d={ICON.stepUp} size={15} width={2} />
               </Button>
             )}

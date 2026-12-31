@@ -107,15 +107,23 @@ test('a long talk comes in pages', t => {
 
 test('a queued message waits, then joins the talk once', t => {
   const c = talk(t, user('Go'), { type: 'queue-operation', operation: 'enqueue', timestamp: at, content: 'Also this' }, { type: 'queue-operation', operation: 'enqueue', timestamp: at, content: '<task-notification><task-id>x</task-id></task-notification>' })
-  assert.deepEqual(c.page().queued, ['Also this'])
+  assert.deepEqual(c.page().queued, [{ text: 'Also this', images: 0 }])
   c.add({ type: 'queue-operation', operation: 'remove', timestamp: at, content: 'Also this' }, { type: 'attachment', timestamp: at, attachment: { type: 'queued_command', prompt: 'Also this' } })
   const now = c.page()
   assert.deepEqual([now.queued, brief(now.items)], [[], [['you', 'Go'], ['you', 'Also this']]])
 })
 
+test('images sent with no text are counted, both in the queue and in the talk', t => {
+  const content = imagesPrompt('[Image #1] is /tmp/a.png, [Image #2] is /tmp/b.png')
+  const c = talk(t, user(content), { type: 'queue-operation', operation: 'enqueue', timestamp: at, content })
+  const { items: [item], queued } = c.page()
+  assert.ok(item.kind === 'you')
+  assert.deepEqual([item.text, item.images, queued], ['', 2, [{ text: '', images: 2 }]])
+})
+
 test('a queued skill leaves the queue in its turn, though its row reads otherwise', t => {
   const c = talk(t, { type: 'queue-operation', operation: 'enqueue', timestamp: at, content: '<task-notification><task-id>x</task-id></task-notification>' }, { type: 'queue-operation', operation: 'enqueue', timestamp: at, content: '/dominus:check ENG-1' }, { type: 'queue-operation', operation: 'dequeue', timestamp: at })
-  assert.deepEqual(c.page().queued, ['/dominus:check ENG-1'])
+  assert.deepEqual(c.page().queued, [{ text: '/dominus:check ENG-1', images: 0 }])
   c.add({ type: 'queue-operation', operation: 'dequeue', timestamp: at }, user('<command-name>/dominus:check</command-name><command-args>ENG-1</command-args>'))
   assert.deepEqual(c.page().queued, [])
 })

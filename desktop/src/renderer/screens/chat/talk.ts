@@ -99,10 +99,13 @@ export function useTalk(a: Agent, isShown: boolean): Talking {
   const paged = useWhileShown(setPaging)
   useRetry(isUp, paging.hasFailed, () => setPaging({ isLoading: false, hasFailed: false }))
   const drop = useWhileShown((id: number) => setSending(list => list.filter(s => s.id !== id)))
-  const settle = useWhileShown((problem: string, opened: string) => {
-    setNotSent(problem)
-    setMenu(opened)
-  })
+  const settle = useWhileShown(
+    (problem: string, opened: string) => {
+      setNotSent(problem)
+      setMenu(opened)
+    },
+    problem => problem && say({ isOk: false, message: `Your message to ${a.title} wasn’t sent. ${problem}` }),
+  )
   return {
     talk,
     sending,
@@ -123,7 +126,7 @@ export function useTalk(a: Agent, isShown: boolean): Talking {
       paged({ isLoading: false, hasFailed: r.status !== 200 })
     },
     say: async (text, images, denies) => {
-      const one: Sending = { id: ++lastId.current, text, after: live.current.items.at(-1)?.n ?? -1 }
+      const one: Sending = { id: ++lastId.current, text, images: images.length, after: live.current.items.at(-1)?.n ?? -1 }
       setSending(list => [...list, one])
       settle('', '')
       const r = await send('POST /v1/agents/{agentId}/chat', { agentId: a.id }, { text, images: images.map(({ n, path }) => ({ n, path })), ...(denies ? { denies } : {}) })
