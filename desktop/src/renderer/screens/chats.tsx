@@ -3,7 +3,7 @@ import { fromHit, holds } from '../../../../backend/core/find.ts'
 import { type Agent, ago, useLive } from '../api.ts'
 import { type Got, urlOf } from '../endpoints.ts'
 import { Glyph } from '../icons.tsx'
-import { useLate, useSearch } from '../paging.tsx'
+import { useSearch } from '../paging.tsx'
 import { Ink, Row } from '../parts.tsx'
 import { couldntRead } from '../read-names.ts'
 import { SideGroup } from '../sidegroup.tsx'
@@ -13,7 +13,7 @@ import { openSession } from './family.tsx'
 import { HOW } from './past.tsx'
 
 export type FoundChat = Got<'GET /v1/search'>['chats'][number]
-type Chats = { hasFailed: boolean; chats: readonly FoundChat[]; isReading: boolean; note: string }
+type Chats = { hasFailed: boolean; chats: readonly FoundChat[]; isReading: boolean; isSearching: boolean; note: string }
 
 const MOST_ASKED = 200
 
@@ -28,10 +28,9 @@ export function useChats(q: string): Chats {
   if (data) last.current = data
   const held = typed && !error ? last.current : null
   const isFound = data !== null && asked === wanted
-  const isLate = useLate(wanted !== '' && !isFound)
-  const note = error ? couldntRead('your chats', error) : held?.isReading ? READING : isFound ? `No other chat says “${typed}”.` : isLate ? 'Searching chats…' : ''
+  const note = error ? couldntRead('your chats', error) : held?.isReading ? READING : isFound ? `No other chat says “${typed}”.` : 'Searching chats…'
   const chats = (held?.chats ?? []).filter(c => isFound || holds(typed, [c.title, c.said]))
-  return { chats, isReading: held?.isReading ?? false, hasFailed: error !== null, note }
+  return { chats, isReading: held?.isReading ?? false, isSearching: !isFound && !error && !held?.isReading, hasFailed: error !== null, note }
 }
 
 export function useChatAgent(): (c: FoundChat) => { agent: Agent | undefined; look: Look } {
@@ -44,13 +43,13 @@ export function useChatAgent(): (c: FoundChat) => { agent: Agent | undefined; lo
 }
 
 export function ChatGroup({ q, shown, selected }: { q: string; shown: ReadonlySet<string>; selected?: string }) {
-  const { chats, isReading, note } = useChats(q)
+  const { chats, isReading, isSearching, note } = useChats(q)
   const agentOf = useChatAgent()
   const rows = chats.filter(c => !shown.has(c.id)).slice(0, MOST_SHOWN)
   const typed = q.trim()
   if (!typed) return null
   return (
-    <SideGroup id="chats" name="Said in chats" rows={rows} foot={isReading && rows.length > 0 && <p class="sub small">{note}</p>} selected={selected} isSearching isTail first={rows.length} empty={note}>
+    <SideGroup id="chats" name="Said in chats" rows={rows} foot={isReading && rows.length > 0 && <p class="sub small">{note}</p>} selected={selected} isSearching isTail first={rows.length} isReading={isSearching} empty={note}>
       {c => {
         const { agent, look } = agentOf(c)
         return (

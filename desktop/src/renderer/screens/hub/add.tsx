@@ -13,7 +13,8 @@ import { WatchForm } from '../logs/menus.tsx'
 import { AttachForm, PipeWatch } from '../monitor-attach.tsx'
 
 export function NewMonitor({ onStarted }: { onStarted: () => void }) {
-  const { data, error } = useGotCurrent('GET /v1/prs')
+  const read = useGotCurrent('GET /v1/prs')
+  const { data, error } = read
   const [whose, setWhose] = useState<Whose>(Whose.Mine)
   const [q, setQ] = useState('')
   const [marked, setMarked] = useState<readonly string[]>([])
@@ -58,7 +59,7 @@ export function NewMonitor({ onStarted }: { onStarted: () => void }) {
             <Empty>{none}</Empty>
           )}
         </section>
-        <AttachForm prs={chosen} attach={data?.attach} close={() => setMarked([])} onStarted={started} />
+        <AttachForm prs={chosen} read={read} close={() => setMarked([])} onStarted={started} />
       </div>
       <PipeWatch onStarted={started} />
     </div>

@@ -57,7 +57,7 @@ export function Session() {
       {shown ? (
         <Agentview key={shown.id} a={shown} tab={route.tab} visit={route.visit} stop={stop} ended={!a} onShell={open => setShellOf(open ? shown.id : null)} />
       ) : pastShown ? (
-        <PastView key={pastShown.id} p={pastShown} />
+        <PastView key={pastShown.id} p={pastShown} confirmed={ended.confirmed} />
       ) : (
         <Empty>{!route.agentId ? 'No agents yet. Start one with New agent.' : route.agentId === lastPast.current ? 'Reopening it: it shows here once it starts.' : ended.isLoading ? 'Reading the agent…' : 'This agent has ended. Pick another in the sidebar.'}</Empty>
       )}

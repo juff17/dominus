@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { Screen, ask, go, messageOf, say, useNav } from '../api.ts'
+import { Screen, ask, go, messageOf, saveSettings, say, useNav } from '../api.ts'
 import type { SettingsRow } from '../../../../backend/services/settings/api.ts'
 import { actOn, send, useGot, useGotCurrent } from '../endpoints.ts'
 import { useAdjust } from '../effects.ts'
@@ -14,7 +14,7 @@ import { EnvironmentsPanel } from './environments.tsx'
 import { moveRule } from '../rules.ts'
 import { BoardPicker, loadBoards } from './boardpicker.tsx'
 import { ReplacementList } from './replacements.tsx'
-import { SettingHead, SettingRow, useCaughtUp } from './settingrow.tsx'
+import { SettingHead, SettingRow, useSaving } from './settingrow.tsx'
 import { SpeechModelRow } from './speechmodel.tsx'
 import { FieldDefaultsSetting, TeamSetting } from './choicepick.tsx'
 import { Button, IconButton } from '../button.tsx'
@@ -41,7 +41,7 @@ export function Settings() {
   const shown = (r: Item) => !r.hidden && (!r.when || values.get(r.when) !== false)
   const hits = ql ? data.sections.flatMap(s => s.rows.filter(r => r.key && shown(r) && `${r.label} ${r.sub} ${r.key}`.toLowerCase().includes(ql)).map(r => ({ s, r }))) : []
   const change = async (key: string, value: unknown): Promise<boolean> => {
-    const res = messageOf(await send('PATCH /v1/settings', {}, { [key]: value }))
+    const res = messageOf(await saveSettings({ [key]: value }))
     if (!res.isOk) say(res)
     return res.isOk
   }
@@ -216,7 +216,7 @@ const ADD: Record<string, string> = { 'monitors.githubHosts': 'Add a host', 'mon
 function ListControl({ r, label, change }: { r: Item; label: string; change: (v: unknown) => Promise<boolean> }) {
   const items = Array.isArray(r.value) ? (r.value as string[]) : []
   const keep = new Set(r.keep ?? [])
-  const [isBehind, put] = useCaughtUp(r.value, change)
+  const [isSaving, put] = useSaving(change)
   const [adding, setAdding] = useState(false)
   const [text, setText] = useState('')
   const isTyping = useRef(false)
@@ -233,14 +233,14 @@ function ListControl({ r, label, change }: { r: Item; label: string; change: (v:
     if (!isTyping.current) return
     const v = text.trim()
     if (!v || items.includes(v)) return stop()
-    if (!isBehind && (await put([...items, v]))) stop()
+    if (!isSaving && (await put([...items, v]))) stop()
   }
   return (
     <ul class="chips" aria-label={label}>
       {items.map(x => (
         <li key={x} class="chip-edit mono">
           {x}
-          {!keep.has(x) && <RemoveButton isSmall label={`Remove ${x}`} disabled={isBehind} onClick={() => void put(items.filter(y => y !== x))} />}
+          {!keep.has(x) && <RemoveButton isSmall label={`Remove ${x}`} disabled={isSaving} onClick={() => void put(items.filter(y => y !== x))} />}
         </li>
       ))}
       <li>

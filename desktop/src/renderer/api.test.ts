@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { h, options, render } from 'preact'
-import type { First as FirstOf, Reply, useApi as UseApi } from './api.ts'
+import type { First as FirstOf, Reply, saveSettings as SaveSettings, useApi as UseApi } from './api.ts'
 
 const TODOS = '/v1/todos'
 const SETTINGS = '/v1/settings'
@@ -9,7 +9,7 @@ const SETTINGS = '/v1/settings'
 Object.assign(options, { requestAnimationFrame: (draw: () => void) => void setImmediate(draw) })
 const calls: { path: string; answer: (body: unknown, status?: number) => Promise<void> }[] = []
 let tell = (_: { type: string; data: unknown }): void => {}
-const settle = (turns = 8): Promise<void> => new Promise(done => setImmediate(() => done(turns ? settle(turns - 1) : undefined)))
+const settle = (turns = 8): Promise<void> => new Promise(done => setTimeout(() => done(turns ? settle(turns - 1) : undefined), 0))
 const dominus = {
   call: (_method: string, path: string) =>
     new Promise<Reply>(done => {
@@ -28,7 +28,7 @@ const dominus = {
   state: { unread: () => {}, differed: () => {} },
 }
 Object.assign(globalThis, { window: { dominus } })
-const { First, call, startLive, useApi }: { First: typeof FirstOf; call: (method: string, path: string) => Promise<Reply>; startLive: () => void; useApi: typeof UseApi } = await import('./api.ts')
+const { First, call, saveSettings, startLive, useApi }: { saveSettings: typeof SaveSettings; First: typeof FirstOf; call: (method: string, path: string) => Promise<Reply>; startLive: () => void; useApi: typeof UseApi } = await import('./api.ts')
 
 const counts = { needs: 0, working: 0, done: 0, idle: 0, watching: 0, monitors: 0, proposals: 0, notes: 0 }
 const state = { at: 1, agents: [], families: [], proposals: [], handed: [], notes: [], untrusted: [], stale: '', counts }
@@ -52,9 +52,10 @@ const shown: (() => void)[] = []
 function open(path: string, first: FirstOf) {
   const drawn: Drawn[] = []
   let confirmed: () => Promise<unknown> = () => Promise.resolve(null)
+  let heardAt = 0
   const Page = () => {
     const read = useApi<unknown>(path, [], first)
-    ;({ confirmed } = read)
+    ;({ confirmed, heardAt } = read)
     drawn.push({ data: read.data, error: read.error, isLoading: read.isLoading })
     return null
   }
@@ -62,7 +63,7 @@ function open(path: string, first: FirstOf) {
   render(h(Page, {}), root)
   const close = () => render(null, root)
   shown.push(close)
-  return { drawn, close, confirmed: () => confirmed() }
+  return { drawn, close, confirmed: () => confirmed(), heardAt: () => heardAt }
 }
 const asked = (path: string) => calls.filter(c => c.path === path)
 const lastAsk = (path: string) => asked(path).at(-1) ?? assert.fail(`${path} was not asked for`)
@@ -152,6 +153,33 @@ test('settings are read once, whoever uses them, and again only when they change
   assert.deepEqual([second, third, open(SETTINGS, First.Once)].map(p => p.drawn.at(-1)?.data), Array(3).fill({ sections: ['b'] }))
 })
 
+test('settings that changed while the connection was lost reach a page that stayed open', async () => {
+  const page = open(SETTINGS, First.Once)
+  await settle()
+  await lastAsk(SETTINGS).answer({ sections: ['a'] })
+  tell({ type: 'connection', data: { isUp: false } })
+  seq += 3
+  await connected()
+  assert.equal(asked(SETTINGS).length, 2)
+  await lastAsk(SETTINGS).answer({ sections: ['b'] })
+  assert.deepEqual(page.drawn.at(-1)?.data, { sections: ['b'] })
+})
+
+test('how old an answer is counts from the last good one, also when it was the same', async t => {
+  let now = 1000
+  t.mock.method(Date, 'now', () => now)
+  const page = open(TODOS, First.Last)
+  await settle()
+  await lastAsk(TODOS).answer({ todos: ['one'] })
+  now = 5000
+  await changed(TODOS)
+  await lastAsk(TODOS).answer({ todos: ['one'] })
+  now = 9000
+  await changed(TODOS)
+  await lastAsk(TODOS).answer({ title: 'broken' }, 500)
+  assert.deepEqual([page.drawn.at(-1)?.data, page.heardAt()], [{ todos: ['one'] }, 5000])
+})
+
 test('what is acted on waits for an answer heard since the page opened', async () => {
   await visited(TODOS, { todos: ['one'] }, First.Current)
   const page = open(TODOS, First.Current)
@@ -173,6 +201,20 @@ test('nothing is acted on from memory while this window changes something, unles
   await Promise.all(calls.map(c => c.answer({})))
   await Promise.all([...seen, change])
   assert.equal(first(), null, 'the backend has not said yet what changed')
+})
+
+test('what a save answers is shown at once to every reader of the settings, over a read still under way', async () => {
+  const pages = [open(SETTINGS, First.Once), open(SETTINGS, First.Current)]
+  await settle()
+  await lastAsk(SETTINGS).answer({ sections: ['a'] })
+  await changed(SETTINGS)
+  const before = lastAsk(SETTINGS)
+  const saved = saveSettings({ a: 1 })
+  await calls.at(-1)?.answer({ sections: ['b'] })
+  await saved
+  assert.deepEqual(pages.map(p => p.drawn.at(-1)?.data), Array(2).fill({ sections: ['b'] }))
+  await before.answer({ sections: ['a'] })
+  assert.deepEqual(pages.map(p => p.drawn.at(-1)?.data), Array(2).fill({ sections: ['b'] }))
 })
 
 test('an older backend, that doesn’t say what changed for everything, is asked each time', async () => {

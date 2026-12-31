@@ -189,7 +189,7 @@ export function ask(text: string, yes: string, isDanger = false, skip?: string):
   })
 }
 async function dontAsk(key: string): Promise<void> {
-  const r = messageOf(await send('PATCH /v1/settings', {}, { [key]: false }))
+  const r = messageOf(await saveSettings({ [key]: false }))
   if (!r.isOk) say({ isOk: false, message: `Couldn’t save “Don’t ask again”: ${r.message}` })
 }
 export function useQuestion(): Question | null {
@@ -234,7 +234,7 @@ export function useOnce(): [boolean, <T>(f: () => Promise<T>) => Promise<T | und
   return [busy, once]
 }
 
-type OnScreen = { path: string; again: () => void }
+type OnScreen = { path: string; again: () => void; hear: (body: unknown) => void }
 const onScreen = new Set<OnScreen>()
 function again(isStale: (path: string) => boolean): void {
   pages.changed(isStale)
@@ -264,7 +264,7 @@ const currentOf = (path: string): unknown => (isToldOfChanges() ? pages.current(
 
 type Flight = { reply: Promise<Reply>; ask: Ask; isNew: boolean; isKept: boolean }
 const flights = new Map<string, Flight>()
-const isStillRight = ({ ask, isNew }: Flight, first: First): boolean => isNew || (first === First.Once && isToldOfChanges() && pages.isSettled() && ask.isCurrent && !ask.isDropped)
+const isStillRight = ({ ask, isNew }: Flight, first: First): boolean => ask.isCurrent && !ask.isDropped && (isNew || (first === First.Once && isToldOfChanges() && pages.isSettled()))
 async function fly(path: string, isKept: () => boolean, ask: Ask): Promise<Reply> {
   const r = await call('GET', path).catch((err: unknown): Reply => ({ status: 0, type: '', body: { title: err instanceof Error ? err.message : String(err) } }))
   if (outcomeOf(r) !== CallOutcome.Ok) pages.failed(ask)
@@ -291,6 +291,16 @@ function sharedGet<T>(path: string, first: First): Promise<Reply<T>> {
   return mine.reply as Promise<Reply<T>>
 }
 
+export async function saveSettings(values: Readonly<Record<string, unknown>>): Promise<Reply<Got<'GET /v1/settings'>>> {
+  const r = await send('PATCH /v1/settings', {}, values)
+  if (outcomeOf(r) !== CallOutcome.Ok) return r
+  const path = urlOf('GET /v1/settings')
+  flights.delete(path)
+  const body = pages.heard(pages.ask(path), r.body)
+  for (const x of [...onScreen]) if (x.path === path) x.hear(body)
+  return r
+}
+
 export const readAhead = <T>(path: string): Promise<Reply<T>> => sharedGet<T>(path, First.Current)
 
 type Read<T> = { data: T | null; error: string | null; notApplicable: string | null; isLoading: boolean }
@@ -300,12 +310,13 @@ function firstSeen<T>(path: string | null, first: First): Seen<T> {
   return { path, data: body as T | null, error: null, notApplicable: null, isLoading: body === null }
 }
 
-export function useApi<T>(path: string | null, deps: unknown[] = [], first: First = First.Reply): Read<T> & { reload: () => void; confirmed: () => Promise<T | null> } {
+export function useApi<T>(path: string | null, deps: unknown[] = [], first: First = First.Reply): Read<T> & { heardAt: number; reload: () => void; confirmed: () => Promise<T | null> } {
   const owner = useRef(Symbol('useApi')).current
   const [state, setState] = useState(() => firstSeen<T>(path, first))
   const [n, setN] = useState(0)
   const latest = useRef(0)
-  const heard = useRef<{ path: string; data: T | null } | null>(null)
+  const heard = useRef<{ path: string; data: T | null; at: number } | null>(null)
+  const isAsking = useRef(false)
   const waiting = useRef<((data: T | null) => void)[]>([])
   const { isUp } = useLive()
   const at = state.path === path ? state : firstSeen<T>(path, first)
@@ -314,21 +325,23 @@ export function useApi<T>(path: string | null, deps: unknown[] = [], first: Firs
     for (const done of waiting.current) done(data)
     waiting.current = []
   }
+  const show = (data: T | null, notApplicable: string | null) => {
+    if (!path) return
+    heard.current = { path, data, at: Date.now() }
+    setState(s => (s.path === path && s.data === data && data !== null && !s.error && !s.isLoading ? s : { path, data, error: null, notApplicable, isLoading: false }))
+    setFailure(owner, null)
+    settle(data)
+  }
   const read = () => {
     if (!path) return
     const mine = ++latest.current
+    isAsking.current = true
     setState(s => (s.isLoading || (first !== First.Reply && s.data !== null && !s.error) ? s : { ...s, isLoading: true }))
     void sharedGet<T>(path, first).then(r => {
       if (mine !== latest.current) return
+      isAsking.current = false
       const outcome = outcomeOf(r)
-      if (outcome !== CallOutcome.Failed) {
-        const data = outcome === CallOutcome.Ok ? r.body : null
-        const notApplicable = outcome === CallOutcome.Ok ? null : messageOf(r).message
-        heard.current = { path, data }
-        setState(s => (s.path === path && s.data === data && data !== null && !s.error && !s.isLoading ? s : { path, data, error: null, notApplicable, isLoading: false }))
-        setFailure(owner, null)
-        return settle(data)
-      }
+      if (outcome !== CallOutcome.Failed) return outcome === CallOutcome.Ok ? show(r.body, null) : show(null, messageOf(r).message)
       const message = r.status === 0 ? 'dominusd isn’t answering' : messageOf(r).message
       const isHeard = heard.current?.path === path
       setState(s => ({ path, data: isHeard && s.path === path ? s.data : null, error: message, notApplicable: null, isLoading: false }))
@@ -336,9 +349,13 @@ export function useApi<T>(path: string | null, deps: unknown[] = [], first: Firs
       settle(null)
     })
   }
+  const hear = (body: unknown) => {
+    if (isAsking.current) read()
+    show(body as T, null)
+  }
   useSync(() => {
     if (!path) return null
-    const mine: OnScreen = { path, again: read }
+    const mine: OnScreen = { path, again: read, hear }
     onScreen.add(mine)
     return () => void onScreen.delete(mine)
   }, [path])
@@ -357,7 +374,7 @@ export function useApi<T>(path: string | null, deps: unknown[] = [], first: Firs
     [],
   )
   const confirmed = (): Promise<T | null> => (heard.current?.path === path ? Promise.resolve(heard.current.data) : new Promise(done => void waiting.current.push(done)))
-  return { data: at.data, error: at.error, notApplicable: at.notApplicable, isLoading: at.isLoading, reload: () => setN(x => x + 1), confirmed }
+  return { data: at.data, error: at.error, notApplicable: at.notApplicable, isLoading: at.isLoading, heardAt: heard.current?.path === path ? heard.current.at : 0, reload: () => setN(x => x + 1), confirmed }
 }
 
 export function useSetting(key: string): unknown {

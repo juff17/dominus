@@ -5,7 +5,6 @@ import { PAGE, canPage } from './fold.ts'
 
 const SEARCH_MS = 50
 const MOST_WAITED_MS = 1000
-const LATE_MS = 800
 const AHEAD_PX = 400
 
 type Search<T> = ReturnType<typeof useApi<T>> & { asked: string }
@@ -20,19 +19,6 @@ export function useSearch<T>(typed: string, urlOf: (asked: string) => string | n
     return () => clearTimeout(timer)
   }, [typed, asked, isBusy])
   return { ...read, asked }
-}
-
-export function useLate(isOn: boolean): boolean {
-  const [isLate, setLate] = useState(false)
-  useSync(() => {
-    if (!isOn) return null
-    const timer = setTimeout(() => setLate(true), LATE_MS)
-    return () => {
-      clearTimeout(timer)
-      setLate(false)
-    }
-  }, [isOn])
-  return isOn && isLate
 }
 
 type Older = { loaded: number; isLoading: boolean; hasFailed: boolean; load: () => void }

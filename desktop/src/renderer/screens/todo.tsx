@@ -40,7 +40,11 @@ export function TodoScreen() {
   const handoffWhere = settings?.sections.flatMap(x => x.rows).find(r => r.key === 'todo.handoff.branch')?.value === 'branch' ? 'branch' : 'worktree'
   const [showDone, setShowDone] = useState(false)
   const [form, setForm] = useState<'add' | Editable | null>(null)
-  const shown = useWhileShown((t: Editable) => setForm(t))
+  const [opening, setOpening] = useState('')
+  const answered = useWhileShown((t: Editable | undefined) => {
+    setOpening('')
+    if (t) setForm(t)
+  })
   if (!data) return error ? <ReadError what="the list" why={error} /> : <Empty>Reading the list…</Empty>
   const here = snapshot?.agents.find(a => a.id === (route.agentId ?? lastAgent))?.cwd ?? snapshot?.agents.find(a => !a.isWatcher)?.cwd ?? ''
   const holds = (t: Todo) => t.root && (here === t.root || (t.repo !== 'none' && here.startsWith(`${t.root}/`)))
@@ -79,8 +83,8 @@ export function TodoScreen() {
     })
   }
   const edit = async (id: string) => {
-    const now = (await confirmed())?.todos.find(t => t.id === id)
-    if (now) shown(now)
+    setOpening(id)
+    answered((await confirmed())?.todos.find(t => t.id === id))
   }
   const drop = async (t: Todo) => {
     if (await ask(`Discard “${t.title}”? It isn’t filed yet, so this deletes it.`, 'Discard', true)) await onlyOne(`drop:${t.id}`, () => actOn('DELETE /v1/todos/{todoId}', { todoId: t.id, ifFiling: true }))
@@ -122,8 +126,8 @@ export function TodoScreen() {
             </Button>
           )}
           {!t.filing && (
-            <Button size="small" onClick={() => void edit(t.id)}>
-              Edit
+            <Button size="small" disabled={opening === t.id} onClick={() => void edit(t.id)}>
+              {opening === t.id ? 'Opening…' : 'Edit'}
             </Button>
           )}
           {!t.filing && (

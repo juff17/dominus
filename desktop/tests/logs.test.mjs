@@ -88,6 +88,34 @@ test('the path opens any level, and picking a pod shows only that pod', async ()
   await line('GET /v1/renders').first().waitFor()
 })
 
+test('a pod that went since the menu was last open is not picked from the menu', async () => {
+  await open(STORE_WORKER)
+  const menu = button(/^Pod: all pods/)
+  const gone = pops().getByRole('menuitemradio', { name: /^p8mbb/ })
+  await menu.click()
+  await gone.waitFor()
+  await t.settled()
+  await page.keyboard.press('Escape')
+  let pod
+  const podsOf = c => c.workloads[STORE].find(x => x.name === 'upload-worker').pods
+  box.cluster(c => void ([pod] = podsOf(c).splice(podsOf(c).findIndex(p => p.name === PODS.p8m), 1)))
+  await until('the pod to be gone', async () => !JSON.stringify((await d.get(`/v1/logs/places?path=${encodeURIComponent(STORE_WORKER)}`)).body).includes('p8mbb'))
+  try {
+    const release = await t.holdReplies(`/v1/logs/places?path=${encodeURIComponent(STORE_WORKER)}`)
+    await menu.click()
+    await release.isHeld()
+    await gone.click()
+    await pops().getByText('Reading the pods…').waitFor()
+    assert.equal(await menu.count(), 1, 'nothing is picked from the old list')
+    await release()
+    await gone.waitFor({ state: 'detached' })
+    await t.settled()
+    assert.equal(await menu.count(), 1)
+  } finally {
+    box.cluster(c => void podsOf(c).push(pod))
+  }
+})
+
 test('the Pods menu picks one pod, then all pods again', async () => {
   await open(STORE_WORKER)
   await button(/^Pods/).click()

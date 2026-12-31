@@ -4,7 +4,7 @@ import { type PastAgent, Screen, ago, ask, currentNav, go, home, messageOf, pin,
 import { type Got, actOn, send, urlOf, useGotIf, useGotLast } from '../endpoints.ts'
 import { useRetry } from '../effects.ts'
 import { countOf } from '../fold.ts'
-import { ShowOlder, useLate, usePaged } from '../paging.tsx'
+import { ShowOlder, usePaged } from '../paging.tsx'
 import { SideGroup } from '../sidegroup.tsx'
 import { timeOf } from '../clock.ts'
 import { Banner, Ink, Row } from '../parts.tsx'
@@ -40,17 +40,19 @@ export function usePast(q: string) {
   return { ql, typed: q.trim(), isHelpers, showHelpers, ...usePaged<Got<'GET /v1/history'>>(page => urlOf('GET /v1/history', { ...page, helpers: isHelpers ? '1' : undefined }), ql, p => p.agents) }
 }
 
-export function usePastAgent(id: string | undefined, listed: readonly PastAgent[]): { past: PastAgent | undefined; isLoading: boolean } {
-  const { data, isLoading } = useGotIf(id, 'GET /v1/history', { ids: id })
-  if (!id) return { past: undefined, isLoading: false }
-  return { past: data ? data.agents[0] : listed.find(p => p.id === id), isLoading }
+type Confirmed = () => Promise<PastAgent | undefined>
+
+export function usePastAgent(id: string | undefined, listed: readonly PastAgent[]): { past: PastAgent | undefined; isLoading: boolean; confirmed: Confirmed } {
+  const { data, isLoading, confirmed: heard } = useGotIf(id, 'GET /v1/history', { ids: id })
+  const confirmed = async () => (await heard())?.agents[0]
+  if (!id) return { past: undefined, isLoading: false, confirmed }
+  return { past: data ? data.agents[0] : listed.find(p => p.id === id), isLoading, confirmed }
 }
 
 export const pastFound = ({ ql, page }: Pick<ReturnType<typeof usePast>, 'ql' | 'page'>, live: ReadonlySet<string>): PastAgent[] => page?.agents.filter(p => !live.has(p.id) && pastMatches(p, ql)) ?? []
 
 export function PastGroup({ past, live, selected }: { past: ReturnType<typeof usePast>; live: ReadonlySet<string>; selected?: string }) {
   const { ql, typed, page, q, older, isHelpers, showHelpers } = past
-  const isLate = useLate(q !== ql)
   if (!page || (!ql && !q && !page.total && !page.helpers)) return null
   const rows = pastFound(past, live)
   const isFound = q === ql
@@ -61,7 +63,7 @@ export function PastGroup({ past, live, selected }: { past: ReturnType<typeof us
     </button>
   )
   return (
-    <SideGroup id="past" name="Past" rows={rows} count={countOf(total)} total={total} older={older && isFound && <ShowOlder older={older} />} foot={helpers} selected={selected} isSearching={Boolean(ql)} isShutOnRestart isTail first={NEWEST} more="older" empty={!isFound ? (isLate ? 'Reading the past agents…' : '') : ql ? `No past agent matches “${typed}”.` : 'No past agents.'}>
+    <SideGroup id="past" name="Past" rows={rows} count={countOf(total)} total={total} older={older && isFound && <ShowOlder older={older} />} foot={helpers} selected={selected} isSearching={Boolean(ql)} isShutOnRestart isTail first={NEWEST} more="older" isReading={!isFound} empty={!isFound ? 'Reading the past agents…' : ql ? `No past agent matches “${typed}”.` : 'No past agents.'}>
       {p => <PastRow key={p.id} p={p} isSelected={p.id === selected} />}
     </SideGroup>
   )
@@ -101,7 +103,7 @@ async function remove(p: PastAgent): Promise<void> {
 
 export const Where = { Same: 'same', New: 'new' } as const
 export type Where = (typeof Where)[keyof typeof Where]
-export function PastView({ p }: { p: PastAgent }) {
+export function PastView({ p, confirmed }: { p: PastAgent; confirmed: Confirmed }) {
   const h = HOW[p.how]
   const links = useGotLast('GET /v1/history/{agentId}/links', { agentId: p.id }).data
   const [details, setDetails] = useState(false)
@@ -110,7 +112,8 @@ export function PastView({ p }: { p: PastAgent }) {
   const reopen = async (where: Where) => {
     setBusy(true)
     try {
-      await actOn('POST /v1/history/{agentId}/reopen', { agentId: p.id }, { where })
+      const now = await confirmed()
+      if (now && (where === Where.New || now.hasFolder)) await actOn('POST /v1/history/{agentId}/reopen', { agentId: p.id }, { where })
     } finally {
       setBusy(false)
     }
@@ -126,7 +129,7 @@ export function PastView({ p }: { p: PastAgent }) {
           isDocked
           isOpen={details}
           onDetails={() => setDetails(d => !d)}
-          more={<MoreActions links={more} last={{ label: 'Remove from Past', short: 'Remove from Past', sub: 'Its transcript stays on disk', icon: ICON.close, onClick: () => void remove(p) }} />}
+          more={<MoreActions links={more} last={{ label: 'Remove from Past', short: 'Remove from Past', sub: 'Its transcript stays on disk', icon: ICON.close, onClick: () => void confirmed().then(now => now && remove(now)) }} />}
           main={
             <Button kind="main" disabled={busy || (!p.hasFolder && !isNewOnly)} title={p.hasFolder || isNewOnly ? undefined : 'Its folder no longer exists'} onClick={() => void reopen(isNewOnly ? Where.New : Where.Same)}>
               {busy ? 'Reopening…' : isNewOnly ? 'Reopen in new worktree' : 'Reopen'}

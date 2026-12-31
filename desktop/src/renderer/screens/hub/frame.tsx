@@ -208,20 +208,16 @@ export function List<T>({ px, rows, items, cols, keyOf, label, open, isOn }: { p
 export const short = (ms: number | null | undefined): string => ago(ms).split(' ')[0] ?? ''
 
 type Found<T> = ReturnType<typeof useApi<T>>
-export type Read<T> = Found<T> & { okAt: number }
+export type Read<T> = Found<T>
 const RETRY_MS = 30_000
 
 export function useRead<T>(r: Found<T>): Read<T> {
-  const okAt = useRef(0)
-  useEffect(() => {
-    if (r.data && !r.error) okAt.current = Date.now()
-  }, [r.data, r.error])
   useEffect(() => {
     if (!r.error || r.isLoading) return
     const id = setTimeout(r.reload, RETRY_MS)
     return () => clearTimeout(id)
   }, [r.error, r.isLoading])
-  return { ...r, okAt: okAt.current }
+  return r
 }
 
 export function readShown<T>(r: Read<T>, what: string): Shown | null {
@@ -231,7 +227,7 @@ export function readShown<T>(r: Read<T>, what: string): Shown | null {
   return { kind: ShownKind.Loading }
 }
 
-export const staleHot = <T,>(r: Read<T>): Hot | null => (r.error && r.data ? { text: `from ${ago(r.okAt || Date.now())} ago`, tone: Tone.Warn } : null)
+export const staleHot = <T,>(r: Read<T>): Hot | null => (r.error && r.data ? { text: `from ${ago(r.heardAt || Date.now())} ago`, tone: Tone.Warn } : null)
 
 export const empty = (text: string): Shown => ({ kind: ShownKind.Empty, text })
 

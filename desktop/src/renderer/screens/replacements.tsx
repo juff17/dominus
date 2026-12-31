@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks'
 import { RemoveButton } from '../parts.tsx'
 import { Tone } from '../states.ts'
 import { Button } from '../button.tsx'
-import { useCaughtUp } from './settingrow.tsx'
+import { useSaving } from './settingrow.tsx'
 
 const split = (rule: string): [string, string] => {
   const at = rule.indexOf('=')
@@ -13,9 +13,9 @@ const clean = (text: string): string => text.trim().replace(/\s+/g, ' ')
 export function ReplacementList({ label, value, change }: { label: string; value: string[]; change: (v: unknown) => Promise<boolean> }) {
   const [heard, setHeard] = useState('')
   const [meant, setMeant] = useState('')
-  const [isBehind, put] = useCaughtUp(value, change)
+  const [isSaving, put] = useSaving(change)
   const isBad = [heard, meant].some(t => /[=,]/.test(t))
-  const isReady = !isBad && !isBehind && clean(heard) !== '' && clean(meant) !== ''
+  const isReady = !isBad && !isSaving && clean(heard) !== '' && clean(meant) !== ''
   const add = async () => {
     if (!isReady) return
     const same = clean(heard).toLowerCase()
@@ -48,7 +48,7 @@ export function ReplacementList({ label, value, change }: { label: string; value
                 <td>{from}</td>
                 <td>{to}</td>
                 <td>
-                  <RemoveButton isSmall label={`Remove ${from}`} disabled={isBehind} onClick={() => void put(value.filter(r => r !== rule))} />
+                  <RemoveButton isSmall label={`Remove ${from}`} disabled={isSaving} onClick={() => void put(value.filter(r => r !== rule))} />
                 </td>
               </tr>
             )

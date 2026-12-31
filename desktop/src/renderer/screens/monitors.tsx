@@ -54,7 +54,7 @@ export function Monitors() {
       </PageTools>
       <Tabs label="Monitor views" at={tab} tabs={TABS.map(([id, name]) => ({ id, name, count: count(id), tone: id === 'pipelines' && gates ? Tone.Warn : undefined }))} onPick={id => go({ screen: Screen.Monitors, tab: id })} />
       {tab === 'running' && (running.data ? <RunningView list={running.data.monitors} sel={route.id} /> : running.error ? <ReadError what="the monitors" why={running.error} /> : <Empty>Reading the monitors…</Empty>)}
-      {tab === 'prs' && <PrsView data={prs.data} error={prs.error} pipes={pipes.data?.pipelines ?? []} />}
+      {tab === 'prs' && <PrsView data={prs.data} error={prs.error} confirmed={prs.confirmed} pipes={pipes.data?.pipelines ?? []} />}
       {tab === 'pipelines' && <PipelinesTab data={pipes.data} error={pipes.error} sel={route.id} titleOf={url => prs.data?.prs.find(p => p.url === url)?.title ?? ''} />}
     </main>
   )
@@ -91,7 +91,7 @@ function MonitorLink({ state, open }: { state: MonitorState; open: () => void })
   )
 }
 
-function PrsView({ data, error, pipes }: { data: PrList | null; error: string | null; pipes: readonly Pipeline[] }) {
+function PrsView({ data, error, confirmed, pipes }: { data: PrList | null; error: string | null; confirmed: () => Promise<PrList | null>; pipes: readonly Pipeline[] }) {
   const { snapshot } = useLive()
   const [whose, setWhose] = useState<Whose>('mine')
   const [q, setQ] = useState('')
@@ -184,7 +184,7 @@ function PrsView({ data, error, pipes }: { data: PrList | null; error: string | 
           {!prs.length && <Empty>{q ? `No PR matches “${q}”.` : 'No PRs here.'}</Empty>}
         </div>
       </section>
-      <AttachForm prs={chosen} attach={data.attach} close={() => setMarked(new Set())} onStarted={() => setMarked(new Set())} />
+      <AttachForm prs={chosen} read={{ data, confirmed }} close={() => setMarked(new Set())} onStarted={() => setMarked(new Set())} />
     </div>
   )
 }

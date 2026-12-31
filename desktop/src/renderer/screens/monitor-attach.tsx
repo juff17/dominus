@@ -4,7 +4,7 @@ import { MODEL_IDS, fitEffort, modelEfforts } from '../../../../backend/settings
 import { Until, useIdempotencyKey, useOnce } from '../api.ts'
 import { actOnce } from '../endpoints.ts'
 import { PromptBox } from '../dictation/promptbox.tsx'
-import { useAdjust } from '../effects.ts'
+import { useFill } from '../effects.ts'
 import { Check, CloseButton, Tag } from '../parts.tsx'
 import { counted } from '../states.ts'
 import { ImageFor, Pick, numbered, usePasted } from '../ui.tsx'
@@ -16,7 +16,11 @@ import { Button } from '../button.tsx'
 
 const WATCH = ['pipeline', 'comments', 'rebase', 'ping'] as const
 
-export function AttachForm({ prs, attach, close, onStarted }: { prs: readonly Pr[]; attach?: PrList['attach']; close: () => void; onStarted: () => void }) {
+type Attach = PrList['attach']
+type PrsRead = { data: PrList | null; confirmed: () => Promise<PrList | null> }
+
+export function AttachForm({ prs, read, close, onStarted }: { prs: readonly Pr[]; read: PrsRead; close: () => void; onStarted: () => void }) {
+  const attach = read.data?.attach
   const [busy, once] = useOnce()
   const keyOf = useIdempotencyKey()
   const [watch, setWatch] = useState({ pipeline: true, comments: true, rebase: true, ping: false })
@@ -25,17 +29,17 @@ export function AttachForm({ prs, attach, close, onStarted }: { prs: readonly Pr
   const [effort, setEffort] = useState('medium')
   const [brief, setBrief] = useState('')
   const pictures = usePasted(ImageFor.Agent)
-  const seeded = useRef(false)
+  const picked = useRef<Partial<Omit<Attach, 'watch'>> & { watch?: Partial<Attach['watch']> }>({})
   const watchNames = useChoiceNames('monitors.watch')
   const untilNames = useChoiceNames('monitors.until')
-  useAdjust(() => {
-    if (!attach || seeded.current) return
-    seeded.current = true
-    setWatch(attach.watch)
-    setUntil(attach.until)
-    setModel(attach.model)
-    setEffort(attach.effort)
-  }, [attach], { isAtStart: true })
+  useFill(read, ({ attach: saved }) => {
+    const mine = picked.current
+    const startModel = mine.model ?? saved.model
+    setWatch({ ...saved.watch, ...mine.watch })
+    setUntil(mine.until ?? saved.until)
+    setModel(startModel)
+    setEffort(fitEffort(startModel, mine.effort ?? saved.effort))
+  })
   const start = async () => {
     const start = { prUrls: prs.map(p => p.url), watch, until, model: among(MODEL_IDS, model), effort, brief, images: numbered(pictures.images) }
     const res = await once(() => actOnce(keyOf(start), 'POST /v1/monitors', {}, start))
@@ -74,18 +78,18 @@ export function AttachForm({ prs, attach, close, onStarted }: { prs: readonly Pr
         <fieldset>
           <legend class="lbl">Watch</legend>
           {WATCH.map(k => (
-            <Check key={k} on={watch[k]} onChange={on => setWatch(w => ({ ...w, [k]: on }))}>
+            <Check key={k} on={watch[k]} onChange={on => ((picked.current.watch = { ...picked.current.watch, [k]: on }), setWatch(w => ({ ...w, [k]: on })))}>
               {watchNames[k] ?? k}
             </Check>
           ))}
         </fieldset>
         <div class="attach-fields">
           <span class="lbl">Until</span>
-          <Pick label="Until" value={until} options={[Until.Merged, Until.Pipeline, Until.Hours8, Until.Hours24] as const} names={untilNames} onChange={setUntil} />
+          <Pick label="Until" value={until} options={[Until.Merged, Until.Pipeline, Until.Hours8, Until.Hours24] as const} names={untilNames} onChange={u => ((picked.current.until = u), setUntil(u))} />
           <span class="lbl">Model</span>
-          <Pick menu label="Model" value={model} options={attach?.models ?? [model]} onChange={m => (setModel(m), setEffort(e => fitEffort(m, e)))} />
+          <Pick menu label="Model" value={model} options={attach?.models ?? [model]} onChange={m => ((picked.current.model = m), setModel(m), setEffort(e => fitEffort(m, e)))} />
           <span class="lbl">Effort</span>
-          <Pick menu label="Effort" value={effort} options={modelEfforts(attach?.efforts ?? [effort], model)} onChange={setEffort} />
+          <Pick menu label="Effort" value={effort} options={modelEfforts(attach?.efforts ?? [effort], model)} onChange={e => ((picked.current.effort = e), setEffort(e))} />
         </div>
         <div class="attach-brief">
           <label class="lbl" for="babysit-brief">Brief (optional)</label>

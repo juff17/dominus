@@ -38,6 +38,27 @@ export function useWhileShown<A extends unknown[]>(run: (...a: A) => void): (...
   }
 }
 
+type Answer<T> = { data: T | null; confirmed: () => Promise<T | null> }
+export function useFill<T>({ data, confirmed }: Answer<T>, fill: (from: T) => void): void {
+  const filled = useRef<T | null>(null)
+  const fillFrom = useWhileShown((from: T | null) => {
+    if (from === null || from === filled.current) return
+    filled.current = from
+    fill(from)
+  })
+  useAdjust(
+    () => {
+      if (!filled.current) fillFrom(data)
+    },
+    [data],
+    { isAtStart: true },
+  )
+  useSync(() => {
+    void confirmed().then(fillFrom)
+    return null
+  }, [])
+}
+
 export type Changes = { tell: () => void; listen: (l: () => void) => Undo; useChanges: () => void }
 export function changes(): Changes {
   let version = 0

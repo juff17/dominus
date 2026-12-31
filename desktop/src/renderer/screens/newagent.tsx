@@ -2,7 +2,7 @@ import { useRef, useState } from 'preact/hooks'
 import { Dialog, currentNav, home, openDialog, openWhenListed, useIdempotencyKey, useLive, useNav } from '../api.ts'
 import { type Got, actOnce, useGot, useGotCurrent, useGotIf } from '../endpoints.ts'
 import { FolderField } from './folderfield.tsx'
-import { useAdjust, useSync } from '../effects.ts'
+import { useAdjust, useFill, useSync } from '../effects.ts'
 import { Check, Dialog as Frame } from '../parts.tsx'
 import { ImageFor, Pick, numbered, usePasted } from '../ui.tsx'
 import { PromptBox } from '../dictation/promptbox.tsx'
@@ -49,12 +49,9 @@ export function NewAgent() {
   const [jump, setJump] = useState(true)
   const keyOf = useIdempotencyKey()
 
-  const started = useRef(false)
   const sending = useRef(false)
-  useAdjust(() => {
-    const rows = new Map(settings.data?.sections.flatMap(s => s.rows).filter(r => r.key).map(r => [r.key, r.value]) ?? [])
-    if (!rows.size || started.current) return
-    started.current = true
+  useFill(settings, view => {
+    const rows = new Map(view.sections.flatMap(s => s.rows).filter(r => r.key).map(r => [r.key, r.value]))
     const v = <T,>(k: string, d: T) => (rows.has(k) ? (rows.get(k) as T) : d)
     const mine = picked.current
     const startModel = mine.model ?? v('newAgent.task.model', 'default')
@@ -63,7 +60,7 @@ export function NewAgent() {
     setEffort(fitEffort(startModel, mine.effort ?? v('newAgent.task.effort', 'medium')))
     setSkill(mine.skill ?? v<string | null>('agents.skill', null))
     setBranch(mine.branch ?? v('newAgent.task.branch', Branch.Worktree))
-  }, [settings.data], { isAtStart: true })
+  })
   useAdjust(() => {
     if (!folder && folders.data?.folders[0]) setFolder(home(folders.data.folders[0].path))
   }, [folders.data])

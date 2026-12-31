@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { type Choice, type Status, Tone } from '../../../../../backend/services/logs/types.ts'
+import { useSync, useWhileShown } from '../../effects.ts'
 import { useGotLast } from '../../endpoints.ts'
 import { Banner, Dot, Ink } from '../../parts.tsx'
 import { Tone as Look } from '../../states.ts'
@@ -126,38 +127,52 @@ function Level({ level, path, index, onPick, onOpen }: { level: Level; path: rea
 
 export function ChoiceList({ parent, current, pick, any, title }: { parent: readonly string[]; current?: string; pick: (path: string[], isOpenable: boolean) => void; any?: { name: string; isOn: boolean; pick: () => void }; title: string }) {
   const [find, setFind] = useState('')
-  const [isEntered, setEntered] = useState(false)
-  const { data, isLoading, error } = useGotLast('GET /v1/logs/places', { path: placeOf(parent) || undefined })
+  const [asked, setAsked] = useState<{ id?: string } | null>(null)
+  const [sureOf, setSure] = useState<unknown>(null)
+  const { data, isLoading, error, confirmed } = useGotLast('GET /v1/logs/places', { path: placeOf(parent) || undefined })
   const q = find.trim().toLowerCase()
   const many = manyOf(title)
   const problem = data?.problem ?? error
   const list = (data?.choices ?? []).filter(c => !q || `${c.name} ${c.sub} ${c.id}`.toLowerCase().includes(q))
   const typed = find.trim().includes('/') ? pathOf(find.trim().replace(/\s*\/\s*/g, '/')) : /^[a-z0-9][\w.-]*$/.test(q) && parent.length === 1 && !isLocal(parent) && !list.length ? [...parent, q] : null
+  const isSure = data !== null && sureOf === data
+  const heard = useWhileShown((now: unknown) => setSure(now))
+  useSync(() => {
+    if (data) void confirmed().then(heard)
+    return null
+  }, [data])
+  const take = (c: (typeof list)[number]) => pick(pathOf(c.path), c.isOpenable)
   const submit = () => {
+    if (!isSure) return find.trim().includes('/') && typed ? pick(typed, true) : setAsked({})
     const only = list[0]
-    if (only && q && list.length === 1) pick(pathOf(only.path), only.isOpenable)
+    if (only && q && list.length === 1) take(only)
     else if (typed) pick(typed, true)
-    else if (only && q) pick(pathOf(only.path), only.isOpenable)
-    else if (!data) setEntered(true)
+    else if (only && q) take(only)
   }
   useEffect(() => {
-    if (!isEntered || !data) return
-    setEntered(false)
-    submit()
-  }, [isEntered, data])
+    if (!asked || !isSure) return
+    setAsked(null)
+    if (!asked.id) return submit()
+    const still = data.choices.find(c => c.id === asked.id)
+    if (still) take(still)
+  }, [asked, isSure])
   return (
     <>
       <label class="field log-find">
         <Icon d={ICON.search} size={14} width={2} />
         <input ref={autoFocus} aria-label={`Filter ${many}`} placeholder={parent.length ? `Filter ${many}` : `Filter ${many}, or type a whole path`} value={find} onInput={e => setFind((e.target as HTMLInputElement).value)} onKeyDown={e => e.key === 'Enter' && submit()} />
       </label>
-      <div class="log-list">
+      <div class="log-list" aria-busy={!isSure && !problem}>
         {any && !q && <Row name={any.name} meta="merged by time" tone={Tone.Ok} isOn={any.isOn} isMenu onClick={any.pick} />}
         {list.map(c => (
-          <Row key={c.id} name={c.name} sub={c.sub} meta={c.meta} tone={c.tone} isOn={c.id === current} isMenu={current !== undefined || any !== undefined} isDeep={c.isOpenable && !c.isReadable} onClick={() => pick(pathOf(c.path), c.isOpenable)} />
+          <Row key={c.id} name={c.name} sub={c.sub} meta={c.meta} tone={c.tone} isOn={c.id === current} isMenu={current !== undefined || any !== undefined} isDeep={c.isOpenable && !c.isReadable} onClick={() => (isSure ? take(c) : setAsked({ id: c.id }))} />
         ))}
         {typed && <Row name={`Open ${typed.map(nameOf).join(' / ')}`} tone={Tone.Off} onClick={() => pick(typed, true)} />}
-        {!data && isLoading && <Empty isSmall>Reading the {many}…</Empty>}
+        {(data ? !isSure : isLoading) && (
+          <Empty isSmall isLate={data !== null && !asked}>
+            Reading the {many}…
+          </Empty>
+        )}
         {problem && (
           <Banner tone={Look.Danger} isSmall role="alert">
             {couldntRead(`the ${many}`, problem)}
