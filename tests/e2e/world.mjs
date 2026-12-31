@@ -557,11 +557,11 @@ export async function world({ pushesTo = '' } = {}) {
     jiraSaid,
     /** @param {string} name @param {unknown} answer */
     forgeSays: (name, answer) => box.write(join(root, 'forge-said', name), answer),
-    calls: name => readText(join(root, name)).split('\n').filter(Boolean).map(l => JSON.parse(l)),
+    calls: name => linesIn(join(root, name)),
     async waitCall(pred, what = 'claude call', ms = 5000) {
       const end = Date.now() + ms
       while (Date.now() < end) {
-        const hit = readText(join(root, 'claude-calls')).split('\n').filter(Boolean).map(l => JSON.parse(l)).findLast(pred)
+        const hit = linesIn(join(root, 'claude-calls')).findLast(pred)
         if (hit) return hit
         await sleep(25)
       }
@@ -594,13 +594,19 @@ export async function world({ pushesTo = '' } = {}) {
   }
 }
 
-function readText(path) {
+function readText(path, tidy = text => text.trim()) {
   try {
-    return readFileSync(path, 'utf8').trim()
+    return tidy(readFileSync(path, 'utf8'))
   } catch {
     return ''
   }
 }
+
+const linesIn = path =>
+  readText(path, text => text.slice(0, text.lastIndexOf('\n') + 1))
+    .split('\n')
+    .filter(Boolean)
+    .map(l => JSON.parse(l))
 
 export function client(socketPath) {
   const tokenFile = join(dirname(socketPath), 'api.token')

@@ -291,7 +291,7 @@ const ANSWERS = [
     name: 'jira-hangs',
     says: 'a Jira that never answers is given up on, and the rest keeps working',
     isSlow: true,
-    gaps: [{ file: '/tickets/jira.ts', from: ", signal: AbortSignal.timeout(timeoutMs) })", to: ' })', says: /timed out waiting for Jira to be given up on/ }],
+    gaps: [{ file: '/jira/jira.ts', from: ", signal: AbortSignal.timeout(timeoutMs) })", to: ' })', says: /timed out waiting for Jira to be given up on/ }],
     run: async h => {
       h.w.jiraSaid.set('/configuration', { after: new Promise(() => {}), body: {} })
       const api = await h.start()
@@ -323,7 +323,7 @@ const ANSWERS = [
   {
     name: 'jira-answers-rubbish',
     says: 'a Jira that fails or answers with rubbish says so, and the board read before stays',
-    gaps: [{ file: '/tickets/jira.ts', from: 'if (!r.ok) {', to: 'if (!r.ok && r.status !== 500) {', says: /timed out waiting for Jira’s error/ }, { file: '/tickets/jira.ts', from: 'if (!Array.isArray(v.issues)) throw', to: 'if (!Array.isArray(v.issues)) return []; if (!v) throw', says: /after a 200/ }],
+    gaps: [{ file: '/jira/jira.ts', from: 'if (!r.ok) {', to: 'if (!r.ok && r.status !== 500) {', says: /timed out waiting for Jira’s error/ }, { file: '/jira/jira.ts', from: 'if (!Array.isArray(v.issues)) throw', to: 'if (!Array.isArray(v.issues)) return []; if (!v) throw', says: /after a 200/ }],
     run: async h => {
       const api = await h.start()
       const read = async () => (await api.get('/v1/tickets')).body
