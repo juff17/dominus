@@ -560,6 +560,17 @@ describe('the watch loop', () => {
     assert.equal(existsSync(done), false)
   })
 
+  test('a watcher stopped before the old head’s approvals are withdrawn does it when it runs again', async () => {
+    propose('old-deploy', { kind: 'deploy', status: 'pending', at: 1, job: { id: '7', sha: A } })
+    const desk: Desk = { ...localDesk(), withdraw: () => Promise.reject(new Error('stopped here')) }
+    await assert.rejects(watchWith(stand([snap(), snap({ sha: B })]), { desk }, '--session', 's1'), /stopped here/)
+    let left: string[] = []
+    await watch(stand([snap({ sha: B }), snap({ sha: B, state: 'merged' })], n => {
+      if (n === 1) left = readdirSync(join(b.root, 'state', 'dominus', 'approvals'))
+    }), '--session', 's1')
+    assert.deepEqual(left, [])
+  })
+
   test('an approval withdrawn while being approved stays', () => {
     propose('6-push-running', { kind: 'push', status: 'pending', running: { pid: process.pid } })
     assert.deepEqual(watched().withdraw({ what: 'everything', pr: 'github.com/jd/gizmo#91' }), [])

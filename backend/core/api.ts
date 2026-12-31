@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { file } from './contract.ts'
 import { writeAtomic } from './json.ts'
 import { errCode, errorMessage, logger } from './log.ts'
-import { bin } from './paths.ts'
+import { bin, stable } from './paths.ts'
 import { authHeader } from './token.ts'
 
 const log = logger('client')
@@ -115,7 +115,7 @@ const tooSoon = (socketPath: string): boolean => {
 
 const starting = new Map<string, Promise<boolean>>()
 
-export function ensureApi(socketPath = file('api'), waitMs = 5000, dominusd = bin('dominusd')): Promise<boolean> {
+export function ensureApi(socketPath = file('api'), waitMs = 5000, dominusd = stable(bin('dominusd'))): Promise<boolean> {
   if (Date.now() - (heard.get(socketPath) ?? 0) < FRESH_MS) return Promise.resolve(true)
   const under = starting.get(socketPath)
   if (under) return under

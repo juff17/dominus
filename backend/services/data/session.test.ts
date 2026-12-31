@@ -5,12 +5,14 @@ import { DatabaseSync } from 'node:sqlite'
 import { type TestContext, test } from 'node:test'
 import { setImmediate as turn } from 'node:timers/promises'
 import { hasStateFile, keepStateIn, readState, stateFolder, writeStateFile } from '../../core/state-file.ts'
+import { approvalHistory } from '../approvals/history.ts'
 import { collection } from '../logs/store.ts'
 import { draftStore } from '../tickets/drafts.ts'
 import { backupsIn } from './backups.ts'
-import { type Box, box, quiet } from './old-state.test.ts'
+import { type Box, box, opened, quiet } from './old-state.test.ts'
 import { holdData } from './moving.ts'
 import { type Data, startData } from './session.ts'
+import { savedStore } from './store.ts'
 
 const PAGE = 4096
 const HOUR_MS = 3600_000
@@ -293,4 +295,27 @@ test('the side of the files the user keeps stays when the ticket drafts or saved
   drafts.put({ ...draft, id: 'dabc999' })
   assert.deepEqual(names.map(name => open(name).all()[0].said), names.map(() => 'Theirs'))
   assert.deepEqual([drafts.get('dabc123')?.ask, draftStore(b.path('agent-hub/tickets/drafts')).get('dabc123')?.ask], ['Theirs', 'Theirs'])
+})
+
+test('an approval whose record could not be saved is in the history once when it is saved later', async t => {
+  const b = box(t)
+  const store = savedStore((await opened(t, b)).db, b.kinds)
+  t.after(() => keepStateIn(null))
+  let isFull = true
+  keepStateIn({
+    ...store,
+    together: fn =>
+      store.together(() => {
+        const done = fn()
+        if (isFull) throw new Error('disk is full')
+        return done
+      }),
+  })
+  const past = approvalHistory({ file: b.path('agent-hub/approval-history.json'), log: quiet().log })
+  const had = past.list().total
+  const entry = { id: 'n1', kind: 'push', outcome: 'done', by: 'user', proposedAt: Date.now(), settledAt: Date.now(), title: 'Push', message: '', url: '', body: '', isEdited: false, thread: null, commits: [], agentId: '', work: null } as unknown as Parameters<typeof past.add>[0][number]
+  assert.throws(() => past.add([entry]), /disk is full/)
+  isFull = false
+  past.add([{ ...entry, id: 'n2' }])
+  assert.deepEqual(past.list().approvals.map(x => x.id).sort().slice(0, had + 2).filter(id => id.startsWith('n')), ['n1', 'n2'])
 })

@@ -4,14 +4,26 @@ import type { Part } from '../../server/module.ts'
 import { serving } from '../../server/serve.ts'
 import type { Engine } from './engine.ts'
 import { ProposeError } from './types.ts'
+import { takeWithdrawals } from './left-withdrawals.ts'
 import { WATCHED_API } from './watched-api.ts'
 import { watched } from './watched.ts'
 
+const LEFT_MS = 60_000
 const serve = serving(WATCHED_API)
 
 export function watchedRoutes(ctx: Context, engine: Pick<Engine, 'propose'>): Part {
   const store = watched()
   return {
+    jobs: [
+      {
+        name: 'withdraw what watchers left',
+        everyMs: LEFT_MS,
+        firstMs: 0,
+        run: () => {
+          if (takeWithdrawals(store, ctx.log).length) ctx.publish()
+        },
+      },
+    ],
     routes: [
       serve('GET /v1/watched/outcomes', ({ query: { pr, session }, answer }) => answer(200, { outcomes: store.outcomes(pr, session) })),
 

@@ -1,11 +1,13 @@
+import { createHash } from 'node:crypto'
+import { mkdirSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { call, ensureApi } from '../../../core/api.ts'
 import { file } from '../../../core/contract.ts'
-import { rec, records, str } from '../../../core/json.ts'
+import { rec, records, str, writeAtomic } from '../../../core/json.ts'
 import { type Logger, errorMessage, logger } from '../../../core/log.ts'
-import { bin, stable } from '../../../core/paths.ts'
 import type { SavedHandoff } from '../../../server/module.ts'
 import type { Outcome, Withdrawal } from '../../approvals/public.ts'
-import { type NoteFor, type NoteMore, writeNote } from '../../workspace/public.ts'
+import { type NoteFor, type NoteMore, noteId, writeNote } from '../../workspace/public.ts'
 
 export class Unreachable extends Error {}
 
@@ -17,13 +19,13 @@ export type Desk = {
   statusOf: (id: string) => Promise<string | null>
   ask: (asked: Asked, who: Pick<NoteFor, 'session' | 'pane'> & { tmux: string }) => Promise<string>
   handoffs: (url: string) => Promise<SavedHandoff[]>
-  note: (title: string, message: string, to: NoteFor, more: NoteMore) => Promise<void>
+  note: (title: string, message: string, to: NoteFor, more: NoteMore & { id: string }) => Promise<void>
 }
 
 type Sent = { method: string; path: string; body?: unknown; isStarting: boolean }
 
 async function sent({ method, path, body, isStarting }: Sent): Promise<{ status: number; body: Record<string, unknown> }> {
-  if (isStarting && !(await ensureApi(file('api'), undefined, stable(bin('dominusd'))))) throw new Unreachable('dominusd didn’t start')
+  if (isStarting && !(await ensureApi())) throw new Unreachable('dominusd didn’t start')
   try {
     const r = await call(method, path, body)
     return { status: r.status, body: rec(r.body) }
@@ -66,23 +68,30 @@ export const apiDesk: Desk = {
 }
 
 const log = logger('approval')
-const leaving = new Set<Promise<void>>()
+const leaving = new Map<Promise<void>, () => void>()
 
 export function leaveNote(desk: Pick<Desk, 'note'>, title: string, message: string, from: Pick<Logger, 'info' | 'warn'> = log, more: NoteMore = {}): void {
   const to = { session: process.env.CLAUDE_CODE_SESSION_ID ?? '', pane: process.env.TMUX_PANE ?? '', pid: process.pid, tmux: process.env.TMUX ?? '' }
+  const named = { ...more, id: noteId(process.pid) }
+  const asFile = () => void writeNote(title, message, to, named)
   const left = desk
-    .note(title, message, to, more)
+    .note(title, message, to, named)
     .catch((err: unknown) => {
       from.warn('note left as a file', { title, err: errorMessage(err) })
-      writeNote(title, message, to, more)
+      asFile()
     })
     .then(() => from.info('note written', { title }))
     .catch((err: unknown) => from.warn('note failed', { title, err: errorMessage(err) }))
     .finally(() => leaving.delete(left))
-  leaving.add(left)
+  leaving.set(left, asFile)
 }
 
-export const notesLeft = async (): Promise<void> => void (await Promise.all(leaving))
+export const notesLeft = async (): Promise<void> => void (await Promise.all(leaving.keys()))
+
+export const leaveUnsent = (): void => {
+  for (const asFile of leaving.values()) asFile()
+  leaving.clear()
+}
 
 export type Tell = (o: Outcome) => void
 
@@ -120,12 +129,26 @@ export async function tellOutcomes(desk: Pick<Desk, 'outcomes' | 'told'>, pr: st
   return now
 }
 
-export async function withdrawn(desk: Pick<Desk, 'withdraw'>, w: Withdrawal, from: Pick<Logger, 'warn'>): Promise<string[]> {
+function leaveWithdrawal(withdrawal: Withdrawal, from: Pick<Logger, 'warn' | 'error'>): void {
+  const name = createHash('sha256').update(JSON.stringify(withdrawal)).digest('hex').slice(0, 16)
+  const path = join(file('withdrawals'), `${name}.json`)
   try {
-    return await desk.withdraw(w)
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+    writeAtomic(path, `${JSON.stringify({ at: Date.now(), withdrawal })}\n`)
+    from.warn('withdrawal left as a file', { what: withdrawal.what, path })
+  } catch (err) {
+    from.error('proposals not withdrawn', { what: withdrawal.what, err })
+  }
+}
+
+export async function withdrawn(desk: Pick<Desk, 'withdraw'>, w: Withdrawal, from: Pick<Logger, 'warn' | 'error'>): Promise<string[]> {
+  let gone: string[] = []
+  try {
+    gone = await desk.withdraw(w)
   } catch (err) {
     if (!(err instanceof Unreachable)) throw err
-    from.warn('proposals not withdrawn', { what: w.what, err: err.message })
-    return []
+    from.warn('withdrawal not answered', { what: w.what, err: err.message })
+    if (w.what !== 'question') leaveWithdrawal(w, from)
   }
+  return gone
 }

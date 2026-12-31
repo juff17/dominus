@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { basename, dirname } from 'node:path'
 import { isFinal, runningNow } from '../../agents/proposals.ts'
 import { type Dict, ShapeError, filled, isDict, items, need, opt, show, textIn } from '../../agents/watching/reply.ts'
+import { num } from '../../core/json.ts'
 import { LockHeld } from '../../core/lock.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { type Store, fileStore } from './engine.ts'
@@ -80,7 +81,7 @@ function isWithdrawn(p: Dict, w: Withdrawal): boolean {
 export type Watched = {
   outcomes: (pr: string, session: string) => Outcome[]
   told: (id: string, seen: string) => boolean
-  withdraw: (w: Withdrawal) => string[]
+  withdraw: (w: Withdrawal, before?: number) => string[]
 }
 
 export function watched(store: Store = fileStore()): Watched {
@@ -130,10 +131,11 @@ export function watched(store: Store = fileStore()): Watched {
       }),
     told: (id, seen) =>
       tried(id, 'outcome not settled', () => store.locked(id, () => settle(id, seen))),
-    withdraw: w => {
+    withdraw: (w, before = Number.POSITIVE_INFINITY) => {
       const why = w.what === 'older' ? 'superseded' : w.what
+      const isWanted = (p: Stored): boolean => num(p.at) <= before && isWithdrawn(p, w)
       return store.every().flatMap(p => {
-        if (!isWithdrawn(p, w) || !tried(p.id, 'proposal not withdrawn', () => remove(p.id, now => isWithdrawn(now, w)))) return []
+        if (!isWanted(p) || !tried(p.id, 'proposal not withdrawn', () => remove(p.id, isWanted))) return []
         log.info('proposal expired', { id: p.id, kind: p.kind, why })
         return [p.id]
       })

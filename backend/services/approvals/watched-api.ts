@@ -29,6 +29,7 @@ export const WATCHED_API = {
     id: 'tellOutcome', scope: 'local', tag,
     summary: 'Say that an outcome was told',
     description: 'A settled proposal then goes. One that failed and can be tried again, or that waits for its time, stays.',
+    isExact: true,
     body: z.strictObject({ id: filled, seen: filled }),
     replies: { 200: { says: 'Whether it was still that outcome', schema: z.object({ isTold: z.boolean() }) } },
   },
@@ -36,6 +37,7 @@ export const WATCHED_API = {
     id: 'withdrawWatched', scope: 'local', tag,
     summary: "Withdraw what no longer matters about a watcher's PR",
     description: 'One being approved right now stays.',
+    isExact: true,
     body: z.discriminatedUnion('what', [
       z.strictObject({ what: z.literal('everything'), pr: Pr }),
       z.strictObject({ what: z.literal('follow'), pr: Pr }),
@@ -47,6 +49,7 @@ export const WATCHED_API = {
   'POST /v1/watched/follow': {
     id: 'proposeFollow', scope: 'local', tag,
     summary: 'Ask the user whether a watch goes on after its PR merged',
+    isExact: true,
     body: z.strictObject({
       prUrl: filled,
       branch: z.string(),

@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { DETAIL_MOST, MESSAGE_MOST, TITLE_MOST, URL_MOST } from './notes.ts'
+import { DETAIL_MOST, MESSAGE_MOST, NOTE_ID, TITLE_MOST, URL_MOST } from './notes.ts'
 import { type Api, filled } from '../../server/endpoint.ts'
 
 export const Note = z.object({
@@ -51,8 +51,10 @@ export const WORKSPACE_API = {
   'POST /v1/watched/notes': {
     id: 'createWatcherNote', scope: 'local', tag: 'Watchers',
     summary: 'Leave a note for a PR or pipeline watcher',
-    description: 'The watcher runs in the shell of its agent, so it names the session and pane itself.',
+    description: 'The watcher runs in the shell of its agent, so it names the session and pane itself. It names the note too, so one it sends or leaves twice is there once.',
+    isExact: true,
     body: z.strictObject({
+      id: z.string().regex(NOTE_ID).describe('When it was made, in nanoseconds, and the watcher’s process id').meta({ example: '1764851200123456789-4821' }),
       title: filled,
       message: z.string(),
       detail: z.string().optional(),

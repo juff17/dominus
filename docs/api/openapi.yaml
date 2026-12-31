@@ -3490,7 +3490,7 @@ paths:
       operationId: createWatcherNote
       x-scope: local
       summary: Leave a note for a PR or pipeline watcher
-      description: The watcher runs in the shell of its agent, so it names the session and pane itself.
+      description: The watcher runs in the shell of its agent, so it names the session and pane itself. It names the note too, so one it sends or leaves twice is there once.
       tags: [ Watchers ]
       requestBody:
         required: true
@@ -3499,6 +3499,11 @@ paths:
             schema:
               type: object
               properties:
+                id:
+                  type: string
+                  pattern: ^\d{16,20}-\d+$
+                  description: When it was made, in nanoseconds, and the watcher’s process id
+                  example: 1764851200123456789-4821
                 title: { type: string, pattern: \S }
                 message: { type: string }
                 detail: { type: string }
@@ -3508,7 +3513,7 @@ paths:
                 pane: { type: string }
                 tmux: { type: string }
                 pid: { type: integer, minimum: 1 }
-              required: [ title, message, session, pane, tmux, pid ]
+              required: [ id, title, message, session, pane, tmux, pid ]
               additionalProperties: false
       responses:
         '204': { description: Left }

@@ -17,17 +17,20 @@ export const DETAIL_MOST = 500
 export const URL_MOST = 2000
 
 export type NoteFor = { session: string; pane: string; pid: number; tmux?: string }
-export type NoteMore = { detail?: string; url?: string; isKept?: boolean }
+export type NoteMore = { detail?: string; url?: string; isKept?: boolean; id?: string }
 const KEPT_MS = 7 * 24 * 3600_000
 
 export const isWebUrl = (s: string): boolean => /^https?:\/\/[^\s]+$/i.test(s)
 
 export const oneLine = (s: string): string => s.replace(/[\p{Cc}\u2028\u2029]+/gu, ' ').trim()
 
-const noteId = (pid: number, now = Date.now()): string => `${BigInt(now) * 1_000_000n + (process.hrtime.bigint() % 1_000_000n)}-${pid}`
+export const NOTE_ID = /^\d{16,20}-\d+$/
+export const noteId = (pid: number, now = Date.now()): string => `${BigInt(now) * 1_000_000n + (process.hrtime.bigint() % 1_000_000n)}-${pid}`
 
-export function writeNote(title: string, message: string, to: NoteFor, more: NoteMore = {}, dir = notesDir(), now = Date.now()): Note {
-  const id = noteId(to.pid, now)
+const madeAt = (id: string): number => Number(BigInt(id.split('-')[0]) / 1_000_000n)
+
+export function writeNote(title: string, message: string, to: NoteFor, more: NoteMore = {}, dir = notesDir(), now = more.id ? madeAt(more.id) : Date.now()): Note {
+  const id = more.id ?? noteId(to.pid, now)
   const detail = oneLine(more.detail ?? '').slice(0, DETAIL_MOST)
   const url = more.url !== undefined && isWebUrl(more.url) && more.url.length <= URL_MOST ? more.url : ''
   const note = {

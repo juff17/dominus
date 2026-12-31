@@ -1,8 +1,6 @@
 import { type ApiReply, call, ensureApi } from '../../core/api.ts'
-import { file } from '../../core/contract.ts'
 import { rec, records, str } from '../../core/json.ts'
 import { errorMessage } from '../../core/log.ts'
-import { bin, stable } from '../../core/paths.ts'
 import type { TodoChange } from '../../services/workspace/todos/changes.ts'
 import type { Item } from '../../services/workspace/todos/store.ts'
 
@@ -11,7 +9,7 @@ export type TodoBook = { load: () => Promise<Item[]>; change: (c: TodoChange) =>
 export class NoAnswer extends Error {}
 
 async function asked(method: string, path: string, body?: unknown): Promise<Record<string, unknown>> {
-  if (!(await ensureApi(file('api'), undefined, stable(bin('dominusd'))))) throw new NoAnswer('Dominus isn’t answering, so the todo list can’t be read or changed. See the dominusd log')
+  if (!(await ensureApi())) throw new NoAnswer('Dominus isn’t answering, so the todo list can’t be read or changed. See the dominusd log')
   let r: ApiReply
   try {
     r = await call(method, path, body)

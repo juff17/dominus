@@ -217,14 +217,15 @@ export function approvalHistory(w: ApprovalHistoryWorld): ApprovalHistory {
     isNew: () => !hasStateFile(w.file),
     add: entries => {
       unsaved = [...entries, ...unsaved]
-      withFileLock(w.file, () => {
+      const saved = withFileLock(w.file, () => {
         const approvals = kept([...unsaved, ...read()])
           .sort((a, b) => b.settledAt - a.settledAt)
           .slice(0, MAX_KEPT)
         writeStateFile(w.file, { v: 1, approvals })
-        cached = held(stateVersion(w.file), approvals)
-        unsaved = []
+        return approvals
       })
+      cached = held(stateVersion(w.file), saved)
+      unsaved = []
     },
     list: (q = '', limit = MAX_KEPT, isWhole = false, agentId) => {
       const needle = q.trim().toLowerCase()

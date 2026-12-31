@@ -9,13 +9,13 @@ import { heldStarts } from '../agents/holds.ts'
 import type { Job as BgJob } from '../agents/stopped.ts'
 import { type Agentd, createAgentd } from '../agents/tick.ts'
 import { moveOld } from '../agents/marks.ts'
-import { startDominusd } from '../core/api.ts'
+import { call, startDominusd } from '../core/api.ts'
 import { packagesMissing } from '../release/packages.ts'
 import { newBuildCheck, releaseBuild } from '../core/build.ts'
 import { file, port } from '../core/contract.ts'
 import { logCrashes } from '../core/crash.ts'
 import { type JobRunner, jobRunner } from '../core/jobs.ts'
-import { writeAtomic } from '../core/json.ts'
+import { rec, writeAtomic } from '../core/json.ts'
 import { Level, errCode, logger } from '../core/log.ts'
 import { LockHeld, lock } from '../core/lock.ts'
 import { t } from '../core/text.ts'
@@ -186,13 +186,31 @@ export async function listen(server: Server, path: string): Promise<void> {
   chmodSync(path, 0o600)
 }
 
-async function once(): Promise<void> {
-  const look = createAgentd({ readOnly: true })
-  look.scanNow()
-  await look.tick()
-  await look.jobsListed()
-  process.stdout.write(`${JSON.stringify(await look.tick(), null, 2)}\n`)
+async function askedAgents(): Promise<unknown> {
+  let agents: unknown
+  try {
+    agents = rec((await call('GET', '/v1/agents')).body).agents
+  } catch (err) {
+    log.debug('no dominusd to ask', { err })
+  }
+  return agents
 }
+
+async function readAgents(): Promise<unknown> {
+  const started = await startData()
+  if ('refused' in started) throw new Error(started.refused)
+  try {
+    const look = createAgentd({ readOnly: true })
+    look.scanNow()
+    await look.tick()
+    await look.jobsListed()
+    return await look.tick()
+  } finally {
+    started.data.close()
+  }
+}
+
+const once = async (): Promise<void> => void process.stdout.write(`${JSON.stringify((await askedAgents()) ?? (await readAgents()), null, 2)}\n`)
 
 function isDominusd(pid: number): boolean {
   return alivePid(pid) && (ofProcess(pid, p => readCmdline(p))?.includes('daemon/dominusd.ts') ?? false)
@@ -300,7 +318,12 @@ async function main(): Promise<void> {
   log.info('started', { pid: process.pid, path: sock, stay })
 
   const markSending = () => {
-    if (engine.isSending()) writeAtomic(SENDING, String(process.pid))
+    if (!engine.isSending()) return
+    try {
+      writeAtomic(SENDING, String(process.pid))
+    } catch (err) {
+      log.error('sending not marked', { path: SENDING, err })
+    }
   }
   const approvalsSettled = async () => {
     markSending()
@@ -335,7 +358,7 @@ async function main(): Promise<void> {
     if (reason === 'new code') {
       await requests.idle()
       await jobsStopped
-    markSending()
+      markSending()
       await approvalsSettled()
       engine.saveUnsaved()
       watching.stop()

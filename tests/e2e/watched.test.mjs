@@ -55,10 +55,11 @@ test('a question is withdrawn, and one that names no commit is refused', async (
   assert.equal((await withdraw({ what: 'older', pr: PR })).status, 422)
   assert.equal((await call('POST', '/v1/watched/outcomes/told', { id: body.id })).status, 422)
   assert.equal((await call('POST', '/v1/watched/notes', { title: 'x' })).status, 422)
+  assert.equal((await withdraw({ what: 'everything', pr: PR, head: null })).status, 422)
 })
 
 test('a note a watcher leaves shows with its link', async () => {
-  const note = { title: 'Pipeline failed', message: 'unit failed', url: pullUrl(77), isKept: true, session: 's-mon', pane: '', tmux: '', pid: process.pid }
+  const note = { id: '1764851200123456789-4821', title: 'Pipeline failed', message: 'unit failed', url: pullUrl(77), isKept: true, session: 's-mon', pane: '', tmux: '', pid: process.pid }
   assert.equal((await call('POST', '/v1/watched/notes', note)).status, 204)
   const { notes } = (await api.get('/v1/snapshot')).body
   assert.equal(notes.find(n => n.title === note.title)?.url, note.url)

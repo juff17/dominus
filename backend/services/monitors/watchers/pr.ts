@@ -228,9 +228,9 @@ class Watch {
       this.tellSettings()
       const was = this.state.sha ?? null
       report(snap, this.state, this.me, this.args.stuckAfter, this.emit, this.note)
-      if (this.path) savePrState(this.path, this.state)
-      await this.tellHandoffs(this.args.url)
       if (snap.state === 'open' && filled(was) && was !== snap.sha) await supersedeOlder(this.desk, prKey(this.forge, this.n), textIn(snap.sha, 'the head sha'), this.emit, this.log)
+      this.save()
+      await this.tellHandoffs(this.args.url)
       this.failures = 0
       this.mark = mark
       this.readAt = this.now()

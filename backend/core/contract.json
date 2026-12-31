@@ -15,6 +15,7 @@
     "recents": { "dir": "cache", "path": "recents.json" },
     "approvals": { "dir": "closedState", "path": "approvals" },
     "notes": { "dir": "closedState", "path": "notes" },
+    "withdrawals": { "dir": "closedState", "path": "withdrawals" },
     "sessions": { "dir": "run", "path": "sessions" },
     "jobs": { "dir": "state", "path": "jobs", "override": "DOMINUS_JOBS_DIR" },
     "stopRequests": { "dir": "run", "path": "stop-requests" },

@@ -201,6 +201,20 @@ const environ = (pid: number): string[] => {
   }
 }
 
+test('a client of a version no longer in use starts the dominusd of the one that is', { timeout: 30_000 }, () => {
+  const b = sandbox()
+  const [home, ran] = [join(b.root, 'install'), join(b.root, 'ran')]
+  try {
+    mkdirSync(join(home, 'current', 'backend', 'bin'), { recursive: true })
+    writeFileSync(join(home, 'current', 'backend', 'bin', 'dominusd'), `#!/bin/sh\ntouch '${ran}'\n`, { mode: 0o755 })
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', "const { mcpApi } = await import(process.argv[1]); await mcpApi(1).call('GET', '/v1/health').catch(err => process.stdout.write(err.message))", new URL('../mcp/client.ts', import.meta.url).href], { env: { ...b.env, DOMINUS_HOME: home }, encoding: 'utf8' })
+    assert.match(r.stdout, /could not be started/, r.stderr)
+    assert.ok(existsSync(ran))
+  } finally {
+    rmSync(b.root, { recursive: true, force: true })
+  }
+})
+
 test('a client with no dominusd running starts the real one, which runs in its environment', { ...sockets, timeout: 30_000 }, async () => {
   const b = sandbox()
   let pid = 0
