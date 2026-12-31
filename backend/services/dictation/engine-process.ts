@@ -2,9 +2,10 @@ import { type ChildProcess, fork } from 'node:child_process'
 import { join } from 'node:path'
 import type { Logger } from '../../core/log.ts'
 import type { FromEngine, ToEngine } from './engine.ts'
+import type { Word } from './timed.ts'
 
-export type Engine = { warm: () => void; hear: (pcm: Uint8Array) => Promise<string>; stop: (reason: string) => void; isUp: () => boolean; lastUsed: () => number }
-type Waiting = { resolve: (text: string) => void; reject: (err: Error) => void; timer: NodeJS.Timeout }
+export type Engine = { warm: () => void; hear: (pcm: Uint8Array) => Promise<Word[]>; stop: (reason: string) => void; isUp: () => boolean; lastUsed: () => number }
+type Waiting = { resolve: (words: Word[]) => void; reject: (err: Error) => void; timer: NodeJS.Timeout }
 
 const PASSED = ['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'ELECTRON_RUN_AS_NODE']
 const LIMIT_MS = 60_000
@@ -48,7 +49,7 @@ export function engineProcess({ modelDir, log, path = enginePath, limitMs = LIMI
       if (m.id === null) return log.error('speech engine not loaded', { pid: c.pid, err: 'err' in m ? m.err : '' })
       const w = settle(m.id)
       if ('err' in m) w?.reject(new Error(m.err))
-      else w?.resolve(m.text)
+      else w?.resolve(m.words)
     })
     c.on('error', err => {
       log.error('speech engine failed', { pid: c.pid, err })

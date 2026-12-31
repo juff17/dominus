@@ -4,10 +4,12 @@ import type { Logger } from '../../core/log.ts'
 import { bytesIn, secondsOf } from './audio.ts'
 import type { Engine } from './engine-process.ts'
 import { dictation } from './session.ts'
+import { type Word, textOf } from './timed.ts'
 
 type Line = { message: string; fields: unknown }
+const said = (text: string, from = 0): Word[] => text.split(' ').filter(Boolean).map((w, i) => ({ text: w, from: from + i, to: from + i + 1 }))
 
-function made({ hear = async (pcm: Uint8Array) => `${secondsOf(pcm.length)}s`, isOn = (): boolean => true } = {}) {
+function made({ hear = async (pcm: Uint8Array): Promise<Word[]> => [{ text: `${secondsOf(pcm.length)}s`, from: 0, to: secondsOf(pcm.length) }], isOn = (): boolean => true } = {}) {
   const lines: Line[] = []
   const keep = (message: string, fields: unknown) => void lines.push({ message, fields })
   const log = { debug: keep, info: keep, warn: keep, error: keep, enabled: () => true } as unknown as Logger
@@ -64,49 +66,66 @@ test('long speech is heard in parts, so no part is over 20 seconds and none is l
   assert.ok(Math.abs(parts.reduce((n, p) => n + p, 0) - 65) < 0.01, `${text} adds up to the 65 seconds spoken`)
 })
 
-const NUMBERS = Array.from({ length: 60 }, (_, i) => `word${i}`)
-const spoken = (from: number, to: number) => NUMBERS.slice(Math.ceil(from), Math.floor(to)).join(' ')
-
-test('words on screen never go away while long speech is cut into parts', async () => {
-  let start = 0
-  const { d } = made({
-    hear: async pcm => {
-      const secs = secondsOf(pcm.length)
-      const said = spoken(start, start + secs)
-      if (secs < 20 && start + secs < fed) start += secs
-      return said
-    },
-  })
-  let fed = 0
+function byHand() {
+  const asked: ((words: Word[]) => void)[] = []
+  const { d } = made({ hear: () => new Promise(resolve => void asked.push(resolve)) })
   const id = d.start()
-  let most = 0
-  for (let i = 0; i < 45; i++) {
-    fed++
-    d.add(id, audio(1))
-    const shown = d.add(id, audio(0))?.text.split(' ').filter(Boolean).length ?? 0
-    assert.ok(shown >= most, `${most} words became ${shown} after ${fed} s`)
-    most = shown
-    // ast-grep-ignore: await-in-loop
-    await turn()
+  return {
+    d,
+    id,
+    shown: () => d.add(id, audio(0))?.text,
+    answer: async (words: Word[]) => {
+      const resolve = asked.shift()
+      assert.ok(resolve, 'the engine was asked')
+      resolve(words)
+      await turn()
+    },
   }
-  assert.ok(most > 40)
+}
+
+const pausedAt11 = () => {
+  const clip = audio(19.9, 5000)
+  clip.fill(0, bytesIn(10.8), bytesIn(11.2))
+  return clip
+}
+const LOGS = said('please check the logs then we can look at the error and fix it')
+
+test('a cut keeps every word on screen until the rest is heard again, and doubles none of them', async () => {
+  const { d, id, shown, answer } = byHand()
+  d.add(id, pausedAt11())
+  await answer(LOGS)
+  d.add(id, audio(0.3))
+  await turn()
+  await answer([...LOGS.slice(0, 10), { text: 'and', from: 10, to: 10.9 }])
+  assert.equal(shown(), 'please check the logs then we can look at the and and fix it')
+  await answer(said('and fix it now'))
+  assert.equal(shown(), 'please check the logs then we can look at the and and fix it now')
+  assert.equal((await d.finish(id))?.text, 'please check the logs then we can look at the and and fix it now')
 })
 
-test('a stretch the engine skips once stays on screen', async () => {
-  const says = ['look at the settings page and', 'look at the', 'look at the settings page and save']
-  const { d } = made({ hear: async () => says.shift() ?? '' })
-  const id = d.start()
-  const shown: (string | undefined)[] = []
-  for (let i = 0; i < 4; i++) {
-    shown.push(d.add(id, audio(1))?.text)
-    // ast-grep-ignore: await-in-loop
-    await turn()
-  }
-  assert.deepEqual(shown, ['', 'look at the settings page and', 'look at the settings page and', 'look at the settings page and save'])
+test('a stretch skipped when a part is heard for the last time is kept', async () => {
+  const { d, id, shown, answer } = byHand()
+  d.add(id, pausedAt11())
+  await answer(LOGS)
+  d.add(id, audio(0.3))
+  await turn()
+  await answer([...LOGS.slice(0, 3), ...LOGS.slice(8, 11)])
+  assert.equal(shown(), textOf(LOGS))
+})
+
+test('a stretch skipped by the last hearing is still there at the end, with the words after it', async () => {
+  const { d, id, answer } = byHand()
+  d.add(id, audio(9))
+  await answer(said('look at the settings page and tell me why'))
+  d.add(id, audio(0.2))
+  const end = d.finish(id)
+  await turn()
+  await answer([...said('look at the'), ...said('it fails', 9)])
+  assert.equal((await end)?.text, 'look at the settings page and tell me why it fails')
 })
 
 test('words are replaced, and neither log nor fields hold the words', async () => {
-  const { d, lines } = made({ hear: async () => 'the secret word' })
+  const { d, lines } = made({ hear: async () => said('the secret word') })
   const id = d.start()
   d.add(id, audio(1))
   assert.equal((await d.finish(id))?.text, 'the codeword')
@@ -115,7 +134,7 @@ test('words are replaced, and neither log nor fields hold the words', async () =
 
 test('a crash while transcribing fails this dictation, and the next one works', async () => {
   let isBroken = true
-  const { d } = made({ hear: async () => (isBroken ? Promise.reject(new Error('gone')) : 'fine') })
+  const { d } = made({ hear: async () => (isBroken ? Promise.reject(new Error('gone')) : said('fine')) })
   const first = d.start()
   d.add(first, audio(1))
   await assert.rejects(d.finish(first), /gone/)
@@ -171,7 +190,7 @@ test('turning dictation off ends it and stops the engine, and an idle engine sto
 })
 
 test('past 15 minutes it says it is full, takes nothing more, and still finishes with the words so far', async () => {
-  const { d, heard } = made({ hear: async () => 'word' })
+  const { d, heard } = made({ hear: async () => said('word') })
   const id = d.start()
   assert.equal(d.add(id, audio(15 * 60 - 1))?.isFull, false)
   assert.equal(d.add(id, audio(2))?.isFull, true)
