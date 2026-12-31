@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { CHOICES, QUESTIONS, chatIn, parserTalk, reply, said, uses } from '../../tests/e2e/chat-world.mjs'
 import { changedRepo } from './changed-repo.mjs'
-import { holdsPlace, launch, until } from './harness.mjs'
+import { PNG, holdsPlace, launch, until } from './harness.mjs'
 
 let t
 const chat = () => t.page.getByTestId('chat')
@@ -155,6 +155,59 @@ test('chat: questions one after the other, then the answers in the talk', async 
   await until('the answers', async () => (await chat().getByRole('definition').allInnerTexts()).join() === 'Fake the clock,Login')
 })
 
+test('chat: an image goes out with no text, once, and comes back when it is refused', async () => {
+  const POST = 'POST /v1/agents/s-done/chat'
+  const thumb = () => chat().getByRole('button', { name: /^Open Image/ })
+  const sendButton = () => chat().getByRole('button', { name: 'Send', exact: true })
+  chatIn(t.w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Done.')], typed: 'half a tho' })
+  await open('s-done')
+  await chat().getByText('Done.', { exact: true }).waitFor()
+  assert.equal(await sendButton().count(), 0)
+  const was = await t.asked(POST)
+  const release = await t.holdReplies('/v1/agents/s-done/chat', 'POST')
+  await chat().getByLabel('Images to attach').setInputFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') })
+  await thumb().waitFor()
+  await sendButton().click()
+  await release.isHeld()
+  await chat().getByText('1 image', { exact: true }).waitFor()
+  await box().press('Enter')
+  await t.painted()
+  await release()
+  await chat().getByText(/^Not sent\. There is unsent text/).waitFor()
+  await thumb().waitFor()
+  assert.equal(await t.asked(POST), was + 1)
+  chatIn(t.w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Ready.')] })
+  await chat().getByText('Ready.', { exact: true }).waitFor()
+  await box().press('Enter')
+  await until('the image in the talk', async () => (await chat().locator('.chat-you:not(.waits)').allInnerTexts()).join() === '1 image')
+  assert.equal(await thumb().count(), 0)
+})
+
+test('chat: a refusal that comes after you left the chat is still told', async () => {
+  chatIn(t.w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Done again.')], typed: 'half a tho' })
+  await open('s-done')
+  await chat().getByText('Done again.', { exact: true }).waitFor()
+  const release = await t.holdReplies('/v1/agents/s-done/chat', 'POST')
+  await chat().getByLabel('Images to attach').setInputFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') })
+  await chat().getByRole('button', { name: /^Open Image/ }).waitFor()
+  await box().press('Enter')
+  await release.isHeld()
+  await t.nav('board')
+  await chat().waitFor({ state: 'detached' })
+  await release()
+  await t.toast().filter({ hasText: /^Your message to .+ wasn’t sent\. There is unsent text/ }).waitFor()
+})
+
+test('chat: an image with no text shows while it waits for the agent’s step to end', async () => {
+  const content = 'The prompt has images attached: [Image #1] is /tmp/a.png. Read each one with the Read tool before you start.'
+  chatIn(t.w, { id: 's-done', job: 'job-done', folder: 'api', status: 'busy', entries: [reply('On it.'), { type: 'queue-operation', operation: 'enqueue', timestamp: new Date().toISOString(), content }] })
+  await open('s-done')
+  await chat().getByText('Waits for this step to end').waitFor()
+  assert.deepEqual(await chat().locator('.chat-you.waits').allInnerTexts(), ['1 image'])
+  chatIn(t.w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Ready.')] })
+  await chat().getByText('Ready.', { exact: true }).waitFor()
+})
+
 test('chat: a message goes out on Enter, and a command with a menu points at the terminal', async () => {
   await open('s-done')
   await box().fill('Now the login test')
@@ -187,6 +240,32 @@ test('chat: a note from Changes is refused, not added to unsent text in the term
   await t.page.getByRole('form', { name: /^Note to login-bug/ }).locator('textarea').fill('Why this line?')
   await t.page.getByRole('button', { name: 'Send to login-bug' }).click()
   await t.page.getByText(/^Couldn’t type into login-bug’s terminal: There is unsent text/).waitFor()
+})
+
+test('chat: opening one shows nothing until its messages are here, and says it is reading only after a second', async () => {
+  chatIn(t.w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: [reply('The newest line.')] })
+  await t.nav('board')
+  const release = await t.holdReplies('/v1/agents/s-work/chat')
+  await open('s-work')
+  await release.isHeld()
+  const flow = chat().getByRole('log', { name: 'Chat' })
+  const justBeforeASecond = () =>
+    flow.locator('.chat-column > *').evaluateAll(all =>
+      all.map(el => {
+        el.style.animation = 'none'
+        void el.offsetWidth
+        el.style.animation = ''
+        for (const one of el.getAnimations()) one.currentTime = 990
+        return getComputedStyle(el).visibility
+      }),
+    )
+  assert.deepEqual(await justBeforeASecond(), ['hidden', 'hidden'], 'neither the reading line nor the Working line shows yet')
+  await flow.getByText('Reading the chat…').waitFor()
+  await flow.getByRole('status').filter({ hasText: 'Working' }).waitFor()
+  await release()
+  await flow.getByText('The newest line.').waitFor()
+  assert.equal(await flow.getByText('Reading the chat…').count(), 0)
+  assert.deepEqual(await justBeforeASecond(), ['visible', 'visible'], 'the Working line stays once the messages are here')
 })
 
 test('chat: scrolling up reads the older messages by itself, and holds your place', async () => {

@@ -31,6 +31,8 @@ h2, h3 { margin: 0; }
 @keyframes wheel-live { to { opacity: .35; } }
 .flash { animation: flash 1.6s ease-out; }
 @keyframes flash { 0%, 60% { box-shadow: 0 0 0 4px var(--accent-line); } 100% { box-shadow: 0 0 0 4px transparent; } }
+.late { animation: late 1s; }
+@keyframes late { from, to { visibility: hidden; } }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 .small { font-size: var(--text-sm); }

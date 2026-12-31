@@ -101,7 +101,8 @@ export function chatRoutes(ctx: Context, { chat, lists }: ChatWorld = chatWorld(
     serve('POST /v1/agents/{agentId}/chat', async ({ params, body, answer }) => {
       const a = live(params.agentId)
       const { text, images } = renumber(body.text, body.images ?? [])
-      const sent = chat.send(a, [text, imagesLine(images)].filter(Boolean).join('\n\n'), body.denies)
+      if (!text.trim() && !images.length) throw invalid('text', t('chat.nothingToSend'))
+      const sent = chat.send(a, [text.trim() && text, imagesLine(images)].filter(Boolean).join('\n\n'), body.denies)
       const how = await does('send', a, sent)
       const r = await sent
       return answer(200, { ...how, isMenu: r.ok && r.isMenu === true, isTyped: !r.ok && r.isTyped === true })

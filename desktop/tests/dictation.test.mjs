@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import { REPO } from '../../tests/harness.mjs'
 import { chatIn, reply } from '../../tests/e2e/chat-world.mjs'
-import { launch, until } from './harness.mjs'
+import { PNG, launch, until } from './harness.mjs'
 
 let page
 let nav
@@ -208,6 +208,29 @@ test('Settings turns it on and shows the model', async () => {
   await shot('dictation-words')
   await list.getByRole('button', { name: 'Remove cube control' }).click()
   await list.getByRole('row', { name: /cube control/ }).waitFor({ state: 'detached' })
+})
+
+test('an image waits for the words being dictated, rather than going out without them', async () => {
+  await set(true)
+  const chat = await openChat()
+  const box = chat.getByRole('textbox', { name: /^Message/ })
+  const send = chat.getByRole('button', { name: 'Send', exact: true })
+  await chat.getByLabel('Images to attach').setInputFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') })
+  await chat.getByRole('button', { name: /^Open Image/ }).waitFor()
+  assert.equal(await send.isEnabled(), true)
+  const release = await t.holdUploads()
+  await chat.getByRole('button', { name: 'Dictate' }).click()
+  await chat.locator('[data-dictation=listening]').waitFor()
+  assert.equal(await send.isEnabled(), false)
+  await box.press('Enter')
+  await release()
+  await until('dictated words', async () => (await box.inputValue()) !== '')
+  assert.equal(await t.asked('POST /v1/agents/s-done/chat'), 0)
+  assert.equal(await send.isEnabled(), true)
+  await page.keyboard.press('Escape')
+  await chat.locator('[data-dictation=off]').waitFor()
+  await chat.getByRole('button', { name: /^Remove Image/ }).click()
+  await box.fill('')
 })
 
 test('the chat has the mic beside Send while dictation is on, and sends only when you do', async () => {

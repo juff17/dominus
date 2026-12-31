@@ -3,7 +3,7 @@ import type { Got } from '../../endpoints.ts'
 
 export type Page = Got<'GET /v1/agents/{agentId}/chat'>
 export type ToolItem = Extract<ChatItem, { kind: 'tool' }>
-export type Talk = { version: string; items: readonly ChatItem[]; hasOlder: boolean; running: readonly ChatItem[]; queued: readonly string[]; mode: string }
+export type Talk = { version: string; items: readonly ChatItem[]; hasOlder: boolean; running: readonly ChatItem[]; queued: readonly { text: string; images: number }[]; mode: string }
 export type Block = { kind: 'tools'; n: number; tools: readonly ToolItem[] } | { kind: 'item'; n: number; item: Exclude<ChatItem, ToolItem> } | { kind: 'asked'; n: number; tool: ToolItem }
 
 export const NO_TALK: Talk = { version: '', items: [], hasOlder: false, running: [], queued: [], mode: '' }
@@ -64,10 +64,10 @@ export function summary(tools: readonly ToolItem[]): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-export type Sending = { id: number; text: string; after: number }
+export type Sending = { id: number; text: string; images: number; after: number }
 
 export const isArrived = (s: Sending, talk: Talk): boolean =>
-  talk.queued.includes(s.text) || talk.items.some(i => i.kind === 'you' && i.n > s.after && [i.command, i.text].filter(Boolean).join(' ').trim() === s.text)
+  talk.queued.some(q => q.text === s.text) || talk.items.some(i => i.kind === 'you' && i.n > s.after && [i.command, i.text].filter(Boolean).join(' ').trim() === s.text)
 
 export type Picked = { picks: readonly number[]; other: string; isOther: boolean }
 export const NOTHING_PICKED: Picked = { picks: [], other: '', isOther: false }

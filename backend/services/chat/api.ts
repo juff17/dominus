@@ -56,7 +56,7 @@ export const CHAT_API = {
           items: z.array(ChatItem),
           hasOlder: z.boolean().describe('There are items before the first one here. Read it when isWhole is true or before was given'),
           running: z.array(ChatItem).describe('Tool calls that began but are not in the conversation yet'),
-          queued: z.array(z.string()).describe('Messages that wait for the agent’s step to end'),
+          queued: z.array(z.object({ text: z.string(), images: z.int() })).describe('Messages that wait for the agent’s step to end'),
           problem: z.string().describe('Why the conversation can’t be read, or empty'),
           mode: z.string().describe('The permission mode, such as auto, or empty when unknown'),
         }),
@@ -67,7 +67,7 @@ export const CHAT_API = {
   'POST /v1/agents/{agentId}/chat': {
     id: 'sendChat', scope: 'spawn', tag, params,
     summary: 'Send the agent a message, as if typed in its terminal',
-    body: z.object({ text: filled.max(MOST_CHARS), images: z.array(image).optional(), denies: z.string().optional().describe('The id of the permission, or the prompt of the question, that the user sees and that this message turns down. Without it, an agent that asks something gets no message') }),
+    body: z.object({ text: z.string().max(MOST_CHARS).describe('May be empty when there are images'), images: z.array(image).optional(), denies: z.string().optional().describe('The id of the permission, or the prompt of the question, that the user sees and that this message turns down. Without it, an agent that asks something gets no message') }),
     replies: { 200: { says: 'How it went', schema: z.object({ isOk: z.boolean(), message: z.string(), isTyped: z.boolean().describe('It is typed in the terminal but not sent, so don’t send it again'), isMenu: z.boolean().describe('The command opened a menu that only the terminal shows') }) } },
     refuses: [404, 409],
   },

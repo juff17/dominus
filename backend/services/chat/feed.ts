@@ -310,7 +310,7 @@ function feedAt(path: string, cwd = '', coder?: HookedId): Feed {
 }
 
 type Asked = { since?: string; before?: number }
-type Page = { version: string; isWhole: boolean; items: ChatItem[]; hasOlder: boolean; running: ToolItem[]; queued: string[]; mode: string; problem: string }
+type Page = { version: string; isWhole: boolean; items: ChatItem[]; hasOlder: boolean; running: ToolItem[]; queued: { text: string; images: number }[]; mode: string; problem: string }
 
 const NOTHING: Page = { version: '', isWhole: true, items: [], hasOlder: false, running: [], queued: [], mode: '', problem: '' }
 const bare = ({ rev: _, ...item }: Item): ChatItem => item
@@ -318,7 +318,7 @@ const bare = ({ rev: _, ...item }: Item): ChatItem => item
 function pageOf(f: Feed, { since, before }: Asked): Page {
   const version = `${f.run}:${f.rev}`
   const running = [...f.started.values()].map((x, i) => ({ ...x, n: f.items.length + i }))
-  const rest = { version, running, queued: f.queued.filter(q => typedText(q) !== null).map(q => withoutImagesLine(q).text), mode: f.mode, problem: f.problem }
+  const rest = { version, running, queued: f.queued.filter(q => typedText(q) !== null).map(withoutImagesLine), mode: f.mode, problem: f.problem }
   if (before !== undefined) {
     const from = Math.max(0, Math.min(before, f.items.length) - PAGE)
     return { ...rest, isWhole: false, items: f.items.slice(from, Math.max(0, before)).map(bare), hasOlder: from > 0 }
