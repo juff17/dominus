@@ -50,4 +50,3 @@ Each place that takes input Dominus doesn't control, with the fuzzer in [`tests/
 | What a terminal shows, `ptybridge.py` and xterm.js | none | The bridge copies bytes both ways and never reads them, and xterm.js is a library that parses what any program prints |
 | Dictated audio | none | It's the user's own microphone, handed as numbers to a speech model in a process of its own |
 | Settings and tokens the user types | `api` | They come in through the API |
-| `ghostty/` | none | A separate terminal layout that only the user's own keys drive |

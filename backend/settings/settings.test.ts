@@ -297,6 +297,20 @@ test('a code color saved under its old British key carries over, and the old key
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { 'general.codeColors': 'nord', 'hub.askStopAgent': false })
 })
 
+test('the terminal the installer had found carries over, and the choice after it sticks', () => {
+  const file = fresh()
+  const saved = { 'terminal.app': 'installer', 'terminal.installer': '/opt/own/konsole', 'general.tray': false }
+  writeFileSync(file, JSON.stringify(saved))
+  const before = load(file)
+  assert.deepEqual([before['terminal.app'], before['terminal.path'], before['terminal.args']], ['other', '/opt/own/konsole', '-e'])
+  set('general.tray', true, file)
+  assert.equal(JSON.parse(readFileSync(file, 'utf8'))['terminal.app'], 'other')
+  set('terminal.app', 'auto', file)
+  assert.equal(load(file)['terminal.app'], 'auto')
+  resetAll(file)
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), {})
+})
+
 test('the worker’s own skill carries over as the Work skill, and the old name of Dominus’s means the new one', () => {
   const file = fresh()
   assert.equal(load(file)['agents.skill'], 'dominus:work')

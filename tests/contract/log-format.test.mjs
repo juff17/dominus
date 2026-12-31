@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { CONF, GHOSTTY, REPO } from '../harness.mjs'
+import { CONF, REPO } from '../harness.mjs'
 
 const LOG_SH = join(CONF, 'bin', 'lib', 'log.sh')
 const PLUGIN_LOG = join(REPO, 'plugins', 'dominus', 'lib', 'ts', 'log.ts')
@@ -83,17 +83,11 @@ test('the bash logger never writes through a link or waits on a FIFO in the log 
   assert.equal(readFileSync(target, 'utf8'), 'kept\n', 'Open the log with dd oflag=nofollow,nonblock in backend/bin/lib/log.sh: a link in the log folder must not redirect a line')
 })
 
-test('gl_log from workspace.sh and the plugin’s logger write only to their log file, never to stdout or stderr', () => {
-  const why = 'Logs from workspace.sh and the plugin go only to their log file. Their stdout and stderr belong to the terminal or to the hook’s decision.'
+test('the plugin’s logger writes only to its log file, never to stdout or stderr', () => {
+  const why = 'The plugin logs only to its log file. Its stdout and stderr belong to the hook’s decision.'
   const dir = mkdtempSync(join(tmpdir(), 'logquiet-'))
   writeFileSync(join(dir, 'blocker'), '')
   const noise = text => text.split('\n').filter(l => l.trim() && !/ExperimentalWarning|--trace-warnings|MODULE_TYPELESS/.test(l))
-  const workspace = join(GHOSTTY, 'bin', 'lib', 'workspace.sh')
-  const script = `source ${JSON.stringify(workspace)}; gl_log info "tab opened" id t1; gl_log error "tab not closed" id t2 note $'a\\nb'; GL_LOGS=${JSON.stringify(join(dir, 'blocker', 'logs'))}; gl_log error "pane not opened" exit 1`
-  const sh = spawnSync('bash', ['-c', script, 'ghostty-quiet'], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: dir, GHOSTTY_LOG_DIR: dir } })
-  assert.equal(sh.status, 0, sh.stderr)
-  assert.deepEqual([sh.stdout, noise(sh.stderr)], ['', []], why)
-  assert.equal(read(dir, 'quiet').length, 2, why)
   const plugin = `import(${JSON.stringify(PLUGIN_LOG)}).then(({ logger }) => { const log = logger('hook'); log.info('decided', { id: 'p1' }); log.error('guard failed', { err: new Error('boom') }); process.env.AGENT_HUB_LOG_DIR = ${JSON.stringify(join(dir, 'blocker', 'logs'))}; log.error('lost', {}) })`
   const node = spawnSync(process.execPath, ['-e', plugin], { encoding: 'utf8', env: { PATH: process.env.PATH, HOME: dir, AGENT_HUB_LOG_DIR: dir } })
   assert.equal(node.status, 0, node.stderr)

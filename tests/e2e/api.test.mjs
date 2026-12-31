@@ -190,7 +190,7 @@ test('answer: a background agent has no prompt on screen to answer; one not aski
 })
 
 test('go: the chosen terminal opens attached to the agent, and one that cannot start says why', async () => {
-  assert.deepEqual((await get('/v1/terminal')).body, { choice: 'ghostty', name: 'Ghostty', problem: null })
+  assert.deepEqual((await get('/v1/terminal')).body, { choice: 'auto', name: 'Ghostty', problem: null })
   const r = await post('/v1/agents/s-done/go')
   assert.deepEqual(r.body, { isOk: true, message: 'login-bug, in a new Ghostty window' })
   const ran = await until('the terminal to run', () => w.calls('terminal-calls')[0])

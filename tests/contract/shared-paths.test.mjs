@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { BIN, CONF, GHOSTTY, REPO, sandbox } from '../harness.mjs'
+import { BIN, CONF, REPO, sandbox } from '../harness.mjs'
 import { nodeJson } from '../fixtures/shell/lib.mjs'
 
 const JSON_PATH = join(CONF, 'core', 'contract.json')
@@ -125,11 +125,10 @@ test('the settings path the plugin hook works out is the contract’s', () => {
   })
 })
 
-test('the hooks’ and the Ghostty workspace’s tab socket is the contract’s', () => {
+test('the hooks’ tab socket is the contract’s', () => {
   const tabs = contract.sockets.tabs
   for (const hook of ['dominus-claude-start'])
     assert.ok(readFileSync(join(BIN, hook), 'utf8').includes(`\${${tabs.env}:-${tabs.default}}`), `${hook} checks the tab socket the contract names`)
-  assert.match(readFileSync(join(GHOSTTY, 'bin', 'lib', 'workspace.sh'), 'utf8'), new RegExp(`^GL_TABS_SOCKET=\\$\\{GHOSTTY_TABS_SOCKET:-${tabs.default}\\}$`, 'm'))
 })
 
 test('dominusd, the approval guard and install agree on where .env is', async () => {

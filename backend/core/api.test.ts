@@ -189,7 +189,6 @@ function sandbox() {
     DOMINUS_MCP_PORT: '0',
     AGENT_HUB_CLAUDE: join(bin, 'claude'),
     AGENT_HUB_TABS_SOCKET: `api-test-tabs-${process.pid}`,
-    GHOSTTY_LAYOUT_SOCKET: `api-test-layout-${process.pid}`,
   }
   return { root, env, run: join(root, 'runtime', 'agent-hub') }
 }

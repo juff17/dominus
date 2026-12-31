@@ -123,7 +123,7 @@
       },
       "terminal": {
         "name": "Terminal",
-        "where": "What Show in opens an agent in",
+        "where": "The terminal outside Dominus that Show in terminal opens an agent in",
         "heads": {
           "showing": "Showing an agent"
         }
@@ -472,22 +472,16 @@
         }
       },
       "terminal.app": {
-        "label": "Terminal",
-        "sub": "Ghostty switches to the agent’s tab when its workspace is open. Otherwise a new window attaches to the agent.",
+        "label": "External terminal",
+        "sub": "Show in terminal opens a new window of it, attached to the agent. One picked by name has to be on PATH.",
         "choices": {
-          "ghostty": "Ghostty",
-          "installer": "Install’s terminal",
+          "auto": "First one found",
           "other": "Other"
         }
       },
-      "terminal.installer": {
-        "label": "Install’s terminal",
-        "sub": "The terminal the installer ran in, found when it ran",
-        "empty": "none found"
-      },
       "terminal.path": {
         "label": "Other terminal",
-        "sub": "The path to its program, used when Terminal is other",
+        "sub": "The path to its program, used when External terminal is other",
         "empty": "/usr/bin/…"
       },
       "terminal.args": {
@@ -724,8 +718,8 @@
     },
     "terminal": {
       "unnamed": "terminal",
-      "noGhostty": "Ghostty isn’t on PATH: install it, or pick another terminal in Settings › Terminal",
-      "noInstaller": "No terminal was found when install ran: pick another in Settings › Terminal",
+      "notOnPath": "{terminal} isn’t on PATH: install it, or pick another in Settings › Terminal",
+      "noneFound": "No terminal Dominus knows is on PATH: install one, or pick Other in Settings › Terminal",
       "noPath": "No path is set for the other terminal: add it in Settings › Terminal"
     },
     "skills": {
@@ -744,9 +738,7 @@
       "approvalGone": "That approval is gone"
     },
     "go": {
-      "outside": "{title} runs outside the layout, so there’s nowhere to take you",
-      "inTab": "{title}, in its tab",
-      "tabNotShown": "Couldn’t show {title}’s tab: {err}",
+      "outside": "{title} runs in a terminal Dominus can’t reach, so there’s nowhere to take you",
       "opened": "{title}, in a new {terminal} window",
       "notOpened": "Couldn’t open {terminal} for {title}: {err}"
     },
@@ -804,7 +796,7 @@
       "tabJob": "Close {place} and stop background agent {title}{also}? Its conversation is kept.",
       "tab": "Close {place} ({title}){also}?",
       "job": "Stop background agent {title}{also}? Its conversation is kept.",
-      "outside": "{title} runs outside the layout; close it where it runs"
+      "outside": "{title} runs in a terminal Dominus can’t reach; close it where it runs"
     },
     "notes": {
       "answerKeys": "Only a permission prompt on screen can be answered",

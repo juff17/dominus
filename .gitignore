@@ -1,7 +1,6 @@
 .install-backup/
 *.bak.*
 
-ghostty/prompts/*.md
 backend/prompts/*.md
 
 .env

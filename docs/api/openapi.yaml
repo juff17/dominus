@@ -371,9 +371,7 @@ paths:
       x-scope: local
       summary: Show the agent in the terminal Settings chose
       description: |
-        With Ghostty chosen and the agent's tab in an attached Ghostty
-        workspace, it switches to that tab. Otherwise it opens a new window
-        of the chosen terminal running the command `GET
+        It opens a new window of the chosen terminal running the command `GET
         /v1/agents/{agentId}/terminal` gives, from the terminal's path with
         an argument list and never through a shell. A terminal that can't
         start comes back as a failed result saying why.
@@ -2955,7 +2953,7 @@ paths:
       operationId: changeSettings
       x-scope: admin
       summary: Change settings by key; every value is checked before any is saved
-      description: A keybind that another key holds, counting the others in the same change, is refused (409). A terminal path (terminal.installer, terminal.path) must be an executable file. A change refused (409, 422) saves nothing. Changed keybinds are handed to tmux and Ghostty.
+      description: A keybind that another key holds, counting the others in the same change, is refused (409). A terminal path (terminal.path) must be an executable file. A change refused (409, 422) saves nothing.
       tags: [Settings]
       requestBody:
         required: true
@@ -3082,7 +3080,7 @@ paths:
     get:
       operationId: getTerminal
       x-scope: read
-      summary: The terminal Show in opens an agent in, as Settings chose it
+      summary: The terminal Show in terminal opens an agent in, as Settings chose it
       tags: [Settings]
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -3095,9 +3093,9 @@ paths:
                 type: object
                 required: [choice, name, problem]
                 properties:
-                  choice: { type: string, enum: [ghostty, installer, other] }
-                  name: { type: string, description: "The terminal's name, as the Show in button's tooltip reads it" }
-                  problem: { type: [string, 'null'], description: "Why it can't start: a path missing or not executable, or none set" }
+                  choice: { type: string, enum: [auto, ghostty, konsole, gnome-terminal, kitty, alacritty, wezterm, foot, xfce4-terminal, terminator, xterm, other] }
+                  name: { type: string, description: "The terminal's name, as the Show in terminal button's tooltip reads it" }
+                  problem: { type: [string, 'null'], description: "Why it can't start: not on PATH, a path missing or not executable, or none set" }
 
   /v1/prompts:
     get:
@@ -4452,7 +4450,7 @@ components:
         ctx: { type: number }
         model: { type: string }
         jobId: { type: [string, 'null'] }
-        pane: { type: ['object', 'null'], description: Its tab in the Ghostty workspace }
+        pane: { type: ['object', 'null'], description: Its tab on the tmux server `-L ghostty` }
         monitor: { type: boolean, description: A monitor of its own is running now }
         watcher: { type: boolean, description: "Started to watch something (pr-babysit, log-watcher), whatever it's doing now" }
         role: { type: string, enum: [worker, reviewer, writer, todo, new, monitor, logs], description: "What it was started to do: recorded at launch, else implied by its starting skill. Left out when it has none, as for a session started in a terminal without a Dominus skill" }

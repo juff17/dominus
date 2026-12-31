@@ -1,5 +1,5 @@
 {
-  "$comment": "Graphite, everything the look of the desktop app and the Ghostty workspace is made of. theme/build.mjs writes desktop/src/renderer/theme.css and the app icon from it, and desktop/src/palette.ts and backend/core/palette.ts give the same colors to code. The files in ghostty/ hold the same colors by hand, and tests/contract/colors.test.mjs compares them. docs/design.md says how to change it.",
+  "$comment": "Graphite, everything the look of the desktop app is made of. theme/build.mjs writes desktop/src/renderer/theme.css and the app icon from it, and desktop/src/palette.ts and backend/core/palette.ts give the same colors to code. docs/design.md says how to change it.",
   "name": "Graphite",
   "palette": {
     "well": "#151517",

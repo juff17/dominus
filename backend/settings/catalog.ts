@@ -1,4 +1,4 @@
-import { EDITORS, EDITOR_IDS } from './apps.ts'
+import { EDITORS, EDITOR_IDS, TERMINALS, TERMINAL_IDS } from './apps.ts'
 import { MERGES, Merge } from '../core/prompts/merge.ts'
 import { Effort, FILER_MODELS, MODEL_IDS, ModelId } from './models.ts'
 import { LoginId, PickerId, type Section, SectionGroup, type SectionRow, type SectionWords, T, bool, choice, data, define, file, flags, head, hosts, isSetting, list, login, number, order, picker, prompt, skill, textRow } from './rows.ts'
@@ -61,8 +61,7 @@ const DEFINED = [
   ]),
   define('terminal', SectionGroup.App, [
     head('showing'),
-    choice('terminal.app', ['ghostty', 'installer', 'other'], TerminalChoice.Ghostty),
-    file('terminal.installer', { exec: true }),
+    choice('terminal.app', [TerminalChoice.Auto, ...TERMINAL_IDS.map(id => [id, TERMINALS[id].name] as const), TerminalChoice.Other], TerminalChoice.Auto),
     file('terminal.path', { exec: true }),
     textRow('terminal.args', { def: '-e' }),
   ]),

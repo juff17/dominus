@@ -129,17 +129,16 @@ in a release, the one-line installer runs it for you.
                                to start (sudo, once)
 
 The walkthrough (install/walkthrough, Node with @inquirer/prompts) first asks
-whether to install the desktop app, then the editor it opens and the terminal
-Show in opens agents in (both with the desktop app only), restarting stopped
-agents, the default folder, GitHub, GitLab or both (the logins the review
-checks), and, optionally, the Jira login for Tickets.
+whether to install the desktop app, then the editor and the external terminal
+it opens (both with the desktop app only), restarting stopped agents, the
+default folder, GitHub, GitLab or both (the logins the review checks), and,
+optionally, the Jira login for Tickets.
 dominusd, and the skills and hooks it needs from Claude Code (the dominus
 plugin in plugins/dominus/), are always installed, with the diagram-pane
 plugin (plugins/diagram-pane/) for the desktop app's Diagrams. Answers go to
 the hub's Settings and to ~/.config/dominus/install.json, so a later run asks
 nothing. Nothing is installed until you approve the review. In your Claude
-settings only the plugins are added, to enabledPlugins. The Ghostty workspace
-(ghostty/) isn't installed from here: README.md › Ghostty workspace says how.
+settings only the plugins are added, to enabledPlugins.
 
 Needs Node.js 24.15 or later in a checkout, built with TypeScript support
 (the hub runs on it), on PATH or from fnm. Ubuntu's own nodejs package has no

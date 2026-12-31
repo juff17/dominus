@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
+import type { TerminalChoice } from '../../backend/settings/terminal.ts'
 import { loadAnswers, saveAnswers } from './answers.ts'
-import { type Current, type Forges, type Prompts, type TerminalPick, defaultTerminal, forgeSwitches, forgesOf, runPages } from './pages.ts'
+import { type Current, type Forges, type Prompts, defaultTerminal, forgeSwitches, forgesOf, runPages } from './pages.ts'
 
 const now: Current = {
   coders: ['claude'],
@@ -13,11 +14,12 @@ const now: Current = {
   editor: 'code',
   editorCommand: '',
   editors: [{ value: 'code', name: 'VS Code' }],
-  terminal: 'ghostty',
+  terminal: 'auto',
   terminalPath: '',
   terminalArgs: '-e',
-  hasGhostty: true,
-  found: { path: '/usr/bin/konsole', name: 'Konsole' },
+  hasAnswered: false,
+  terminals: ['ghostty', 'konsole'],
+  found: 'konsole',
   restartStopped: false,
   folder: '',
   forges: 'github',
@@ -26,7 +28,7 @@ const now: Current = {
 
 const noCheck = async () => ({ ok: false as const, why: 'failed' as const, err: 'not asked' })
 
-type Fake = { coders?: string[]; desktop: boolean; editor: string; command?: string; restart: boolean; folder: string; terminal?: TerminalPick; path?: string; args?: string; forges?: Forges }
+type Fake = { coders?: string[]; desktop: boolean; editor: string; command?: string; restart: boolean; folder: string; terminal?: TerminalChoice; path?: string; args?: string; forges?: Forges }
 function fake(answers: Fake) {
   const shown: { pages: string[]; desktop?: boolean; select?: unknown; terminal?: unknown; terminals?: string[]; argsDefault?: string; forges?: unknown; forgeChoices?: string[] } = { pages: [] }
   const ask: Prompts = {
@@ -37,7 +39,7 @@ function fake(answers: Fake) {
         shown.forgeChoices = c.choices.map(ch => ch.name)
         return (answers.forges ?? c.default) as never
       }
-      if (/Terminal/.test(c.message)) {
+      if (/External terminal/.test(c.message)) {
         shown.terminal = c.default
         shown.terminals = c.choices.map(ch => String(ch.value))
         return (answers.terminal ?? c.default) as never
@@ -100,30 +102,36 @@ test('without the desktop app there is no editor page, and the editor is left as
   assert.equal(f.shown.terminal, undefined, 'never asked')
   assert.equal(picked.desktop, false)
   assert.equal(picked.editor, 'code')
-  assert.equal(picked.terminal, 'ghostty')
+  assert.equal(picked.terminal, 'auto')
 })
 
 test('the answers come back as picked; Enter on the folder keeps the hub’s default unset', async () => {
   const f = fake({ desktop: true, editor: 'zed', restart: true, folder: 'enter' })
   const picked = await runPages(f.ask, f.screen, now, noCheck)
-  assert.deepEqual(picked, { coders: ['claude'], desktop: true, editor: 'zed', editorCommand: '', terminal: 'ghostty', terminalPath: '', terminalArgs: '-e', restartStopped: true, folder: '', forges: 'github', jira: null })
+  assert.deepEqual(picked, { coders: ['claude'], desktop: true, editor: 'zed', editorCommand: '', terminal: 'konsole', terminalPath: '', terminalArgs: '-e', restartStopped: true, folder: '', forges: 'github', jira: null })
 })
 
-test('the terminal install runs in is offered by name, and the default is Ghostty only when it is installed', async () => {
-  const f = fake({ desktop: true, editor: 'code', restart: false, folder: 'enter', terminal: 'installer' })
-  const picked = await runPages(f.ask, f.screen, { ...now, hasGhostty: false }, noCheck)
-  assert.deepEqual(f.shown.terminals, ['ghostty', 'installer', 'other'])
-  assert.equal(f.shown.terminal, 'installer')
-  assert.equal(picked.terminal, 'installer')
-  assert.equal(defaultTerminal(now), 'ghostty')
-  assert.equal(defaultTerminal({ ...now, terminal: 'other' }), 'other')
-})
-
-test('with no terminal detected the option is not offered and the page still completes', async () => {
+test('the terminals on this computer are offered, with the one install runs in picked already', async () => {
   const f = fake({ desktop: true, editor: 'code', restart: false, folder: 'enter' })
-  const picked = await runPages(f.ask, f.screen, { ...now, hasGhostty: false, found: null, terminal: 'installer' }, noCheck)
-  assert.deepEqual(f.shown.terminals, ['ghostty', 'other'])
-  assert.equal(picked.terminal, 'ghostty')
+  const picked = await runPages(f.ask, f.screen, now, noCheck)
+  assert.deepEqual(f.shown.terminals, ['ghostty', 'konsole', 'auto', 'other'])
+  assert.equal(f.shown.terminal, 'konsole')
+  assert.equal(picked.terminal, 'konsole')
+})
+
+test('a terminal picked before stays the default while it is installed', () => {
+  assert.equal(defaultTerminal({ ...now, terminal: 'ghostty' }), 'ghostty')
+  assert.equal(defaultTerminal({ ...now, terminal: 'kitty' }), 'konsole')
+  assert.equal(defaultTerminal({ ...now, terminal: 'other' }), 'other')
+  assert.equal(defaultTerminal({ ...now, hasAnswered: true }), 'auto', 'install run again keeps First one found, which is Ghostty for whoever had it by default')
+})
+
+test('with no terminal detected the first installed one is the default, and with none installed it is left to look later', async () => {
+  assert.equal(defaultTerminal({ ...now, found: null }), 'ghostty')
+  const f = fake({ desktop: true, editor: 'code', restart: false, folder: 'enter' })
+  const picked = await runPages(f.ask, f.screen, { ...now, terminals: [], found: null }, noCheck)
+  assert.deepEqual(f.shown.terminals, ['auto', 'other'])
+  assert.equal(picked.terminal, 'auto')
 })
 
 test('other asks for a path that must be an executable, then its arguments, known ones filled in', async t => {
