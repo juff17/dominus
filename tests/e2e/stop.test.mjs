@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { text } from 'node:stream/consumers'
 import { after, before, test } from 'node:test'
 import { CONF } from '../harness.mjs'
 import { asAgentOf, asker, until } from './ask.mjs'
@@ -90,6 +91,21 @@ test('asked to stop during a push, it takes nothing new, still answers reads, an
   assert.equal(readFileSync(sent, 'utf8'), 'pushed\n')
 })
 
+test('while an approval is sent it is marked, and the mark goes when it is done though dominusd runs on', async t => {
+  const { w: own, run } = await fresh(t)
+  const [started, go] = ['push-started', 'push-goes-on'].map(name => join(own.root, name))
+  writeFileSync(join(own.origin, 'hooks', 'post-receive'), `#!/bin/sh\ntouch '${started}'\nwhile [ ! -f '${go}' ]; do sleep 0.05; done\n`, { mode: 0o755 })
+  const d = await own.dominusd()
+  const mark = join(run, 'dominusd.sending')
+  const approved = d.call('POST', `/v1/proposals/${PUSH}/approve?wait=true`, {})
+  await until('the push to start', () => existsSync(started))
+  assert.equal(JSON.parse(readFileSync(mark, 'utf8')).pid, d.child.pid)
+  writeFileSync(go, '')
+  assert.equal((await approved).body.isOk, true)
+  await until('the mark to go', () => !existsSync(mark), 3000)
+  assert.equal((await d.get('/v1/health')).body.pid, d.child.pid)
+})
+
 test('a request to stop that doesn’t say who asks, or says more, stops nothing', async t => {
   const { w: own } = await fresh(t)
   const d = await own.dominusd()
@@ -118,9 +134,13 @@ test('two restarts at the same moment end with one dominusd that answers', async
   symlinkSync(join('versions', 'dev'), join(root, 'current'))
   Object.assign(own.env, { DOMINUS_HOME: root })
   const first = await own.dominusd()
-  const restart = () => once(spawn(join(CONF, 'bin', 'dominus'), ['restart', '--daemon'], { env: own.env, stdio: 'ignore' }), 'exit')
-  const codes = (await Promise.all([restart(), restart()])).map(([code]) => code)
-  assert.ok(codes.includes(0), codes.join())
+  const restart = async () => {
+    const child = spawn(join(CONF, 'bin', 'dominus'), ['restart', '--daemon'], { env: own.env, stdio: ['ignore', 'pipe', 'inherit'] })
+    const [out, [code]] = await Promise.all([text(child.stdout), once(child, 'close')])
+    return { code, out }
+  }
+  const both = await Promise.all([restart(), restart()])
+  assert.deepEqual(both, both.map(() => ({ code: 0, out: '  dominusd: stopped\n  dominusd: started\n' })))
   await until('one to be left', () => running().length === 1)
   const { body } = await client(own.sock).get('/v1/health')
   assert.deepEqual(running(), [body.pid])
@@ -156,7 +176,7 @@ for (const how of ['marks that it is sending', 'is from before the database, and
     await once(before, 'spawn')
     if (how.startsWith('marks')) {
       mkdirSync(run, { recursive: true })
-      writeFileSync(join(run, 'dominusd.sending'), String(before.pid))
+      writeFileSync(join(run, 'dominusd.sending'), JSON.stringify({ pid: before.pid }))
     } else {
       const approval = join(own.env.XDG_STATE_HOME, 'dominus', 'approvals', `${PUSH}.json`)
       writeFileSync(approval, JSON.stringify({ ...JSON.parse(readFileSync(approval, 'utf8')), running: { pid: before.pid, at: Date.now(), by: 'user' } }))

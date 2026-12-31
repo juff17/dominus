@@ -1152,6 +1152,8 @@
   "api": {
     "finishingTitle": "Dominus is restarting",
     "finishing": "It finishes what it began first, such as a push you approved. Try again in a moment.",
+    "cutOffTitle": "Dominus stopped before all was done",
+    "cutOff": "It waited 3 minutes for {names}. Check whether that went through before you do it again.",
     "notInUse": "This isn’t the version of Dominus in use, so it doesn’t open your data. dominus version says which one is.",
     "down": "dominusd isn’t answering"
   },

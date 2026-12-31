@@ -41,3 +41,38 @@ test('something new it must send, or a value no longer taken, breaks it', () => 
   assert.deepEqual(against(add({ body: z.strictObject({ name: z.string() }) })), ['POST /v1/things: body.kind is no longer taken'])
   assert.deepEqual(against(add({ query: z.object({ q: z.string() }) })), ['POST /v1/things: ?q must be sent'])
 })
+
+test('a tighter limit on what it sends breaks it, a looser one doesn’t', () => {
+  const body = (name: z.ZodType) => add({ body: z.object({ name }) })
+  const from = (was: z.ZodType, now: z.ZodType) => against(body(now), body(was))
+  const at = 'POST /v1/things: body.name has a tighter'
+  assert.deepEqual(from(z.string().max(80), z.string().max(40)), [`${at} maxLength, 40`])
+  assert.deepEqual(from(z.string(), z.string().max(40)), [`${at} maxLength, 40`])
+  assert.deepEqual(from(z.string(), z.string().min(1)), [`${at} minLength, 1`])
+  assert.deepEqual(from(z.string(), z.string().regex(/^a/)), [`${at} pattern, ^a`])
+  assert.deepEqual(from(z.number().min(1).max(9), z.number().min(2).max(8)), [`${at} maximum, 8`, `${at} minimum, 2`])
+  assert.deepEqual(from(z.array(z.string()), z.array(z.string()).min(1).max(5)), [`${at} maxItems, 5`, `${at} minItems, 1`])
+  assert.deepEqual(from(z.string().min(2).max(40).regex(/^a/), z.string().max(80)), [])
+  assert.deepEqual(against(list(Thing.extend({ id: z.string().max(5) }))), [], 'a shorter answer is no break')
+})
+
+test('a map whose values change, and a field that had no type and gets one, break it', () => {
+  const body = (name: z.ZodType) => add({ body: z.object({ name }) })
+  assert.deepEqual(against(body(z.record(z.string(), z.number())), body(z.record(z.string(), z.string()))), ['POST /v1/things: body.name.* was string and is number'])
+  assert.deepEqual(against(body(z.string()), body(z.unknown())), ['POST /v1/things: body.name was any and is string'])
+  const answers = (counts: z.ZodType) => list(Thing.extend({ counts }))
+  const at = 'GET /v1/things: 200.things[].counts'
+  assert.deepEqual(against(answers(z.record(z.string(), z.string())), answers(z.record(z.string(), z.number()))), [`${at}.* was number and is string`])
+  assert.deepEqual(against(answers(z.object({ a: z.number() })), answers(z.record(z.string(), z.number()))), [`${at} no longer has a value for each name`])
+  assert.deepEqual(against(answers(z.unknown()), answers(z.string())), [`${at} was string and is any`])
+})
+
+test('a reply that loses its body or changes its kind breaks it, and so does a header it must now send', () => {
+  const reply = (r: Endpoint['replies'][number]): Api => ({ 'GET /v1/things': { ...LIST, replies: { 200: r } } })
+  const picture = reply({ says: 'It', types: ['image/png'] })
+  assert.deepEqual(against(reply({ says: 'Nothing' }), reply({ says: 'All', schema: Thing })), ['GET /v1/things: 200 has no body any more'])
+  assert.deepEqual(against(picture, reply({ says: 'All', schema: Thing })), ['GET /v1/things: 200 is no longer application/json'])
+  const spec = (required: boolean) => ({ paths: { '/v1/things': { get: { parameters: [{ in: 'header', name: 'Dominus-Caller', required, schema: { type: 'integer' } }], responses: {} } } } })
+  assert.deepEqual(breaking(spec(false), spec(true)), ['GET /v1/things: header Dominus-Caller must be sent'])
+  assert.deepEqual(breaking(spec(true), spec(false)), [])
+})

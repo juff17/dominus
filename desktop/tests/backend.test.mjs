@@ -78,6 +78,8 @@ const stopRunning = async w => {
   for (const pid of running(w)) process.kill(pid, 'SIGTERM')
   await until('dominusd to leave', () => running(w).length === 0)
 }
+const logOf = (w, name) => readFileSync(join(w.env.XDG_STATE_HOME, 'agent-hub', 'logs', `${name}.log`), 'utf8')
+const checkedSame = t => until('the versions found to be the same', () => /versions checked .*"step":"same"/.test(logOf(t.w, 'desktop')))
 const commit = (dir, id) => writeFileSync(join(dir, '.git', 'refs', 'heads', 'main'), `${id.repeat(40)}\n`)
 const focus = t => t.app.evaluate(({ app }) => void app.emit('browser-window-focus'))
 
@@ -91,8 +93,10 @@ test('an app that meets an older backend replaces it by itself, once it finished
   await until('this version to answer', async () => (await a.health()).build === VERSION, 30_000)
   await until('one to be left', () => running(a.w).length === 1)
   await a.page.getByTestId('connection').filter({ hasText: 'live' }).waitFor()
+  await checkedSame(a)
+  await a.painted()
   assert.equal(await a.page.getByTestId('skew').count(), 0)
-  assert.match(readFileSync(join(a.w.env.XDG_STATE_HOME, 'agent-hub', 'logs', 'dominusd.log'), 'utf8'), /finishing .*"by":"app"/)
+  assert.match(logOf(a.w, 'dominusd'), /finishing .*"by":"app"/)
 
   mkdirSync(join(a.root, 'versions', '99.0.0'))
   writeFileSync(join(a.root, 'versions', '99.0.0', 'VERSION'), '99.0.0')
@@ -131,7 +135,8 @@ test('in a checkout, code that moved restarts nothing until the one button is cl
   })
   const before = running(a.w)
   await focus(a)
-  await a.settled()
+  await checkedSame(a)
+  await a.painted()
   const banner = a.page.getByTestId('skew')
   assert.equal(await banner.count(), 0)
   commit(a.dir, 'b')
@@ -144,6 +149,30 @@ test('in a checkout, code that moved restarts nothing until the one button is cl
   commit(a.dir, 'a')
   await focus(a)
   await banner.waitFor({ state: 'detached' })
+})
+
+test('while the backend finishes its work, on a replace or a restart from the app, a quiet notice says so', async t => {
+  const marks = {}
+  const slow = (dir, path) => writeFileSync(join(dir, 'backend', 'bin', 'dominus'), `#!/bin/sh\nwhile [ ! -f '${path}' ]; do sleep 0.05; done\nrm '${path}'\nexit 1\n`)
+  const a = await openApp(t, {
+    begin: async ({ w, dir, add }) => {
+      marks.go = join(w.root, 'go-on')
+      slow(dir, marks.go)
+      await stopRunning(w)
+      await startFrom(w, add(OLDER), '--stay')
+    },
+  })
+  const banner = a.page.getByTestId('skew')
+  const finishing = banner.filter({ hasText: 'Dominus is finishing its work before it restarts.' })
+  await finishing.waitFor()
+  assert.deepEqual([await banner.getAttribute('data-tone'), await banner.getByRole('button').count()], ['quiet', 0])
+  writeFileSync(marks.go, '')
+  await banner.filter({ hasText: `but dominusd runs ${OLDER}` }).waitFor()
+  await banner.getByRole('button', { name: 'Restart Dominus' }).click()
+  await finishing.waitFor()
+  writeFileSync(marks.go, '')
+  await a.toast().filter({ hasText: 'Couldn’t restart Dominus.' }).waitFor()
+  await banner.filter({ hasText: `but dominusd runs ${OLDER}` }).waitFor()
 })
 
 test('an app that couldn’t be built from the new code says so', async t => {

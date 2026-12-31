@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { AgentdState } from '../agents/tick.ts'
 import { type ChangeMessage, type Cut, type Stamp, changeBetween, cut } from '../core/changes.ts'
+import { str } from '../core/json.ts'
 import { type Logger, errorMessage, warnOnce } from '../core/log.ts'
 import type { ActionResult, Context } from '../server/context.ts'
 import type { Api } from '../server/endpoint.ts'
@@ -22,6 +23,8 @@ type HubWorld = {
 
 type WholeState = Snapshot & Stamp & { revs: Record<string, string> }
 
+type UnderWay = { action: string; id: string }
+
 export type Hub = Context & {
   setState: (s: AgentdState | null) => void
   stepped: (at: number) => void
@@ -32,6 +35,8 @@ export type Hub = Context & {
   closeStreams: () => void
   settled: () => Promise<void>
   isBusy: () => boolean
+  underWay: () => UnderWay[]
+  onIdle: (fn: () => void) => void
 }
 
 type Shot = Stamp & { state: Snapshot; parts: Cut }
@@ -45,7 +50,8 @@ export function createHub({ log, apis, modules, snapshot: build, sendsChanges }:
   const old = new Set<Stream>()
   const streams = new Set<Stream>()
   const held = new Set<Stream>()
-  const running = new Set<Promise<unknown>>()
+  const running = new Map<Promise<unknown>, UnderWay>()
+  let tellIdle: () => void = () => {}
   const run = randomBytes(6).toString('hex')
   const stale = staleReads({ apis, resources: () => modules().flatMap(m => m.resources), log })
 
@@ -115,8 +121,11 @@ export function createHub({ log, apis, modules, snapshot: build, sendsChanges }:
         publish()
         return result
       })
-    running.add(done)
-    void done.finally(() => running.delete(done))
+    running.set(done, { action: name, id: str(fields.id) })
+    void done.finally(() => {
+      running.delete(done)
+      if (!running.size) tellIdle()
+    })
     if (asked.isWaiting) return ok(await done)
     return { ...ok({ actionId }, 202), outcome: done }
   }
@@ -164,8 +173,12 @@ export function createHub({ log, apis, modules, snapshot: build, sendsChanges }:
       for (const l of modules().flatMap(m => m.on)) hear(l, event, what)
     },
     settled: async () => {
-      while (running.size) await Promise.all([...running])
+      while (running.size) await Promise.all(running.keys())
     },
     isBusy: () => running.size > 0,
+    underWay: () => [...running.values()],
+    onIdle: fn => {
+      tellIdle = fn
+    },
   }
 }

@@ -1,6 +1,8 @@
 import type { Agentd } from '../agents/tick.ts'
+import { waits } from '../core/api.ts'
 import type { JobRunner } from '../core/jobs.ts'
 import type { Logger } from '../core/log.ts'
+import { t } from '../core/text.ts'
 import { within } from '../core/within.ts'
 import type { HttpMcp } from '../mcp/http.ts'
 import type { Engine } from '../services/approvals/public.ts'
@@ -19,8 +21,8 @@ export type StopReason = (typeof StopReason)[keyof typeof StopReason] | NodeJS.S
 type Closing = { close: () => void; closeIdleConnections: () => void; closeAllConnections: () => void }
 
 export type Running = {
-  engine: Pick<Engine, 'settled' | 'saveUnsaved'>
-  hub: Pick<Hub, 'settled' | 'closeStreams'>
+  engine: Pick<Engine, 'settled' | 'saveUnsaved' | 'underWay'>
+  hub: Pick<Hub, 'settled' | 'closeStreams' | 'underWay'>
   requests: Requests
   runner: Pick<JobRunner, 'stop'>
   mcp: Pick<HttpMcp, 'drain' | 'close'>
@@ -28,6 +30,7 @@ export type Running = {
   watching: Pick<Agentd, 'stop' | 'clearTabs'>
   stopLooking: () => void
   markSending: () => void
+  note: (title: string, message: string) => void
   closeData: () => void
   letGo: () => void
   exit: () => void
@@ -42,9 +45,11 @@ export type Stopping = {
   finish: (by: string) => Promise<void>
 }
 
-export function stopping({ engine, hub, requests, runner, mcp, server, watching, stopLooking, markSending, closeData, letGo, exit, log, finishMs = FINISH_MS }: Running): Stopping {
+export function stopping({ engine, hub, requests, runner, mcp, server, watching, stopLooking, markSending, note, closeData, letGo, exit, log, finishMs = FINISH_MS }: Running): Stopping {
   let isStopping = false
   let isFinishing = false
+  let isLate = false
+  let isTold = false
   let end = Number.POSITIVE_INFINITY
   const left = (): number => {
     end = Math.min(end, performance.now() + finishMs)
@@ -56,9 +61,23 @@ export function stopping({ engine, hub, requests, runner, mcp, server, watching,
     await engine.settled()
   }
 
+  function tellCutOff(): void {
+    const [approvals, actions, changes] = [engine.underWay(), hub.underWay(), requests.changes()]
+    if (isTold || !(approvals.length + actions.length + changes.length)) return
+    isTold = true
+    log.error('work cut off', { approvals, actions, changes, ms: finishMs })
+    const names = [...actions.filter(a => !approvals.includes(a.id)).map(a => (a.id ? `${a.action} ${a.id}` : a.action)), ...changes.filter(c => !waits(c))]
+    if (!names.length) return
+    try {
+      note(t('api.cutOffTitle'), t('api.cutOff', { names: names.join(', ') }))
+    } catch (err) {
+      log.error('cut off work not noted', { err })
+    }
+  }
+
   async function lastWork(): Promise<void> {
     markSending()
-    if (!(await within(left(), settled()))) log.error('stopped before all was finished', { ms: finishMs })
+    if (!(await within(left(), settled())) || isLate) tellCutOff()
     engine.saveUnsaved()
   }
 
@@ -119,6 +138,7 @@ export function stopping({ engine, hub, requests, runner, mcp, server, watching,
     }
     const isDone = await within(left(), work())
     const ms = Math.round(performance.now() - started)
+    isLate = !isDone
     if (isDone) log.info('finished', { by, ms })
     else log.error('not finished in time', { by, ms })
     if (!isStopping) await stop(StopReason.Asked)

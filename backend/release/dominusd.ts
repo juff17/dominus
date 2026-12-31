@@ -1,12 +1,14 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { signaled } from '../agents/lifetime.ts'
 import { readProposals } from '../agents/proposals.ts'
+import { sender } from '../agents/sending.ts'
 import { call } from '../core/api.ts'
 import { file } from '../core/contract.ts'
 import { rec, str } from '../core/json.ts'
 import { errCode, logger } from '../core/log.ts'
-import { RUN, bin } from '../core/paths.ts'
+import { bin } from '../core/paths.ts'
 import { alivePid, readCmdline } from '../core/procfs.ts'
 import { StartedBy, ensureApi, startAfresh } from '../core/start.ts'
 import { readVersion } from './layout.ts'
@@ -31,17 +33,6 @@ export function pidIn(path: string): number {
 
 export const StopResult = { None: 'none', Stopped: 'stopped', Killed: 'killed' } as const
 export type StopResult = (typeof StopResult)[keyof typeof StopResult]
-function signaled(pid: number, signal: 'SIGTERM' | 'SIGKILL'): boolean {
-  try {
-    process.kill(pid, signal)
-    return true
-  } catch (err) {
-    if (errCode(err) !== 'ESRCH') throw err
-    log.debug('process already gone', { pid })
-    return false
-  }
-}
-
 type Busy = { ask?: (pid: number) => Promise<boolean>; is: (pid: number) => boolean; waitMs: number; say: () => void }
 export async function stopFrom(pidFile: string, isIt: (cmdline: string) => boolean, name: string, waitMs = STOP_MS, busy?: Busy): Promise<StopResult> {
   const pid = pidIn(pidFile)
@@ -81,7 +72,7 @@ export async function stopFrom(pidFile: string, isIt: (cmdline: string) => boole
 
 const isDominusd = (cmdline: string): boolean => cmdline.includes('daemon/dominusd.ts')
 
-const isSending = (pid: number): boolean => pidIn(file('dominusdPid')) !== pid || pidIn(join(RUN, 'dominusd.sending')) === pid || readProposals().some(p => 'running' in p && rec(p.running).pid === pid)
+const isSending = (pid: number): boolean => pidIn(file('dominusdPid')) !== pid || sender()?.pid === pid || readProposals().some(p => 'running' in p && rec(p.running).pid === pid)
 
 const statusOf = (method: string, path: string, body?: unknown): Promise<{ status: number; said: Record<string, unknown> }> =>
   call(method, path, body, file('api'), { timeoutMs: ASK_MS }).then(
@@ -108,7 +99,7 @@ export const stopDominusd = (say: Say, by: StartedBy = StartedBy.Command): Promi
   })
 
 export async function startDaemon(inUse: () => string | null, say: Say, by: StartedBy = StartedBy.Command): Promise<boolean> {
-  let refused = ''
+  let why = ''
   for (let i = 1; i <= START_TRIES; i++) {
     const dir = inUse()
     const want = dir ? readVersion(dir) : ''
@@ -118,22 +109,23 @@ export async function startDaemon(inUse: () => string | null, say: Say, by: Star
       say(`  dominusd: not started (${dominusd} is missing)`)
       return false
     }
+    why = ''
     startAfresh()
     // ast-grep-ignore: await-in-loop
     if (!(await ensureApi(by, { waitMs: START_MS, dominusd }))) break
     // ast-grep-ignore: await-in-loop
     const { said } = await statusOf('GET', '/v1/health')
     const runs = str(said.build)
-    refused = str(said.refused)
+    const refused = str(said.refused)
     if ((!want || runs === want) && !refused) {
       say('  dominusd: started')
       return true
     }
+    why = refused ? `it runs, but can’t open your data yet: ${refused}` : `Dominus ${runs || 'of an unknown version'} runs instead of ${want}. Something starts it again, such as a watcher from before the update. Run dominus restart to try again.`
     log.warn('not the dominusd that was wanted', { id: runs, want, refused, n: i })
     // ast-grep-ignore: await-in-loop
     if (i < START_TRIES) await stopDominusd(say, by)
   }
-  if (refused) say(`  dominusd: it runs, but can’t open your data yet: ${refused}`)
-  else say(`  dominusd: it didn’t start. Look in ${file('logs')} to see why, then run dominus restart.`)
+  say(`  dominusd: ${why || `it didn’t start. Look in ${file('logs')} to see why, then run dominus restart.`}`)
   return false
 }

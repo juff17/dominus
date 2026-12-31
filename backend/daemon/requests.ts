@@ -1,38 +1,40 @@
-type Inflight = { start: () => () => void; idle: () => Promise<void> }
+type Inflight = { start: (name: string) => () => void; idle: () => Promise<void>; names: () => string[] }
 
 function inflight(): Inflight {
-  let n = 0
+  const names = new Map<number, string>()
+  let last = 0
   let waiting: (() => void)[] = []
   return {
-    start: () => {
-      n++
-      let isOver = false
+    start: name => {
+      const id = ++last
+      names.set(id, name)
       return () => {
-        if (isOver) return
-        isOver = true
-        if (--n) return
+        if (!names.delete(id)) return
+        if (names.size) return
         for (const w of waiting) w()
         waiting = []
       }
     },
-    idle: () => (n ? new Promise<void>(r => void waiting.push(r)) : Promise.resolve()),
+    idle: () => (names.size ? new Promise<void>(r => void waiting.push(r)) : Promise.resolve()),
+    names: () => [...names.values()],
   }
 }
 
 export type Requests = {
-  begin: (isChange: boolean) => () => void
+  begin: (name: string, isChange: boolean) => () => void
   refuseChanges: () => void
   areChangesRefused: () => boolean
   changesDone: () => Promise<void>
   idle: () => Promise<void>
+  changes: () => string[]
 }
 
 export function openRequests(): Requests {
   const [changes, all] = [inflight(), inflight()]
   let isRefusing = false
   return {
-    begin: isChange => {
-      const ends = [all.start(), ...(isChange ? [changes.start()] : [])]
+    begin: (name, isChange) => {
+      const ends = [all.start(name), ...(isChange ? [changes.start(name)] : [])]
       return () => {
         for (const end of ends) end()
       }
@@ -43,5 +45,6 @@ export function openRequests(): Requests {
     areChangesRefused: () => isRefusing,
     changesDone: changes.idle,
     idle: all.idle,
+    changes: changes.names,
   }
 }

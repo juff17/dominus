@@ -25,18 +25,19 @@ function skewText({ why, app, daemon }: Skew): string {
   if (why === 'newer') return `Dominus ${daemon} is installed, and this window still runs ${app}. Restart Dominus to finish the update.`
   if (why === 'down') return 'dominusd doesn’t start or doesn’t answer. Restart Dominus to try again. If that doesn’t help, run dominus restart in a terminal to see why.'
   if (why === 'refused') return daemon
+  if (why === 'finishing') return 'Dominus is finishing its work before it restarts. What you see may be out of date until then.'
   if (why === 'oldBuild') return 'The app couldn’t be built from the new code, so this window runs the old one. Run dominus restart in a terminal to see why.'
   return `This window runs Dominus ${app}, but dominusd runs ${daemon}. Restart Dominus so both run the same version.`
 }
 
 export function SkewNotice(skew: Skew) {
   const [isRestarting, once] = useOnce()
-  const isQuiet = skew.why === 'newer' || skew.why === 'newCode'
+  const isQuiet = skew.why === 'newer' || skew.why === 'newCode' || skew.why === 'finishing'
   return (
     <Banner tone={isQuiet ? undefined : Tone.Warn} isFlat role={isQuiet ? 'status' : 'alert'} testId="skew">
       <span class="banner-row">
         <span class="grow">{skewText(skew)}</span>
-        {skew.why !== 'refused' && (
+        {skew.why !== 'refused' && skew.why !== 'finishing' && (
           <Button disabled={isRestarting} onClick={() => void once(restart)}>
             {isRestarting ? 'Restarting…' : 'Restart Dominus'}
           </Button>

@@ -11,12 +11,22 @@ import { REPO, failure } from '../harness.mjs'
 
 const SPEC = 'docs/api/openapi.yaml'
 const git = (...args) => execFileSync('git', ['-C', REPO, ...args], { encoding: 'utf8', maxBuffer: 64 << 20 })
-const releases = git('tag', '--list', 'v*').split('\n').filter(t => isRelease(t.slice(1))).sort((a, b) => compareVersions(b, a))
+const releases = git('tag', '--list', 'v*', '--merged', 'HEAD').split('\n').filter(t => isRelease(t.slice(1))).sort((a, b) => compareVersions(b, a))
 const numberOf = spec => Number(String(spec.info.version).split('.')[0])
 const now = parse(readFileSync(join(REPO, SPEC), 'utf8'))
 
 test('the spec’s version starts with the API number dominusd says', () => {
   assert.equal(numberOf(now), API_NUMBER, 'Change info.version in docs/api/head.yaml with API_NUMBER in backend/core/build.ts, then run npm run spec.')
+})
+
+test('the real spec breaks nothing against itself, and an address and a field taken out of it are found', () => {
+  assert.deepEqual(breaking(now, now), [])
+  const less = structuredClone(now)
+  delete less.paths['/v1/stop']
+  const { Health } = less.components.schemas
+  delete Health.properties.pid
+  Health.required = Health.required.filter(k => k !== 'pid')
+  assert.deepEqual(breaking(now, less).sort(), ['GET /v1/health: 200.pid may be missing', 'POST /v1/stop is gone'])
 })
 
 test('a change that breaks the last release’s app raises the API number', { skip: !releases.length && process.env.CI !== 'true' && 'this checkout has no release tags' }, () => {

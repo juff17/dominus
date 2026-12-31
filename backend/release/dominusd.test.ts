@@ -42,6 +42,17 @@ test('stopFrom waits longer for one that is finishing something, says so once, a
   assert.equal(said, 2)
 })
 
+test('stopFrom kills one that took the request and then hangs, once its longer wait is over, and says so once', async () => {
+  const pidFile = join(box, 'hung.pid')
+  const child = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => process.exit(7)); setInterval(() => {}, 1000); console.log('up')"], { stdio: ['ignore', 'pipe', 'ignore'] })
+  await once(child.stdout, 'data')
+  writeFileSync(pidFile, String(child.pid))
+  const ended = once(child, 'exit')
+  let said = 0
+  assert.equal(await stopFrom(pidFile, () => true, 'hung', 100, { ask: async () => true, is: () => false, waitMs: 500, say: () => void said++ }), 'killed')
+  assert.deepEqual([await ended, said], [[null, 'SIGKILL'], 1])
+})
+
 test('stopFrom sends no signal to one that took the request to finish, and gives it the longer wait', async () => {
   const pidFile = join(box, 'asked.pid')
   const child = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => process.exit(7)); process.on('message', () => setTimeout(() => process.exit(3), 600)); setInterval(() => {}, 1000); console.log('up')"], { stdio: ['ignore', 'pipe', 'ignore', 'ipc'] })
@@ -138,6 +149,31 @@ test('when an older version gets in first, it is stopped and the one in use star
   assert.deepEqual([exit, out], [0, '  dominusd: stopped\n  dominusd: started\n'])
   assert.deepEqual(w.ran().map(x => x.version), ['2.1.0', '2.0.0', '2.1.0'])
   assert.deepEqual(w.alive().map(x => x.version), ['2.1.0'])
+})
+
+test('when another version keeps getting in, the command says which one runs, and fails', { timeout: 40_000 }, async t => {
+  const w = installed(t)
+  const older = w.add('2.0.0')
+  const path = w.add('2.1.0', `#!/bin/sh\nexec '${older}'\n`)
+  w.use('2.1.0')
+  await w.running(path)
+  writeFileSync(join(w.run, 'refuses'), 'once')
+  const { exit, out } = await w.cli('restart', '--daemon')
+  assert.equal(exit, 1)
+  assert.match(out, /dominusd: Dominus 2\.0\.0 runs instead of 2\.1\.0\. Something starts it again/)
+  assert.doesNotMatch(out, /can’t open your data/, 'an earlier try refused, the last one did not')
+})
+
+test('one that refused once and then doesn’t start is said not to start', { timeout: 40_000 }, async t => {
+  const w = installed(t)
+  const path = w.add('2.1.0')
+  w.use('2.1.0')
+  await w.running(path)
+  writeFileSync(join(w.run, 'refuses'), 'once')
+  writeFileSync(path, `#!/bin/sh\nif [ ! -e '${w.run}/refuses' ]; then exit 1; fi\n${LAUNCHER.split('\n')[1]}\n`)
+  const { exit, out } = await w.cli('restart', '--daemon')
+  assert.deepEqual([exit, w.ran().length], [1, 2])
+  assert.match(out, /dominusd: it didn’t start\. Look in/)
 })
 
 test('one that can’t open the data is started again, and said with its reason when that doesn’t help', async t => {

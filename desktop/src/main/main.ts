@@ -24,6 +24,7 @@ import { hasTrayHost, trayHolder } from './tray.ts'
 import { windowList } from './windows.ts'
 import { SkewWhy, noticeBoard } from './notices.ts'
 import { Meeting, meet } from './meeting.ts'
+import { watchConnection } from './connection.ts'
 import { installedPlugin, isDev, oneAtATime, repo, runCli, watchReleases } from './updates.ts'
 
 const log = logger('desktop')
@@ -36,8 +37,8 @@ let isBackendOlder = false
 let checking: NodeJS.Timeout | undefined
 const CHECK_STATE_MS = 5 * 60_000
 const CHECK_CODE_MS = 30_000
-const DOWN_MS = 30_000
-const STEADY_MS = 5000
+const RECHECK_MS = 5000
+const SHOW_FINISHING_MS = 1000
 const REPLACE_MS = 5 * 60_000
 const RESTART_MS = 20 * 60_000
 const REFUSED = 503
@@ -77,10 +78,8 @@ function checkPlugin(): void {
 const startedOn = codeBuild(repo())
 const inUseNow = (): string => (isCheckout(repo()) ? codeBuild(repo()) : buildVersion(repo()))
 let seenInUse = inUseNow()
-let isUp = false
-let isSteady = false
-let down: NodeJS.Timeout | undefined
-let steady: NodeJS.Timeout | undefined
+let isRestarting = false
+let recheck: NodeJS.Timeout | undefined
 let watchingCode: NodeJS.Timeout | undefined
 
 const warnOf = (why: SkewWhy, daemon = ''): void => notices.show({ kind: 'skew', why, app: app.getVersion(), daemon })
@@ -89,16 +88,45 @@ const isShown = (why: SkewWhy): boolean => {
   return warning?.kind === 'skew' && warning.why === why
 }
 
+const connection = watchConnection({
+  showDown: () => {
+    log.error('dominusd down', {})
+    warnOf(SkewWhy.Down)
+  },
+  settled: () => {
+    if (isShown(SkewWhy.Down)) void checkVersions()
+  },
+})
+
+async function runRestart(args: string[], limitMs: number): Promise<number | null> {
+  isRestarting = true
+  const slow = setTimeout(() => {
+    if (connection.isUp()) warnOf(SkewWhy.Finishing)
+  }, SHOW_FINISHING_MS)
+  try {
+    return await runCli(args, { wait: true, detached: true, limitMs })
+  } finally {
+    clearTimeout(slow)
+    isRestarting = false
+  }
+}
+
+function checkAgain(): void {
+  clearTimeout(recheck)
+  if (connection.isUp()) recheck = setTimeout(() => void checkVersions(), RECHECK_MS)
+}
+
 function allWell(): void {
   if (process.env.DOMINUS_OLD_BUILD === '1') {
     warnOf(SkewWhy.OldBuild)
     return
   }
-  if (isSteady || !isShown(SkewWhy.Down)) notices.settle('skew')
+  if (connection.isSteady() || !isShown(SkewWhy.Down)) notices.settle('skew')
   checkPlugin()
 }
 
 const checkVersions = oneAtATime(async () => {
+  if (isRestarting) return
   try {
     const r = await call('GET', '/v1/health')
     const said = rec(r.status === 200 ? r.body : {})
@@ -106,14 +134,22 @@ const checkVersions = oneAtATime(async () => {
     const inUse = buildVersion(repo())
     const here = { build: app.getVersion(), api: API_NUMBER, inUse, isCheckout: isCheckout(repo()), code: codeBuild(repo()), startedOn, hasReplaced }
     const meeting = meet(here, { build: daemon, api: Number(said.version), code: typeof said.code === 'string' ? said.code : undefined })
-    if (meeting === Meeting.Same) return daemon ? allWell() : checkPlugin()
+    log.debug('versions checked', { id: daemon, app: app.getVersion(), inUse, step: meeting })
+    if (!daemon) {
+      checkAgain()
+      checkPlugin()
+      return
+    }
+    if (meeting === Meeting.Same) return allWell()
     log.warn('version skew', { id: daemon, app: app.getVersion(), inUse, step: meeting })
     if (meeting !== Meeting.Replace) return warnOf(meeting, meeting === Meeting.Newer && !isNewer(daemon, app.getVersion()) ? inUse : daemon)
     hasReplaced = true
-    const exit = await runCli(['restart', '--daemon', '--by-app'], { wait: true, detached: true, limitMs: REPLACE_MS })
-    if (exit !== 0) warnOf(isUp ? SkewWhy.Differs : SkewWhy.Down, daemon)
+    const exit = await runRestart(['restart', '--daemon', '--by-app'], REPLACE_MS)
+    if (exit !== 0) return warnOf(connection.isUp() ? SkewWhy.Differs : SkewWhy.Down, daemon)
+    if (isShown(SkewWhy.Finishing)) notices.settle('skew')
   } catch (err) {
     log.warn('version check failed', { err: errorMessage(err) })
+    checkAgain()
   }
 })
 
@@ -124,31 +160,21 @@ function checkCode(): void {
   void checkVersions()
 }
 
-function staysUp(): void {
-  isSteady = true
-  clearTimeout(down)
-  down = undefined
-  if (isShown(SkewWhy.Down)) void checkVersions()
-}
-
-function staysDown(): void {
-  down = undefined
-  log.error('dominusd still down', { ms: DOWN_MS })
-  warnOf(SkewWhy.Down)
-}
-
-function heardFrom(said: { isUp?: boolean; err?: string; status?: number }): void {
-  isUp = said.isUp === true
-  isSteady = false
-  clearTimeout(steady)
+function heardFrom({ isUp, err, status }: { isUp?: boolean; err?: string; status?: number }): void {
   if (isUp) {
-    steady = setTimeout(staysUp, STEADY_MS)
+    connection.up()
     void checkVersions()
-  } else if (said.status === REFUSED) {
-    clearTimeout(down)
-    down = undefined
-    warnOf(SkewWhy.Refused, said.err)
-  } else down ??= setTimeout(staysDown, DOWN_MS)
+  } else if (status === REFUSED) {
+    connection.refused()
+    warnOf(SkewWhy.Refused, err)
+  } else connection.dropped()
+}
+
+async function restartAll(): Promise<number | null> {
+  const exit = await runRestart(['restart'], RESTART_MS)
+  if (isShown(SkewWhy.Finishing)) notices.settle('skew')
+  void checkVersions()
+  return exit
 }
 
 const MAIN = { width: 1440, height: 900, minWidth: 960, minHeight: 540 }
@@ -369,7 +395,7 @@ ipcMain.on('app:dismissUpdate', () => {
   log.info('update dismissed', { id: notices.now().update?.version ?? '' })
   notices.dismissUpdate()
 })
-ipcMain.handle('app:restart', () => runCli(['restart'], { wait: true, detached: true, limitMs: RESTART_MS }))
+ipcMain.handle('app:restart', restartAll)
 
 ipcMain.on('clipboard:write', async (_e, text: unknown) => {
   if (typeof text !== 'string' || text.length > 1_000_000) return
@@ -456,8 +482,8 @@ app.on('will-quit', () => {
   stop?.()
   clearInterval(checking)
   clearInterval(watchingCode)
-  clearTimeout(down)
-  clearTimeout(steady)
+  clearTimeout(recheck)
+  connection.stop()
   releases?.stop()
   pty.closeAll()
   logs.closeAll()

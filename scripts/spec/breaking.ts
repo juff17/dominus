@@ -36,18 +36,37 @@ function fixedValues(s: Shape): unknown[] | null {
   return Array.isArray(s.enum) ? s.enum : null
 }
 
+const MOST = ['maxLength', 'maximum', 'maxItems']
+const LEAST = ['minLength', 'minimum', 'minItems']
+
+function tighter(was: Shape, now: Shape, at: string): string[] {
+  const limit = (s: Shape, name: string, or: number): number => (typeof s[name] === 'number' ? s[name] : or)
+  const most = MOST.filter(name => limit(now, name, Number.POSITIVE_INFINITY) < limit(was, name, Number.POSITIVE_INFINITY))
+  const least = LEAST.filter(name => limit(now, name, Number.NEGATIVE_INFINITY) > limit(was, name, name === 'minimum' ? Number.NEGATIVE_INFINITY : 0))
+  const pattern = now.pattern !== undefined && now.pattern !== was.pattern ? ['pattern'] : []
+  return [...most, ...least, ...pattern].map(name => `${at} has a tighter ${name}, ${String(now[name])}`)
+}
+
 function differencesOf(specs: Pair, side: Side) {
   const isSent = side === Side.Sent
 
   function inShape(was: Shape, now: Shape, at: string, depth: number): string[] {
-    if (was.type === 'any' || now.type === 'any') return []
+    if ((isSent ? now : was).type === 'any') return []
     if (was.type !== now.type) return [`${at} was ${was.type} and is ${now.type}`]
-    if (was.type === 'array') return was.items && now.items ? between(was.items, now.items, `${at}[]`, depth + 1) : []
-    if (was.type === 'object') return inFields(was, now, at, depth)
+    const limits = isSent ? tighter(was, now, at) : []
+    if (was.type === 'array') return [...limits, ...between(was.items, now.items, `${at}[]`, depth + 1)]
+    if (was.type === 'object') return [...inFields(was, now, at, depth), ...inOthers(was, now, at, depth)]
     const [before, after] = [fixedValues(was), fixedValues(now)]
-    if (!isSent || !after) return []
-    if (!before) return [`${at} takes only ${after.join(', ')}`]
-    return before.filter(x => !after.includes(x)).map(x => `${at} no longer takes ${String(x)}`)
+    if (!isSent || !after) return limits
+    if (!before) return [...limits, `${at} takes only ${after.join(', ')}`]
+    return [...limits, ...before.filter(x => !after.includes(x)).map(x => `${at} no longer takes ${String(x)}`)]
+  }
+
+  function inOthers(was: Shape, now: Shape, at: string, depth: number): string[] {
+    const [before, after] = [was.additionalProperties, now.additionalProperties]
+    if (Object.keys(obj(before)).length === 0) return []
+    if (Object.keys(obj(after)).length) return between(before, after, `${at}.*`, depth + 1)
+    return after === false || !isSent ? [`${at} no longer has a value for each name`] : []
   }
 
   function inFields(was: Shape, now: Shape, at: string, depth: number): string[] {
@@ -70,26 +89,30 @@ function differencesOf(specs: Pair, side: Side) {
 
 const one = (spec: Json, schema: unknown): unknown => followed(spec, schema).items ?? schema
 
-function contentOf(spec: Json, v: unknown): Json {
-  const [first] = Object.values(obj(followed(spec, v).content))
-  return obj(first)
+type Compare = (was: unknown, now: unknown, at: string) => string[]
+
+function inContent(specs: Pair, was: unknown, now: unknown, at: string, compare: Compare): string[] {
+  const [before, after] = [obj(followed(specs.was, was).content), obj(followed(specs.now, now).content)]
+  if (!Object.keys(after).length) return Object.keys(before).length ? [`${at} has no body any more`] : []
+  return Object.keys(before).flatMap(type => (type in after ? compare(obj(before[type]).schema, obj(after[type]).schema, at) : [`${at} is no longer ${type}`]))
 }
 
 function inOperation(specs: Pair, was: Json, now: Json): string[] {
   const sent = differencesOf(specs, Side.Sent)
   const answered = differencesOf(specs, Side.Answered)
-  const query = (spec: Json, op: Json) => list(op.parameters).map(p => followed(spec, p)).filter(p => p.in === 'query')
-  const before = query(specs.was, was)
-  const after = query(specs.now, now)
+  const given = (spec: Json, op: Json) => list(op.parameters).map(p => followed(spec, p)).filter(p => p.in === 'query' || p.in === 'header')
+  const nameOf = (p: Json): string => `${p.in === 'query' ? '?' : 'header '}${String(p.name)}`
+  const before = given(specs.was, was)
+  const after = given(specs.now, now)
   const [bodyWas, bodyNow] = [followed(specs.was, was.requestBody), followed(specs.now, now.requestBody)]
   const replies = Object.keys(obj(was.responses)).filter(s => s.startsWith('2'))
   const nowReplies = obj(now.responses)
   return [
-    ...after.filter(p => p.required === true && !before.some(b => b.name === p.name && b.required === true)).map(p => `?${String(p.name)} must be sent`),
-    ...before.flatMap(b => after.filter(p => p.name === b.name).flatMap(p => sent(one(specs.was, b.schema), one(specs.now, p.schema), `?${String(b.name)}`))),
+    ...after.filter(p => p.required === true && !before.some(b => nameOf(b) === nameOf(p) && b.required === true)).map(p => `${nameOf(p)} must be sent`),
+    ...before.flatMap(b => after.filter(p => nameOf(p) === nameOf(b)).flatMap(p => sent(one(specs.was, b.schema), one(specs.now, p.schema), nameOf(b)))),
     ...(bodyNow.required === true && bodyWas.required !== true ? ['a body must be sent'] : []),
-    ...(bodyWas.content && bodyNow.content ? sent(contentOf(specs.was, bodyWas).schema, contentOf(specs.now, bodyNow).schema, 'body') : []),
-    ...replies.flatMap(s => (s in nowReplies ? answered(contentOf(specs.was, obj(was.responses)[s]).schema, contentOf(specs.now, nowReplies[s]).schema, s) : [`no longer answers ${s}`])),
+    ...inContent(specs, bodyWas, bodyNow, 'body', sent),
+    ...replies.flatMap(s => (s in nowReplies ? inContent(specs, obj(was.responses)[s], nowReplies[s], s, answered) : [`no longer answers ${s}`])),
   ]
 }
 

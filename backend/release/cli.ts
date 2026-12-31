@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { once } from 'node:events'
 import { chmodSync, createReadStream, createWriteStream, existsSync, mkdirSync, mkdtempSync, readdirSync, readlinkSync, renameSync, rmSync, symlinkSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -36,6 +35,7 @@ import {
 } from './layout.ts'
 import { dataCommand, layoutIn, moving } from './data.ts'
 import { StopResult, pidIn, startDaemon, stopDominusd, stopFrom } from './dominusd.ts'
+import { rebuildApp } from './rebuild.ts'
 import { packagesMissing, stagePackages, swapPackages } from './packages.ts'
 
 const log = logger('dominus')
@@ -46,7 +46,6 @@ const fail = (s: string): number => {
   return 1
 }
 
-const REBUILD_MS = 5 * 60_000
 const CHECK_MS = 30_000
 const DOWNLOAD_MS = 10 * 60_000
 
@@ -157,33 +156,6 @@ function outliveTerminal(): void {
   for (const out of [process.stdout, process.stderr]) out.on('error', err => log.debug('output not shown', { err: errorMessage(err) }))
 }
 
-async function rebuildApp(dir: string): Promise<boolean> {
-  const desktop = join(dir, 'desktop')
-  if (!existsSync(join(desktop, 'node_modules'))) {
-    say(`  skipped the rebuild: ${desktop}/node_modules is missing (run ./install.sh --desktop)`)
-    return false
-  }
-  say('  rebuilding the desktop app from the checkout')
-  const t0 = Date.now()
-  const child = spawn(process.execPath, ['build.mjs'], { cwd: desktop, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
-  let err = ''
-  child.stdout.on('data', (d: Buffer) => void process.stdout.write(d))
-  child.stderr.on('data', (d: Buffer) => {
-    err = `${err}${d}`.slice(-2000)
-    process.stderr.write(d)
-  })
-  const limit = setTimeout(() => {
-    say(`  the rebuild took over ${REBUILD_MS / 60_000} minutes, so it was stopped. The app opens as it was built before.`)
-    child.kill('SIGKILL')
-  }, REBUILD_MS)
-  const [exit] = await once(child, 'close')
-  clearTimeout(limit)
-  const ok = exit === 0
-  if (ok) log.info('desktop rebuilt', { ms: Date.now() - t0 })
-  else log.error('desktop not rebuilt', { exit, ms: Date.now() - t0, err })
-  return ok
-}
-
 export function startApp({ isOldBuild = false } = {}): string {
   const dir = currentDir(root)
   if (!dir) return 'nothing is installed: run the installer first'
@@ -221,12 +193,17 @@ export async function restart({ daemonOnly = false, by = StartedBy.Command, wasR
   if (dir && isCheckout(dir)) {
     if (staged.length) await stopDominusd(say, by)
     swapPackages(staged, say)
-    isOldBuild = !(await rebuildApp(dir))
+    isOldBuild = !(await rebuildApp(dir, say))
   }
   startAfresh()
   const why = startApp({ isOldBuild })
   say(`  desktop app: ${why || 'started'}`)
-  return !why || !wasRunning || (await startDaemon(inUseNow, say, by)) ? 0 : 1
+  if (!why) return 0
+  const wasOpen = app !== StopResult.None
+  if (wasOpen) log.error('app not started', { err: why })
+  else log.info('no app to start', { reason: why })
+  const isBackendUp = !wasRunning || (await startDaemon(inUseNow, say, by))
+  return isBackendUp && !wasOpen ? 0 : 1
 }
 
 function inUse(dir: string): boolean {
@@ -315,18 +292,20 @@ async function writeBackFor(dir: string): Promise<Restart> {
   }
 }
 
-async function whileStopped(work: () => Promise<void>): Promise<void> {
+async function whileStopped(work: () => Promise<void>): Promise<boolean> {
   outliveTerminal()
   const { holdData } = await moving()
   const letGo = holdData()
   let wasRunning = false
+  let isBack = true
   try {
     wasRunning = (await stopDominusd(say)) !== StopResult.None
     await work()
   } finally {
     letGo()
-    if (wasRunning) await startDaemon(inUseNow, say)
+    if (wasRunning) isBack = await startDaemon(inUseNow, say)
   }
+  return isBack
 }
 
 async function installTarball(tarball: string): Promise<number> {

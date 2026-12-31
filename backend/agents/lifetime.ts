@@ -55,6 +55,17 @@ export function holds(pidFile: string, pid: number, alivePid: (pid: number) => b
   }
 }
 
+export function signaled(pid: number, signal: 'SIGTERM' | 'SIGKILL'): boolean {
+  try {
+    process.kill(pid, signal)
+    return true
+  } catch (err) {
+    if (errCode(err) !== 'ESRCH') throw err
+    log.debug('process already gone', { pid })
+    return false
+  }
+}
+
 export function release(pidFile: string, pid: number): void {
   try {
     if (Number(readFileSync(pidFile, 'utf8')) === pid) unlinkSync(pidFile)

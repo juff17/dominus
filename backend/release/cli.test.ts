@@ -236,6 +236,35 @@ console.log('up')`
   assert.equal(await written(reopened), 'dev=1\n')
 })
 
+test('the app is told when it opens as it was built before, and only then', async () => {
+  const { desktop, home, env } = staleCheckout()
+  const opened = join(home, 'opened')
+  const electron = join(desktop, 'node_modules', 'electron', 'dist', 'electron')
+  mkdirSync(dirname(electron), { recursive: true })
+  writeFileSync(electron, `#!/bin/sh\necho "old=$DOMINUS_OLD_BUILD" > "${opened}"\n`)
+  chmodSync(electron, 0o755)
+  const later = new Date(Date.now() + 1000)
+  utimesSync(join(desktop, 'node_modules', '.package-lock.json'), later, later)
+  assert.equal(dominus({ ...env, DOMINUS_OLD_BUILD: '1' }, 'restart').status, 0)
+  assert.equal(await written(opened), 'old=\n')
+  rmSync(opened)
+  writeFileSync(join(desktop, 'build.mjs'), 'process.exit(1)\n')
+  assert.equal(dominus(env, 'restart').status, 0)
+  assert.equal(await written(opened), 'old=1\n')
+})
+
+test('a restart that closed the app and can’t open it again fails, and the log says why', async () => {
+  const { env, home } = world()
+  assert.equal(dominus(env, 'install', release('2.1.0')).status, 0)
+  assert.equal(dominus(env, 'restart').status, 0, 'no app was open, so none is missed')
+  const child = spawn(process.execPath, ['-e', "setInterval(() => {}, 1000); console.log('up')", 'electron-stand-in'], { stdio: ['ignore', 'pipe', 'ignore'] })
+  await once(child.stdout, 'data')
+  writeFileSync(pidFileOf(env, 'desktopPid'), String(child.pid))
+  const cli = spawn(process.execPath, [CLI, 'restart'], { env, stdio: 'ignore' })
+  assert.deepEqual(await once(cli, 'close'), [1, null])
+  assert.match(readFileSync(join(home, 'logs', 'dominus.log'), 'utf8'), /ERROR dominus: app not started \{"err":"the desktop app isn’t installed/)
+})
+
 test('a release opened from a shell of the dev app is not in dev mode', async () => {
   const { home, root, env } = world()
   assert.equal(dominus(env, 'install', release('2.1.0')).status, 0)

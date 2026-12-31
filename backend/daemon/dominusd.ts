@@ -6,15 +6,16 @@ import { dirname, join } from 'node:path'
 import { carryOver, forgetOldPanes } from '../agents/carry-over.ts'
 import { claim, claimSoon, holds, release } from '../agents/lifetime.ts'
 import { heldStarts } from '../agents/holds.ts'
+import { dropSendingMark, markSending } from '../agents/sending.ts'
 import type { Job as BgJob } from '../agents/stopped.ts'
 import { type Agentd, createAgentd } from '../agents/tick.ts'
 import { moveOld } from '../agents/marks.ts'
-import { call } from '../core/api.ts'
+import { call, waits } from '../core/api.ts'
 import { StartedBy, dominusdInUse, startDominusd } from '../core/start.ts'
 import { file, port } from '../core/contract.ts'
 import { logCrashes } from '../core/crash.ts'
 import { type JobRunner, jobRunner } from '../core/jobs.ts'
-import { rec, writeAtomic } from '../core/json.ts'
+import { rec } from '../core/json.ts'
 import { Level, errCode, logger } from '../core/log.ts'
 import { LockHeld, lock } from '../core/lock.ts'
 import { t } from '../core/text.ts'
@@ -28,7 +29,7 @@ import { forbidden } from './own-routes.ts'
 import { BOUND_ROUTES, RouteScope, type Tokens, UNWATCHED_ROUTE, tokens } from '../server/auth.ts'
 import { CALLER_HEADER, callerOf } from '../server/caller.ts'
 import { type Once, idempotency } from './idempotency.ts'
-import { idleCheck } from './idle.ts'
+import { idleCheck, isAnythingAwaited } from './idle.ts'
 import { type Requests, openRequests } from './requests.ts'
 import { StopReason, type Stopping, stopping } from './stopping.ts'
 import { ACTION_FAILED, Problem, type Reply, type Route, eventStream, invalid, paramsAt, problemReply, requestOf, routeAt, send } from '../server/http.ts'
@@ -39,7 +40,7 @@ import { moveCheckoutEnv } from '../settings/checkout-env.ts'
 import { moveOldStoreOnce, writeNote } from '../services/workspace/public.ts'
 import { type Data, startData } from '../services/data/public.ts'
 import { refusing } from './refuse.ts'
-import { SENDING, isDominusd, stillSending, waitFor } from './before.ts'
+import { isDominusd, stillSending, waitFor } from './before.ts'
 import { loginId } from '../core/login-id.ts'
 import { reviewChecker } from '../services/approvals/public.ts'
 import { monitorsDir } from '../services/monitors/public.ts'
@@ -96,7 +97,7 @@ export function handler(ctx: Pick<Hub, 'agents' | 'subscribe' | 'streams'>, tabl
       log.debug('stream opened', { streams: ctx.streams() })
       return
     }
-    const end = requests.begin(method !== 'GET')
+    const end = requests.begin(`${method} ${url.pathname}${waits(url.search) ? '?wait=true' : ''}`, method !== 'GET')
     let left = 2
     const settled = () => void (--left === 0 && end())
     res.once('close', settled)
@@ -200,6 +201,8 @@ async function readAgents(): Promise<unknown> {
 
 const once = async (): Promise<void> => void process.stdout.write(`${JSON.stringify((await askedAgents()) ?? (await readAgents()), null, 2)}\n`)
 
+const tellUser = (title: string, message: string): void => void writeNote(title, message, { session: '', pane: '', pid: process.pid }, { isKept: true })
+
 async function main(): Promise<void> {
   logCrashes(log)
   if (process.argv.includes('--once')) return once()
@@ -243,7 +246,7 @@ async function main(): Promise<void> {
     }
     process.on('exit', () => {
       release(pidFile, process.pid)
-      release(SENDING, process.pid)
+      dropSendingMark()
     })
     if (await answers(sock)) {
       log.warn('socket already served', { path: sock })
@@ -280,7 +283,7 @@ async function main(): Promise<void> {
     noteLostStarts({
       holds: heldStarts,
       file: join(monitorsDir(), 'held-starts.json'),
-      note: (title, message) => void writeNote(title, message, { session: '', pane: '', pid: process.pid }, { isKept: true }),
+      note: tellUser,
       later: (run, ms) => void setTimeout(run, ms).unref(),
       log,
     })
@@ -315,15 +318,12 @@ async function main(): Promise<void> {
   const claudeSessions = watchFolder(join(CLAUDE_DIR, 'sessions'), refresh.noticed)
   log.info('started', { pid: process.pid, path: sock, stay })
 
-  const markSending = () => {
-    if (!engine.isSending() && !ctx.isBusy()) return
-    try {
-      writeAtomic(SENDING, String(process.pid))
-    } catch (err) {
-      log.error('sending not marked', { path: SENDING, err })
-    }
+  const keepMark = () => {
+    if (engine.isSending() || ctx.isBusy()) markSending()
+    else dropSendingMark()
   }
-  engine.onSending(isSending => (isSending || ctx.isBusy() ? markSending() : release(SENDING, process.pid)))
+  engine.onSending(keepMark)
+  ctx.onIdle(keepMark)
   let checkIdle: (() => Promise<void>) | undefined
   runner = jobRunner([...module.jobs, ...ownJobs({
     readAgents: async () => {
@@ -348,7 +348,8 @@ async function main(): Promise<void> {
       refresh.stop()
       claudeSessions.stop()
     },
-    markSending,
+    markSending: keepMark,
+    note: tellUser,
     closeData: data.close,
     letGo: () => {
       try {
@@ -362,11 +363,10 @@ async function main(): Promise<void> {
     log,
   })
   life = stops
-  const isAskingTrust = () => heldStarts.list().some(r => r.starts.some(s => !s.isAuto))
   checkIdle = idleCheck({
     hasPlace: () => holds(pidFile, process.pid, alivePid),
     isUsed: () => stay || carrying.isPending() || ctx.streams() > 0 || sessions.inUse(),
-    isAwaited: () => isAskingTrust() || engine.hasUnsaved() || data.hasOldWatchers() || engine.hasScheduled(),
+    isAwaited: () => isAnythingAwaited({ holds: heldStarts, engine, data }),
     isStopping: stops.isStopping,
     settled: stops.settled,
     replaced: () => void stops.stop(StopReason.Replaced),

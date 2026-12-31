@@ -1,3 +1,7 @@
+import type { Holds } from '../agents/holds.ts'
+import type { Data } from '../services/data/public.ts'
+import type { Engine } from '../services/approvals/public.ts'
+
 const IDLE_EXIT_MS = 60_000
 
 type World = {
@@ -29,4 +33,11 @@ export function idleCheck({ hasPlace, isUsed, isAwaited, isStopping, settled, re
     }
     if (isIdle()) stop()
   }
+}
+
+type Awaited = { holds: Pick<Holds, 'list'>; engine: Pick<Engine, 'hasUnsaved' | 'hasScheduled'>; data: Pick<Data, 'hasOldWatchers'> }
+
+export function isAnythingAwaited({ holds, engine, data }: Awaited): boolean {
+  const isAskingTrust = holds.list().some(r => r.starts.some(s => !s.isAuto))
+  return isAskingTrust || engine.hasUnsaved() || data.hasOldWatchers() || engine.hasScheduled()
 }

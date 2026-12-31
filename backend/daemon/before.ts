@@ -1,59 +1,60 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { signaled } from '../agents/lifetime.ts'
 import { readProposals, runningNow } from '../agents/proposals.ts'
+import { type Sender, sender } from '../agents/sending.ts'
 import { rec } from '../core/json.ts'
-import { errCode, logger } from '../core/log.ts'
-import { RUN } from '../core/paths.ts'
+import { logger } from '../core/log.ts'
 import { alivePid, ofProcess, readCmdline } from '../core/procfs.ts'
 import { t } from '../core/text.ts'
 import { isInDatabase } from '../services/data/public.ts'
 import { refusing } from './refuse.ts'
 
-export const SENDING = join(RUN, 'dominusd.sending')
 const log = logger('dominusd')
 const LOOK_EVERY_MS = 100
 const MOST_MS = 190_000
+const KILLED_MS = 5000
 
 export function isDominusd(pid: number): boolean {
   return alivePid(pid) && (ofProcess(pid, p => readCmdline(p))?.includes('daemon/dominusd.ts') ?? false)
 }
 
-function markedPid(): number {
-  let text = ''
-  try {
-    text = readFileSync(SENDING, 'utf8')
-  } catch (err) {
-    if (errCode(err) !== 'ENOENT') log.warn('sending mark unreadable', { path: SENDING, err })
-  }
-  return Number(text) || 0
-}
+const isStill = (who: Sender): boolean => isDominusd(who.pid) && runningNow(who)
 
-const sendingFromFiles = (): number[] =>
+const sendersInFiles = (): Sender[] =>
   isInDatabase()
     ? []
     : readProposals().flatMap(p => {
-        const running = 'running' in p ? rec(p.running) : {}
-        return typeof running.pid === 'number' && runningNow(running) ? [running.pid] : []
+        const { pid, start } = 'running' in p ? rec(p.running) : {}
+        return typeof pid === 'number' ? [{ pid, start }] : []
       })
 
-export const stillSending = (): number | undefined => [markedPid(), ...sendingFromFiles()].find(pid => pid > 0 && pid !== process.pid && isDominusd(pid))
+export const stillSending = (): Sender | undefined => [sender() ?? [], sendersInFiles()].flat().find(who => who.pid !== process.pid && isStill(who))
 
-export async function waitFor(pid: number, listen: (server: ReturnType<typeof refusing>) => Promise<void>): Promise<void> {
-  const started = Date.now()
-  log.info('waiting for the one before', { pid })
-  const server = refusing(t('data.why.busy'))
-  await listen(server)
-  while (isDominusd(pid) && Date.now() - started < MOST_MS) {
+async function gone(who: Sender, mostMs: number): Promise<boolean> {
+  const end = performance.now() + mostMs
+  while (isStill(who) && performance.now() < end) {
     // ast-grep-ignore: await-in-loop
     await sleep(LOOK_EVERY_MS)
   }
-  if (isDominusd(pid)) {
-    log.error('the one before never ended, so it is killed', { pid, ms: Date.now() - started })
-    process.kill(pid, 'SIGKILL')
+  return !isStill(who)
+}
+
+type Listen = (server: ReturnType<typeof refusing>) => Promise<void>
+
+export async function waitFor(who: Sender, listen: Listen, mostMs = MOST_MS): Promise<void> {
+  const started = performance.now()
+  const ms = (): number => Math.round(performance.now() - started)
+  const { pid } = who
+  log.info('waiting for the one before', { pid })
+  const server = refusing(t('data.why.busy'))
+  await listen(server)
+  if (!(await gone(who, mostMs))) {
+    log.error('the one before never ended, so it is killed', { pid, ms: ms() })
+    signaled(pid, 'SIGKILL')
+    if (!(await gone(who, KILLED_MS))) log.error('the one before is still there', { pid, ms: ms() })
   }
   const closed = new Promise<void>(resolve => server.close(() => resolve()))
   server.closeAllConnections()
   await closed
-  log.info('the one before is gone', { pid, ms: Date.now() - started })
+  log.info('waited for the one before', { pid, ms: ms() })
 }
