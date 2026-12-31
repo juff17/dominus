@@ -31,6 +31,7 @@ export type Hub = Context & {
   streams: () => number
   closeStreams: () => void
   settled: () => Promise<void>
+  isBusy: () => boolean
 }
 
 type Shot = Stamp & { state: Snapshot; parts: Cut }
@@ -165,5 +166,6 @@ export function createHub({ log, apis, modules, snapshot: build, sendsChanges }:
     settled: async () => {
       while (running.size) await Promise.all([...running])
     },
+    isBusy: () => running.size > 0,
   }
 }

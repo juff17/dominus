@@ -45,6 +45,11 @@ export type Stopping = {
 export function stopping({ engine, hub, requests, runner, mcp, server, watching, stopLooking, markSending, closeData, letGo, exit, log, finishMs = FINISH_MS }: Running): Stopping {
   let isStopping = false
   let isFinishing = false
+  let end = Number.POSITIVE_INFINITY
+  const left = (): number => {
+    end = Math.min(end, performance.now() + finishMs)
+    return Math.max(0, end - performance.now())
+  }
 
   const settled = async (): Promise<void> => {
     await hub.settled()
@@ -53,7 +58,7 @@ export function stopping({ engine, hub, requests, runner, mcp, server, watching,
 
   async function lastWork(): Promise<void> {
     markSending()
-    if (!(await within(finishMs, settled()))) log.error('stopped before all was finished', { ms: finishMs })
+    if (!(await within(left(), settled()))) log.error('stopped before all was finished', { ms: finishMs })
     engine.saveUnsaved()
   }
 
@@ -83,7 +88,7 @@ export function stopping({ engine, hub, requests, runner, mcp, server, watching,
     markSending()
     watching.stop()
     if (reason === StopReason.Asked) {
-      engine.saveUnsaved()
+      await lastWork()
       closeData()
       letGo()
     } else {
@@ -112,7 +117,7 @@ export function stopping({ engine, hub, requests, runner, mcp, server, watching,
         log.error('work ended badly', { by, err })
       }
     }
-    const isDone = await within(finishMs, work())
+    const isDone = await within(left(), work())
     const ms = Math.round(performance.now() - started)
     if (isDone) log.info('finished', { by, ms })
     else log.error('not finished in time', { by, ms })

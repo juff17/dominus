@@ -51,6 +51,7 @@ const CHECK_MS = 30_000
 const DOWNLOAD_MS = 10 * 60_000
 
 const root = installRoot()
+const inUseNow = (): string | null => currentDir(root)
 
 export const USAGE = `usage: dominus [command]
 
@@ -144,8 +145,15 @@ function refreshPlugins(): void {
   }
 }
 
+let isOutliving = false
 function outliveTerminal(): void {
+  if (isOutliving) return
+  isOutliving = true
   process.on('SIGHUP', () => log.info('terminal closed, carrying on', { pid: process.pid }))
+  process.once('SIGINT', () => {
+    say('  Stopping now would leave Dominus half switched or not running, so this finishes first. Press Ctrl+C again to stop anyway.')
+    process.once('SIGINT', () => process.exit(130))
+  })
   for (const out of [process.stdout, process.stderr]) out.on('error', err => log.debug('output not shown', { err: errorMessage(err) }))
 }
 
@@ -176,13 +184,16 @@ async function rebuildApp(dir: string): Promise<boolean> {
   return ok
 }
 
-export function startApp(dir = currentDir(root)): string {
+export function startApp({ isOldBuild = false } = {}): string {
+  const dir = currentDir(root)
   if (!dir) return 'nothing is installed: run the installer first'
   const { cmd, args } = appCommand(dir)
   if (!existsSync(cmd)) return `the desktop app isn’t installed (${cmd} is missing)`
   const env: NodeJS.ProcessEnv = { ...process.env, DOMINUS_REPO: currentLink(root) }
   if (isCheckout(dir)) env.DOMINUS_DEV = '1'
   else delete env.DOMINUS_DEV
+  if (isOldBuild) env.DOMINUS_OLD_BUILD = '1'
+  else delete env.DOMINUS_OLD_BUILD
   const child = spawn(cmd, args, { detached: true, stdio: 'ignore', env })
   child.on('error', err => log.error('app not started', { cmd: [cmd, ...args], err: errorMessage(err) }))
   child.unref()
@@ -201,20 +212,21 @@ export async function restart({ daemonOnly = false, by = StartedBy.Command, wasR
   if (!ran) say(`  dominusd: ${wasRunning ? daemon : 'not running'}`)
   if (daemonOnly) {
     swapPackages(staged, say)
-    return !wasRunning || (await startDaemon(dir, say, by)) ? 0 : 1
+    return !wasRunning || (await startDaemon(inUseNow, say, by)) ? 0 : 1
   }
   const app = await stopFrom(file('desktopPid'), isApp, 'desktop')
   if (app !== StopResult.None) say(`  desktop app: ${app}`)
   stoppedAll()
+  let isOldBuild = false
   if (dir && isCheckout(dir)) {
     if (staged.length) await stopDominusd(say, by)
     swapPackages(staged, say)
-    await rebuildApp(dir)
+    isOldBuild = !(await rebuildApp(dir))
   }
   startAfresh()
-  const why = startApp(dir)
+  const why = startApp({ isOldBuild })
   say(`  desktop app: ${why || 'started'}`)
-  return !why || !wasRunning || (await startDaemon(dir, say, by)) ? 0 : 1
+  return !why || !wasRunning || (await startDaemon(inUseNow, say, by)) ? 0 : 1
 }
 
 function inUse(dir: string): boolean {
@@ -271,6 +283,7 @@ async function alone(run: () => Promise<number>, { isInstall = false } = {}): Pr
 }
 
 async function switchTo(name: string): Promise<number> {
+  outliveTerminal()
   const wrote = await writeBackFor(versionDir(root, name))
   pointCurrent(name)
   refreshPlugins()
@@ -292,7 +305,7 @@ async function writeBackFor(dir: string): Promise<Restart> {
       if (differences) say(`  an older version had changed ${differences} of the records too. The database’s side was written, and the older one is in ${copies}`)
     } catch (err) {
       letGo()
-      if (wasRunning) await startDaemon(currentDir(root), say)
+      if (wasRunning) await startDaemon(inUseNow, say)
       throw new Error(`your data couldn’t be written back, so nothing was switched: ${errorMessage(err)}`)
     }
     return { wasRunning, once: letGo }
@@ -303,6 +316,7 @@ async function writeBackFor(dir: string): Promise<Restart> {
 }
 
 async function whileStopped(work: () => Promise<void>): Promise<void> {
+  outliveTerminal()
   const { holdData } = await moving()
   const letGo = holdData()
   let wasRunning = false
@@ -311,7 +325,7 @@ async function whileStopped(work: () => Promise<void>): Promise<void> {
     await work()
   } finally {
     letGo()
-    if (wasRunning) await startDaemon(currentDir(root), say)
+    if (wasRunning) await startDaemon(inUseNow, say)
   }
 }
 

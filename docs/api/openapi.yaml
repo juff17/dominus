@@ -4663,7 +4663,8 @@ components:
         agentdAt: { type: number, description: When the agent watch last wrote its state; 0 for never }
         streams: { type: integer, description: Event streams open now }
         mcpPort: { description: The localhost port the MCP server listens on; null while it can't be opened, type: [ integer, 'null' ] }
-      required: [ version, build, code, pid, agentdAt, streams, mcpPort ]
+        refused: { type: string, description: 'Why it can’t open the saved data, so it answers everything else with a 503. Empty when all is well' }
+      required: [ version, build, code, pid, agentdAt, streams, mcpPort, refused ]
       additionalProperties: false
     Snapshot:
       type: object

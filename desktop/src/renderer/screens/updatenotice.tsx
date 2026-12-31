@@ -25,6 +25,7 @@ function skewText({ why, app, daemon }: Skew): string {
   if (why === 'newer') return `Dominus ${daemon} is installed, and this window still runs ${app}. Restart Dominus to finish the update.`
   if (why === 'down') return 'dominusd doesn’t start or doesn’t answer. Restart Dominus to try again. If that doesn’t help, run dominus restart in a terminal to see why.'
   if (why === 'refused') return daemon
+  if (why === 'oldBuild') return 'The app couldn’t be built from the new code, so this window runs the old one. Run dominus restart in a terminal to see why.'
   return `This window runs Dominus ${app}, but dominusd runs ${daemon}. Restart Dominus so both run the same version.`
 }
 

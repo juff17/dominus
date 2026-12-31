@@ -12,7 +12,7 @@ import { callOlder } from '../older/calls.ts'
 import { isFromOlder } from '../older/state.ts'
 import { type Place, editorPlan, launch } from '../../../backend/settings/editor.ts'
 import { load } from '../../../backend/settings/settings.ts'
-import { isCheckout } from '../../../backend/release/layout.ts'
+import { isCheckout, isNewer } from '../../../backend/release/layout.ts'
 import { iconPixels } from '../gear.ts'
 import { call, follow } from './api.ts'
 import * as pty from './pty.ts'
@@ -37,6 +37,7 @@ let checking: NodeJS.Timeout | undefined
 const CHECK_STATE_MS = 5 * 60_000
 const CHECK_CODE_MS = 30_000
 const DOWN_MS = 30_000
+const STEADY_MS = 5000
 const REPLACE_MS = 5 * 60_000
 const RESTART_MS = 20 * 60_000
 const REFUSED = 503
@@ -74,54 +75,80 @@ function checkPlugin(): void {
 }
 
 const startedOn = codeBuild(repo())
-let code = startedOn
+const inUseNow = (): string => (isCheckout(repo()) ? codeBuild(repo()) : buildVersion(repo()))
+let seenInUse = inUseNow()
+let isUp = false
+let isSteady = false
 let down: NodeJS.Timeout | undefined
+let steady: NodeJS.Timeout | undefined
 let watchingCode: NodeJS.Timeout | undefined
 
 const warnOf = (why: SkewWhy, daemon = ''): void => notices.show({ kind: 'skew', why, app: app.getVersion(), daemon })
+const isShown = (why: SkewWhy): boolean => {
+  const { warning } = notices.now()
+  return warning?.kind === 'skew' && warning.why === why
+}
+
+function allWell(): void {
+  if (process.env.DOMINUS_OLD_BUILD === '1') {
+    warnOf(SkewWhy.OldBuild)
+    return
+  }
+  if (isSteady || !isShown(SkewWhy.Down)) notices.settle('skew')
+  checkPlugin()
+}
 
 const checkVersions = oneAtATime(async () => {
   try {
     const r = await call('GET', '/v1/health')
     const said = rec(r.status === 200 ? r.body : {})
     const daemon = str(said.build)
-    const here = { build: app.getVersion(), api: API_NUMBER, inUse: buildVersion(repo()), isCheckout: isCheckout(repo()), code, startedOn, hasReplaced }
+    const inUse = buildVersion(repo())
+    const here = { build: app.getVersion(), api: API_NUMBER, inUse, isCheckout: isCheckout(repo()), code: codeBuild(repo()), startedOn, hasReplaced }
     const meeting = meet(here, { build: daemon, api: Number(said.version), code: typeof said.code === 'string' ? said.code : undefined })
-    if (meeting === Meeting.Same) {
-      if (daemon) notices.settle('skew')
-      checkPlugin()
-      return
-    }
-    log.warn('version skew', { id: daemon, app: app.getVersion(), step: meeting })
-    if (meeting !== Meeting.Replace) return warnOf(meeting, daemon)
+    if (meeting === Meeting.Same) return daemon ? allWell() : checkPlugin()
+    log.warn('version skew', { id: daemon, app: app.getVersion(), inUse, step: meeting })
+    if (meeting !== Meeting.Replace) return warnOf(meeting, meeting === Meeting.Newer && !isNewer(daemon, app.getVersion()) ? inUse : daemon)
     hasReplaced = true
     const exit = await runCli(['restart', '--daemon', '--by-app'], { wait: true, detached: true, limitMs: REPLACE_MS })
-    if (exit !== 0) warnOf(SkewWhy.Differs, daemon)
+    if (exit !== 0) warnOf(isUp ? SkewWhy.Differs : SkewWhy.Down, daemon)
   } catch (err) {
     log.warn('version check failed', { err: errorMessage(err) })
   }
 })
 
 function checkCode(): void {
-  const now = codeBuild(repo())
-  if (!now || now === code) return
-  code = now
+  const now = inUseNow()
+  if (!now || now === seenInUse || notices.now().update?.isInstalling) return
+  seenInUse = now
   void checkVersions()
 }
 
-function heardFrom({ isUp, err, status }: { isUp?: boolean; err?: string; status?: number }): void {
+function staysUp(): void {
+  isSteady = true
+  clearTimeout(down)
+  down = undefined
+  if (isShown(SkewWhy.Down)) void checkVersions()
+}
+
+function staysDown(): void {
+  down = undefined
+  log.error('dominusd still down', { ms: DOWN_MS })
+  warnOf(SkewWhy.Down)
+}
+
+function heardFrom(said: { isUp?: boolean; err?: string; status?: number }): void {
+  isUp = said.isUp === true
+  isSteady = false
+  clearTimeout(steady)
   if (isUp) {
+    steady = setTimeout(staysUp, STEADY_MS)
+    void checkVersions()
+  } else if (said.status === REFUSED) {
     clearTimeout(down)
     down = undefined
-    void checkVersions()
-  } else if (status === REFUSED) {
-    warnOf(SkewWhy.Refused, err)
-  } else {
-    down ??= setTimeout(() => {
-      log.error('dominusd still down', { ms: DOWN_MS })
-      warnOf(SkewWhy.Down)
-    }, DOWN_MS)
-  }
+    warnOf(SkewWhy.Refused, said.err)
+  } else down ??= setTimeout(staysDown, DOWN_MS)
 }
 
 const MAIN = { width: 1440, height: 900, minWidth: 960, minHeight: 540 }
@@ -430,6 +457,7 @@ app.on('will-quit', () => {
   clearInterval(checking)
   clearInterval(watchingCode)
   clearTimeout(down)
+  clearTimeout(steady)
   releases?.stop()
   pty.closeAll()
   logs.closeAll()

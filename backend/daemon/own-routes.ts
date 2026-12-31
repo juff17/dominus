@@ -32,7 +32,7 @@ export const ownRoutes = (hub: Hub, { tokens: tok, mcp, stop }: Own): Part => ({
       hub.log.info('token revoked', { id: tokenName })
       return none()
     }),
-    serve('GET /v1/health', ({ answer }) => answer(200, { version: VERSION, build: BUILD, code: CODE, pid: process.pid, agentdAt: hub.state()?.at ?? 0, streams: hub.streams(), mcpPort: mcp.port() })),
+    serve('GET /v1/health', ({ answer }) => answer(200, { version: VERSION, build: BUILD, code: CODE, pid: process.pid, agentdAt: hub.state()?.at ?? 0, streams: hub.streams(), mcpPort: mcp.port(), refused: '' })),
     serve('POST /v1/stop', ({ body: { by }, answer }) => {
       stop(by)
       return answer(202, { pid: process.pid })

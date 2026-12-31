@@ -1,17 +1,17 @@
 import { readFileSync } from 'node:fs'
-import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { readProposals, runningNow } from '../agents/proposals.ts'
 import { rec } from '../core/json.ts'
-import { type Logger, errCode } from '../core/log.ts'
+import { errCode, logger } from '../core/log.ts'
 import { RUN } from '../core/paths.ts'
 import { alivePid, ofProcess, readCmdline } from '../core/procfs.ts'
 import { t } from '../core/text.ts'
 import { isInDatabase } from '../services/data/public.ts'
-import { refuse } from './refuse.ts'
+import { refusing } from './refuse.ts'
 
 export const SENDING = join(RUN, 'dominusd.sending')
+const log = logger('dominusd')
 const LOOK_EVERY_MS = 100
 const MOST_MS = 190_000
 
@@ -20,12 +20,13 @@ export function isDominusd(pid: number): boolean {
 }
 
 function markedPid(): number {
+  let text = ''
   try {
-    return Number(readFileSync(SENDING, 'utf8')) || 0
+    text = readFileSync(SENDING, 'utf8')
   } catch (err) {
-    if (errCode(err) === 'ENOENT') return 0
-    throw err
+    if (errCode(err) !== 'ENOENT') log.warn('sending mark unreadable', { path: SENDING, err })
   }
+  return Number(text) || 0
 }
 
 const sendingFromFiles = (): number[] =>
@@ -38,12 +39,10 @@ const sendingFromFiles = (): number[] =>
 
 export const stillSending = (): number | undefined => [markedPid(), ...sendingFromFiles()].find(pid => pid > 0 && pid !== process.pid && isDominusd(pid))
 
-type Listen = (server: ReturnType<typeof createServer>) => Promise<void>
-
-export async function waitFor(pid: number, listen: Listen, log: Logger): Promise<void> {
+export async function waitFor(pid: number, listen: (server: ReturnType<typeof refusing>) => Promise<void>): Promise<void> {
   const started = Date.now()
   log.info('waiting for the one before', { pid })
-  const server = createServer(refuse(t('data.why.busy')))
+  const server = refusing(t('data.why.busy'))
   await listen(server)
   while (isDominusd(pid) && Date.now() - started < MOST_MS) {
     // ast-grep-ignore: await-in-loop

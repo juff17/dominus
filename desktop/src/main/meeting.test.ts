@@ -21,6 +21,11 @@ test('an app that isn’t the version in use never replaces the backend, so a ro
   assert.equal(meet(app({ inUse: '' }), backend({ build: '0.5.0', api: 1 })), 'differs')
 })
 
+test('an update that switched the version but restarted nothing is offered to the app that still runs', () => {
+  assert.equal(meet(app({ inUse: '0.7.0' }), backend()), 'newer')
+  assert.equal(meet(app({ inUse: '0.7.0' }), backend({ build: '0.5.0' })), 'newer', 'the older app starts nothing')
+})
+
 test('in a checkout nothing restarts by itself: code that moved is offered, on either side', () => {
   const here = (more: Partial<AppSide> = {}) => app({ isCheckout: true, code: 'bbb', startedOn: 'bbb', ...more })
   assert.equal(meet(here(), backend({ code: 'bbb' })), 'same')
@@ -30,5 +35,5 @@ test('in a checkout nothing restarts by itself: code that moved is offered, on e
   assert.equal(meet(here(), backend({ code: undefined })), 'newCode', 'a backend from before it said its commit')
   assert.equal(meet(here(), backend({ build: '0.5.0', code: 'aaa' })), 'newCode')
   assert.equal(meet(here({ code: '' }), backend({ code: 'aaa' })), 'same', 'a rebase is under way, or no branch is checked out')
-  assert.equal(meet(here({ startedOn: '' }), backend({ code: '' })), 'same')
+  assert.equal(meet(here({ startedOn: '' }), backend({ code: 'bbb' })), 'newCode', 'the app was opened while no branch was checked out')
 })

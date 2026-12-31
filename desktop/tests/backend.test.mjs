@@ -37,9 +37,8 @@ function install(root) {
   return { dir: add(VERSION), add, use: version => symlinkSync(join('versions', version), join(root, 'current')) }
 }
 
-async function openApp(t, { isCheckout = false, begin = async () => {} } = {}) {
+async function openApp(t, { isCheckout = false, begin = async () => {}, env = {} } = {}) {
   let made
-  const env = {}
   const app = await launch({
     env,
     prepare: w => {
@@ -94,6 +93,13 @@ test('an app that meets an older backend replaces it by itself, once it finished
   await a.page.getByTestId('connection').filter({ hasText: 'live' }).waitFor()
   assert.equal(await a.page.getByTestId('skew').count(), 0)
   assert.match(readFileSync(join(a.w.env.XDG_STATE_HOME, 'agent-hub', 'logs', 'dominusd.log'), 'utf8'), /finishing .*"by":"app"/)
+
+  mkdirSync(join(a.root, 'versions', '99.0.0'))
+  writeFileSync(join(a.root, 'versions', '99.0.0', 'VERSION'), '99.0.0')
+  rmSync(join(a.root, 'current'))
+  a.use('99.0.0')
+  await focus(a)
+  await a.page.getByTestId('skew').filter({ hasText: `Dominus 99.0.0 is installed, and this window still runs ${VERSION}.` }).waitFor()
 })
 
 test('when that doesn’t help, a banner asks, and says so when a restart fails', async t => {
@@ -138,6 +144,11 @@ test('in a checkout, code that moved restarts nothing until the one button is cl
   commit(a.dir, 'a')
   await focus(a)
   await banner.waitFor({ state: 'detached' })
+})
+
+test('an app that couldn’t be built from the new code says so', async t => {
+  const a = await openApp(t, { env: { DOMINUS_OLD_BUILD: '1' } })
+  await a.page.getByTestId('skew').filter({ hasText: 'The app couldn’t be built from the new code, so this window runs the old one.' }).waitFor()
 })
 
 test('closing the app leaves the backend and the agents’ tools running, and an agent starts it when it is gone', async t => {

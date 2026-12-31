@@ -47,7 +47,7 @@ after(async () => {
 
 test('health and the snapshot: every agent in its state, the proposals and the note', async () => {
   const h = (await get('/v1/health')).body
-  assert.equal(h.version, '1')
+  assert.equal(h.version, '2')
   const s = await snapshot()
   const byId = Object.fromEntries(s.agents.map(a => [a.id, a]))
   assert.equal(byId['s-perm'].state, 'needs')

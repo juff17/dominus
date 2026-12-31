@@ -13,6 +13,7 @@ const Health = z.object({
   agentdAt: z.number().describe('When the agent watch last wrote its state; 0 for never'),
   streams: z.int().describe('Event streams open now'),
   mcpPort: z.int().nullable().describe("The localhost port the MCP server listens on; null while it can't be opened"),
+  refused: z.string().describe('Why it can’t open the saved data, so it answers everything else with a 503. Empty when all is well'),
 }).meta({ id: 'Health' })
 
 export const Snapshot = z.object({

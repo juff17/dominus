@@ -38,7 +38,7 @@ import { type Refresh, refresher, retireAgentd, watchFolder } from './watch.ts'
 import { moveCheckoutEnv } from '../settings/checkout-env.ts'
 import { moveOldStoreOnce, writeNote } from '../services/workspace/public.ts'
 import { type Data, startData } from '../services/data/public.ts'
-import { refuse } from './refuse.ts'
+import { refusing } from './refuse.ts'
 import { SENDING, isDominusd, stillSending, waitFor } from './before.ts'
 import { loginId } from '../core/login-id.ts'
 import { reviewChecker } from '../services/approvals/public.ts'
@@ -60,6 +60,7 @@ function unauthorized(): Reply {
 }
 
 const STOP_ROUTE = 'POST /v1/stop'
+const WHILE_FINISHING: ReadonlySet<string> = new Set([STOP_ROUTE, UNWATCHED_ROUTE])
 const CHANGES_NOTHING: ReadonlySet<string> = new Set([UNWATCHED_ROUTE, STOP_ROUTE, 'POST /v1/dictation/sessions/{dictationId}/audio'])
 
 export function handler(ctx: Pick<Hub, 'agents' | 'subscribe' | 'streams'>, table: readonly Route[], touch: () => void, tok: Tokens, once: Once = idempotency(), requests: Requests = openRequests(), changed: () => void = () => {}) {
@@ -111,7 +112,7 @@ export function handler(ctx: Pick<Hub, 'agents' | 'subscribe' | 'streams'>, tabl
       if (r.scope !== RouteScope.Public && !scopes?.has(r.scope)) throw forbidden(r.scope)
       const name = `${r.method} ${r.path}`
       if (grant?.isCallerBound && !BOUND_ROUTES.has(name)) throw notBound()
-      if (method !== 'GET' && name !== STOP_ROUTE && requests.areChangesRefused()) throw finishing()
+      if (method !== 'GET' && !WHILE_FINISHING.has(name) && requests.areChangesRefused()) throw finishing()
       const caller = grant?.isCallerBound && name !== UNWATCHED_ROUTE && r.scope !== RouteScope.Public ? callerOf(req.headers[CALLER_HEADER], ctx.agents()) : null
       const request = requestOf(req, paramsAt(r, url.pathname), url, scopes ?? new Set(), caller)
       const call = { who: `${req.headers.authorization ?? ''}${caller ? `\n${caller.id}` : name === UNWATCHED_ROUTE ? `\n${req.headers[CALLER_HEADER]}` : ''}`, method, path: `${url.pathname}${url.search}`, body: request.raw }
@@ -259,7 +260,7 @@ async function main(): Promise<void> {
     const before = stillSending()
     if (before) {
       starting()
-      await waitFor(before, s => listen(s, sock), log)
+      await waitFor(before, s => listen(s, sock))
     }
     retireAgentd()
     carryOver()
@@ -267,7 +268,7 @@ async function main(): Promise<void> {
     const started = await startData({ onDamage: () => void process.kill(process.pid, 'SIGTERM') })
     if ('refused' in started) {
       log.error('data not opened', { err: started.refused })
-      await listen(createServer(refuse(started.refused)), sock)
+      await listen(refusing(started.refused), sock)
       setTimeout(() => process.exit(0), TRY_AGAIN_MS)
       return
     }
@@ -315,13 +316,14 @@ async function main(): Promise<void> {
   log.info('started', { pid: process.pid, path: sock, stay })
 
   const markSending = () => {
-    if (!engine.isSending()) return
+    if (!engine.isSending() && !ctx.isBusy()) return
     try {
       writeAtomic(SENDING, String(process.pid))
     } catch (err) {
       log.error('sending not marked', { path: SENDING, err })
     }
   }
+  engine.onSending(isSending => (isSending || ctx.isBusy() ? markSending() : release(SENDING, process.pid)))
   let checkIdle: (() => Promise<void>) | undefined
   runner = jobRunner([...module.jobs, ...ownJobs({
     readAgents: async () => {

@@ -52,6 +52,20 @@ test('the data is closed before its place is given up, so the next one never ope
   assert.equal(b.did.includes('tabs cleared'), false)
 })
 
+test('an approval that starts while it closes is waited for, before the data is closed', async () => {
+  const sending = Promise.withResolvers<void>()
+  let asked = 0
+  const b = bench({ engine: { settled: async () => (++asked > 1 ? sending.promise : undefined), saveUnsaved: () => {} } })
+  const done = b.stops.finish('app')
+  // ast-grep-ignore: await-in-loop
+  while (!b.did.includes('agents left')) await turn()
+  await turn()
+  assert.equal(b.did.includes('data closed'), false)
+  sending.resolve()
+  await done
+  assert.equal(b.did.at(-1), 'exit')
+})
+
 test('work that never ends can’t hold it past the limit', async () => {
   const b = bench({ hub: { settled: () => new Promise(() => {}), closeStreams: () => {} }, finishMs: 20 })
   await b.stops.finish('app')

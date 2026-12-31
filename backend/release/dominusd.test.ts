@@ -53,15 +53,18 @@ test('stopFrom sends no signal to one that took the request to finish, and gives
   assert.deepEqual(await ended, [3, null])
 })
 
-const DOMINUSD = `import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+const DOMINUSD = `import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 const [version, run] = [readFileSync(import.meta.dirname + '/../../VERSION', 'utf8').trim(), process.env.XDG_RUNTIME_DIR + '/agent-hub']
 appendFileSync(run + '/ran', version + ' ' + process.pid + '\\n')
 writeFileSync(run + '/dominusd.pid', String(process.pid))
 rmSync(run + '/api.sock', { force: true })
+const refuses = run + '/refuses'
+const refused = existsSync(refuses) ? readFileSync(refuses, 'utf8') : ''
+if (refused === 'once') rmSync(refuses)
 const server = createServer((req, res) => {
   res.setHeader('content-type', 'application/json')
-  if (req.method === 'GET') return res.end(JSON.stringify({ build: version, pid: process.pid }))
+  if (req.method === 'GET') return res.end(JSON.stringify({ build: version, pid: process.pid, refused }))
   res.statusCode = 404
   res.end()
 })
@@ -135,6 +138,19 @@ test('when an older version gets in first, it is stopped and the one in use star
   assert.deepEqual([exit, out], [0, '  dominusd: stopped\n  dominusd: started\n'])
   assert.deepEqual(w.ran().map(x => x.version), ['2.1.0', '2.0.0', '2.1.0'])
   assert.deepEqual(w.alive().map(x => x.version), ['2.1.0'])
+})
+
+test('one that can’t open the data is started again, and said with its reason when that doesn’t help', async t => {
+  const w = installed(t)
+  const path = w.add('2.1.0')
+  w.use('2.1.0')
+  await w.running(path)
+  writeFileSync(join(w.run, 'refuses'), 'once')
+  assert.deepEqual(await w.cli('restart', '--daemon'), { exit: 0, out: '  dominusd: stopped\n  dominusd: started\n' })
+  assert.equal(w.ran().length, 3)
+  writeFileSync(join(w.run, 'refuses'), 'The disk is full.')
+  assert.deepEqual(await w.cli('restart', '--daemon'), { exit: 1, out: '  dominusd: stopped\n  dominusd: it runs, but can’t open your data yet: The disk is full.\n' })
+  assert.equal(w.alive().length, 1)
 })
 
 test('a dominusd that doesn’t start is said, with where to look, and the command fails', { timeout: 40_000 }, async t => {

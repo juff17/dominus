@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, sy
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { CONF } from '../harness.mjs'
-import { asker, until } from './ask.mjs'
+import { asAgentOf, asker, until } from './ask.mjs'
 import { client, world } from './world.mjs'
 
 const PUSH = '1001-push-gizmo'
@@ -78,6 +78,7 @@ test('asked to stop during a push, it takes nothing new, still answers reads, an
   const refused = await first.call('POST', '/v1/todos', { title: 'Too late', folder: own.root })
   assert.deepEqual([refused.status, refused.body.type], [503, 'finishing'])
   assert.match(refused.body.title, /Dominus is restarting/)
+  assert.equal((await call('POST', '/v1/mcp/sessions', {}, asAgentOf(own))).status, 201, 'a session that starts now would have no tools')
   assert.equal((await call('GET', '/v1/todos')).body.todos.some(x => x.title === 'Too late'), false)
   assert.equal(first.child.exitCode, null)
   writeFileSync(go, '')

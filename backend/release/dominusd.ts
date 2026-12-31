@@ -107,28 +107,33 @@ export const stopDominusd = (say: Say, by: StartedBy = StartedBy.Command): Promi
     say: () => say('  dominusd is still finishing something, such as a push you approved. Waiting for it, up to 3 minutes.'),
   })
 
-export async function startDaemon(dir: string | null, say: Say, by: StartedBy = StartedBy.Command): Promise<boolean> {
-  const dominusd = dir ? join(dir, 'backend', 'bin', 'dominusd') : bin('dominusd')
-  if (!existsSync(dominusd)) {
-    log.error('dominusd missing', { path: dominusd })
-    say(`  dominusd: not started (${dominusd} is missing)`)
-    return false
-  }
-  const want = dir ? readVersion(dir) : ''
+export async function startDaemon(inUse: () => string | null, say: Say, by: StartedBy = StartedBy.Command): Promise<boolean> {
+  let refused = ''
   for (let i = 1; i <= START_TRIES; i++) {
+    const dir = inUse()
+    const want = dir ? readVersion(dir) : ''
+    const dominusd = dir ? join(dir, 'backend', 'bin', 'dominusd') : bin('dominusd')
+    if (!existsSync(dominusd)) {
+      log.error('dominusd missing', { path: dominusd })
+      say(`  dominusd: not started (${dominusd} is missing)`)
+      return false
+    }
     startAfresh()
     // ast-grep-ignore: await-in-loop
     if (!(await ensureApi(by, { waitMs: START_MS, dominusd }))) break
     // ast-grep-ignore: await-in-loop
-    const runs = str((await statusOf('GET', '/v1/health')).said.build)
-    if (!want || runs === want) {
+    const { said } = await statusOf('GET', '/v1/health')
+    const runs = str(said.build)
+    refused = str(said.refused)
+    if ((!want || runs === want) && !refused) {
       say('  dominusd: started')
       return true
     }
-    log.warn('another version of dominusd started first', { id: runs, want, n: i })
+    log.warn('not the dominusd that was wanted', { id: runs, want, refused, n: i })
     // ast-grep-ignore: await-in-loop
     if (i < START_TRIES) await stopDominusd(say, by)
   }
-  say(`  dominusd: it didn’t start. Look in ${file('logs')} to see why, then run dominus restart.`)
+  if (refused) say(`  dominusd: it runs, but can’t open your data yet: ${refused}`)
+  else say(`  dominusd: it didn’t start. Look in ${file('logs')} to see why, then run dominus restart.`)
   return false
 }

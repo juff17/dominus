@@ -1,6 +1,6 @@
 const WarningKind = { Skew: 'skew', Plugin: 'plugin' } as const
 type WarningKind = (typeof WarningKind)[keyof typeof WarningKind]
-export const SkewWhy = { Differs: 'differs', Newer: 'newer', NewCode: 'newCode', Down: 'down', Refused: 'refused' } as const
+export const SkewWhy = { Differs: 'differs', Newer: 'newer', NewCode: 'newCode', Down: 'down', Refused: 'refused', OldBuild: 'oldBuild' } as const
 export type SkewWhy = (typeof SkewWhy)[keyof typeof SkewWhy]
 export type Skew = { kind: typeof WarningKind.Skew; why: SkewWhy; app: string; daemon: string }
 type Warning = Skew | { kind: typeof WarningKind.Plugin; app: string; plugin: string }

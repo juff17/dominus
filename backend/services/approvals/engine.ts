@@ -155,6 +155,7 @@ export type Engine = {
   settled: () => Promise<void>
   isBusy: (id: string) => boolean
   isSending: () => boolean
+  onSending: (fn: (isSending: boolean) => void) => void
   onSettled: (fn: OnSettled) => () => void
   settleCutOff: () => void
   saveUnsaved: () => void
@@ -168,6 +169,7 @@ export function engine(w: World): Engine {
   const running = new Set<Promise<unknown>>()
   const listeners = new Set<OnSettled>()
   const unsaved = new Map<string, { p: Stored; running: unknown }>()
+  let tellSending: (isSending: boolean) => void = () => {}
 
   const proposeCx = (): ProposeCx => ({ exec: w.exec, fetch: w.fetch, history: w.store.history, env: w.env })
 
@@ -364,7 +366,11 @@ export function engine(w: World): Engine {
       })
       .finally(() => busy.delete(id))
     running.add(work)
-    void work.finally(() => running.delete(work))
+    if (running.size === 1) tellSending(true)
+    void work.finally(() => {
+      running.delete(work)
+      if (!running.size) tellSending(false)
+    })
     return work
   }
 
@@ -477,6 +483,9 @@ export function engine(w: World): Engine {
       while (running.size) await Promise.all([...running])
     },
     isSending: () => running.size > 0,
+    onSending: fn => {
+      tellSending = fn
+    },
     onSettled: fn => {
       listeners.add(fn)
       return () => listeners.delete(fn)
