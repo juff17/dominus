@@ -218,6 +218,35 @@ test('several questions only the terminal shows are answered one by one, and sen
   await until('it to work on', async () => (await stateOf('s-perm')).state === 'working')
 })
 
+const LONG = [{ ...QUESTIONS[0], question: 'The retry test fails one time in ten. How should the retry wait?' }, QUESTIONS[1]]
+const titled = { id: 's-perm', job: 'job-perm', folder: 'api', status: 'waiting', asked: 'ask', title: 'Fix the retry test' }
+
+test('questions on several lines, in a session with a title, are answered in one go and sent', async () => {
+  await asks({ ...titled, entries: [uses('ask', 'AskUserQuestion', { questions: LONG })], questions: LONG })
+  const ask = await askOf('s-perm')
+  assert.deepEqual([ask.id, ask.questions.map(q => q.question)], ['ask', LONG.map(q => q.question)])
+  const r = await call('POST', '/v1/agents/s-perm/chat/answers', { id: 'ask', answers: [{ picks: [1], other: '' }, { picks: [0], other: '' }] })
+  assert.deepEqual(r.body, { isOk: true, message: '' })
+  const done = await until('the answers', async () => (await items('s-perm')).find(i => i.answers?.some(Boolean)))
+  assert.deepEqual(done.answers, ['Fake the clock', 'Checkout'])
+})
+
+test('answers given one by one are sent after the last, in a session with a title', async () => {
+  await asks({ ...titled, entries: [said('Go')], questions: QUESTIONS, at: 1, given: [[1], []] })
+  const last = await askOf('s-perm')
+  assert.equal(last.questions[0].question, QUESTIONS[1].question)
+  assert.equal((await call('POST', '/v1/agents/s-perm/chat/answers', { id: last.id, answers: [{ picks: [1], other: '' }] })).body.isOk, true)
+  await until('it to work on', async () => (await stateOf('s-perm')).state === 'working')
+})
+
+test('a last step that can’t be read is never said to be sent', async () => {
+  await asks({ ...titled, entries: [said('Go')], questions: QUESTIONS, at: 1, given: [[1], []], isCut: true })
+  const last = await askOf('s-perm')
+  const r = await call('POST', '/v1/agents/s-perm/chat/answers', { id: last.id, answers: [{ picks: [1], other: '' }] })
+  assert.equal(r.body.isOk, false)
+  assert.equal((await stateOf('s-perm')).state, 'needs')
+})
+
 test('a question only the terminal shows is answered as shown', async () => {
   await asks({ id: 's-perm', job: 'job-perm', folder: 'api', status: 'waiting', entries: [said('Go')], asked: 'ask', questions: QUESTIONS.slice(0, 1) })
   const ask = await askOf('s-perm')

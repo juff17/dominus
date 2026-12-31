@@ -5,6 +5,8 @@ const PROMPT = /^\s*❯/
 const OPTION = /^\s*(?:❯\s*)?(\d)\.\s+(.*\S)\s*$/
 const PICKED = /^\s*❯\s*\d\.\s/
 const FOOTER_LINES = 6
+const TITLE = /\S ─+$/
+const BAR = /^[ \t]*│ ?/gm
 
 const ESC = '\u001b'
 const CODE = new RegExp(`${ESC}(?:\\[([0-9;:]*)([A-Za-z])|\\][^\\u0007${ESC}]*(?:\\u0007|${ESC}\\\\)|[()][A-Z0-9])`, 'g')
@@ -43,7 +45,12 @@ export type Choice = { n: number; label: string }
 
 function linesOn(screen: string): string[] {
   const lines = plainScreen(screen).split('\n').map(l => l.trimEnd())
-  while (lines.length && !lines.at(-1)) lines.pop()
+  const trim = () => {
+    while (lines.length && !lines.at(-1)) lines.pop()
+  }
+  trim()
+  if (TITLE.test(lines.at(-1) ?? '')) lines.pop()
+  trim()
   return lines
 }
 
@@ -68,7 +75,9 @@ export function choicesOn(screen: string): Choice[] {
   return lines.length - at > FOOTER_LINES ? [] : out
 }
 
-export const showsWords = (screen: string, words: string): boolean => squash(plainScreen(screen)).includes(squash(words))
+const withoutBar = (s: string): string => s.replace(BAR, '')
+
+export const showsWords = (screen: string, words: string): boolean => squash(withoutBar(plainScreen(screen))).includes(squash(withoutBar(words)))
 
 export function tickedOn(screen: string): Set<number> {
   const ticked = [...plainScreen(screen).matchAll(/^\s*(?:❯\s*)?(\d)\.\s+\[[✔✓xX]\]/gm)]
@@ -108,7 +117,7 @@ export function questionOn(screen: string): ScreenQuestion | null {
   const top = lines.findLastIndex((l, i) => ASKS.test(l) && RULE.test(lines[i - 1] ?? ''))
   if (top < 0) return null
   const first = lines.findIndex((l, i) => i > top && OPTION.exec(l)?.[1] === '1')
-  const question = lines.slice(top + 1, first).map(l => l.trim()).filter(Boolean).join(' ')
+  const question = lines.slice(top + 1, first).map(l => withoutBar(l).trim()).filter(Boolean).join(' ')
   if (first < 0 || !question) return null
   const options: { label: string; description: string }[] = []
   let isMany = false

@@ -192,9 +192,9 @@ async function giveAnswers(w: HandsWorld, h: Hands, questions: readonly Question
   const last = questions[questions.length - 1].question
   const isLast = (s: string): boolean => /submit/i.test(choicesOn(s)[0]?.label ?? '')
   const isAsking = (s: string): boolean => squash(questionOn(s)?.question ?? '') === squash(last)
-  const isDone = (s: string): boolean => isLast(s) || !isAsking(s)
+  const isNext = (s: string): boolean => questionOn(s) !== null && !isAsking(s)
   if (isOnlyShown && isReviewed) {
-    if (!(await seen(h, takeMs, isDone))) return refused(t('chat.notTaken'))
+    if (!(await seen(h, takeMs, s => isLast(s) || isNext(s)))) return refused(t('chat.notTaken'))
     const now = await h.look()
     if (!isLast(now) || !isAllAnswered(now)) return done
     await h.key('1')
