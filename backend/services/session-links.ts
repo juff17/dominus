@@ -4,7 +4,6 @@ import { num, rec, records, str } from '../core/json.ts'
 import { prRef, sameUrl } from '../core/pr-label.ts'
 import { pool } from '../core/proc.ts'
 import { readStateFile, withFileLock, writeStateFile } from '../core/state-file.ts'
-import type { LinkedPr } from './approvals/history.ts'
 import { FamilyState, type KeptPr, Part } from './monitors/families.ts'
 import type { HostResult } from '../clients/forge/prs.ts'
 import type { MergesWorld } from './monitors/merges.ts'
@@ -12,6 +11,7 @@ import { monitorUrl } from './monitors/rows.ts'
 import type { Snapshot } from './snapshot.ts'
 import { PrState, stateOf, statePath } from '../clients/forge/pr-state.ts'
 import { parsePrUrl } from '../core/pr-url.ts'
+import type { LinkedPr } from '../clients/forge/opened.ts'
 
 export type KeptMonitor = { description: string; kind: string; url: string; startedAt: number }
 export type SessionLinks = { prs: KeptPr[]; tickets: string[]; monitors: KeptMonitor[] }

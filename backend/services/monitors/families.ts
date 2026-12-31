@@ -9,6 +9,7 @@ import type { AgentPr } from '../../clients/forge/agent-prs.ts'
 import { watchedUrls } from './links.ts'
 import { monitorUrl } from './rows.ts'
 import { parsePrUrl } from '../../core/pr-url.ts'
+import type { Opener } from '../../clients/forge/opened.ts'
 
 export const Part = { Author: 'author', Reviewer: 'reviewer', Watcher: 'watcher' } as const
 export type Part = (typeof Part)[keyof typeof Part]
@@ -18,7 +19,6 @@ export type FamilyState = (typeof FamilyState)[keyof typeof FamilyState]
 type FamilyAgent = { id: string; title: string; role: AgentRole | null; part: Part; isLive: boolean; isPast?: true }
 export type PrFamily = { key: string; url: string; forge: ForgeId; repo: string; ref: string; title: string; state: FamilyState; ticket: string; agents: FamilyAgent[] }
 export type KeptPr = AgentPr & { part: Part; state: FamilyState }
-export type Opener = { session: string; agent: string; ticket: string; title: string }
 
 type Member = Pick<Agent, 'id' | 'title' | 'prompt' | 'monitors' | 'since' | 'watcher' | 'role'>
 export type FamilySources = {

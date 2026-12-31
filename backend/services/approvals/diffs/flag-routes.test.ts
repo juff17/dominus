@@ -14,7 +14,8 @@ after(() => rmSync(TMP, { recursive: true, force: true }))
 
 const { logger } = await import('../../../core/log.ts')
 const { changeRoutes } = await import('./change-routes.ts')
-const { flagRoutes, uncheckedOf } = await import('./flag-routes.ts')
+const { flagRoutes } = await import('./flag-routes.ts')
+const { uncheckedOf } = await import('./flag-review.ts')
 const { gitAsync } = await import('./diff.ts')
 const { Problem } = await import('../../../server/http.ts')
 

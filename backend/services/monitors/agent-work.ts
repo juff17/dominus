@@ -3,9 +3,9 @@ import type { Agent } from '../../agents/classify.ts'
 import type { Proposal } from '../../agents/proposals.ts'
 import { type AgentPr, type PrsOf, checkoutRemotes, prsOfAgent, withOpened } from '../../clients/forge/agent-prs.ts'
 import type { HostResult } from '../../clients/forge/prs.ts'
-import type { Opened } from '../approvals/history.ts'
 import { reviewUrl } from './families.ts'
 import { isOpeningPr } from './opening.ts'
+import type { Opened } from '../../clients/forge/opened.ts'
 
 type AgentPrsWorld = {
   hosts: () => readonly HostResult[]

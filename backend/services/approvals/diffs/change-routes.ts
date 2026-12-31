@@ -5,11 +5,11 @@ import { type Base, ChangesError, changesOf, fileDiffOf, isCommit, reviewFiles }
 import { gitAsync } from './diff.ts'
 import { markAllViewed, sigOf, viewedOf } from './viewed.ts'
 import type { Context } from '../../../server/context.ts'
-import { worktreeReview } from './flag-routes.ts'
 import { Problem, bool, flag, invalid, notFound, objectBody, ok, pathsOf, route, str } from '../../../server/http.ts'
 import { Level } from '../../../core/log.ts'
 import { RouteScope } from '../../../server/auth.ts'
 import type { Part } from '../../../server/module.ts'
+import { worktreeReview } from './flag-review.ts'
 
 function baseOf(q: URLSearchParams): Base | undefined {
   const b = q.get('base')

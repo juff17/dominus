@@ -1,79 +1,33 @@
-import { type Proposal, ProposalStatus, readApprovals, readProposalFile, readProposals, runningNow } from '../../agents/proposals.ts'
+import { type Proposal, ProposalStatus, readApprovals, readProposalFile, readProposals } from '../../agents/proposals.ts'
 import { file } from '../../core/contract.ts'
 import { filesVersion } from '../../core/versions.ts'
 import { t } from '../../core/text.ts'
-import { alwaysPlaces, canAlways, openProposals } from './decisions.ts'
-import { changeOf, gitAsync } from './diffs/diff.ts'
-import { errorMessage, logger } from '../../core/log.ts'
-import { proposalLists, summary } from '../snapshot.ts'
-import { agentsIn } from '../close-cleanup.ts'
-import { openEngine, openHistory } from './kinds.ts'
+import { canAlways, openProposals } from './decisions.ts'
+import { gitAsync } from './diffs/diff.ts'
+import { errorMessage } from '../../core/log.ts'
+import { proposalLists } from '../snapshot.ts'
 import { postedComments } from './retract.ts'
-import { By, type Engine, runExec } from './engine.ts'
-import { openFrom, openReview } from './open.ts'
-import { commentLink } from './review.ts'
+import { By, runExec } from './engine.ts'
+import { openReview } from './open.ts'
 import { fileOf, shotOf } from './pictures.ts'
 import { ProposeError, type Who } from './types.ts'
 import type { Agent } from '../../agents/classify.ts'
 import { VIEWED } from '../../core/paths.ts'
-import { sessionOf } from '../../agents/owner.ts'
 import { headSigs, markAllViewed, viewedOf } from './diffs/viewed.ts'
 import { ownsProposal } from '../../server/caller.ts'
-import { isFlagsOn, reviewFlag, uncheckedOf, withReview } from './diffs/flag-routes.ts'
-import { headReader, worktreeLines } from './diffs/flags.ts'
-import { reviewFiles } from './diffs/changes.ts'
-import { sigOf } from './diffs/viewed.ts'
+import { reviewFlag } from './diffs/flag-routes.ts'
 import { type Context, actionBody as body } from '../../server/context.ts'
 import { Problem, bool, conflict, flag, invalid, none, notFound, objectBody, ok, pathsOf, route, str, strings } from '../../server/http.ts'
 import { RouteScope } from '../../server/auth.ts'
 import { type Part, resource } from '../../server/module.ts'
 import type { Job } from '../../core/jobs.ts'
-import { openedPr, settledHandoff } from './told.ts'
-import type { ApprovalHistory } from './history.ts'
 import type { PrsOf } from '../../clients/forge/agent-prs.ts'
-import { keepHistory } from './history-routes.ts'
+import { fullProposal, proposalRecord } from './view.ts'
+import { git, isLive, markerOf, pushDiff, pushReview, wholeDiff } from './proposal-diff.ts'
+import { isFlagsOn, uncheckedOf } from './diffs/flag-review.ts'
+import type { Approvals } from './open-engine.ts'
 
 const MOST_PASTED = 20
-
-function fullProposal(p: Proposal, ctx: Context, prsOf: PrsOf) {
-  return {
-    ...summary(p, ctx.agents(), prsOf),
-    pr: p.pr ?? null,
-    body: p.body ?? null,
-    bodyWas: p.body_was ?? null,
-    briefing: p.briefing ?? null,
-    thread: p.thread ?? null,
-    comment: p.comment ? { ...(p.comment as object), url: commentLink(p) } : null,
-    context: p.context ?? null,
-    alwaysPlaces: alwaysPlaces(p),
-    push:
-      p.kind === 'push' || p.kind === 'open'
-        ? {
-            local: p.local ?? '',
-            branch: p.branch ?? '',
-            remote: p.remote ?? '',
-            command: p.command ?? '',
-            worktree: p.worktree ?? '',
-            lease: p.lease ?? '',
-            head: p.head ?? '',
-            commits: p.commits ?? [],
-            removes: p.removes ?? [],
-            checks: p.checks ?? [],
-          }
-        : null,
-    open: p.kind === 'open' ? { title: p.pr_title ?? '', base: p.base ?? '', from: p.from ?? '' } : null,
-    job: p.job ?? null,
-    notice: p.kind === 'notice' ? { category: p.category ?? '', cause: p.cause ?? '', fix: p.fix ?? '' } : null,
-    onto: p.onto ?? null,
-    images: p.images ?? [],
-    files: p.files ?? [],
-    isShownOnly: p.is_shown_only === true,
-    isSkippingImages: p.skip_images === true,
-    noShots: p.no_shots ?? null,
-  }
-}
-
-const proposalRecord = (p: Proposal & { running?: unknown }) => ({ ...p, isRunning: runningNow(p.running) })
 
 const readOne = (id: string): Proposal | null => readProposalFile(id, file('approvals'))
 
@@ -85,47 +39,10 @@ function waiting(id: string, orScheduled = false): Proposal {
   throw notFound(t('tray.act.approvalGone'))
 }
 
-
-const log = logger('dominusd')
 const SCHEDULE_TICK_MS = 30_000
 const MOST_IMAGES = 20
 
 const HUB_ONLY: ReadonlySet<string> = new Set(['worktree', 'follow'])
-
-const isLive = (p: Proposal): boolean => p.kind === 'open' && (p.status === ProposalStatus.Pending || p.status === ProposalStatus.Failed)
-const git = { exec: runExec }
-
-async function pushDiff(p: Proposal, from: string, to: string, path = '', full = false) {
-  const cwd = String(p.worktree ?? '')
-  if (!cwd || !from || !to) throw new Problem(422, 'no-diff', t('desktop.api.noDiff'))
-  try {
-    return await changeOf(gitAsync, cwd, from, to, path, full)
-  } catch (err) {
-    throw new Problem(422, 'git-failed', errorMessage(err))
-  }
-}
-
-const markerOf = (p: Proposal, ctx: Context): string => sessionOf(p, ctx.agents())?.id ?? p.claude_session ?? ''
-
-const reading = new Map<string, Promise<string>>()
-function baseNow(p: Proposal): Promise<string> {
-  const key = `${p.id}\0${p.head ?? ''}`
-  const was = reading.get(key)
-  if (was) return was
-  const now = openFrom(git, p).finally(() => reading.delete(key))
-  reading.set(key, now)
-  return now
-}
-
-async function wholeDiff(p: Proposal, path = '', full = false) {
-  let from = (p.kind === 'open' ? p.from : p.lease) ?? ''
-  if (isLive(p))
-    from = await baseNow(p).catch((err: unknown) => {
-      log.warn('base not read again, so the diff is against the one it was proposed on', { id: p.id, err: errorMessage(err) })
-      return from
-    })
-  return pushDiff(p, from, p.head ?? '', path, full)
-}
 
 const asProblem = (err: unknown): unknown => (err instanceof ProposeError ? new Problem(err.status, err.type, err.message, '', err.field ? [{ field: err.field, message: err.message }] : []) : err)
 
@@ -134,30 +51,6 @@ const whoOf = (a: Agent): Who => ({ session: a.id, pane: a.pane?.pane ?? '', tmu
 const needCaller = (req: { caller: Agent | null }): Agent => {
   if (!req.caller) throw new Problem(403, 'unknown-caller', 'Only an agent proposes', 'Only the MCP server’s token names an agent')
   return req.caller
-}
-
-async function pushReview<F extends { path: string }>(p: Proposal, id: string, files: F[], same: ReadonlyMap<string, string>) {
-  if (!isFlagsOn() || !id) return { review: null, files }
-  const worktree = String(p.worktree ?? '')
-  let root = ''
-  let own: Set<string> | null = null
-  try {
-    const r = await reviewFiles(gitAsync, worktree)
-    root = r.root
-    if (p.kind === 'push') own = new Set(r.paths)
-  } catch (err) {
-    log.warn('review flags unread', { id: p.id, err: errorMessage(err) })
-    return { review: null, files }
-  }
-  const head = headReader(gitAsync, root, p.head ?? '')
-  const here = worktreeLines(root)
-  return withReview(
-    id,
-    files,
-    path => (same.has(path) ? sigOf(root, path) : head.sig(path)),
-    path => (same.has(path) ? here(path) : head.lines(path)),
-    f => own !== null && !own.has(f.path),
-  )
 }
 
 const JOB_FIELDS = ['prUrl', 'pipelineUrl', 'job', 'reason']
@@ -178,20 +71,6 @@ const FIELDS: Record<string, ReadonlySet<string>> = Object.fromEntries(
     notice: ['prUrl', 'pipelineUrl', 'category', 'job', 'cause', 'fix'],
   }).map(([kind, fields]) => [kind, new Set(['kind', ...fields])]),
 )
-
-export type Approvals = { engine: Engine; history: ApprovalHistory }
-
-export function openApprovals(ctx: Context, prsOf: PrsOf): Approvals {
-  const history = openHistory()
-  const engine = openEngine({ postedOn: history.postedOn, treeUsers: path => (ctx.state()?.isListed ? agentsIn(path, ctx.agents()) : null) })
-  engine.onSettled(p => {
-    ctx.tell('approval settled', { id: p.id, kind: p.kind, handoff: settledHandoff(p) })
-    const opened = openedPr(p)
-    if (opened) ctx.tell('pr opened', opened)
-  })
-  keepHistory(ctx, history, engine, prsOf)
-  return { engine, history }
-}
 
 export function proposalRoutes(ctx: Context, { engine: eng, history }: Approvals, prsOf: PrsOf): Part {
   const svc = openProposals(eng)

@@ -8,28 +8,25 @@ import type { Result } from '../core/result.ts'
 import { type Module, joined } from '../server/module.ts'
 import type { CarryOn } from '../services/carry-on.ts'
 import { type AgentPrs, agentPrs } from '../services/monitors/agent-work.ts'
-import type { Engine } from '../services/approvals/engine.ts'
 import { type SnapshotLinks, buildSnapshot } from '../services/snapshot.ts'
 import type { Tokens } from '../server/auth.ts'
 import { agentRoutes, openAgentServices } from './agents.ts'
-import { approvalHistoryRoutes } from '../services/approvals/history-routes.ts'
 import { openAutomations } from '../services/automations/module.ts'
 import { openCarryOn } from './carry-on.ts'
-import { changeRoutes } from '../services/approvals/diffs/change-routes.ts'
 import { closePickRoutes, closesWhenMergedOf, openClosePicks } from './close-picks.ts'
 import { type Hub, createHub } from './context.ts'
-import { flagRoutes } from '../services/approvals/diffs/flag-routes.ts'
 import { historyRoutes, openHistory, reopenWorld } from './history.ts'
 import type { McpAccess } from './mcp-sessions.ts'
 import { monitorRoutes, openMonitors } from './monitors.ts'
 import { ownRoutes } from './own-routes.ts'
-import { type Approvals, openApprovals, proposalRoutes } from '../services/approvals/routes.ts'
 import { type OpenSessionLinks, openSessionLinks } from './session-links.ts'
 import { openSettings } from '../services/settings/module.ts'
 import { openLogsModule } from '../services/logs/module.ts'
 import { type TicketsModule, openTicketsModule } from '../services/tickets/module.ts'
 import { Where, reopen, reopenRefusal } from '../services/history.ts'
 import { attachedMonitors } from '../services/monitors/attached.ts'
+import { type ApprovalsModule, openApprovalsModule } from '../services/approvals/module.ts'
+import { agentsIn } from '../services/close-cleanup.ts'
 import { openWorkspace } from '../services/workspace/module.ts'
 import { recordUsage } from './usage.ts'
 
@@ -44,7 +41,7 @@ type Outside = {
 export type Connected = {
   hub: Hub
   module: Module
-  engine: Engine
+  engine: ApprovalsModule['engine']
   carryOn: CarryOn
   past: History
   syncDiagrams: () => void
@@ -64,7 +61,7 @@ export function connect({ log, tokens, mcp, bgJobs, lastSaid }: Outside): Connec
   const hub = createHub({ log, modules: () => modules, snapshot: seen => buildSnapshot({ ...seen, proposals: readProposals() }, links) })
 
   const hosts = () => monitored.monitors.data.hosts
-  const openedBy: Approvals['history']['openedBy'] = session => approvals.history.openedBy(session)
+  const openedBy: ApprovalsModule['history']['openedBy'] = session => approvals.history.openedBy(session)
   const prs: AgentPrs = agentPrs({ hosts, openedBy, reviewedBy: a => tickets.reviewedBy(a), proposals: readProposals })
   const prsOf: PrsOf = prs.prsOf
   const agents = openAgentServices(hub, (req, session) => approvals.engine.propose(req, { session, pane: '', tmux: '' }))
@@ -73,7 +70,7 @@ export function connect({ log, tokens, mcp, bgJobs, lastSaid }: Outside): Connec
   const closesWhenMerged = closesWhenMergedOf(picks, hosts)
 
   const monitored = openMonitors(hub, { prs, picks, close })
-  const approvals: Approvals = openApprovals(hub, prsOf)
+  const approvals: ApprovalsModule = openApprovalsModule(hub, { prsOf, usersOf: path => (hub.state()?.isListed ? agentsIn(path, hub.agents()) : null) })
   const past = openHistory(hub)
   const carrying = openCarryOn(hub, bgJobs)
   const logging = openLogsModule(hub, { agents, isCut: carrying.carryOn.isWaiting })
@@ -95,8 +92,8 @@ export function connect({ log, tokens, mcp, bgJobs, lastSaid }: Outside): Connec
 
   const modules: readonly Module[] = [
     joined(ownRoutes(hub, tokens, mcp)),
-    joined(agentRoutes(hub, agents, lastSaid), closePickRoutes(hub, picks, closesWhenMerged), changeRoutes(hub), flagRoutes(hub)),
-    joined(proposalRoutes(hub, approvals, prsOf), approvalHistoryRoutes(approvals.history)),
+    joined(agentRoutes(hub, agents, lastSaid), closePickRoutes(hub, picks, closesWhenMerged)),
+    approvals,
     joined(monitored, monitorRoutes(hub, monitored.monitors, { retrying: approvals.engine, closeSession: a => agents.close(a, '', { whileBusy: true, isAsked: true }) })),
     tickets,
     openSettings(hub, hosts),

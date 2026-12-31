@@ -1,10 +1,9 @@
 import { errorMessage, logger } from '../../core/log.ts'
 import { t } from '../../core/text.ts'
-import type { Engine } from '../approvals/engine.ts'
-import { JobKind } from '../approvals/babysit-kinds.ts'
 import { type Result, bad, ok } from '../../core/result.ts'
 import type { PipeJob } from '../../clients/forge/pipe-jobs.ts'
 import type { Pipe } from '../../clients/forge/pipelines.ts'
+import { type Engine, JobKind } from '../approvals/public.ts'
 
 const log = logger('monitors')
 const YOU = { session: '', pane: '', tmux: '' }

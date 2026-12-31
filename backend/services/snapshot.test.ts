@@ -14,7 +14,8 @@ after(() => rmSync(TMP, { recursive: true, force: true }))
 process.env.XDG_RUNTIME_DIR = TMP
 process.env.XDG_STATE_HOME = TMP
 process.env.AGENT_HUB_SETTINGS = join(TMP, 'settings.json')
-const { buildSnapshot, staleness, summary } = await import('./snapshot.ts')
+const { buildSnapshot, staleness } = await import('./snapshot.ts')
+const { summary } = await import('./approvals/summary.ts')
 const { NO_LINKS } = await import('./session-links.ts')
 const { onApprovals } = await import('../agents/proposals.ts')
 

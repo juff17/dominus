@@ -8,11 +8,11 @@ import type { Logger } from '../../core/log.ts'
 import { named, prLabel, prRef, sameUrl } from '../../core/pr-label.ts'
 import { mayReadLater, readStateFile, withFileLock, writeStateFile } from '../../core/state-file.ts'
 import { fileVersion } from '../../core/versions.ts'
-import type { Opener } from '../monitors/families.ts'
 import { By } from './engine.ts'
 import { plainBody } from './retract.ts'
 import type { Stored } from './types.ts'
-import type { ProposalSummary, Work } from '../snapshot.ts'
+import type { ProposalSummary, Work } from './summary.ts'
+import type { LinkedPr, Opened, Opener } from '../../clients/forge/opened.ts'
 
 export const APPROVAL_HISTORY = join(STATE, 'approval-history.json')
 export const KEEP_MS = 90 * 24 * 3600_000
@@ -135,9 +135,6 @@ function wholeWork(found: readonly SettledApproval[], limit: number): SettledApp
     return true
   })
 }
-
-export type Opened = { url: string; ticket: string; at: number }
-export type LinkedPr = Omit<Opened, 'at'> & { title: string }
 
 const didOpen = (e: SettledApproval): e is SettledApproval & { agentId: string } => e.kind === 'open' && e.outcome === Outcome.Done && Boolean(e.agentId && e.url)
 

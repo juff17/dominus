@@ -8,7 +8,7 @@ import { pullUrl, REPO_NAME } from '../../../tests/fixtures/names.ts'
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'approval-history-'))
 
 const { KEEP_MS, approvalHistory, settledOf } = await import('./history.ts')
-const { summary } = await import('../snapshot.ts')
+const { summary } = await import('./summary.ts')
 type SettledApproval = import('./history.ts').SettledApproval
 type Stored = import('./types.ts').Stored
 
