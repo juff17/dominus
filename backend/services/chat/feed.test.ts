@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { appendFileSync, chmodSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
@@ -28,7 +28,7 @@ function talk(t: TestContext, ...first: object[]) {
   let settled = () => {}
   const isSettled = new Promise<void>(done => (settled = done))
   const feeds = openFeeds({ claudeDir: dir, settled: id => void (id === a.id && settled()) })
-  return { a, file, isSettled, add: (...more: object[]) => appendFileSync(file, lines(more)), page: (since?: string) => feeds.page(a, { since }), older: (before: number) => feeds.page(a, { before }), running: () => feeds.running(a) }
+  return { a, dir, file, isSettled, add: (...more: object[]) => appendFileSync(file, lines(more)), page: (since?: string) => feeds.page(a, { since }), older: (before: number) => feeds.page(a, { before }), running: () => feeds.running(a) }
 }
 
 const words = (items: readonly ChatItem[]) => items.map(i => (i.kind === 'tool' ? i.what : i.text))
@@ -159,6 +159,7 @@ test('no transcript yet is an empty talk', async () => {
   assert.deepEqual((await openFeeds({ claudeDir: '/nowhere' }).page({ id: 's-none', cwd: CWD }, {})).items, [])
 })
 
+const IS_ROOT = process.getuid?.() === 0 && 'root reads every file'
 const OUT = 'a line of output like any other\n'.repeat(300)
 const step = (i: number): object[] => [
   user(`Step ${i}`),
@@ -251,13 +252,95 @@ test('a long chat replaced while its rest is read starts over, with nothing of t
   assert.deepEqual(brief((await c.page()).items), [['you', 'New']])
 })
 
-test('older messages that can’t be read are an error, never an empty page that asks for more', async t => {
+test('older messages that can’t be read are an error, never an empty page that asks for more', { skip: IS_ROOT }, async t => {
   const c = talk(t, ...steps(0, 400))
   const all = await backFrom(c, (await c.page()).items)
   chmodSync(c.file, 0)
   await assert.rejects(c.older(all[200].n), /EACCES/)
   chmodSync(c.file, 0o600)
   assert.deepEqual((await c.older(all[200].n)).items, all.slice(120, 200))
+})
+
+test('older messages of a chat rewritten in place are an error, and the chat then starts over', async t => {
+  const c = talk(t, ...steps(0, 400))
+  const first = await c.page()
+  const all = await backFrom(c, first.items)
+  writeFileSync(c.file, `${' '.repeat(statSync(c.file).size - 1)}\n`)
+  const isHalfInMemory = all.at(-200)!.n
+  await assert.rejects(c.older(isHalfInMemory), /read/)
+  assert.equal((await c.page(first.version)).isWhole, true)
+})
+
+test('a rest that can’t be read is read when it is asked for again', { skip: IS_ROOT }, async t => {
+  const [a, b] = [talk(t, ...steps(0, 400)), talk(t, ...steps(0, 400))]
+  const feeds = openFeeds({ claudeDir: a.dir })
+  const file = join(a.dir, 'projects', '-work-api', `${b.a.id}.jsonl`)
+  renameSync(b.file, file)
+  await feeds.page(a.a, {})
+  const { items } = await feeds.page(b.a, {})
+  chmodSync(file, 0)
+  const onAndOn = async (n: number): Promise<void> => onAndOn((await feeds.page(b.a, { before: n })).items[0].n)
+  await assert.rejects(onAndOn(items[0].n), /EACCES/)
+  chmodSync(file, 0o600)
+  const back = async (had: ChatItem[]): Promise<ChatItem[]> => {
+    const more = await feeds.page(b.a, { before: had[0].n })
+    const all = [...more.items, ...had]
+    return more.hasOlder ? back(all) : all
+  }
+  assert.deepEqual(await back(items), readAtOnce(file))
+})
+
+test('letters cut where one piece of a long chat ends and the next begins come whole', async t => {
+  const c = talk(t, ...Array.from({ length: 300 }, (_, i) => agent(text(`${i} ${'€'.repeat(5000 + i)}`))))
+  const all = await backFrom(c, (await c.page()).items)
+  assert.deepEqual(words(all), Array.from({ length: 300 }, (_, i) => `${i} ${'€'.repeat(5000 + i)}`))
+})
+
+test('a chat over the limit goes back as far as the limit, and no further', async t => {
+  const c = talk(t, user('Too long ago'))
+  truncateSync(c.file, 70 << 20)
+  c.add(user('Cut by the limit'), ...steps(0, 250))
+  const all = await backFrom(c, (await c.page()).items)
+  assert.deepEqual(words(all).slice(0, 3), ['Step 0', 'Doing 0', 'run 0'])
+  assert.equal(all.length, 250 * 4 + 5)
+  assert.equal(new Set(all.map(i => i.n)).size, all.length)
+})
+
+const shot = (i: number, size: number) => [agent(use(`s${i}`, 'Read', { file_path: `${i}.png` })), result(`s${i}`, [{ type: 'image', source: { type: 'base64', data: 'iVBORw0K'.repeat(size / 8) } }])]
+
+test('a chat full of screenshots is read about once to open it, not again and again', { skip: !existsSync('/proc/self/io') && 'needs /proc' }, async t => {
+  const c = talk(t, ...Array.from({ length: 100 }, (_, i) => shot(i, 1 << 17)).flat())
+  const read = () => Number(/^rchar: (\d+)/m.exec(readFileSync('/proc/self/io', 'utf8'))?.[1])
+  const { size } = statSync(c.file)
+  const was = read()
+  assert.equal((await c.page()).items.length, 80)
+  const times = (read() - was) / size
+  assert.ok(times < 1.5, `read ${times.toFixed(1)} times`)
+})
+
+test('going back over many screenshots never holds other work up for all of them', async t => {
+  const shots = Array.from({ length: 80 }, (_, i) => shot(i, 1 << 19)).flat()
+  const c = talk(t, ...shots, ...Array.from({ length: 250 }, (_, i) => agent(text(`m${i}`))))
+  const all = await backFrom(c, (await c.page()).items)
+  const lines = shots.map(e => ({ at: 0, text: JSON.stringify(e) }))
+  const started = performance.now()
+  hearLines(newFeed({ path: c.file, cwd: CWD }), lines)
+  const atOnce = performance.now() - started
+  const longest = async (): Promise<number> => {
+    let [last, most, isDone] = [performance.now(), 0, false]
+    const turn = () => {
+      const now = performance.now()
+      most = Math.max(most, now - last)
+      last = now
+      if (!isDone) setImmediate(turn)
+    }
+    setImmediate(turn)
+    assert.equal((await c.older(all[80].n)).items.length, 80)
+    isDone = true
+    return most
+  }
+  const best = Math.min(await longest(), await longest(), await longest())
+  assert.ok(best < atOnce / 3, `held up for ${Math.round(best)} ms, and all at once takes ${Math.round(atOnce)}`)
 })
 
 test('other work gets its turn many times while a long chat is opened and read', async t => {

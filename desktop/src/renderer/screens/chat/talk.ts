@@ -139,6 +139,7 @@ export function useTalk(a: Agent, isShown: boolean): Talking {
       const before = firstOf(live.current)
       const r = await send('GET /v1/agents/{agentId}/chat', { agentId: a.id, before })
       if (r.status === 200) {
+        heard(r.body.problem)
         if (firstOf(live.current) === before && holdPlace()) keep(withOlder(live.current, r.body))
       } else say({ isOk: false, message: `Couldn’t read the older messages: ${messageOf(r).message}` })
       paged({ isLoading: false, hasFailed: r.status !== 200 })

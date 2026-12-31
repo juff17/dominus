@@ -19,6 +19,7 @@ const FIRST_READ = 2 << 20
 const MOST_KEPT = 12
 const KEEP_WHOLE = 240
 const PAGE = 80
+const AT_ONCE = 4
 
 type Asked = { since?: string; before?: number }
 type Page = { version: string; isWhole: boolean; items: ChatItem[]; hasOlder: boolean; running: ToolItem[]; queued: string[]; mode: string; problem: string }
@@ -50,7 +51,8 @@ async function lastOf(talker: Talker, file: FileHandle, base: number, size: numb
   const feed = newFeed(talker, await lineStart(file, Math.max(base, size - span)))
   await hearTo(feed, file, size)
   const isAll = size - span <= base
-  return isAll || feed.entries.length > PAGE ? { feed, isAll } : lastOf(talker, file, base, size, span * 4)
+  const { length } = feed.entries
+  return isAll || length > PAGE ? { feed, isAll } : lastOf(talker, file, base, size, span * Math.max(2, Math.ceil((PAGE * 1.5) / Math.max(1, length))))
 }
 
 const idOf = async (file: FileHandle): Promise<{ id: string; size: number }> => {
@@ -67,20 +69,22 @@ async function withFile<T>(path: string, use: (file: FileHandle) => Promise<T>):
   }
 }
 
-async function itemsOf({ talker, file: id }: Talk, entries: readonly Entry[]): Promise<ChatItem[]> {
-  const places = new Set(entries.flatMap(e => (e.item ? [] : e.done < 0 ? [e.line] : [e.line, e.done])))
-  if (!places.size) return entries.flatMap(e => e.item ?? [])
-  const again = newFeed(talker)
-  try {
-    await withFile(talker.path, async file => {
-      if ((await idOf(file)).id !== id) return
-      hearLines(again, await Promise.all([...places].sort((a, b) => a - b).map(at => lineAt(file, at))))
-    })
-  } catch (err) {
-    warnOnce(log, 'older messages unreadable', err, { path: talker.path })
-  }
+async function itemsOf(talk: Talk, entries: readonly Entry[]): Promise<ChatItem[]> {
+  const places = [...new Set(entries.flatMap(e => (e.item ? [] : e.done < 0 ? [e.line] : [e.line, e.done])))].sort((a, b) => a - b)
+  if (!places.length) return entries.flatMap(e => e.item ?? [])
+  const again = newFeed(talk.talker)
+  await withFile(talk.talker.path, async file => {
+    if ((await idOf(file)).id !== talk.file) return
+    for (let i = 0; i < places.length; i += AT_ONCE) {
+      // ast-grep-ignore: await-in-loop
+      hearLines(again, await Promise.all(places.slice(i, i + AT_ONCE).map(at => lineAt(file, at))))
+    }
+  })
   const found = new Map(again.entries.map(e => [e.n, e.item]))
-  return entries.flatMap(e => e.item ?? found.get(e.n) ?? [])
+  const items = entries.flatMap(e => e.item ?? found.get(e.n) ?? [])
+  if (items.length === entries.length) return items
+  talk.file = ''
+  throw new Error(t('chat.olderUnread'))
 }
 
 const told = (f: Feed): string => JSON.stringify([f.queued, f.mode, runningIn(f)])
@@ -212,7 +216,7 @@ export function openFeeds({ claudeDir = CLAUDE_DIR, settled = () => {} }: { clau
       const page = pageOf(talk)
       const items = await itemsOf(talk, talk.feed.entries.slice(from, to))
       const hasOlder = page.hasOlder || from > 0
-      if (!items.length && (hasOlder || to > 0)) throw new Error(talk.problem || t('chat.olderUnread'))
+      if (!items.length && hasOlder) throw new Error(talk.problem || t('chat.olderUnread'))
       return { ...page, isWhole: false, items, hasOlder }
     })
   }

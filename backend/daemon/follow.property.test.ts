@@ -69,7 +69,8 @@ function world() {
     todo: () => void now.todos++,
     chat: () => {
       now.chat++
-      hub.outdated('chat', 'a')
+      if (now.sendsChanges) hub.outdated('chat', 'a')
+      else chatRead = now.chat
     },
     switch: () => void (now.sendsChanges = !now.sendsChanges),
     hear: () => hear(queue.shift()),

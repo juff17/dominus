@@ -762,7 +762,7 @@ paths:
                   mode: { type: string, description: 'The permission mode, such as auto, or empty when unknown' }
                   isWatched:
                     type: boolean
-                    description: For the next 15 seconds, GET /v1/events names this read as out of date whenever the conversation changes. Asking again starts them over. When false, only asking tells
+                    description: For the next 15 seconds, GET /v1/events?changes=true names this read as out of date whenever the conversation changes. Without changes=true it never does. Asking again starts them over. When false, only asking tells
                 required: [ version, isWhole, items, hasOlder, running, queued, problem, mode, isWatched ]
                 additionalProperties: false
         '400': { $ref: '#/components/responses/BadRequest' }

@@ -350,6 +350,26 @@ test('chat: a failed read of older messages is asked for once, then again on a c
   await row(200).waitFor()
 })
 
+test('chat: when the older messages come with a problem, the chat says so', async () => {
+  chatIn(t.w, { id: 's-perm', job: 'job-perm', folder: 'api', entries: Array.from({ length: 200 }, (_, i) => reply(`Part ${i} of the talk.`)) })
+  await open('s-perm')
+  const flow = chat().getByRole('log', { name: 'Chat' })
+  await flow.getByText('Part 199 of the talk.', { exact: true }).waitFor()
+  await t.settled()
+  await t.app.evaluate(({ ipcMain }) => {
+    const handlers = ipcMain._invokeHandlers
+    const real = handlers.get('api:call')
+    handlers.set('api:call', async (e, method, path, ...rest) => {
+      const r = await real(e, method, path, ...rest)
+      if (!path.includes('before=')) return r
+      handlers.set('api:call', real)
+      return { ...r, body: { ...r.body, problem: 'The disk is gone' } }
+    })
+  })
+  await flow.evaluate(el => el.scrollTo(0, 0))
+  await flow.getByText('Couldn’t read the chat: The disk is gone').waitFor()
+})
+
 test('chat: older messages that arrive while another tab is open wait until you are back, in the same place', async () => {
   chatIn(t.w, { id: 's-perm', job: 'job-perm', folder: 'api', entries: Array.from({ length: 240 }, (_, i) => reply(`Step ${i} of the talk.`)) })
   await open('s-perm')

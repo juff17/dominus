@@ -52,12 +52,14 @@ export function openChats(tell: (id: string) => void, { forMs = WATCHED_MS, watc
     return c
   }
 
-  function looked(id: string, path: string): OpenChat {
+  function look(id: string, path: string): void {
     isAsking = true
     try {
       const c = chats.get(id) ?? open(id, path)
       c.watch.look()
-      return c
+    } catch (err) {
+      warnOnce(log, 'chat not watched', err, { id, path })
+      close(id)
     } finally {
       isAsking = false
     }
@@ -67,7 +69,9 @@ export function openChats(tell: (id: string) => void, { forMs = WATCHED_MS, watc
     asked: (id, path) => {
       if (chats.get(id)?.path !== path) close(id)
       if (!path) return false
-      const c = looked(id, path)
+      look(id, path)
+      const c = chats.get(id)
+      if (!c) return false
       c.end.refresh()
       const size = sizeOf(path)
       if (c.isHeard) c.missed = 0

@@ -101,3 +101,17 @@ test('where the disk tells of no writes, the app is told to ask by itself, and n
   tell()
   assert.equal(ask(), true)
 })
+
+test('a watch that throws leaves the app to ask by itself, and is tried again', t => {
+  let isBroken = true
+  const { chats, file, write } = world(t, {
+    watch: (path, onChange) => {
+      if (isBroken) throw new Error('no watches left')
+      return watchPath(path, onChange)
+    },
+  })
+  write('a')
+  assert.equal(chats.asked('a', file('a')), false)
+  isBroken = false
+  assert.equal(chats.asked('a', file('a')), true)
+})

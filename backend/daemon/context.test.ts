@@ -74,6 +74,14 @@ test('a read said to be out of date is named at once with the next number, and n
   assert.equal(hub.whole().seq, heard.at(-1)!.data.seq, 'the next number goes on from there')
 })
 
+test('with changes switched off, a read said to be out of date sends nothing and takes no number', () => {
+  const hub = hubWith([], { sendsChanges: false })
+  const heard = listen(hub)
+  const { seq } = heard[0].data
+  hub.outdated('chat', 'a')
+  assert.deepEqual([heard.length, hub.whole().seq], [1, seq])
+})
+
 test('with changes switched off, each message is the whole state with its number and the reads that are out of date', () => {
   const world: World = { agents: [{ id: 'a' }], sendsChanges: false }
   const hub = hubWith([todos], world)

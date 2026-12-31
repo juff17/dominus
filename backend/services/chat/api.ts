@@ -59,7 +59,7 @@ export const CHAT_API = {
           queued: z.array(z.string()).describe('Messages that wait for the agent’s step to end'),
           problem: z.string().describe('Why the conversation can’t be read, or empty'),
           mode: z.string().describe('The permission mode, such as auto, or empty when unknown'),
-          isWatched: z.boolean().describe('For the next 15 seconds, GET /v1/events names this read as out of date whenever the conversation changes. Asking again starts them over. When false, only asking tells'),
+          isWatched: z.boolean().describe('For the next 15 seconds, GET /v1/events?changes=true names this read as out of date whenever the conversation changes. Without changes=true it never does. Asking again starts them over. When false, only asking tells'),
         }),
       },
     },

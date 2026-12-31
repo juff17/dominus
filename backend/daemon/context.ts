@@ -152,9 +152,10 @@ export function createHub({ log, apis, modules, snapshot: build, sendsChanges }:
     },
     publish,
     changed: stale.touch,
+    sendsChanges,
     outdated: (topic, id) => {
       const reads = stale.readsOf(topic, id)
-      if (!last || !reads.length) return
+      if (!last || !reads.length || !sendsChanges()) return
       last = { ...last, seq: last.seq + 1 }
       tellNew(last, { run, seq: last.seq, lists: {}, rest: {}, reads })
     },

@@ -68,7 +68,7 @@ test('the place an app got from the version before, a count of turns, still goes
   assert.deepEqual(await p.page('nonsense'), { turns: [], nextCursor: null })
 })
 
-test('an older page that can’t be read is an error, not the start of the transcript', async t => {
+test('an older page that can’t be read is an error, not the start of the transcript', { skip: process.getuid?.() === 0 && 'root reads every file' }, async t => {
   const p = past(t, steps(10))
   const { nextCursor } = await p.page(null, 5)
   chmodSync(p.file, 0)

@@ -21,12 +21,17 @@ function split(data: Buffer, at: number): { lines: Line[]; end: number } {
 
 export async function* linesFrom(file: FileHandle, from: number, to: number, piece = FORWARD): AsyncGenerator<{ lines: Line[]; end: number }> {
   if (to <= from) return
-  let rest: Buffer = Buffer.alloc(0)
+  let rest: Buffer[] = []
   let at = from
   for await (const chunk of file.createReadStream({ start: from, end: to - 1, highWaterMark: piece, autoClose: false })) {
-    const data = Buffer.concat([rest, chunk as Buffer])
-    const { lines, end } = split(data, at)
-    rest = data.subarray(end)
+    const data = chunk as Buffer
+    const whole = data.lastIndexOf(LINE_END) + 1
+    if (whole === 0) {
+      rest.push(data)
+      continue
+    }
+    const { lines, end } = split(Buffer.concat([...rest, data.subarray(0, whole)]), at)
+    rest = [data.subarray(whole)]
     at += end
     yield { lines, end: at }
   }
@@ -38,16 +43,20 @@ async function bytesAt(file: FileHandle, at: number, length: number): Promise<Bu
 }
 
 export async function* linesBefore(file: FileHandle, to: number): AsyncGenerator<Line[]> {
-  let rest: Buffer = Buffer.alloc(0)
+  let rest: Buffer[] = []
   let end = to
   for (let size = FIRST_BACK; end > 0; size = Math.min(size * 2, MOST_BACK)) {
     const from = Math.max(0, end - size)
     // ast-grep-ignore: await-in-loop
-    const data = Buffer.concat([await bytesAt(file, from, end - from), rest])
+    const data = await bytesAt(file, from, end - from)
     const first = from === 0 ? 0 : data.indexOf(LINE_END) + 1
     end = from
-    rest = from > 0 && first === 0 ? data : data.subarray(0, first)
-    if (from === 0 || first > 0) yield split(data.subarray(first), from + first).lines
+    if (from > 0 && first === 0) {
+      rest.unshift(data)
+      continue
+    }
+    yield split(Buffer.concat([data.subarray(first), ...rest]), from + first).lines
+    rest = [data.subarray(0, first)]
   }
 }
 

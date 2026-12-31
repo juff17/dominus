@@ -103,7 +103,7 @@ export function chatRoutes(ctx: Context, { chat, lists }: ChatWorld = chatWorld(
   const routes = [
     serve('GET /v1/agents/{agentId}/chat', async ({ params, query, answer }) => {
       const a = need(params.agentId)
-      const isWatched = watched.asked(a.id, feeds.pathOf(a))
+      const isWatched = ctx.sendsChanges() && watched.asked(a.id, feeds.pathOf(a))
       return answer(200, { ...(await feeds.page(a, query)), isWatched })
     }),
 
