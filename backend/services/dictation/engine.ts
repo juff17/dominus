@@ -3,13 +3,14 @@ import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
 import { errorMessage } from '../../core/log.ts'
 import { SAMPLE_RATE, samplesOf } from './audio.ts'
+import { type Word, wordsOf } from './timed.ts'
 
 type Stream = { acceptWaveform: (wave: { sampleRate: number; samples: Float32Array }) => void }
-type Recognizer = { createStream: () => Stream; decode: (s: Stream) => void; getResult: (s: Stream) => { text: string } }
+type Recognizer = { createStream: () => Stream; decode: (s: Stream) => void; getResult: (s: Stream) => { tokens: string[]; timestamps: number[]; durations: number[] } }
 type Sherpa = { OfflineRecognizer: new (config: unknown) => Recognizer }
 
 export type ToEngine = { id: number; pcm: Uint8Array }
-export type FromEngine = { isReady: true; ms: number } | { id: number; text: string } | { id: number | null; err: string }
+export type FromEngine = { isReady: true; ms: number } | { id: number; words: Word[] } | { id: number | null; err: string }
 
 const LEAD_IN = SAMPLE_RATE / 2
 const MOST_THREADS = 4
@@ -46,7 +47,7 @@ function main(): void {
       const stream = recognizer.createStream()
       stream.acceptWaveform({ sampleRate: SAMPLE_RATE, samples: samplesOf(m.pcm, LEAD_IN) })
       recognizer.decode(stream)
-      reply({ id: m.id, text: recognizer.getResult(stream).text.trim() })
+      reply({ id: m.id, words: wordsOf(recognizer.getResult(stream), LEAD_IN / SAMPLE_RATE) })
     } catch (err) {
       reply({ id: m.id, err: errorMessage(err) })
     }

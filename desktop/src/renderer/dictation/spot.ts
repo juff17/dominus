@@ -28,3 +28,12 @@ export function caretAfter(caret: number, was: Spot, now: Spot): number {
   const end = was.start + was.text.length
   return caret <= end ? now.start + now.text.length : caret + now.text.length - was.text.length
 }
+
+const REVEAL_SHARE = 5
+const WORD = /\S+\s*/g
+
+export function revealed(shown: string, heard: string): string {
+  const words = heard.match(WORD) ?? []
+  const left = words.length - (shown.match(WORD) ?? []).length
+  return left > 0 ? words.slice(0, words.length - left + Math.ceil(left / REVEAL_SHARE)).join('').trimEnd() : heard
+}
