@@ -32,14 +32,17 @@ function lastBytes(path: string, size: number): string {
   }
 }
 
-function lastSteps(text: string, isWhole: boolean, cwd: string): Pick<Known, 'tool' | 'said' | 'isCut'> {
+type Tail = { path: string; size: number; cwd: string }
+
+function lastSteps({ path, size, cwd }: Tail): Pick<Known, 'tool' | 'said' | 'isCut'> {
   const steps = { tool: '', said: '', isCut: false }
-  for (const line of text.split('\n').slice(isWhole ? 0 : 1)) {
+  for (const line of lastBytes(path, size).split('\n').slice(size <= TAIL ? 0 : 1)) {
     let e: unknown
     try {
       e = JSON.parse(line)
     } catch (err) {
-      if (line) log.debug('subagent line skipped', { err: String(err) })
+      if (!(err instanceof SyntaxError)) throw err
+      if (line) log.debug('subagent line skipped', { path, err: 'not JSON' })
       continue
     }
     if (!isRecord(e) || (e.type !== 'assistant' && e.type !== 'user')) continue
@@ -71,7 +74,7 @@ function look(dir: string, id: string, was: Known | undefined, cwd: string): Kno
   if (!toolUseId) return null
   const about = { id, toolUseId, name: str(meta.description), type: str(meta.agentType), isFinished: meta.finished === true, size, endedAt: Math.round(mtimeMs) }
   if (was?.size === size) return { ...was, ...about }
-  const now = lastSteps(lastBytes(path, size), size <= TAIL, cwd)
+  const now = lastSteps({ path, size, cwd })
   return { ...about, tool: now.tool || (was?.tool ?? ''), said: now.said || (was?.said ?? ''), isCut: now.isCut }
 }
 

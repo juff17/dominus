@@ -239,5 +239,10 @@ test('task calls make the list and never show in the talk, and one that failed c
     agent(use('t1', 'TaskCreate', { subject: 'Fix the loop' })), result('t1', 'ok', { task: { id: '1' } }),
     agent(use('t2', 'TaskUpdate', { taskId: '1', status: 'in_progress' })), result('t2', 'ok', { success: true }),
     agent(use('t3', 'TaskUpdate', { taskId: '1', status: 'completed' })), result('t3', 'no', 'Error', true))
-  assert.deepEqual([brief(c.page().items), c.page().tasks], [[['you', 'Go']], [{ id: '1', text: 'Fix the loop', state: 'doing' }]])
+  const first = c.page()
+  assert.deepEqual([brief(first.items), first.tasks], [[['you', 'Go']], [{ id: '1', text: 'Fix the loop', state: 'doing' }]])
+  c.add(agent(use('t4', 'TaskUpdate', { taskId: '1', status: 'completed' })), result('t4', 'ok', { success: true }))
+  const next = c.page(first.version)
+  assert.notEqual(next.version, first.version)
+  assert.deepEqual([next.items, next.tasks.map(x => x.state)], [[], ['done']])
 })

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { closeSync, openSync, readSync, statSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { type Agent, toolParts } from '../../agents/classify.ts'
 import type { HookedId } from '../../agents/coders/coder.ts'
@@ -177,7 +177,8 @@ function finish(f: Feed, block: JsonRecord, result: unknown): void {
   const task = f.taskCalls.get(id)
   if (task) {
     f.taskCalls.delete(id)
-    if (block.is_error !== true) applyTasks(f.tasks, task.tool, task.input, result)
+    if (block.is_error === true) log.debug('task call failed', { path: f.path, id, tool: task.tool })
+    else applyTasks(f.tasks, task.tool, task.input, result)
     f.rev++
     return
   }
@@ -396,7 +397,8 @@ function subagentFeed(a: Talker, id: string, claudeDir: string): Feed | null {
   const main = feedOf(a, claudeDir)
   if (!main) return null
   if (!main.subs.has(id)) readSubagents(subagentsDir(main), main.subs, a.cwd)
-  return main.subs.has(id) ? feedAt(join(subagentsDir(main), `${id}.jsonl`), { cwd: a.cwd, isSub: true, since: a.startedAt }) : null
+  const path = join(subagentsDir(main), `${id}.jsonl`)
+  return main.subs.has(id) && existsSync(path) ? feedAt(path, { cwd: a.cwd, isSub: true, since: a.startedAt }) : null
 }
 
 export function chatPage(a: Talker, asked: Asked, claudeDir = CLAUDE_DIR): Page {

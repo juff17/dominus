@@ -61,21 +61,23 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
           {chat.menu && <TerminalOnly text={`${chat.menu} opened a menu that only the terminal can show.`} toTerminal={onTerminal} />}
         </Flow>
       )}
-      {!ended && (!opened || ask) && (
-        <div class="chat-foot">
+      {!ended && (
+        <div class="chat-foot" hidden={!!opened && !ask && !chat.notSent}>
           {chat.notSent && <TerminalOnly isBad text={`Not sent. ${chat.notSent}`} toTerminal={onTerminal} />}
           {ask && <AskCard a={a} ask={ask} settled={settled} skip={chat.stop} toTerminal={onTerminal} />}
-          {!opened && <Strip tasks={talk.tasks} agents={talk.agents} isBusy={isBusy} onOpen={setOpened} />}
-          {opened ? null : a.isStopped ? (
-            <div class="chat-says">
-              <span class="grow">This agent is stopped. Restart it to carry on.</span>
-              <Button kind="main" disabled={isRestarting} onClick={() => void once(() => actOn('POST /v1/agents/{agentId}/restart', { agentId: a.id }))}>
-                {isRestarting ? 'Restarting…' : 'Restart'}
-              </Button>
-            </div>
-          ) : (
-            <Composer a={a} isShown={isShown} isBusy={isBusy} mode={talk.mode} placeholder={placeholder} onSend={(text, images) => chat.say(text, images, ask?.kind === 'permission' ? ask.id : ask?.kind === 'question' ? ask.prompt : undefined)} onStop={() => void chat.stop()} />
-          )}
+          <div class="chat-write" hidden={!!opened}>
+            <Strip tasks={talk.tasks} agents={talk.agents} isBusy={isBusy} onOpen={setOpened} />
+            {a.isStopped ? (
+              <div class="chat-says">
+                <span class="grow">This agent is stopped. Restart it to carry on.</span>
+                <Button kind="main" disabled={isRestarting} onClick={() => void once(() => actOn('POST /v1/agents/{agentId}/restart', { agentId: a.id }))}>
+                  {isRestarting ? 'Restarting…' : 'Restart'}
+                </Button>
+              </div>
+            ) : (
+              <Composer a={a} isShown={isShown && !opened} isBusy={isBusy} mode={talk.mode} placeholder={placeholder} onSend={(text, images) => chat.say(text, images, ask?.kind === 'permission' ? ask.id : ask?.kind === 'question' ? ask.prompt : undefined)} onStop={() => void chat.stop()} />
+            )}
+          </div>
         </div>
       )}
     </div>

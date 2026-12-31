@@ -58,13 +58,18 @@ test('the talk comes whole, then only what changed', async () => {
 
 test('the talk carries the agent’s tasks and subagents, and each subagent’s own conversation', async () => {
   subagentIn(w, { id: 's-work', folder: 'web', agent: 'agent-1', call: 'a1', name: 'Check the callers', entries: [said('Find every caller'), uses('g1', 'Grep', { pattern: 'parse' })] })
-  chatIn(w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: [said('Fix it'), ...plans('Fix the loop', 'Add a test'), ...task(1, 'in_progress'), uses('a1', 'Agent', { description: 'Check the callers', prompt: 'Find every caller' }), got('a1', 'Launched')] })
+  const talk = { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: [said('Fix it'), ...plans('Fix the loop', 'Add a test'), ...task(1, 'in_progress'), uses('a1', 'Agent', { description: 'Check the callers', prompt: 'Find every caller' }), got('a1', 'Launched')] }
+  chatIn(w, talk)
   const { body } = await chat('s-work')
   assert.deepEqual(body.tasks.map(x => [x.text, x.state]), [['Fix the loop', 'doing'], ['Add a test', 'todo']])
   assert.deepEqual(body.agents.map(x => [x.id, x.state, x.doing]), [['agent-1', 'working', 'Grep parse']])
   const own = (await chat('s-work', '?subagent=agent-1')).body
   assert.deepEqual(own.items.map(i => i.kind), ['you', 'tool'])
   assert.equal((await chat('s-work', '?subagent=agent-9')).status, 404)
+  const { startedAt } = await stateOf('s-work')
+  chatIn(w, { ...talk, startedAt: Date.now() + 60_000 })
+  await until('the subagent of the process before to have stopped', async () => (await chat('s-work')).body.agents[0]?.state === 'stopped')
+  chatIn(w, { ...talk, startedAt })
 })
 
 test('a message is typed into the agent’s own prompt, whole, also a skill on several lines', async () => {
