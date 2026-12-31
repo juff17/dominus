@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { ago } from '../api.ts'
-import { autoFocus } from '../ui.tsx'
+import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
 import { Prose } from './draft-markdown.tsx'
 import type { Said, Thread } from './draft-threads.ts'
 import { Button } from '../button.tsx'
@@ -35,37 +35,12 @@ function Comment({ x, isFlashed, show }: { x: Said; isFlashed: boolean; show: Sh
 function Reply({ busy, send, close }: { busy: boolean; send: (text: string) => Promise<boolean>; close: () => void }) {
   const [text, setText] = useState('')
   const [isSending, setSending] = useState(false)
-  return (
-    <form
-      class="draft-line"
-      onSubmit={e => {
-        e.preventDefault()
-        if (!text.trim()) return
-        setSending(true)
-        void send(text).then(ok => (ok ? close() : setSending(false)))
-      }}
-    >
-      <input
-        class="field grow"
-        aria-label="Reply to the agent"
-        placeholder="Reply to the agent"
-        ref={autoFocus}
-        value={text}
-        onInput={e => setText((e.target as HTMLInputElement).value)}
-        onKeyDown={e => {
-          if (e.key !== 'Escape') return
-          e.stopPropagation()
-          close()
-        }}
-      />
-      <Button onClick={close}>
-        Cancel
-      </Button>
-      <Button kind="main" isSubmit disabled={busy || !text.trim()}>
-        {isSending ? 'Replying…' : 'Reply'}
-      </Button>
-    </form>
-  )
+  const reply = () => {
+    if (!text.trim() || busy || isSending) return
+    setSending(true)
+    void send(text).then(ok => (ok ? close() : setSending(false)))
+  }
+  return <PromptBox label="Reply to the agent" placeholder="Reply to the agent" isFocused isSending={isSending} value={text} onChange={setText} submitOn={SubmitOn.Enter} onSubmit={reply} onCancel={close} acts={<Button onClick={close}>Cancel</Button>} send={{ label: 'Reply', isBlocked: busy || isSending }} />
 }
 
 export function Notes({ threads, at, isClosed, canReply, busy, flashed, reply, show }: { threads: Thread[]; at: string; isClosed: boolean; canReply: boolean; busy: boolean; flashed: string; reply: (threadId: string, text: string) => Promise<boolean>; show: Show }) {

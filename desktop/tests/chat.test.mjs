@@ -110,6 +110,17 @@ test('chat: a permission prompt is answered from its card', async () => {
   await chat().getByText('12 passed').waitFor()
 })
 
+test('chat: your own answer to a question keeps what was typed, and Enter goes on', async () => {
+  await open('s-done')
+  await chat().getByText('Something else').click()
+  const answer = chat().getByRole('textbox', { name: 'Your answer' })
+  await answer.fill('Use a real clock\nand wait')
+  await answer.press('Enter')
+  await chat().getByText('2 of 2').waitFor()
+  await chat().getByRole('button', { name: 'Back' }).click()
+  assert.equal(await answer.inputValue(), 'Use a real clock\nand wait')
+})
+
 test('chat: questions one after the other, then the answers in the talk', async () => {
   await open('s-done')
   await chat().getByText('Fake the clock').click()

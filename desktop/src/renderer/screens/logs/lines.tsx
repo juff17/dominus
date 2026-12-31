@@ -131,22 +131,9 @@ export function CommentDraft({ text, setText, onSend, onCancel }: { text: string
     if (!(await onSend(text.trim()))) setBusy(false)
   }
   return (
-    <form
-      class="card log-note draft"
-      aria-label="Comment on these lines"
-      onSubmit={e => {
-        e.preventDefault()
-        void send()
-      }}
-    >
-      <PromptBox label="Comment on these lines" placeholder="Comment on these lines" rows={2} maxLength={4000} isFocused value={text} onChange={setText} submitOn={SubmitOn.Enter} onSubmit={() => void send()} onCancel={onCancel} />
-      <Button onClick={onCancel}>
-        Cancel
-      </Button>
-      <Button kind="main" isSubmit disabled={busy || !text.trim()}>
-        {busy ? 'Sending…' : 'Send'}
-      </Button>
-    </form>
+    <section class="card log-note draft" aria-label="Comment on these lines">
+      <PromptBox label="Comment on these lines" isSending={busy} placeholder="Comment on these lines" rows={2} maxLength={4000} isFocused value={text} onChange={setText} submitOn={SubmitOn.Enter} onSubmit={() => void send()} onCancel={onCancel} acts={<Button onClick={onCancel}>Cancel</Button>} send={{ label: 'Send', isBlocked: busy }} />
+    </section>
   )
 }
 
@@ -235,18 +222,9 @@ export function CommentCard({ c, reply, setReply, hasQuote, chatState, isQueued,
         </div>
       )}
       {reply !== null ? (
-        <form
-          class="log-reply"
-          onSubmit={e => {
-            e.preventDefault()
-            void send()
-          }}
-        >
-          <PromptBox box={input} label="Reply" placeholder="Reply" value={reply} onChange={setReply} submitOn={SubmitOn.Enter} onSubmit={() => void send()} />
-          <Button kind="main" isSubmit disabled={busy || !reply.trim()}>
-            {busy ? 'Sending…' : 'Send'}
-          </Button>
-        </form>
+        <div class="log-reply">
+          <PromptBox box={input} label="Reply" isSending={busy} placeholder="Reply" value={reply} onChange={setReply} submitOn={SubmitOn.Enter} onSubmit={() => void send()} send={{ label: 'Send', isBlocked: busy }} />
+        </div>
       ) : (
         <div class="log-note-foot">
           <button

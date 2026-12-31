@@ -1,9 +1,10 @@
 import { useState } from 'preact/hooks'
 import { home, messageOf } from '../api.ts'
 import { type Got, send, useGot } from '../endpoints.ts'
+import { PromptBox } from '../dictation/promptbox.tsx'
 import { Banner, Dialog } from '../parts.tsx'
 import { Tone } from '../states.ts'
-import { type Pasted, Pick, Thumbs, autoFocus } from '../ui.tsx'
+import { Pick, type Pictures, autoFocus, numbered } from '../ui.tsx'
 import { Button } from '../button.tsx'
 
 export type Editable = { id: string; title: string; category: string; type: string | null; note: string; root: string; repo: string }
@@ -12,7 +13,7 @@ type Repo = Got<'GET /v1/repos'>['repos'][number]
 export const typeName = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
 const namesOf = (all: readonly string[]): Record<string, string> => Object.fromEntries(all.map(x => [x, typeName(x)]))
 
-type AddFrom = { title: string; root: string; folder: string; images: readonly Pasted[]; paste: (e: ClipboardEvent) => Promise<unknown>; remove: (n: number) => void; added: () => void }
+type AddFrom = { title: string; root: string; folder: string; pictures: Pictures; added: () => void }
 
 type Props = Pick<Got<'GET /v1/todos'>, 'categories' | 'types'> & { close: () => void } & ({ todo: Editable; add?: undefined } | { add: AddFrom; todo?: undefined })
 
@@ -30,13 +31,13 @@ export function TodoForm({ categories, types, close, todo, add }: Props) {
   const target = repos.find(r => r.root === root) ?? start
   const moves = !!todo && root !== todo.root
   const save = async () => {
-    if (!title.trim() || busy) return
+    if (!title.trim() || busy || add?.pictures.isAdding) return
     setBusy(true)
     setError('')
     const fields = { title: title.trim(), category: categories.find(c => c === cat), type: types.find(x => x === type) ?? null, note }
     const r = todo
       ? await send('PATCH /v1/todos/{todoId}', { todoId: todo.id }, { ...fields, ...(moves ? { repo: target.repo, root: target.root } : {}) })
-      : await send('POST /v1/todos', {}, { ...fields, folder: root === add.root ? add.folder : root, ...(add.images.length ? { images: add.images.map(({ path }, i) => ({ n: i + 1, path })) } : {}) })
+      : await send('POST /v1/todos', {}, { ...fields, folder: root === add.root ? add.folder : root, ...(add.pictures.images.length ? { images: numbered(add.pictures.images) } : {}) })
     setBusy(false)
     const res = messageOf(r)
     if (!res.isOk) return setError(res.message)
@@ -58,12 +59,11 @@ export function TodoForm({ categories, types, close, todo, add }: Props) {
       }}
       footer={
         <>
-          {add && !add.images.length && <span class="sub todo-hint">Paste images to attach them</span>}
           <span class="grow" />
           <Button size="big" onClick={close}>
             Cancel
           </Button>
-          <Button kind="main" size="big" onClick={() => void save()} disabled={busy || !title.trim()}>
+          <Button kind="main" size="big" onClick={() => void save()} disabled={busy || add?.pictures.isAdding || !title.trim()}>
             {busy ? (todo ? 'Saving…' : 'Adding…') : todo ? 'Save' : 'Add todo'}
           </Button>
         </>
@@ -72,7 +72,7 @@ export function TodoForm({ categories, types, close, todo, add }: Props) {
       <div class="todo-form">
         <span class="lbl">Title</span>
         <div class="field">
-          <input aria-label="Title" ref={autoFocus} value={title} onInput={e => setTitle((e.target as HTMLInputElement).value)} onPaste={e => add && void add.paste(e)} />
+          <input aria-label="Title" ref={autoFocus} value={title} onInput={e => setTitle((e.target as HTMLInputElement).value)} onPaste={e => add && void add.pictures.paste(e)} />
         </div>
         <span class="lbl">Category</span>
         <div>
@@ -83,7 +83,7 @@ export function TodoForm({ categories, types, close, todo, add }: Props) {
           <Pick label="Type" value={type} options={kinds} names={namesOf(kinds)} onChange={setType} />
         </div>
         <span class="lbl top">Note</span>
-        <textarea aria-label="Note" class="textarea" rows={4} value={note} onInput={e => setNote((e.target as HTMLTextAreaElement).value)} onPaste={e => add && void add.paste(e)} />
+        <PromptBox label="Note" rows={4} value={note} onChange={setNote} pictures={add?.pictures} />
         <span class="lbl">Repo</span>
         <div>
           <select class="field" aria-label="Repo" title={target.root ? home(target.root) : 'The Default folder in Settings'} value={target.root} onChange={e => setRoot((e.target as HTMLSelectElement).value)}>
@@ -94,12 +94,6 @@ export function TodoForm({ categories, types, close, todo, add }: Props) {
             ))}
           </select>
         </div>
-        {add && add.images.length > 0 && (
-          <>
-            <span class="lbl">Images</span>
-            <Thumbs images={add.images} remove={add.remove} />
-          </>
-        )}
       </div>
       {moves && (
         <Banner tone={Tone.Warn} role="status">

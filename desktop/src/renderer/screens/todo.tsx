@@ -7,7 +7,7 @@ import { Check, Pill, RowBox, Tag } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { STATE, Tone } from '../states.ts'
 import { Chevron, Glyph, ICON } from '../icons.tsx'
-import { Empty, ImageFor, Pick, Seg, Thumbs, usePasted } from '../ui.tsx'
+import { Empty, ImageFor, Pick, Seg, numbered, usePasted } from '../ui.tsx'
 import { PopPageButton } from './popout.tsx'
 import { type Editable, TodoForm, typeName } from './todoform.tsx'
 import { Button } from '../button.tsx'
@@ -31,7 +31,7 @@ export function TodoScreen() {
   const [busy, once] = useOnce()
   const [by, setBy] = useState<GroupBy>('category')
   const [text, setText] = useState('')
-  const { images, paste, remove, clear } = usePasted(ImageFor.Todo)
+  const pictures = usePasted(ImageFor.Todo)
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [where, setWhere] = useState<TodoPlace | null>(null)
   const [filing, addOnce] = useOnce()
@@ -55,12 +55,15 @@ export function TodoScreen() {
   const folder = here
   const fileIt = () =>
     addOnce(async () => {
-      const res = await actOn('POST /v1/todos/file', {}, { text, folder, images: images.map(({ path }, i) => ({ n: i + 1, path })) })
+      const res = await actOn('POST /v1/todos/file', {}, { text, folder, images: numbered(pictures.images) })
       if (res.isOk) {
         setText('')
-        clear()
+        pictures.clear()
       }
     })
+  const file = () => {
+    if (text.trim() && !pictures.isAdding) void fileIt()
+  }
   const chosen = open.filter(t => sel.has(t.id))
   const handOff = async () => {
     const roots = new Map<string, string[]>()
@@ -137,7 +140,7 @@ export function TodoScreen() {
       <form
         onSubmit={e => {
           e.preventDefault()
-          if (text.trim()) void fileIt()
+          file()
         }}
         class="todo-add"
       >
@@ -147,24 +150,20 @@ export function TodoScreen() {
           value={text}
           onChange={setText}
           submitOn={SubmitOn.Enter}
-          onSubmit={() => {
-            if (text.trim()) void fileIt()
-          }}
-          onPaste={e => void paste(e)}
-        >
-          <span class="side-label" data-tone={Tone.Accent}>
-            Claude
-          </span>
-          {!images.length && <span class="sub todo-hint">Paste images to attach them</span>}
-          <Button icon={ICON.plus} onClick={() => setForm('add')}>
-            Add by hand
-          </Button>
-          <Button kind="main" isSubmit disabled={filing || !text.trim()}>
-            {filing ? 'Filing…' : 'File it'}
-          </Button>
-        </PromptBox>
+          onSubmit={file}
+          pictures={pictures}
+          acts={
+            <>
+              <Button icon={ICON.plus} onClick={() => setForm('add')}>
+                Add by hand
+              </Button>
+              <Button kind="main" isSubmit disabled={filing || pictures.isAdding || !text.trim()}>
+                {filing ? 'Filing…' : 'File it'}
+              </Button>
+            </>
+          }
+        />
       </form>
-      <Thumbs images={images} remove={remove} />
       <div class="stack todo-list">
         {order.map(g => (
           <section key={g} aria-label={g} class="todo-group">
@@ -206,12 +205,10 @@ export function TodoScreen() {
                   title: text.trim(),
                   root: hereRoot,
                   folder,
-                  images,
-                  paste,
-                  remove,
+                  pictures,
                   added: () => {
                     setText('')
-                    clear()
+                    pictures.clear()
                   },
                 },
               }

@@ -157,6 +157,9 @@ export function Hit({ text, q }: { text: string; q: string }) {
 }
 
 export type Pasted = { n: number; path: string; url: string }
+export type Pictures = { images: readonly Pasted[]; isAdding: boolean; paste: (e: ClipboardEvent) => Promise<Pasted[]>; add: (files: readonly File[]) => Promise<Pasted[]>; remove: (n: number) => void; clear: () => void }
+
+export const numbered = (images: readonly Pasted[]): { n: number; path: string }[] => images.map(({ path }, i) => ({ n: i + 1, path }))
 
 export const ImageFor = { Agent: 'agent', Todo: 'todo', Ticket: 'ticket', Comment: 'comment' } as const
 export type ImageFor = (typeof ImageFor)[keyof typeof ImageFor]
@@ -180,8 +183,9 @@ async function savedImages(files: readonly { f: File; type: string }[], forWhat:
   return out
 }
 
-export function usePasted(forWhat: ImageFor) {
+export function usePasted(forWhat: ImageFor): Pictures {
   const [images, setImages] = useState<Pasted[]>([])
+  const [adding, setAdding] = useState(0)
   const last = useRef(0)
   const live = useRef(images)
   live.current = images
@@ -192,8 +196,16 @@ export function usePasted(forWhat: ImageFor) {
     if (added.length) setImages(i => [...i, ...added])
     return added
   }
-  const paste = async (e: ClipboardEvent): Promise<Pasted[]> => keep(await pastedImages(e, forWhat))
-  const add = async (files: readonly File[]): Promise<Pasted[]> => keep(await savedImages(files.map(f => ({ f, type: f.type })), forWhat))
+  const whileAdding = async (work: Promise<{ path: string; url: string }[]>): Promise<Pasted[]> => {
+    setAdding(n => n + 1)
+    try {
+      return keep(await work)
+    } finally {
+      setAdding(n => n - 1)
+    }
+  }
+  const paste = (e: ClipboardEvent) => whileAdding(pastedImages(e, forWhat))
+  const add = (files: readonly File[]) => whileAdding(savedImages(files.map(f => ({ f, type: f.type })), forWhat))
   const remove = (n: number) => {
     const gone = live.current.find(i => i.n === n)
     if (gone) URL.revokeObjectURL(gone.url)
@@ -203,7 +215,7 @@ export function usePasted(forWhat: ImageFor) {
     live.current.forEach(i => URL.revokeObjectURL(i.url))
     setImages([])
   }
-  return { images, paste, add, remove, clear }
+  return { images, isAdding: adding > 0, paste, add, remove, clear }
 }
 
 export function Thumbs({ images, remove }: { images: readonly Pasted[]; remove: (n: number) => void }) {

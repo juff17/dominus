@@ -7,7 +7,7 @@ import { PromptBox } from '../dictation/promptbox.tsx'
 import { useAdjust } from '../effects.ts'
 import { Check, CloseButton, Tag } from '../parts.tsx'
 import { counted } from '../states.ts'
-import { Pick } from '../ui.tsx'
+import { ImageFor, Pick, numbered, usePasted } from '../ui.tsx'
 import { forgeName } from './logins.tsx'
 import type { Pr, PrList } from '../../../../backend/services/monitors/api.ts'
 import { among } from './choices.ts'
@@ -24,6 +24,7 @@ export function AttachForm({ prs, attach, close, onStarted }: { prs: readonly Pr
   const [model, setModel] = useState('sonnet')
   const [effort, setEffort] = useState('medium')
   const [brief, setBrief] = useState('')
+  const pictures = usePasted(ImageFor.Agent)
   const seeded = useRef(false)
   const watchNames = useChoiceNames('monitors.watch')
   const untilNames = useChoiceNames('monitors.until')
@@ -36,10 +37,11 @@ export function AttachForm({ prs, attach, close, onStarted }: { prs: readonly Pr
     setEffort(attach.effort)
   }, [attach], { isAtStart: true })
   const start = async () => {
-    const start = { prUrls: prs.map(p => p.url), watch, until, model: among(MODEL_IDS, model), effort, brief }
+    const start = { prUrls: prs.map(p => p.url), watch, until, model: among(MODEL_IDS, model), effort, brief, images: numbered(pictures.images) }
     const res = await once(() => actOnce(keyOf(start), 'POST /v1/monitors', {}, start))
     if (res?.isOk) {
       setBrief('')
+      pictures.clear()
       onStarted()
     }
   }
@@ -87,14 +89,14 @@ export function AttachForm({ prs, attach, close, onStarted }: { prs: readonly Pr
         </div>
         <div class="attach-brief">
           <label class="lbl" for="babysit-brief">Brief (optional)</label>
-          <PromptBox id="babysit-brief" label="Brief" rows={3} placeholder="Anything the monitor should know." value={brief} onChange={setBrief} />
+          <PromptBox id="babysit-brief" label="Brief" rows={3} placeholder="Anything the monitor should know." value={brief} onChange={setBrief} pictures={pictures} />
         </div>
       </div>
       <footer>
         <span class="sub grow">
           Starts {counted(prs.length, 'monitor')} in the background
         </span>
-        <Button kind="main" disabled={busy} onClick={() => void start()}>
+        <Button kind="main" disabled={busy || pictures.isAdding} onClick={() => void start()}>
           {busy ? 'Adding…' : 'Add monitor'}
         </Button>
       </footer>

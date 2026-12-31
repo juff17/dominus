@@ -1,14 +1,4 @@
 :root:has(.todo-bar) .toasts { bottom: 82px; }
-.todo-add { container-type: inline-size; }
-@container (max-width: 560px) {
-  .todo-add .todo-hint { display: none; }
-}
-.todo-add .prompt-box { flex-direction: row; align-items: center; gap: 10px; padding: 8px 10px; }
-.todo-add .prompt-box:has(.prompt-mic) { padding-right: 46px; }
-.todo-add .prompt-mic { bottom: 8px; right: 10px; }
-.todo-add textarea { flex: 1; min-width: 0; }
-.todo-add textarea::placeholder { white-space: nowrap; }
-.todo-add .side-label { order: -1; padding: 0; }
 .todo-hint { font-size: var(--text-sm); }
 .todo-list { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 16px; }
 .todo-group { display: flex; flex-direction: column; gap: 6px; }

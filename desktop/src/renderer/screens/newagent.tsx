@@ -4,7 +4,7 @@ import { type Got, actOnce, useGot, useGotIf } from '../endpoints.ts'
 import { FolderField } from './folderfield.tsx'
 import { useAdjust, useSync } from '../effects.ts'
 import { Check, Dialog as Frame } from '../parts.tsx'
-import { ImageFor, Pick, Thumbs, usePasted } from '../ui.tsx'
+import { ImageFor, Pick, numbered, usePasted } from '../ui.tsx'
 import { PromptBox } from '../dictation/promptbox.tsx'
 import { among } from './choices.ts'
 import { TrustNotice } from './trust.tsx'
@@ -31,7 +31,7 @@ export function NewAgent() {
   const settings = useGot('GET /v1/settings')
   const folders = useGot('GET /v1/folders', { limit: 8 })
   const [prompt, setPrompt] = useState(newAgent?.prompt ?? '')
-  const { images, paste, remove } = usePasted(ImageFor.Agent)
+  const pictures = usePasted(ImageFor.Agent)
   const [folder, setFolder] = useState(home(newAgent?.folder ?? ''))
   const [branch, setBranch] = useState<Branch>(Branch.Worktree)
   const picked = useRef<{ model?: string; mode?: string; effort?: string; branch?: Branch; skill?: string }>({})
@@ -78,7 +78,7 @@ export function NewAgent() {
   const isMissing = check.data?.path === folder.trim() && !check.data.exists
   const untrusted = check.data?.path === folder.trim() ? check.data.untrusted : null
   const start = async () => {
-    if (!prompt.trim() || !folder || !settings.data || sending.current) return
+    if (!prompt.trim() || !folder || !settings.data || pictures.isAdding || sending.current) return
     sending.current = true
     setBusy(true)
     const body = {
@@ -90,7 +90,7 @@ export function NewAgent() {
       ...(hasSkills && skill !== null ? { skill } : {}),
       inWorktree: branch === Branch.Worktree,
       ...(untrusted ? { trustFolder: true } : {}),
-      images: images.map(({ path }, i) => ({ n: i + 1, path })),
+      images: numbered(pictures.images),
     }
     const before = new Set(snapshot?.agents.map(a => a.id))
     const mine = currentNav().opened
@@ -119,7 +119,7 @@ export function NewAgent() {
           <Button size="big" onClick={close}>
             Cancel
           </Button>
-          <Button kind="main" size="big" disabled={busy || !prompt.trim() || !folder || !settings.data} onClick={() => void start()}>
+          <Button kind="main" size="big" disabled={busy || pictures.isAdding || !prompt.trim() || !folder || !settings.data} onClick={() => void start()}>
             {busy ? 'Starting…' : untrusted ? 'Trust and start' : 'Start agent'}
           </Button>
         </>
@@ -130,15 +130,7 @@ export function NewAgent() {
           <label class="lbl" for="na-task">
             Task
           </label>
-          <PromptBox id="na-task" label="Task" rows={4} isFocused isSending={busy} value={prompt} onChange={setPrompt} onPaste={e => void paste(e)}>
-            <div class="prompt-foot">
-              <Thumbs images={images} remove={remove} />
-              <span class="grow" />
-              <span class="said">
-                Paste images to attach them
-              </span>
-            </div>
-          </PromptBox>
+          <PromptBox id="na-task" label="Task" rows={4} isFocused isSending={busy} value={prompt} onChange={setPrompt} pictures={pictures} />
         </div>
         <div class="agent-fields">
           <span class="lbl agent-top-lbl">

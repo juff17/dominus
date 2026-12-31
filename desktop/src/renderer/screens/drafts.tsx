@@ -5,7 +5,7 @@ import { useWhileShown } from '../effects.ts'
 import { Dialog, Tag, Badge } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import type { Tone } from '../states.ts'
-import { Empty, ImageFor, Seg, Thumbs, usePasted } from '../ui.tsx'
+import { Empty, ImageFor, Seg, usePasted } from '../ui.tsx'
 import { type Draft, DraftState, STATE, titleOf } from './draft-model.ts'
 import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
 import { DraftCard } from './draft-card.tsx'
@@ -136,13 +136,13 @@ export function TicketForm({ typed = '', onTyped, onWritten, close }: { typed?: 
   const [skill, setSkill] = useState('')
   const [repo, setRepo] = useState('')
   const repos = useGot('GET /v1/repos').data?.repos ?? []
-  const { images, paste, remove } = usePasted(ImageFor.Ticket)
+  const pictures = usePasted(ImageFor.Ticket)
   const [busy, once] = useOnce()
   const chosen = skill || String(row?.value ?? '')
   const submit = () =>
     void once(async () => {
-      if (!ask.trim()) return
-      const r = await actOn('POST /v1/tickets/drafts', {}, { ask, skill: chosen, repo, images: images.map(i => i.path) })
+      if (!ask.trim() || pictures.isAdding) return
+      const r = await actOn('POST /v1/tickets/drafts', {}, { ask, skill: chosen, repo, images: pictures.images.map(i => i.path) })
       if (r.isOk) onWritten()
     })
   return (
@@ -152,9 +152,8 @@ export function TicketForm({ typed = '', onTyped, onWritten, close }: { typed?: 
           <label class="lbl" for="ticket-ask">
             What should the ticket do?
           </label>
-          <PromptBox id="ticket-ask" label="Describe the ticket" rows={4} isFocused value={ask} onChange={setAsk} onPaste={e => void paste(e)} submitOn={SubmitOn.ModEnter} onSubmit={submit} />
+          <PromptBox id="ticket-ask" label="Describe the ticket" rows={4} isFocused value={ask} onChange={setAsk} pictures={pictures} submitOn={SubmitOn.ModEnter} onSubmit={submit} />
         </div>
-        {images.length > 0 ? <Thumbs images={images} remove={remove} /> : <span class="said">Paste images to attach them</span>}
         <div class="draft-picks">
           <label class="draft-ask">
             <span class="lbl">Written with</span>
@@ -186,7 +185,7 @@ export function TicketForm({ typed = '', onTyped, onWritten, close }: { typed?: 
         <Button size="big" onClick={close}>
           Cancel
         </Button>
-        <Button kind="main" size="big" disabled={busy || !ask.trim()} onClick={submit}>
+        <Button kind="main" size="big" disabled={busy || pictures.isAdding || !ask.trim()} onClick={submit}>
           {busy ? 'Writing…' : 'Write draft'}
         </Button>
       </footer>

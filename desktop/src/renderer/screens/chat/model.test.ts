@@ -44,6 +44,7 @@ test('one answer replaces the other, several add up, and your own words count on
   const single = withOther(toggled(NOTHING_PICKED, 1, false), false)
   assert.deepEqual([single.picks, isPicked(single)], [[], false])
   assert.deepEqual(givenOf({ ...single, other: ' x ' }), { picks: [], other: 'x' })
+  assert.deepEqual(givenOf({ ...single, other: 'one \n\n two\n' }), { picks: [], other: 'one two' })
   assert.deepEqual(givenOf(toggled({ ...single, other: 'x' }, 0, false)), { picks: [0], other: '' })
   const many = toggled(toggled(toggled(NOTHING_PICKED, 2, true), 0, true), 2, true)
   assert.deepEqual(givenOf(many), { picks: [0], other: '' })
