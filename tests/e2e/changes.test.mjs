@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { after, before, test } from 'node:test'
+import { applied } from '../../backend/core/changes.ts'
+import { asker, until } from './ask.mjs'
+import { changeJobs } from './jobs.mjs'
+import { world } from './world.mjs'
+
+let w
+let d
+let api
+
+before(async () => {
+  w = await world({ pushesTo: 'github.com/jd/gizmo' })
+  d = await w.dominusd()
+  api = asker(d)
+  assert.equal((await api.post('/v1/prs/refresh?wait=true')).body.isOk, true)
+  assert.equal((await api.post('/v1/tickets/refresh?wait=true')).body.isOk, true)
+})
+after(async () => {
+  await w?.close()
+})
+
+const QUIET_MS = 1500
+const TIMED = new Set(['/v1/pipelines', '/v1/pipelines/{pipelineKey}/jobs'])
+
+async function follow() {
+  const stream = d.events('/v1/events?changes=true')
+  await stream.until(e => e.event === 'snapshot')
+  const seen = () => stream.events.filter(e => e.event !== 'actionResult')
+  const state = () => seen().slice(1).reduce((held, { event, data }) => {
+    assert.equal(event, 'changes', 'only the first message is whole')
+    assert.deepEqual([data.run, data.seq], [held.run, held.seq + 1], 'no number is skipped')
+    const next = applied(held, data)
+    assert.ok(next, `message ${data.seq} does not fit the state before it`)
+    return { ...next, run: data.run, seq: data.seq }
+  }, seen()[0].data)
+  const readsAfter = async (act, wanted) => {
+    const from = seen().length
+    await act()
+    const named = () => [...new Set(seen().slice(from).flatMap(e => e.data.reads))].filter(r => !TIMED.has(r)).sort()
+    await until(`${wanted} to be named, not ${named()}`, () => wanted.every(r => named().includes(r)))
+    return named()
+  }
+  return { state, readsAfter, seen, stop: stream.stop }
+}
+
+test('each action names the reads it makes out of date, and no others', async () => {
+  const app = await follow()
+  try {
+    let last = { n: 0, at: 0 }
+    await until('the world to settle', () => {
+      if (app.seen().length !== last.n) last = { n: app.seen().length, at: performance.now() }
+      return performance.now() - last.at > QUIET_MS
+    }, 30_000)
+    let todo
+    const add = async () => void (todo = (await api.post('/v1/todos', { title: 'Told', folder: join(w.root, 'projects', 'web') })).body)
+    assert.deepEqual(await app.readsAfter(add, ['/v1/todos']), ['/v1/repos', '/v1/todos'])
+    assert.deepEqual(await app.readsAfter(() => api.del(`/v1/todos/${todo.id}`), ['/v1/todos']), ['/v1/repos', '/v1/todos'])
+
+    const file = join(w.root, 'projects', 'web', 'login.js')
+    writeFileSync(file, 'export const path = "/"\n')
+    const view = () => api.put('/v1/agents/s-work/marks', { viewed: { paths: ['login.js'] } })
+    assert.deepEqual(await app.readsAfter(view, ['/v1/agents/s-work/changes']), ['/v1/agents/s-work/changes'], 'only that agent’s files')
+
+    const id = '1006-comment-gizmo'
+    const rejected = await app.readsAfter(() => api.post(`/v1/proposals/${id}/reject`), [`/v1/proposals/${id}`, '/v1/approval-history'])
+    assert.ok(!rejected.some(r => /todos|tickets$|settings|hub|jira|proposals\/100[1-57]/.test(r)), rejected.join())
+  } finally {
+    app.stop()
+  }
+})
+
+test('after a restart the first message is whole, from another run', async () => {
+  const app = await follow()
+  const { run } = app.state()
+  app.stop()
+  await new Promise(resolve => {
+    d.child.once('exit', resolve)
+    d.child.kill('SIGTERM')
+  })
+  d = await w.dominusd()
+  api = asker(d)
+  const again = await follow()
+  try {
+    assert.notEqual(again.state().run, run)
+  } finally {
+    again.stop()
+  }
+})
+
+test('switched off in settings.json, every message is whole again, with its number and the reads', async () => {
+  const settings = w.env.AGENT_HUB_SETTINGS
+  const had = readFileSync(settings, 'utf8')
+  writeFileSync(settings, JSON.stringify({ ...JSON.parse(had), 'api.sendChanges': false }))
+  const stream = d.events('/v1/events?changes=true')
+  try {
+    await stream.until(e => e.event === 'snapshot')
+    await api.post('/v1/todos', { title: 'Whole', folder: join(w.root, 'projects', 'web') })
+    const told = await stream.until(e => e.data.reads?.includes('/v1/todos'))
+    assert.equal(told.event, 'snapshot')
+    assert.ok(told.data.agents.length && told.data.seq > 1)
+    assert.ok(!stream.events.some(e => e.event === 'changes'))
+  } finally {
+    stream.stop()
+    writeFileSync(settings, had)
+  }
+})
+
+test('the state built from the changes is the whole state a new read gives, also after an agent closes', async () => {
+  const app = await follow()
+  try {
+    const same = async () => {
+      const { revs: _, ...whole } = (await api.get('/v1/snapshot')).body
+      await until('the last change', () => app.state().seq >= whole.seq)
+      if (app.state().seq === whole.seq) assert.deepEqual(app.state(), whole)
+      return app.state().seq === whole.seq
+    }
+    await until('a first comparison', same)
+    const reads = await app.readsAfter(async () => {
+      assert.equal((await api.post('/v1/agents/s-done/close', {})).body.isOk, true)
+      changeJobs(w.root, jobs => jobs.splice(jobs.findIndex(j => j.sessionId === 's-done'), 1))
+      rmSync(join(w.box.claude, 'sessions', 's-done.json'))
+    }, ['/v1/history'])
+    assert.ok(!reads.some(r => ['/v1/settings', '/v1/todos', '/v1/watchers', '/v1/jira'].includes(r)), `closing an agent read ${reads}`)
+    await until('the agent gone', () => !app.state().agents.some(a => a.id === 's-done'))
+    await until('a comparison after it closed', same)
+    const [first, ...later] = app.seen().map(e => JSON.stringify(e.data).length)
+    assert.ok(Math.max(...later) < first / 2, `a change of ${Math.max(...later)} bytes against ${first} for the whole state`)
+  } finally {
+    app.stop()
+  }
+})

@@ -1,4 +1,4 @@
-type Asked = { method: string; path: string; body?: unknown }
+export type Asked = { method: string; path: string; body?: unknown }
 type Reply = { status: number; body: unknown }
 type Body = Record<string, unknown>
 type Older = { calls: readonly Asked[]; turn?: (body: Body) => unknown }
