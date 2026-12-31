@@ -18,6 +18,7 @@ say "Setting up a user with sudo and Claude Code"
 export DEBIAN_FRONTEND=noninteractive
 quietly apt-get update -qq
 quietly apt-get install -y -qq ca-certificates curl git openssl sudo
+[[ $PASS != upgrade ]] || quietly apt-get install -y -qq libasound2t64 libgbm1 libgtk-3-0t64 libnss3 xauth xvfb
 useradd --create-home --shell /bin/bash tester
 echo 'tester ALL=(ALL) NOPASSWD: ALL' >/etc/sudoers.d/tester
 install -d -m 700 -o tester -g tester "/run/user/$(id -u tester)"

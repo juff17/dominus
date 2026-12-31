@@ -78,7 +78,7 @@ dominusd_build() { dominus version | sed -n 's/^dominusd: *//p'; }
 
 app_replaces_older() {
   say "Open the app beside dominusd $PREVIOUS"
-  local app dominusds=''
+  local dominusds=''
   pkill -f daemon/dominusd.ts || true
   for _ in $(seq 60); do
     pgrep -f daemon/dominusd.ts >/dev/null || break
@@ -90,15 +90,14 @@ app_replaces_older() {
     sleep 0.5
   done
   [[ $(dominusd_build) == "$PREVIOUS" ]] || fail "dominusd $PREVIOUS doesn't start beside $VERSION"
-  DOMINUS_REPO=$ROOT/current setsid "$ROOT/current/desktop/electron/electron" --no-sandbox --ozone-platform=headless --disable-gpu "$ROOT/current/desktop/app" </dev/null >"$HOME/step.log" 2>&1 &
-  app=$!
+  DOMINUS_REPO=$ROOT/current setsid xvfb-run --auto-servernum "$ROOT/current/desktop/electron/electron" --no-sandbox --disable-gpu "$ROOT/current/desktop/app" </dev/null >"$HOME/step.log" 2>&1 &
   for _ in $(seq 120); do
     dominusds=$(pgrep -fc daemon/dominusd.ts || true)
     [[ $(dominusd_build) == "$VERSION" && $dominusds == 1 ]] && break
     sleep 0.5
   done
   [[ $(dominusd_build) == "$VERSION" && $dominusds == 1 ]] || fail "the app should have put dominusd $VERSION in place of $PREVIOUS, not $(dominusd_build) ($dominusds running)"
-  kill "$app" || fail "the app didn't stay open"
+  pkill -f 'electron --no-sandbox' || fail "the app didn't stay open"
 }
 
 data() { "$ROOT/current/node/bin/node" /test/data.mjs "$1" "$HOME/before" "$ROOT/current" "$ENV_FILE" || fail "$2"; }
