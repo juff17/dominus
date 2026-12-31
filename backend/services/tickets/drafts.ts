@@ -125,8 +125,8 @@ const unrefused = (d: Draft): Draft => {
   return refused ? rest : d
 }
 
-const MAY_EXIST: readonly (RefusedBy | undefined)[] = [RefusedBy.Stopped, RefusedBy.Unsure]
-const mayExist = (d: Draft): d is Draft & { refused: NonNullable<Draft['refused']> } => MAY_EXIST.includes(d.refused?.by)
+export const MAY_EXIST: ReadonlySet<unknown> = new Set([RefusedBy.Stopped, RefusedBy.Unsure])
+const mayExist = (d: Draft): d is Draft & { refused: NonNullable<Draft['refused']> } => MAY_EXIST.has(d.refused?.by)
 const reworked = (d: Draft): Draft => (mayExist(d) ? d : unrefused(d))
 
 const refuse = (code: string, message: string): never => {

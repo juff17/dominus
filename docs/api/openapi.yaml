@@ -389,7 +389,17 @@ paths:
       responses:
         '200':
           description: How many were settled
-          content: { application/json: { schema: { type: object, properties: { n: { type: integer } }, required: [ n ], additionalProperties: false } } }
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  n: { type: integer, description: Those that now have the side you picked }
+                  kept:
+                    type: integer
+                    description: Those that stayed as the database has them, though you picked the files, because they may already have been sent
+                required: [ n, kept ]
+                additionalProperties: false
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }

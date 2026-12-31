@@ -1,6 +1,7 @@
-import { type ApiReply, call, ensureApi } from '../../core/api.ts'
+import { type ApiReply, call, cantConnect, ensureApi } from '../../core/api.ts'
 import { rec, records, str } from '../../core/json.ts'
 import { errorMessage } from '../../core/log.ts'
+import { t } from '../../core/text.ts'
 import type { TodoChange } from '../../services/workspace/todos/changes.ts'
 import type { Item } from '../../services/workspace/todos/store.ts'
 
@@ -14,7 +15,8 @@ async function asked(method: string, path: string, body?: unknown): Promise<Reco
   try {
     r = await call(method, path, body)
   } catch (err) {
-    throw new NoAnswer(`Dominus isn’t answering: ${errorMessage(err)}`)
+    const mayBeSaved = method !== 'GET' && !cantConnect(err)
+    throw new NoAnswer(mayBeSaved ? t('todoCommand.lost', { err: errorMessage(err) }) : `Dominus isn’t answering: ${errorMessage(err)}`)
   }
   const said = rec(r.body)
   if (r.status < 300) return said

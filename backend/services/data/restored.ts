@@ -2,7 +2,7 @@ import { type Database, openDatabase } from '../../core/database.ts'
 import { type OnDisk, filesOf } from './files.ts'
 import { noteTaken } from './import.ts'
 import type { Kind } from './kinds.ts'
-import { held } from './outgoing.ts'
+import { goesOut, held } from './outgoing.ts'
 import { type SavedStore, savedStore } from './store.ts'
 
 export const Fact = { ImportedAt: 'importedAt', Restored: 'restored', HoldLate: 'holdLate', OldWatchers: 'oldWatchers', ToldDiffer: 'toldDiffer', ToldBackup: 'toldBackup' } as const
@@ -15,7 +15,7 @@ export const dropFact = (db: Database, name: Fact): void => void db.run('DELETE 
 export type RestoredFrom = { at: number | null; damaged: string }
 
 export function holdOutgoing(db: Database, store: SavedStore, kinds: readonly Kind[], now = Date.now()): void {
-  for (const kind of kinds.filter(k => k.name === 'approvals' || k.name === 'drafts'))
+  for (const kind of kinds.filter(goesOut))
     for (const row of store.rows(kind)) {
       const body = held(kind, row.body, now)
       if (body !== row.body) store.put(kind, { id: row.id, body }, row.at, row.pos)

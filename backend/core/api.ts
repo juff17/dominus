@@ -15,7 +15,7 @@ export type CallOptions = { raw?: { bytes: Uint8Array; type: string }; timeoutMs
 
 const FRESH_MS = 3000
 const heard = new Map<string, number>()
-const cantConnect = (err: unknown): boolean => ['ENOENT', 'ECONNREFUSED'].includes((err as NodeJS.ErrnoException)?.code ?? '')
+export const cantConnect = (err: unknown): boolean => ['ENOENT', 'ECONNREFUSED'].includes((err as NodeJS.ErrnoException)?.code ?? '')
 
 export const WAIT_MS = 10 * 60_000
 export const waits = (path: string): boolean => /[?&]wait=true(&|$)/.test(path)

@@ -86,8 +86,10 @@ async function exportTo(folder: string | undefined, say: Say): Promise<number> {
 
 async function keep(side: string | undefined, say: Say): Promise<number> {
   if (side !== 'database' && side !== 'files') throw new Error('keep which? dominus data keep database, or dominus data keep files')
-  const { n } = await asked('POST', '/v1/data/differences', { keep: side })
-  say(num(n) ? `Kept the ${side === 'files' ? 'files’' : 'database’s'} side of ${num(n)} records. The other side is saved in the database.` : 'There is nothing to pick.')
+  const { n, kept } = await asked('POST', '/v1/data/differences', { keep: side })
+  const stayed = num(kept)
+  if (stayed) say(stayed === 1 ? '1 record stayed as the database has it, because it may already have been sent.' : `${stayed} records stayed as the database has them, because they may already have been sent.`)
+  if (num(n) || !stayed) say(num(n) ? `Kept the ${side === 'files' ? 'files’' : 'database’s'} side of ${num(n)} records. The other side is saved in the database.` : 'There is nothing to pick.')
   return 0
 }
 

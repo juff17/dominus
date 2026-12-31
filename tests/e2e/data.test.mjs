@@ -150,8 +150,23 @@ test('records that two versions changed are asked about, and the pick is kept', 
   assert.match((await cli('data', 'keep', 'files')).stdout, /Kept the files’ side of 1 record/)
   assert.equal(await title(), 'Changed by an older version')
   assert.match((await cli('data', 'keep', 'files')).stdout, /nothing to pick/)
-  assert.deepEqual((await d.call('POST', '/v1/data/differences', { keep: 'database' })).body, { n: 0 })
+  assert.deepEqual((await d.call('POST', '/v1/data/differences', { keep: 'database' })).body, { n: 0, kept: 0 })
   assert.equal((await d.call('POST', '/v1/data/differences', { keep: 'both' })).status, 422)
+})
+
+test('picking the files’ side of an approval that may have been sent says it stayed as it is', async t => {
+  const { w, cli, database, stop } = await standing(t)
+  await stop((await w.dominusd()).child)
+  const db = openDatabase(database)
+  const saved = { id: '1003-retry', kind: 'retry', status: 'failed', at: 1, title: 'Retry', result: { ok: false, message: '', isCutOff: true } }
+  db.run("UPDATE records SET body = ? WHERE kind = 'approvals' AND id = '1003-retry.json'", JSON.stringify(saved))
+  db.run("INSERT INTO differences (kind, id, at, body) VALUES ('approvals', '1003-retry.json', 1, ?)", JSON.stringify({ ...saved, status: 'pending' }))
+  db.close()
+  const d = await w.dominusd()
+  const { stdout } = await cli('data', 'keep', 'files')
+  assert.match(stdout, /^1 record stayed as the database has it, because it may already have been sent\.$/m)
+  assert.doesNotMatch(stdout, /nothing to pick|Kept the files/)
+  assert.equal((await d.get('/v1/proposals/1003-retry')).body.status, 'failed')
 })
 
 test('restoring a backup goes back to it, and what was there is backed up first', async t => {

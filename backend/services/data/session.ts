@@ -7,7 +7,7 @@ import { type Backup, backUp, backupsIn, isBackupDue, problemsOf } from './backu
 import { exportTo } from './export.ts'
 import type { Trouble } from './import.ts'
 import { type Kind, kinds as allKinds } from './kinds.ts'
-import { type Difference, type Late, type Side, type Swept, lateFiles } from './late.ts'
+import { type Difference, type Late, type Settled, type Side, type Swept, lateFiles } from './late.ts'
 import { oldWatchers } from './old-watchers.ts'
 import { type OpenWorld, type Opened, isBeingMoved, openData } from './open.ts'
 import { type Places, places } from './places.ts'
@@ -25,7 +25,7 @@ export type Data = {
   facts: () => DataFacts
   check: () => Checked
   exportTo: (folder: string) => number
-  settle: (keep: Side) => number
+  settle: (keep: Side) => Settled
   sweep: () => void
   sweepAll: () => void
   sweepWaiting: () => void
@@ -55,7 +55,7 @@ function inFiles(at: Places, why: string, log: Logger): Data {
     facts: () => facts,
     check: () => NOTHING,
     exportTo: noDatabase,
-    settle: () => 0,
+    settle: () => ({ n: 0, kept: 0 }),
     sweep: () => {},
     sweepAll: () => {},
     sweepWaiting: () => {},

@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
 import { join } from 'node:path'
+import { text } from 'node:stream/consumers'
 import { after, before, test } from 'node:test'
-import { CONF } from '../harness.mjs'
+import { CONF, listening } from '../harness.mjs'
 import { asker } from './ask.mjs'
 import { world } from './world.mjs'
 
@@ -53,4 +56,15 @@ test('a filing is given up by the process that ran it, taken over once that is g
   const filed = await change({ change: 'file', id: item.id, fields: { title: 'Look into the export' } })
   assert.deepEqual([filed.title, filed.filing], ['Look into the export', undefined])
   assert.equal(await change({ change: 'file', id: item.id, fields: { title: 'Again' } }), null)
+})
+
+test('a todo whose answer is lost may have been added, and the command says where to look', async t => {
+  const sock = join(w.root, 'cut.sock')
+  const server = createServer((req, res) => (req.url === '/v1/health' || req.url === '/v1/todos/saved' ? res.end('{}') : req.socket.destroy()))
+  await listening(server, sock)
+  t.after(() => server.close())
+  const child = spawn(process.execPath, [join(CONF, 'bin', 'dominus-todo'), 'add', '--cat', 'bug', 'the build breaks'], { cwd: w.root, env: { ...w.env, DOMINUS_API_SOCKET: sock }, stdio: ['ignore', 'pipe', 'pipe'] })
+  const [stdout, stderr, [status]] = await Promise.all([text(child.stdout), text(child.stderr), once(child, 'close')])
+  assert.deepEqual([status, stdout], [1, ''])
+  assert.match(stderr, /may already be saved.*dominus-todo list/)
 })
