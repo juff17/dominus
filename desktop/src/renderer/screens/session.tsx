@@ -178,7 +178,7 @@ type AgentPaneProps = AgentTerminalProps & { ended?: boolean; onTerminal?: () =>
 export function AgentPane({ ended, onTerminal, ...props }: AgentPaneProps) {
   const view = useAgentView()
   if (!view) return <div class="term" hidden={props.isShown === false} />
-  return view === AgentView.Chat ? <Chat a={props.a} isShown={props.isShown} ended={ended} onTyper={props.onTyper} onTerminal={onTerminal} /> : <AgentTerminal {...props} />
+  return view === AgentView.Chat ? <Chat key={props.a.id} a={props.a} isShown={props.isShown} ended={ended} onTyper={props.onTyper} onTerminal={onTerminal} /> : <AgentTerminal {...props} />
 }
 
 type AgentTerminalProps = { a: Agent; isShown?: boolean; onTyper?: (t: Typer | null) => void; onLeft?: () => void }

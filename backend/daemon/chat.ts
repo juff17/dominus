@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto'
 import { type Agent, AgentState } from '../agents/classify.ts'
 import { choicesOn, dialogOn, promptId, questionOn, showsWords, squash } from '../agents/screen.ts'
-import { errorMessage } from '../core/log.ts'
+import { warnOnce } from '../core/log.ts'
 import { imagesLine, renumber } from '../core/images.ts'
 import { t } from '../core/text.ts'
-import { type Ask, CHAT_API, type Command } from '../services/chat/api.ts'
+import { type Ask, CHAT_API, type CommandList } from '../services/chat/api.ts'
 import { askClaude, commandLists } from '../services/chat/commands.ts'
 import { type ToolItem, chatPage, feedOf, runningTools } from '../services/chat/feed.ts'
 import { type Chat, type Done, type Given, chatHands } from '../services/chat/hands.ts'
@@ -16,7 +16,7 @@ import { serving } from './serve.ts'
 
 const serve = serving(CHAT_API)
 
-type Lists = (a: Agent) => Promise<Command[]>
+type Lists = (a: Agent) => Promise<CommandList>
 
 function permissionOf(a: Agent, screen: string, running: readonly ToolItem[]): Ask {
   const choices = choicesOn(screen)
@@ -40,9 +40,9 @@ function onlyShown(screen: string): { id: string; question: Question } | null {
 
 function askOf(a: Agent, screen: string, running: readonly ToolItem[]): Ask {
   const question = running.find(i => i.questions.length > 0 && i.questions.some(q => showsWords(screen, q.question)))
-  if (question) return { kind: 'question', id: question.id, questions: question.questions }
+  if (question) return { kind: 'question', id: question.id, prompt: promptId(screen), questions: question.questions }
   const only = onlyShown(screen)
-  return only ? { kind: 'question', id: only.id, questions: [only.question] } : permissionOf(a, screen, running)
+  return only ? { kind: 'question', id: only.id, prompt: promptId(screen), questions: [only.question] } : permissionOf(a, screen, running)
 }
 
 function isAnswer(q: Question, { picks, other }: Given): boolean {
@@ -56,7 +56,7 @@ type ChatWorld = { chat: Chat; lists: Lists }
 function chatWorld(ctx: Context): ChatWorld {
   const clients = openClients(ctx.log)
   const read = commandLists({ ask: cwd => askClaude(clients.claude, cwd) })
-  return { chat: chatHands(clients), lists: a => (a.coder ? Promise.resolve([]) : read(a.cwd)) }
+  return { chat: chatHands(clients), lists: a => (a.coder ? Promise.resolve({ commands: [], isPartial: false }) : read(a.cwd)) }
 }
 
 export function chatRoutes(ctx: Context, { chat, lists }: ChatWorld = chatWorld(ctx)): Route[] {
@@ -74,15 +74,23 @@ export function chatRoutes(ctx: Context, { chat, lists }: ChatWorld = chatWorld(
     const started = performance.now()
     const r = await work
     const why = r.ok ? '' : r.why
-    ctx.log.info('chat action ran', { action: what, id: a.id, ok: r.ok, ms: Math.round(performance.now() - started), ...(why ? { err: why } : {}) })
+    ctx.log[r.ok ? 'info' : 'warn']('chat action ran', { action: what, id: a.id, ok: r.ok, ms: Math.round(performance.now() - started), ...(why ? { err: why } : {}) })
     return { isOk: r.ok, message: why }
+  }
+  const looks = new Map<string, Promise<Ask | null>>()
+  const askOnce = (a: Agent): Promise<Ask | null> => {
+    const under = looks.get(a.id)
+    if (under) return under
+    const look = askFor(a).finally(() => looks.delete(a.id))
+    looks.set(a.id, look)
+    return look
   }
   const askFor = async (a: Agent): Promise<Ask | null> => {
     if (a.stopped || a.state !== AgentState.Needs) return null
     try {
       return askOf(a, await chat.screen(a), runningTools(feedOf(a)))
     } catch (err) {
-      ctx.log.warn('agent screen unreadable', { id: a.id, err: errorMessage(err) })
+      warnOnce(ctx.log, 'agent screen unreadable', err, { id: a.id })
       return { kind: 'terminal' }
     }
   }
@@ -92,10 +100,10 @@ export function chatRoutes(ctx: Context, { chat, lists }: ChatWorld = chatWorld(
     serve('POST /v1/agents/{agentId}/chat', async ({ req, body, answer }) => {
       const a = live(req.params.agentId)
       const { text, images } = renumber(body.text, body.images ?? [])
-      const sent = chat.send(a, [text, imagesLine(images)].filter(Boolean).join('\n\n'))
+      const sent = chat.send(a, [text, imagesLine(images)].filter(Boolean).join('\n\n'), body.denies)
       const how = await does('send', a, sent)
       const r = await sent
-      return answer(200, { ...how, isMenu: r.ok && r.isMenu === true })
+      return answer(200, { ...how, isMenu: r.ok && r.isMenu === true, isTyped: !r.ok && r.isTyped === true })
     }),
 
     serve('POST /v1/agents/{agentId}/chat/stop', async ({ req, answer }) => {
@@ -104,7 +112,7 @@ export function chatRoutes(ctx: Context, { chat, lists }: ChatWorld = chatWorld(
       return answer(200, await does('stop turn', a, chat.stop(a)))
     }),
 
-    serve('GET /v1/agents/{agentId}/chat/ask', async ({ req, answer }) => answer(200, { ask: await askFor(need(req.params.agentId)) })),
+    serve('GET /v1/agents/{agentId}/chat/ask', async ({ req, answer }) => answer(200, { ask: await askOnce(need(req.params.agentId)) })),
 
     serve('POST /v1/agents/{agentId}/chat/choose', async ({ req, body, answer }) => {
       const a = live(req.params.agentId)
@@ -122,6 +130,6 @@ export function chatRoutes(ctx: Context, { chat, lists }: ChatWorld = chatWorld(
       return answer(200, await does('answer', a, chat.answer(a, questions, body.answers.map(x => ({ picks: x.picks, other: x.other.replace(/\s+/g, ' ').trim() })), only !== null)))
     }),
 
-    serve('GET /v1/agents/{agentId}/commands', async ({ req, answer }) => answer(200, { commands: await lists(need(req.params.agentId)) })),
+    serve('GET /v1/agents/{agentId}/commands', async ({ req, answer }) => answer(200, await lists(need(req.params.agentId)))),
   ]
 }

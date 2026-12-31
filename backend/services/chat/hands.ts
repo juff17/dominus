@@ -1,8 +1,12 @@
 import { randomBytes } from 'node:crypto'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { Agent } from '../../agents/classify.ts'
 import type { Host } from '../../agents/coders/host.ts'
+import { showsAntigravityPermission } from '../../agents/coders/antigravity.ts'
 import { choicesOn, plainScreen, promptBox, promptId, questionOn, showsWords, squash, tickedOn } from '../../agents/screen.ts'
+import { RUN } from '../../core/paths.ts'
 import { brief } from '../../core/plain.ts'
 import type { RunResult } from '../../core/proc.ts'
 import { t } from '../../core/text.ts'
@@ -10,24 +14,25 @@ import type { Tmux } from '../../core/tmux.ts'
 import type { Question } from './items.ts'
 
 const LOOK_MS = 120
-const OPEN_MS = 10_000
+const OPEN_MS = 6000
 const TAKE_MS = 4000
+const TEMP_SECONDS = '120'
 const MENU_MS = 1200
 const REDRAW_MS = 300
-const CHUNK_CHARS = 2000
 const CLIENT = ['-x', '160', '-y', '50']
 const CONTROLS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g
 
 type Reached = Pick<Agent, 'id' | 'jobId' | 'pane' | 'cwd' | 'coder'>
 type HandsWorld = { tabs: Tmux; hosted: Tmux; hidden: Tmux; host: Pick<Host, 'has'>; claude: string; takeMs?: number; menuMs?: number }
-export type Done = { ok: true; isMenu?: boolean } | { ok: false; why: string }
+export type Done = { ok: true; isMenu?: boolean } | { ok: false; why: string; isTyped?: boolean }
 
 const done: Done = { ok: true }
 const refused = (why: string): Done => ({ ok: false, why })
 
 type Hands = {
   look: () => Promise<string>
-  key: (...keys: string[]) => Promise<void>
+  key: (key: string) => Promise<void>
+  submit: () => Promise<void>
   paste: (text: string) => Promise<void>
 }
 
@@ -40,44 +45,47 @@ const worked = (r: RunResult): RunResult => {
 
 const cleanText = (text: string): string => text.replace(/\r\n?/g, '\n').replace(CONTROLS, '')
 
-const literal = (chunk: string): string => (chunk.endsWith(';') ? `${chunk.slice(0, -1)}\\;` : chunk)
-
-function chunks(text: string): string[] {
-  const letters = Array.from(text)
-  return Array.from({ length: Math.ceil(letters.length / CHUNK_CHARS) }, (_, i) => letters.slice(i * CHUNK_CHARS, (i + 1) * CHUNK_CHARS).join(''))
-}
-
 const inOrder = <T>(items: readonly T[], use: (x: T, i: number) => Promise<void>): Promise<void> => items.reduce((before, x, i) => before.then(() => use(x, i)), Promise.resolve())
 
+const CHOOSING = '❯ 1. '
+
 function handsOn(tmux: Tmux, target: string): Hands {
+  const unscroll = (): Promise<RunResult> => tmux('if-shell', '-F', '-t', target, '#{pane_in_mode}', `send-keys -t ${target} -X cancel`)
   return {
     look: async () => worked(await tmux('capture-pane', '-e', '-p', '-t', target)).out,
-    key: async (...keys) => void worked(await tmux('send-keys', '-t', target, ...keys)),
+    key: async key => {
+      await unscroll()
+      worked(await tmux('send-keys', '-t', target, key))
+    },
+    submit: async () => void worked(await tmux('if-shell', '-F', '-t', target, `#{C:${CHOOSING}}`, '', `send-keys -t ${target} Enter`)),
     paste: async text => {
+      await unscroll()
       const buffer = `chat-${randomBytes(4).toString('hex')}`
-      await inOrder(chunks(cleanText(text)), async (chunk, i) => void worked(await tmux('set-buffer', ...(i ? ['-a'] : []), '-b', buffer, '--', literal(chunk))))
-      worked(await tmux('paste-buffer', '-p', '-d', '-b', buffer, '-t', target))
+      const file = join(RUN, buffer)
+      try {
+        mkdirSync(RUN, { recursive: true, mode: 0o700 })
+        writeFileSync(file, cleanText(text), { mode: 0o600, flag: 'wx' })
+        worked(await tmux('load-buffer', '-b', buffer, file))
+      } finally {
+        rmSync(file, { force: true })
+      }
+      const pasted = await tmux('paste-buffer', '-p', '-d', '-b', buffer, '-t', target)
+      if (!pasted.ok) await tmux('delete-buffer', '-b', buffer)
+      worked(pasted)
     },
   }
 }
 
-const unscroll = (tmux: Tmux, target: string): Promise<RunResult> => tmux('if-shell', '-F', '-t', target, '#{pane_in_mode}', `send-keys -t ${target} -X cancel`)
-
 async function through<T>(w: HandsWorld, a: Reached, use: (h: Hands) => Promise<T>): Promise<T> {
-  if (a.jobId && w.host.has(a.jobId)) {
-    await unscroll(w.hosted, `${a.jobId}:`)
-    return use(handsOn(w.hosted, `${a.jobId}:`))
-  }
-  if (a.pane) {
-    await unscroll(w.tabs, a.pane.pane)
-    return use(handsOn(w.tabs, a.pane.pane))
-  }
+  if (a.jobId && w.host.has(a.jobId)) return use(handsOn(w.hosted, `${a.jobId}:`))
+  if (a.pane) return use(handsOn(w.tabs, a.pane.pane))
   if (!a.jobId || a.coder) throw new HandsError(t('chat.noTerminal'))
   const name = `chat-${randomBytes(4).toString('hex')}`
-  worked(await w.hidden('-f', '/dev/null', 'new-session', '-d', '-s', name, ...CLIENT, ...(a.cwd ? ['-c', a.cwd] : []), '--', w.claude, 'attach', a.jobId))
+  worked(await w.hidden('-f', '/dev/null', 'new-session', '-d', '-s', name, ...CLIENT, ...(a.cwd ? ['-c', a.cwd] : []), '--', 'timeout', '--foreground', TEMP_SECONDS, w.claude, 'attach', a.jobId))
   try {
     const hands = handsOn(w.hidden, `=${name}:`)
     await seen(hands, OPEN_MS, s => promptBox(s) !== null || choicesOn(s).length > 0)
+    if (!plainScreen(await hands.look()).trim()) throw new HandsError(t('chat.noTerminal'))
     return await use(hands)
   } finally {
     await w.hidden('kill-session', '-t', `=${name}`)
@@ -98,35 +106,42 @@ async function step(h: Hands, ms: number, act: () => Promise<void>): Promise<voi
   if (!(await seen(h, ms, s => s !== was))) throw new HandsError(t('chat.notTaken'))
 }
 
+const INTERRUPTED = 'Interrupted'
 const INTERRUPTS = /\besc to interrupt\b/
 
 const isReady = (screen: string): boolean => promptBox(screen)?.typed === ''
 
-async function sendText(w: HandsWorld, h: Hands, text: string, isBlind: boolean): Promise<Done> {
-  const takeMs = w.takeMs ?? TAKE_MS
-  if (isBlind) {
-    await step(h, takeMs, () => h.paste(text))
-    await h.key('Enter')
-    return done
-  }
-  if (!isReady(await h.look())) {
-    if (choicesOn(await h.look()).length) {
-      await h.key('Escape')
-      if (!(await seen(h, takeMs, isReady))) return refused(t('chat.menuOpen'))
-    } else return refused(t(promptBox(await h.look()) ? 'chat.halfTyped' : 'chat.menuOpen'))
+const leftTyped = (): Done => ({ ok: false, why: t('chat.leftTyped'), isTyped: true })
+
+async function sendBlind(h: Hands, takeMs: number, text: string): Promise<Done> {
+  const isAsking = (s: string): boolean => choicesOn(s).length > 0 || showsAntigravityPermission(plainScreen(s))
+  if (isAsking(await h.look())) return refused(t('chat.menuOpen'))
+  await step(h, takeMs, () => h.paste(text))
+  if (isAsking(await h.look())) return leftTyped()
+  await step(h, takeMs, () => h.submit())
+  return done
+}
+
+async function sendText(h: Hands, takeMs: number, menuMs: number, text: string, denies: string): Promise<Done> {
+  const now = await h.look()
+  if (!isReady(now)) {
+    if (promptBox(now)) return refused(t('chat.halfTyped'))
+    if (!choicesOn(now).length || !denies) return refused(t(denies ? 'desktop.api.promptChanged' : 'chat.menuOpen'))
+    if (promptId(now) !== denies) return refused(t('desktop.api.promptChanged'))
+    await h.key('Escape')
+    if (!(await seen(h, takeMs, isReady))) return refused(t('chat.menuOpen'))
   }
   await h.paste(text)
-  if (!(await seen(h, takeMs, s => !!promptBox(s)?.typed))) return refused(t('chat.notTaken'))
-  await h.key('Enter')
-  const left = (s: string): boolean => !promptBox(s)?.typed
-  if (!(await seen(h, takeMs / 2, left))) {
-    await h.key('Enter')
-    if (!(await seen(h, takeMs / 2, left))) return refused(t('chat.notTaken'))
+  if (!(await seen(h, takeMs, s => !!promptBox(s)?.typed))) return leftTyped()
+  const isMenu = (s: string): boolean => text.startsWith('/') && promptBox(s) === null
+  const isSent = (s: string): boolean => isReady(s) || isMenu(s)
+  await h.submit()
+  if (!(await seen(h, takeMs / 2, isSent))) {
+    await h.submit()
+    if (!(await seen(h, takeMs / 2, isSent))) return leftTyped()
   }
   if (!text.startsWith('/')) return done
-  const isGone = (s: string): boolean => promptBox(s) === null
-  const isMenu = (await seen(h, w.menuMs ?? MENU_MS, isGone)) && !(await seen(h, REDRAW_MS, s => !isGone(s)))
-  return { ok: true, isMenu }
+  return { ok: true, isMenu: (await seen(h, menuMs, isMenu)) && !(await seen(h, REDRAW_MS, s => !isMenu(s))) }
 }
 
 async function pick(h: Hands, takeMs: number, question: Question, picks: readonly number[], other: string): Promise<void> {
@@ -162,6 +177,11 @@ export type Given = { picks: number[]; other: string }
 async function giveAnswers(w: HandsWorld, h: Hands, questions: readonly Question[], given: readonly Given[], isOnlyShown: boolean): Promise<Done> {
   const takeMs = w.takeMs ?? TAKE_MS
   const isReviewed = isOnlyShown ? (questionOn(await h.look())?.isOneOfMany ?? false) : questions.length > 1
+  const isFirst = (s: string): boolean => squash(questionOn(s)?.question ?? '') === squash(questions[0].question)
+  if (isReviewed && !isOnlyShown)
+    await inOrder(questions, async () => {
+      if (!isFirst(await h.look())) await step(h, takeMs, () => h.key('Left'))
+    })
   await inOrder(questions, async (q, i) => {
     const { picks, other } = given[i]
     await pick(h, takeMs, q, picks, other)
@@ -186,7 +206,7 @@ async function giveAnswers(w: HandsWorld, h: Hands, questions: readonly Question
 }
 
 export type Chat = {
-  send: (a: Reached, text: string) => Promise<Done>
+  send: (a: Reached, text: string, denies?: string) => Promise<Done>
   stop: (a: Reached) => Promise<Done>
   screen: (a: Reached) => Promise<string>
   choose: (a: Reached, n: number, prompt: string) => Promise<Done>
@@ -213,12 +233,12 @@ export function chatHands(w: HandsWorld): Chat {
       throw err
     })
   return {
-    send: (a, text) => safely(a, h => sendText(w, h, text, a.coder !== undefined)),
+    send: (a, text, denies = '') => safely(a, h => (a.coder ? sendBlind(h, w.takeMs ?? TAKE_MS, text) : sendText(h, w.takeMs ?? TAKE_MS, w.menuMs ?? MENU_MS, text, denies))),
     stop: a =>
       safely(a, async h => {
         await h.key('Escape')
-        await seen(h, w.takeMs ?? TAKE_MS, s => !INTERRUPTS.test(plainScreen(s)) && !choicesOn(s).length)
-        return done
+        const isStopped = (s: string): boolean => !choicesOn(s).length && (!INTERRUPTS.test(plainScreen(s)) || showsWords(s, INTERRUPTED))
+        return (await seen(h, w.takeMs ?? TAKE_MS, isStopped)) ? done : refused(t('chat.notStopped'))
       }),
     screen: a => inTurn(a, h => h.look()),
     choose: (a, n, prompt) =>

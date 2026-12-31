@@ -10,11 +10,11 @@ import { ImageFor, type Pasted, Thumbs, usePasted } from '../../ui.tsx'
 import { isTyping } from '../terminal.tsx'
 import { type Found, findCommands, hintFor, piecesOf, slashIn } from './commands.ts'
 import { modeName } from './model.ts'
-import { useDraft } from './talk.ts'
+import { Said, addToDraft, useDraft } from './talk.ts'
 
 const MOST_SHOWN = 60
 
-function CommandList({ id, found, at, query, onPick, onAt }: { id: string; found: readonly Found[]; at: number; query: string; onPick: (c: Found) => void; onAt: (i: number) => void }) {
+function CommandList({ id, found, isReading, isPartial, at, query, onPick, onAt }: { id: string; found: readonly Found[]; isReading: boolean; isPartial: boolean; at: number; query: string; onPick: (c: Found) => void; onAt: (i: number) => void }) {
   const list = useRef<HTMLDivElement>(null)
   useDom(list, el => el.children[at]?.scrollIntoView({ block: 'nearest' }), [at, query])
   return (
@@ -30,21 +30,27 @@ function CommandList({ id, found, at, query, onPick, onAt }: { id: string; found
             {c.from && <Tag>{c.from}</Tag>}
           </button>
         ))}
-        {!found.length && <span class="empty small">No skill or command matches /{query}. Enter sends it as it is.</span>}
+        {isReading && <span class="empty small">Reading the skills…</span>}
+        {!isReading && !found.length && <span class="empty small">No skill or command matches /{query}. Enter sends it as it is.</span>}
       </div>
       <div class="key-hints">
-        <span class="grow">↑↓ move · Tab or Enter picks · Esc closes</span>
+        <span class="grow">{isPartial ? 'Claude Code didn’t answer, so this lists only installed skills' : '↑↓ move · Tab or Enter picks · Esc closes'}</span>
         <span>{found.length === 1 ? '1 match' : `${found.length} matches`}</span>
       </div>
     </div>
   )
 }
 
-type ComposerProps = { a: Agent; isShown: boolean; isBusy: boolean; mode: string; placeholder: string; onSend: (text: string, images: readonly Pasted[]) => Promise<boolean>; onStop: () => void }
+type ComposerProps = { a: Agent; isShown: boolean; isBusy: boolean; mode: string; placeholder: string; onSend: (text: string, images: readonly Pasted[]) => Promise<Said>; onStop: () => void }
 
 export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop }: ComposerProps) {
   const [text, setText] = useDraft(a.id)
-  const { images, paste, add, remove, clear } = usePasted(ImageFor.Agent)
+  const { images, paste, add, remove } = usePasted(ImageFor.Agent)
+  const [adding, setAdding] = useState(0)
+  const uploads = (work: Promise<unknown>) => {
+    setAdding(n => n + 1)
+    void work.finally(() => setAdding(n => n - 1))
+  }
   const { data } = useGot('GET /v1/agents/{agentId}/commands', { agentId: a.id })
   const [at, setAt] = useState(0)
   const [isShut, setShut] = useState(false)
@@ -53,7 +59,7 @@ export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop
   const query = slashIn(text)
   const all = data?.commands ?? []
   const found = useMemo(() => (query === null ? [] : findCommands(all, query)), [data, query])
-  const isListed = query !== null && !isShut && all.length > 0
+  const isListed = query !== null && !isShut && (!data || all.length > 0)
   const shown = Math.min(found.length, MOST_SHOWN)
   const hint = hintFor(all, text)
   const listId = `commands-${a.id}`
@@ -74,11 +80,11 @@ export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop
   }
   const submit = () => {
     const sent = text.trim()
-    if (!sent) return
+    if (!sent || adding) return
     setText('')
-    void onSend(sent, images).then(isSent => {
-      if (isSent) clear()
-      else if (!box.current?.value) setText(sent)
+    void onSend(sent, images).then(how => {
+      if (how !== Said.Refused) for (const i of images) remove(i.n)
+      else addToDraft(a.id, sent, true)
     })
   }
   const onKey = (e: KeyboardEvent): boolean => {
@@ -112,23 +118,23 @@ export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop
   }
   return (
     <div class="chat-box">
-      {isListed && <CommandList id={listId} found={found} at={at} query={query} onPick={pick} onAt={setAt} />}
+      {isListed && <CommandList id={listId} found={found} isReading={!data} isPartial={data?.isPartial ?? false} at={at} query={query} onPick={pick} onAt={setAt} />}
       <Thumbs images={images} remove={remove} />
       <input ref={files} type="file" accept="image/*" multiple hidden aria-label="Images to attach" onChange={e => {
         const input = e.target as HTMLInputElement
-        void add([...(input.files ?? [])])
+        uploads(add([...(input.files ?? [])]))
         input.value = ''
       }} />
       <PromptBox
         label={`Message ${a.title}`}
-        placeholder={placeholder}
+        placeholder={placeholder || (data && !all.length ? `Message ${a.title}` : `Message ${a.title}, or type / for skills`)}
         value={text}
         onChange={setText}
         box={box}
         submitOn={SubmitOn.Enter}
         onSubmit={submit}
         onKey={onKey}
-        onPaste={e => void paste(e)}
+        onPaste={e => uploads(paste(e))}
         foot={mic => (
           <div class="chat-acts">
             <IconButton icon={ICON.clip} label="Attach an image" onClick={() => files.current?.click()} />
@@ -139,7 +145,7 @@ export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop
                 <Icon d={ICON.stop} size={13} width={2.2} />
               </Button>
             ) : (
-              <Button kind="main" class="chat-send" aria-label="Send" title="Send (Enter)" disabled={!text.trim()} onClick={submit}>
+              <Button kind="main" class="chat-send" aria-label="Send" title="Send (Enter)" disabled={!text.trim() || adding > 0} onClick={submit}>
                 <Icon d={ICON.stepUp} size={15} width={2} />
               </Button>
             )}

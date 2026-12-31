@@ -113,6 +113,13 @@ test('a queued message waits, then joins the talk once', t => {
   assert.deepEqual([now.queued, brief(now.items)], [[], [['you', 'Go'], ['you', 'Also this']]])
 })
 
+test('a queued skill leaves the queue in its turn, though its row reads otherwise', t => {
+  const c = talk(t, { type: 'queue-operation', operation: 'enqueue', timestamp: at, content: '<task-notification><task-id>x</task-id></task-notification>' }, { type: 'queue-operation', operation: 'enqueue', timestamp: at, content: '/dominus:check ENG-1' }, { type: 'queue-operation', operation: 'dequeue', timestamp: at })
+  assert.deepEqual(c.page().queued, ['/dominus:check ENG-1'])
+  c.add({ type: 'queue-operation', operation: 'dequeue', timestamp: at }, user('<command-name>/dominus:check</command-name><command-args>ENG-1</command-args>'))
+  assert.deepEqual(c.page().queued, [])
+})
+
 test('a call that began runs before its row is written, and shows once', t => {
   const c = talk(t, user('Go'), { type: 'call-started', timestamp: at, toolUseId: 'b1', name: 'Bash', input: { command: 'sleep 60' } })
   assert.deepEqual([brief(c.page().running), c.running().map(x => x.id)], [[['tool', 'Bash', 'sleep 60', 'running', '']], ['b1']])

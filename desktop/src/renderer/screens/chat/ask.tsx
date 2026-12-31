@@ -16,11 +16,13 @@ const NO = /^no\b/i
 
 export function useAsk(a: Agent, isShown: boolean): { ask: Ask | null; reload: () => void } {
   const isAsking = isShown && a.state === 'needs' && !a.isStopped
-  const { data, reload } = useGot('GET /v1/agents/{agentId}/chat/ask', { agentId: a.id })
+  const { data, reload, isLoading } = useGot('GET /v1/agents/{agentId}/chat/ask', { agentId: a.id })
+  const isReading = useRef(false)
+  isReading.current = isLoading
   useSync(() => {
     reload()
     if (!isAsking) return null
-    const t = setInterval(reload, LOOK_MS)
+    const t = setInterval(() => !isReading.current && reload(), LOOK_MS)
     return () => clearInterval(t)
   }, [isAsking, a.since, a.cmd])
   return { ask: isAsking ? (data?.ask ?? null) : null, reload }
@@ -82,7 +84,7 @@ function OneQuestion({ q, picked, onPick }: { q: Question; picked: Picked; onPic
   )
 }
 
-function Questions({ a, ask, settled, skip }: { a: Agent; ask: Extract<Ask, { kind: 'question' }>; settled: Settle; skip: () => Promise<void> }) {
+function Questions({ a, ask, settled, skip, toTerminal }: { a: Agent; ask: Extract<Ask, { kind: 'question' }>; settled: Settle; skip: () => Promise<void>; toTerminal: () => void }) {
   const { questions } = ask
   const [at, setAt] = useState(0)
   const [given, setGiven] = useState<readonly Picked[]>(() => questions.map(() => NOTHING_PICKED))
@@ -131,6 +133,9 @@ function Questions({ a, ask, settled, skip }: { a: Agent; ask: Extract<Ask, { ki
         <Button disabled={busy} title="Leave it unanswered, as Esc does in the terminal" onClick={() => void once(async () => skip().then(settled))}>
           Skip
         </Button>
+        <button type="button" class="text-link chat-aside" onClick={toTerminal}>
+          Answer in Terminal
+        </button>
       </footer>
     </form>
   )
@@ -138,7 +143,7 @@ function Questions({ a, ask, settled, skip }: { a: Agent; ask: Extract<Ask, { ki
 
 export function AskCard({ a, ask, settled, skip, toTerminal }: { a: Agent; ask: Ask; settled: Settle; skip: () => Promise<void>; toTerminal: () => void }) {
   if (ask.kind === 'permission') return <Permission a={a} ask={ask} settled={settled} />
-  if (ask.kind === 'question') return <Questions key={ask.id} a={a} ask={ask} settled={settled} skip={skip} />
+  if (ask.kind === 'question') return <Questions key={ask.id} a={a} ask={ask} settled={settled} skip={skip} toTerminal={toTerminal} />
   return <TerminalOnly text="It waits for something that only its terminal can show." toTerminal={toTerminal} />
 }
 

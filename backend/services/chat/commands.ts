@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { errorMessage, logger } from '../../core/log.ts'
 import { isRecord, rec, records, str } from '../../core/json.ts'
 import { type InstalledSkill, installedSkills } from '../../core/skills.ts'
-import type { Command } from './api.ts'
+import type { Command, CommandList } from './api.ts'
 
 const log = logger('chat')
 
@@ -80,24 +80,26 @@ export function askClaude(claude: string, cwd: string, ms = ASK_MS): Promise<Com
 
 const onDisk = (skills: readonly InstalledSkill[]): Command[] => skills.map(s => ({ name: s.id, what: '', args: '', from: s.plugin, aliases: [] }))
 
-type Kept = { at: number; commands: Promise<Command[]>; isBusy: boolean }
+type Kept = { at: number; list: Promise<CommandList>; isBusy: boolean }
 type CommandsWorld = { ask: (cwd: string) => Promise<Command[]>; skills: () => InstalledSkill[]; now: () => number }
 
-export function commandLists({ ask, skills = installedSkills, now = Date.now }: Partial<CommandsWorld> & Pick<CommandsWorld, 'ask'>): (cwd: string) => Promise<Command[]> {
+export function commandLists({ ask, skills = installedSkills, now = Date.now }: Partial<CommandsWorld> & Pick<CommandsWorld, 'ask'>): (cwd: string) => Promise<CommandList> {
   const kept = new Map<string, Kept>()
   const read = (cwd: string, was?: Kept): Kept => {
-    const k: Kept = { at: now(), isBusy: true, commands: Promise.resolve([]) }
+    const k: Kept = { at: now(), isBusy: true, list: Promise.resolve({ commands: [], isPartial: true }) }
     const asked = ask(cwd)
-      .catch(async (err: unknown) => {
+      .then(commands => ({ commands, isPartial: false }))
+      .catch((err: unknown) => {
         log.warn('command list not read', { cwd, err: errorMessage(err) })
-        return was ? was.commands : onDisk(skills())
+        k.at = Number.NEGATIVE_INFINITY
+        return was ? was.list : { commands: onDisk(skills()), isPartial: true }
       })
       .finally(() => {
         k.isBusy = false
       })
-    k.commands = was ? was.commands : asked
+    k.list = was ? was.list : asked
     void asked.then(found => {
-      k.commands = Promise.resolve(found)
+      k.list = Promise.resolve(found)
     })
     kept.delete(cwd)
     kept.set(cwd, k)
@@ -107,6 +109,6 @@ export function commandLists({ ask, skills = installedSkills, now = Date.now }: 
   return cwd => {
     const was = kept.get(cwd)
     const k = !was || (!was.isBusy && now() - was.at > FRESH_MS) ? read(cwd, was) : was
-    return k.commands
+    return k.list
   }
 }

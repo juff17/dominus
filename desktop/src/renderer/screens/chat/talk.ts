@@ -15,6 +15,10 @@ export function useDraft(agentId: string): [string, (text: string) => void] {
   draftChanges.useChanges()
   return [drafts.get(agentId) ?? '', text => setDraft(agentId, text)]
 }
+export const addToDraft = (agentId: string, text: string, isFirst = false): void => {
+  const was = drafts.get(agentId)
+  setDraft(agentId, (isFirst ? [text, was] : [was, text]).filter(Boolean).join('\n'))
+}
 function setDraft(agentId: string, text: string): void {
   if (text) drafts.set(agentId, text)
   else drafts.delete(agentId)
@@ -25,12 +29,15 @@ export const chatTyper =
   (agentId: string): Typer =>
   async (text, { isSent = true } = {}) => {
     if (!isSent) {
-      setDraft(agentId, [drafts.get(agentId), text].filter(Boolean).join('\n'))
+      addToDraft(agentId, text)
       return
     }
     const r = messageOf(await send('POST /v1/agents/{agentId}/chat', { agentId }, { text }))
     if (!r.isOk) throw new Error(r.message)
   }
+
+export const Said = { Sent: 'sent', Typed: 'typed', Refused: 'refused' } as const
+export type Said = (typeof Said)[keyof typeof Said]
 
 export type Talking = {
   talk: Talk
@@ -40,7 +47,7 @@ export type Talking = {
   notSent: string
   menu: string
   older: () => Promise<void>
-  say: (text: string, images: readonly Pasted[]) => Promise<boolean>
+  say: (text: string, images: readonly Pasted[], denies?: string) => Promise<Said>
   stop: () => Promise<void>
 }
 
@@ -72,7 +79,7 @@ export function useTalk(a: Agent, isShown: boolean): Talking {
       const r = await send('GET /v1/agents/{agentId}/chat', { agentId: a.id, ...(version ? { since: version } : {}) })
       if (r.status === 200) {
         if (r.body.version !== version) keep(merged(live.current, r.body))
-        heard('')
+        heard(r.body.problem)
       } else if (r.status !== 404) heard(messageOf(r).message)
     } finally {
       busy.current = false
@@ -103,20 +110,20 @@ export function useTalk(a: Agent, isShown: boolean): Talking {
       if (r.status === 200) keep(withOlder(live.current, r.body))
       else say({ isOk: false, message: `Couldn’t read the older messages: ${messageOf(r).message}` })
     },
-    say: async (text, images) => {
+    say: async (text, images, denies) => {
       const one: Sending = { id: ++lastId.current, text, after: live.current.items.at(-1)?.n ?? -1 }
       setSending(list => [...list, one])
       settle('', '')
-      const r = await send('POST /v1/agents/{agentId}/chat', { agentId: a.id }, { text, images: images.map(({ n, path }) => ({ n, path })) })
+      const r = await send('POST /v1/agents/{agentId}/chat', { agentId: a.id }, { text, images: images.map(({ n, path }) => ({ n, path })), ...(denies ? { denies } : {}) })
       const { isOk, message } = messageOf(r)
       settle(isOk ? '' : message, isOk && r.body.isMenu ? text.split(/\s/)[0] : '')
       if (!isOk) {
         drop(one.id)
-        return false
+        return r.status === 200 && r.body.isTyped ? Said.Typed : Said.Refused
       }
       await read()
       setTimeout(() => drop(one.id), SHOWN_MS)
-      return true
+      return Said.Sent
     },
     stop: async () => {
       const r = messageOf(await send('POST /v1/agents/{agentId}/chat/stop', { agentId: a.id }))

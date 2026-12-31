@@ -80,15 +80,18 @@ export function promptId(screen: string): string {
   return choices.length ? createHash('sha256').update(squash([dialogOn(screen) || plainScreen(screen), ...choices.map(c => c.label)].join('\n'))).digest('hex').slice(0, 24) : ''
 }
 
-const LINE = /^\s*[─╌▔]{8,}\s*$/
+const DASHED = /^╌{8,}$/
+const DIALOG_EDGE = /^─{8,}$/
 const PROCEED = /^\s*Do you want /
 
 export function dialogOn(screen: string): string {
   const lines = linesOn(screen)
   const first = lines.findLastIndex(l => OPTION.exec(l)?.[1] === '1')
-  const top = lines.slice(0, Math.max(0, first)).findLastIndex(l => RULE.test(l))
+  const top = lines.slice(0, Math.max(0, first)).findLastIndex(l => DIALOG_EDGE.test(l))
   if (top < 0) return ''
-  const text = lines.slice(top + 1, first).filter(l => !LINE.test(l) && !PROCEED.test(l))
+  const text = lines.slice(top + 1, first).filter(l => !DASHED.test(l))
+  while (text.length && !text.at(-1)) text.pop()
+  if (PROCEED.test(text.at(-1) ?? '')) text.pop()
   const indent = Math.min(...text.filter(Boolean).map(l => l.length - l.trimStart().length))
   return text.map(l => l.slice(indent)).join('\n').trim()
 }

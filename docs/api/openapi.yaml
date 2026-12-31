@@ -765,8 +765,9 @@ paths:
                   hasOlder: { type: boolean, description: There are items before the first one here. Read it when isWhole is true or before was given }
                   running: { type: array, items: { $ref: '#/components/schemas/ChatItem' }, description: Tool calls that began but are not in the conversation yet }
                   queued: { type: array, items: { type: string }, description: Messages that wait for the agent’s step to end }
+                  problem: { type: string, description: 'Why the conversation can’t be read, or empty' }
                   mode: { type: string, description: 'The permission mode, such as auto, or empty when unknown' }
-                required: [ version, isWhole, items, hasOlder, running, queued, mode ]
+                required: [ version, isWhole, items, hasOlder, running, queued, problem, mode ]
                 additionalProperties: false
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -785,7 +786,12 @@ paths:
           application/json:
             schema:
               type: object
-              properties: { text: { type: string, maxLength: 100000, pattern: \S }, images: { type: array, items: { $ref: '#/components/schemas/Image' } } }
+              properties:
+                text: { type: string, maxLength: 100000, pattern: \S }
+                images: { type: array, items: { $ref: '#/components/schemas/Image' } }
+                denies:
+                  description: The id of the permission, or the prompt of the question, that the user sees and that this message turns down. Without it, an agent that asks something gets no message
+                  type: string
               required: [ text ]
       responses:
         '200':
@@ -797,8 +803,9 @@ paths:
                 properties:
                   isOk: { type: boolean }
                   message: { type: string }
+                  isTyped: { type: boolean, description: 'It is typed in the terminal but not sent, so don’t send it again' }
                   isMenu: { type: boolean, description: The command opened a menu that only the terminal shows }
-                required: [ isOk, message, isMenu ]
+                required: [ isOk, message, isTyped, isMenu ]
                 additionalProperties: false
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -924,8 +931,10 @@ paths:
             application/json:
               schema:
                 type: object
-                properties: { commands: { type: array, items: { $ref: '#/components/schemas/ChatCommand' } } }
-                required: [ commands ]
+                properties:
+                  commands: { type: array, items: { $ref: '#/components/schemas/ChatCommand' } }
+                  isPartial: { type: boolean, description: 'Claude Code didn’t answer, so only the names of installed skills are here' }
+                required: [ commands, isPartial ]
                 additionalProperties: false
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -6278,8 +6287,9 @@ components:
           properties:
             kind: { type: string, const: question }
             id: { type: string }
+            prompt: { type: string, description: 'What the terminal shows of it now, for denies' }
             questions: { type: array, items: { $ref: '#/components/schemas/ChatQuestion' } }
-          required: [ kind, id, questions ]
+          required: [ kind, id, prompt, questions ]
           additionalProperties: false
         - type: object
           properties: { kind: { type: string, const: terminal } }

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { closeSync, openSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { type Agent, toolParts } from '../../agents/classify.ts'
@@ -7,7 +8,7 @@ import { parseNotification, typedText } from '../../agents/transcript.ts'
 import { list, time } from '../../core/coerce.ts'
 import { withoutImagesLine } from '../../core/images.ts'
 import { type JsonRecord, isRecord, maybeNum, rec, records, str } from '../../core/json.ts'
-import { logger, warnOnce } from '../../core/log.ts'
+import { errorMessage, logger, warnOnce } from '../../core/log.ts'
 import { CLAUDE_DIR } from '../../core/paths.ts'
 import { plainScreen } from '../../agents/screen.ts'
 import { t } from '../../core/text.ts'
@@ -25,11 +26,11 @@ const WANTED = /"type":\s*"(?:user|assistant|system|attachment|queue-operation|p
 
 export type ToolItem = Extract<ChatItem, { kind: 'tool' }>
 type Item = ChatItem & { rev: number }
-export type Feed = { path: string; file: string; offset: number; rest: Buffer; rev: number; items: Item[]; tools: Map<string, number>; started: Map<string, ToolItem>; queued: string[]; mode: string }
+export type Feed = { path: string; run: string; file: string; offset: number; rest: Buffer; rev: number; items: Item[]; tools: Map<string, number>; started: Map<string, ToolItem>; queued: string[]; mode: string; problem: string }
 
-const emptyFeed = (path: string, file = ''): Feed => ({ path, file, offset: 0, rest: Buffer.alloc(0), rev: 0, items: [], tools: new Map(), started: new Map(), queued: [], mode: '' })
+const emptyFeed = (path: string, file = ''): Feed => ({ path, run: randomBytes(6).toString('hex'), file, offset: 0, rest: Buffer.alloc(0), rev: 0, items: [], tools: new Map(), started: new Map(), queued: [], mode: '', problem: '' })
 
-const middleCut = (s: string): string => (s.length <= KEEP_CHARS * 2 ? s : `${s.slice(0, KEEP_CHARS)}\n…\n${s.slice(-KEEP_CHARS)}`)
+const middleCut = (s: string): string => (s.length <= KEEP_CHARS * 2 ? s : Buffer.from(`${s.slice(0, KEEP_CHARS)}\n…\n${s.slice(-KEEP_CHARS)}`).toString())
 const short = (s: string, most = NOTE_CHARS): string => (s.length > most ? `${s.slice(0, most - 1)}…` : s)
 
 type Unnumbered<T> = T extends ChatItem ? Omit<T, 'n'> : never
@@ -209,9 +210,9 @@ function hearAgent(f: Feed, e: JsonRecord, at: number, cwd: string): void {
 
 function hearQueue(f: Feed, e: JsonRecord): void {
   const content = str(e.content)
-  if (e.operation === 'enqueue') {
-    if (typedText(content) !== null) f.queued.push(content)
-  } else if (content) {
+  if (e.operation === 'enqueue') f.queued.push(content)
+  else if (e.operation === 'dequeue' && !content) f.queued.shift()
+  else if (content) {
     const i = f.queued.indexOf(content)
     if (i >= 0) f.queued.splice(i, 1)
   } else if (e.operation === 'popAll') f.queued = []
@@ -296,9 +297,11 @@ function feedAt(path: string, cwd = '', coder?: HookedId): Feed {
       f.offset = Math.max(0, st.size - MOST_READ)
     }
     if (st.size > f.offset) follow(f, st.size, cwd, coder)
+    f.problem = ''
   } catch (err) {
     warnOnce(log, 'transcript unreadable', err, { path })
     f ??= emptyFeed(path)
+    f.problem = errorMessage(err)
   }
   feeds.delete(path)
   feeds.set(path, f)
@@ -307,21 +310,21 @@ function feedAt(path: string, cwd = '', coder?: HookedId): Feed {
 }
 
 type Asked = { since?: string; before?: number }
-type Page = { version: string; isWhole: boolean; items: ChatItem[]; hasOlder: boolean; running: ToolItem[]; queued: string[]; mode: string }
+type Page = { version: string; isWhole: boolean; items: ChatItem[]; hasOlder: boolean; running: ToolItem[]; queued: string[]; mode: string; problem: string }
 
-const NOTHING: Page = { version: '', isWhole: true, items: [], hasOlder: false, running: [], queued: [], mode: '' }
+const NOTHING: Page = { version: '', isWhole: true, items: [], hasOlder: false, running: [], queued: [], mode: '', problem: '' }
 const bare = ({ rev: _, ...item }: Item): ChatItem => item
 
 function pageOf(f: Feed, { since, before }: Asked): Page {
-  const version = `${f.file}:${f.rev}`
+  const version = `${f.run}:${f.rev}`
   const running = [...f.started.values()].map((x, i) => ({ ...x, n: f.items.length + i }))
-  const rest = { version, running, queued: f.queued.map(q => withoutImagesLine(q).text), mode: f.mode }
+  const rest = { version, running, queued: f.queued.filter(q => typedText(q) !== null).map(q => withoutImagesLine(q).text), mode: f.mode, problem: f.problem }
   if (before !== undefined) {
     const from = Math.max(0, Math.min(before, f.items.length) - PAGE)
     return { ...rest, isWhole: false, items: f.items.slice(from, Math.max(0, before)).map(bare), hasOlder: from > 0 }
   }
   const cut = since?.lastIndexOf(':') ?? -1
-  const known = since !== undefined && since.slice(0, cut) === f.file ? Number(since.slice(cut + 1)) : Number.NaN
+  const known = since !== undefined && since.slice(0, cut) === f.run ? Number(since.slice(cut + 1)) : Number.NaN
   const isKnown = Number.isInteger(known) && known <= f.rev
   const changed = isKnown ? f.items.filter(i => i.rev > known) : []
   if (isKnown && changed.length <= PAGE) return { ...rest, isWhole: false, items: changed.map(bare), hasOlder: false }

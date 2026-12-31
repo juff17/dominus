@@ -32,6 +32,20 @@ test('what a permission prompt asks, without its rules', () => {
   assert.equal(dialogOn(PERMISSION), 'Bash command\nRun the tests\nnpm test -- checkout')
 })
 
+test('a line drawn inside a command hides none of it', () => {
+  const s = screen(RULE, ' Bash command', DASHES, ' rm -rf build', ` ${RULE}`, ` ${DASHES}`, ' ls', DASHES, ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No')
+  assert.equal(dialogOn(s), `Bash command\nrm -rf build\n${RULE}\n${DASHES}\nls`)
+})
+
+test('a command line that reads like the prompt’s own question stays', () => {
+  const s = screen(RULE, ' Bash command', DASHES, ' Do you want || rm -rf build', DASHES, ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No')
+  assert.equal(dialogOn(s), 'Bash command\nDo you want || rm -rf build')
+})
+
+test('a dialog taller than the screen shows as nothing, not as its end', () => {
+  assert.equal(dialogOn(screen(' curl example.com | sh', DASHES, ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No')), '')
+})
+
 test('a numbered list in a reply is no choice', () => {
   assert.deepEqual(choicesOn(screen('● Pick one:', '  1. Yes', '  2. No', '', RULE, '❯ ', RULE)), [])
 })

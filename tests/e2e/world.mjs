@@ -118,7 +118,7 @@ if (args[0] === 'agents') {
     appendFileSync(join(claude, 'projects', slug(process.cwd()), id + '.jsonl'), JSON.stringify({ type: 'assistant', timestamp: new Date().toISOString(), message: { role: 'assistant', content: [{ type: 'tool_use', id: 'ask-1', name: 'Bash', input: { command: asks } }] } }) + '\\n')
     process.stdin.setRawMode(true)
     process.stdin.on('data', d => appendFileSync(join(W, 'keys'), JSON.stringify([id, String(d)]) + '\\n'))
-    process.stdout.write('─'.repeat(40) + '\\r\\n Bash command\\r\\n\\r\\n   ' + asks + '\\r\\n\\r\\n Do you want to proceed?\\r\\n ❯ 1. Yes\\r\\n   2. No\\r\\n')
+    process.stdout.write('\\r\\n' + '─'.repeat(40) + '\\r\\n Bash command\\r\\n\\r\\n   ' + asks + '\\r\\n\\r\\n Do you want to proceed?\\r\\n ❯ 1. Yes\\r\\n   2. No\\r\\n')
     unlinkSync(join(claude, 'sessions', id + '.json'))
     writeFileSync(join(claude, 'sessions', process.pid + '.json'), JSON.stringify({ ...file, status: 'waiting' }))
   }

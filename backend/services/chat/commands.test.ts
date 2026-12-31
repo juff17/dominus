@@ -55,7 +55,7 @@ test('a folder’s list is kept, and read again behind the old one after a minut
   let now = 0
   let n = 0
   const lists = commandLists({ ask: async () => [one(`v${++n}`)], now: () => now, skills: () => [] })
-  const names = async () => (await lists('/a')).map(c => c.name)
+  const names = async () => (await lists('/a')).commands.map(c => c.name)
   assert.deepEqual([await names(), await names(), n], [['v1'], ['v1'], 1])
   now = 61_000
   assert.deepEqual(await names(), ['v1'])
@@ -65,5 +65,20 @@ test('a folder’s list is kept, and read again behind the old one after a minut
 
 test('when Claude Code can’t be asked, the skills on disk are listed', async () => {
   const lists = commandLists({ ask: () => Promise.reject(new Error('no')), skills: () => [{ id: 'dominus:check', name: 'check', plugin: 'dominus' }] })
-  assert.deepEqual((await lists('/a')).map(c => [c.name, c.from]), [['dominus:check', 'dominus']])
+  const { commands, isPartial } = await lists('/a')
+  assert.deepEqual([commands.map(c => [c.name, c.from]), isPartial], [[['dominus:check', 'dominus']], true])
+})
+
+test('a list that failed is asked for again at once, and the last good one stays meanwhile', async () => {
+  let now = 0
+  const replies = [() => Promise.reject(new Error('slow')), async () => [one('good')], () => Promise.reject(new Error('slow'))]
+  const lists = commandLists({ ask: () => (replies.shift() ?? (async () => [one('good')]))(), now: () => now, skills: () => [] })
+  assert.deepEqual(await lists('/a'), { commands: [], isPartial: true })
+  await lists('/a')
+  await setImmediate()
+  assert.deepEqual(await lists('/a'), { commands: [one('good')], isPartial: false })
+  now = 61_000
+  await lists('/a')
+  await setImmediate()
+  assert.deepEqual((await lists('/a')).commands, [one('good')])
 })

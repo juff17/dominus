@@ -831,7 +831,8 @@
       "bgFailed": "claude --bg failed: {err}",
       "notCarriedOn": "It was cut off and couldn’t carry on by itself: {err}. Open it and reply to continue.",
       "keptStopping": "it kept being cut off",
-      "notStopped": "{title} isn’t stopped; r restarts only stopped background agents",
+      "leftTyped": "It’s typed in the agent’s terminal but not sent. Finish it there.",
+    "notStopped": "{title} isn’t stopped; r restarts only stopped background agents",
       "restarted": "Restarted {title}",
       "restartFailed": "Couldn’t restart {title}: {err}",
       "noneStopped": "No background agent is stopped",
@@ -1041,6 +1042,7 @@
     "noTerminal": "Dominus can’t reach this agent’s terminal.",
     "menuOpen": "Its terminal shows a menu. Finish there first.",
     "halfTyped": "There is unsent text in its terminal. Send or clear it there first.",
+    "notStopped": "It didn’t stop. Look at its terminal.",
     "notTaken": "The agent didn’t take it. Look at its terminal.",
     "questionGone": "It no longer asks that. Look at what it asks now.",
     "answerAll": "Answer every question first."

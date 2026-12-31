@@ -15,6 +15,9 @@ const Command = z
   .meta({ id: 'ChatCommand' })
 export type Command = z.output<typeof Command>
 
+const CommandList = z.object({ commands: z.array(Command), isPartial: z.boolean().describe('Claude Code didn’t answer, so only the names of installed skills are here') })
+export type CommandList = z.output<typeof CommandList>
+
 const Ask = z
   .discriminatedUnion('kind', [
     z.object({
@@ -26,7 +29,7 @@ const Ask = z
       isScreen: z.boolean().describe('what is the prompt as its terminal shows it, not the command alone'),
       choices: z.array(z.object({ n: z.int(), label: z.string() })).describe('As the agent words them'),
     }),
-    z.object({ kind: z.literal('question'), id: z.string(), questions: z.array(Question) }),
+    z.object({ kind: z.literal('question'), id: z.string(), prompt: z.string().describe('What the terminal shows of it now, for denies'), questions: z.array(Question) }),
     z.object({ kind: z.literal('terminal') }).describe('It waits for something only its terminal can show'),
   ])
   .meta({ id: 'ChatAsk' })
@@ -53,6 +56,7 @@ export const CHAT_API = {
           hasOlder: z.boolean().describe('There are items before the first one here. Read it when isWhole is true or before was given'),
           running: z.array(ChatItem).describe('Tool calls that began but are not in the conversation yet'),
           queued: z.array(z.string()).describe('Messages that wait for the agent’s step to end'),
+          problem: z.string().describe('Why the conversation can’t be read, or empty'),
           mode: z.string().describe('The permission mode, such as auto, or empty when unknown'),
         }),
       },
@@ -62,8 +66,8 @@ export const CHAT_API = {
   'POST /v1/agents/{agentId}/chat': {
     id: 'sendChat', scope: 'spawn', tag, params,
     summary: 'Send the agent a message, as if typed in its terminal',
-    body: z.object({ text: filled.max(MOST_CHARS), images: z.array(image).optional() }),
-    replies: { 200: { says: 'How it went', schema: z.object({ isOk: z.boolean(), message: z.string(), isMenu: z.boolean().describe('The command opened a menu that only the terminal shows') }) } },
+    body: z.object({ text: filled.max(MOST_CHARS), images: z.array(image).optional(), denies: z.string().optional().describe('The id of the permission, or the prompt of the question, that the user sees and that this message turns down. Without it, an agent that asks something gets no message') }),
+    replies: { 200: { says: 'How it went', schema: z.object({ isOk: z.boolean(), message: z.string(), isTyped: z.boolean().describe('It is typed in the terminal but not sent, so don’t send it again'), isMenu: z.boolean().describe('The command opened a menu that only the terminal shows') }) } },
     refuses: [404, 409],
   },
   'POST /v1/agents/{agentId}/chat/stop': {
@@ -98,7 +102,7 @@ export const CHAT_API = {
   'GET /v1/agents/{agentId}/commands': {
     id: 'listCommands', scope: 'read', tag, params,
     summary: 'The skills and commands that / offers in the agent’s folder',
-    replies: { 200: { says: 'The commands, in the agent’s own order', schema: z.object({ commands: z.array(Command) }) } },
+    replies: { 200: { says: 'The commands, in the agent’s own order', schema: CommandList } },
     refuses: [404],
   },
 } as const satisfies Api

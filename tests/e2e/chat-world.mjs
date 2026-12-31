@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const slug = p => p.replace(/[^a-zA-Z0-9]/g, '-')
@@ -13,9 +13,12 @@ export const got = (id, content, toolUseResult = {}) => ({ ...said([{ type: 'too
 export function chatIn(w, { id, job, folder, entries, status = 'idle', ...screen }) {
   const session = join(w.box.claude, 'sessions', `${id}.json`)
   const transcript = join(w.box.claude, 'projects', slug(join(w.root, 'projects', folder)), `${id}.jsonl`)
-  writeFileSync(transcript, entries.map(e => `${JSON.stringify(e)}\n`).join(''))
-  writeFileSync(session, JSON.stringify({ ...JSON.parse(readFileSync(session, 'utf8')), status, statusUpdatedAt: Date.now() }))
+  writeFileSync(`${transcript}.new`, entries.map(e => `${JSON.stringify(e)}\n`).join(''))
+  renameSync(`${transcript}.new`, transcript)
   writeFileSync(join(w.root, `chat-${job}.json`), JSON.stringify({ session, transcript, ...screen }))
+  const since = Date.now()
+  writeFileSync(session, JSON.stringify({ ...JSON.parse(readFileSync(session, 'utf8')), status, statusUpdatedAt: since }))
+  return since
 }
 
 export const CHOICES = ['Yes', 'Yes, and don’t ask again for: npm test *', 'No']

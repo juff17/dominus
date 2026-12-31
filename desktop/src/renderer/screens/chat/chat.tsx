@@ -55,7 +55,7 @@ export function Chat({ a, isShown = true, ended = false, onTyper, onTerminal }: 
     if (el) below.current = el.scrollHeight - el.scrollTop
     void chat.older()
   }
-  const placeholder = ask?.kind === 'permission' ? 'Say what to do instead, which denies it' : ask?.kind === 'question' ? 'Say something else, which skips the question' : `Message ${a.title}, or type / for skills`
+  const placeholder = ask?.kind === 'permission' ? 'Say what to do instead, which denies it' : ask?.kind === 'question' ? 'Say something else, which skips the question' : ''
   return (
     <div class="chat" hidden={!isShown} data-testid="chat">
       <div
@@ -79,8 +79,9 @@ export function Chat({ a, isShown = true, ended = false, onTyper, onTerminal }: 
               Couldn’t read the chat: {chat.why}
             </Banner>
           )}
-          {!chat.isRead && !talk.items.length && <Empty isSmall>Reading the chat…</Empty>}
-          {chat.isRead && !chat.why && !talk.items.length && !sending.length && <Empty isSmall>Nothing said yet.</Empty>}
+          {ended && !talk.items.length && <Empty isSmall>This agent has ended. Its chat is under Past.</Empty>}
+          {!ended && !chat.isRead && !talk.items.length && <Empty isSmall>Reading the chat…</Empty>}
+          {!ended && chat.isRead && !chat.why && !talk.items.length && !sending.length && <Empty isSmall>Nothing said yet.</Empty>}
           {blocks.map(b => (
             <ChatBlock key={b.n} b={b} isLatest={b.n === latest} />
           ))}
@@ -115,7 +116,7 @@ export function Chat({ a, isShown = true, ended = false, onTyper, onTerminal }: 
               </Button>
             </div>
           ) : (
-            <Composer a={a} isShown={isShown} isBusy={isBusy} mode={talk.mode} placeholder={placeholder} onSend={chat.say} onStop={() => void chat.stop()} />
+            <Composer a={a} isShown={isShown} isBusy={isBusy} mode={talk.mode} placeholder={placeholder} onSend={(text, images) => chat.say(text, images, ask?.kind === 'permission' ? ask.id : ask?.kind === 'question' ? ask.prompt : undefined)} onStop={() => void chat.stop()} />
           )}
         </div>
       )}
