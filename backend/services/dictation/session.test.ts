@@ -42,9 +42,9 @@ const turn = () => new Promise(r => setImmediate(r))
 test('words come back while audio is still arriving', async () => {
   const { d } = made()
   const id = d.start()
-  assert.deepEqual(d.add(id, audio(1)), { text: '', isLoud: false, isFull: false })
+  assert.deepEqual(d.add(id, audio(0.9)), { text: '', isLoud: false, isFull: false })
   await turn()
-  assert.equal(d.add(id, audio(1))?.text, '', 'one second is too little to guess from')
+  assert.equal(d.add(id, audio(1.1))?.text, '', 'under a second is too little to guess from')
   await turn()
   assert.equal(d.add(id, audio(0.1))?.text, '2s')
   assert.equal((await d.finish(id))?.text, '2.1s')
@@ -62,6 +62,47 @@ test('long speech is heard in parts, so no part is over 20 seconds and none is l
   const parts = text.split(' ').map(p => Number.parseFloat(p))
   assert.ok(parts.length >= 4 && parts.slice(0, -1).every(p => p <= 20), text)
   assert.ok(Math.abs(parts.reduce((n, p) => n + p, 0) - 65) < 0.01, `${text} adds up to the 65 seconds spoken`)
+})
+
+const NUMBERS = Array.from({ length: 60 }, (_, i) => `word${i}`)
+const spoken = (from: number, to: number) => NUMBERS.slice(Math.ceil(from), Math.floor(to)).join(' ')
+
+test('words on screen never go away while long speech is cut into parts', async () => {
+  let start = 0
+  const { d } = made({
+    hear: async pcm => {
+      const secs = secondsOf(pcm.length)
+      const said = spoken(start, start + secs)
+      if (secs < 20 && start + secs < fed) start += secs
+      return said
+    },
+  })
+  let fed = 0
+  const id = d.start()
+  let most = 0
+  for (let i = 0; i < 45; i++) {
+    fed++
+    d.add(id, audio(1))
+    const shown = d.add(id, audio(0))?.text.split(' ').filter(Boolean).length ?? 0
+    assert.ok(shown >= most, `${most} words became ${shown} after ${fed} s`)
+    most = shown
+    // ast-grep-ignore: await-in-loop
+    await turn()
+  }
+  assert.ok(most > 40)
+})
+
+test('a stretch the engine skips once stays on screen', async () => {
+  const says = ['look at the settings page and', 'look at the', 'look at the settings page and save']
+  const { d } = made({ hear: async () => says.shift() ?? '' })
+  const id = d.start()
+  const shown: (string | undefined)[] = []
+  for (let i = 0; i < 4; i++) {
+    shown.push(d.add(id, audio(1))?.text)
+    // ast-grep-ignore: await-in-loop
+    await turn()
+  }
+  assert.deepEqual(shown, ['', 'look at the settings page and', 'look at the settings page and', 'look at the settings page and save'])
 })
 
 test('words are replaced, and neither log nor fields hold the words', async () => {

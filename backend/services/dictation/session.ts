@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import type { Logger } from '../../core/log.ts'
 import { SAMPLE_RATE, bytesIn, clippedIn, quietestCut, secondsOf } from './audio.ts'
 import type { Engine } from './engine-process.ts'
-import { replaceWords, joined } from './words.ts'
+import { joined, replaceWords, splitAfter, withSkipped } from './words.ts'
 
 export type Heard = { text: string; isLoud: boolean; isFull: boolean }
 type Dictation = {
@@ -13,12 +13,12 @@ type Dictation = {
   sweep: (now?: number) => void
 }
 
-const STEP = bytesIn(0.5)
+const STEP = bytesIn(0.3)
 const SEGMENT = bytesIn(20)
 const CUT_FROM = bytesIn(10)
 const CUT_TO = bytesIn(19)
 const SHORTEST = bytesIn(0.2)
-const PREVIEW_FROM = bytesIn(1.5)
+const PREVIEW_FROM = bytesIn(1)
 const LONGEST = bytesIn(15 * 60)
 const QUIET_MS = 30_000
 const ENGINE_IDLE_MS = 5 * 60_000
@@ -46,13 +46,14 @@ export function dictation({ engine, isOn, words, log }: Options): Dictation {
       if (s.pending.length > SEGMENT) {
         const cut = quietestCut(s.pending, CUT_FROM, CUT_TO)
         const text = await engine.hear(s.pending.subarray(0, cut))
-        s.kept = joined(s.kept, text)
+        const [start, rest] = splitAfter(s.tail, text)
+        s.kept = joined(s.kept, withSkipped(start, text))
         s.pending = s.pending.subarray(cut)
         s.heard = 0
-        s.tail = ''
+        s.tail = rest
       } else if (s.pending.length - s.heard >= step && s.pending.length >= shortest) {
         const size = s.pending.length
-        s.tail = await engine.hear(s.pending)
+        s.tail = withSkipped(s.tail, await engine.hear(s.pending))
         s.heard = size
       } else return
     }
