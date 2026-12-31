@@ -84,7 +84,7 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now, hasOldWat
     if (!had) return void keepAside(kind, piece.id, Why.Gone, piece.body, swept)
     const ours = sumOf(had.body)
     if (ours === sum) return
-    if (ours !== base || sentOf(kind, had.body) > sentOf(kind, piece.body)) return void differ(kind, piece, fileAt, swept, had.body)
+    if (ours !== base) return void differ(kind, piece, fileAt, swept, had.body)
     takeOver(kind, piece, fileAt, swept, had.body)
   }
 

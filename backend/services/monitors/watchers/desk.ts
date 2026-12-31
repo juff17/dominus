@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { call, ensureApi } from '../../../core/api.ts'
-import { file } from '../../../core/contract.ts'
 import { rec, records, str, writeAtomic } from '../../../core/json.ts'
 import { type Logger, errorMessage, logger } from '../../../core/log.ts'
+import { withdrawalsDir } from '../../../core/paths.ts'
 import type { SavedHandoff } from '../../../server/module.ts'
 import type { Outcome, Withdrawal } from '../../approvals/public.ts'
 import { type NoteFor, type NoteMore, noteId, writeNote } from '../../workspace/public.ts'
@@ -131,7 +131,7 @@ export async function tellOutcomes(desk: Pick<Desk, 'outcomes' | 'told'>, pr: st
 
 function leaveWithdrawal(withdrawal: Withdrawal, from: Pick<Logger, 'warn' | 'error'>): void {
   const name = createHash('sha256').update(JSON.stringify(withdrawal)).digest('hex').slice(0, 16)
-  const path = join(file('withdrawals'), `${name}.json`)
+  const path = join(withdrawalsDir(), `${name}.json`)
   try {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
     writeAtomic(path, `${JSON.stringify({ at: Date.now(), withdrawal })}\n`)

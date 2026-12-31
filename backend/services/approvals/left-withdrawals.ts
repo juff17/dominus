@@ -1,9 +1,9 @@
 import { readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import * as z from 'zod'
-import { file } from '../../core/contract.ts'
 import { readJson } from '../../core/json.ts'
 import { type Logger, errCode, warnOnce } from '../../core/log.ts'
+import { withdrawalsDir } from '../../core/paths.ts'
 import { WATCHED_API } from './watched-api.ts'
 import type { Watched } from './watched.ts'
 
@@ -18,7 +18,7 @@ function namesIn(folder: string): string[] {
   }
 }
 
-export function takeWithdrawals(store: Pick<Watched, 'withdraw'>, log: Logger, folder = file('withdrawals')): string[] {
+export function takeWithdrawals(store: Pick<Watched, 'withdraw'>, log: Logger, folder = withdrawalsDir()): string[] {
   return namesIn(folder).flatMap(name => {
     const path = join(folder, name)
     const r = readJson(path)
