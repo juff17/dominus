@@ -23,7 +23,7 @@ after(async () => {
 })
 
 const QUIET_MS = 1500
-const TIMED = new Set(['/v1/pipelines', '/v1/pipelines/{pipelineKey}/jobs'])
+const TIMED = new Set(['/v1/pipelines', '/v1/pipelines/{pipelineKey}/jobs', '/v1/history/{agentId}/links'])
 
 async function follow() {
   const stream = d.events('/v1/events?changes=true')
