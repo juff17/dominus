@@ -72,11 +72,13 @@ export function writeBackToFiles({ at = places(), kinds = allKinds(), log = logg
   return aside
 }
 
-function pick(at: Places, name: string | undefined): Backup {
+export function backupNamed(name: string | undefined, at = places()): Backup {
   const all = backupsIn(at)
   const found = name ? all.find(b => b.name === name || b.path === name) : all[0]
-  if (found) return found
-  throw new CantMove(name ? `there is no backup ${name}. dominus data lists them` : 'there is no backup yet')
+  if (!found) throw new CantMove(name ? `there is no backup ${name}. dominus data lists them` : 'there is no backup yet')
+  const problems = problemsOf(found.path)
+  if (problems.length) throw new CantMove(`${found.name} can’t be used: ${problems[0]}`)
+  return found
 }
 
 async function keepPresent(at: Places, kinds: readonly Kind[], log: Logger): Promise<string> {
@@ -98,9 +100,7 @@ async function keepPresent(at: Places, kinds: readonly Kind[], log: Logger): Pro
 }
 
 export async function restoreBackup(name: string | undefined, { at = places(), kinds = allKinds(), log = logger('data') }: MoveWorld = {}): Promise<{ backup: Backup; present: string }> {
-  const backup = pick(at, name)
-  const problems = problemsOf(backup.path)
-  if (problems.length) throw new CantMove(`${backup.name} can’t be used: ${problems[0]}`)
+  const backup = backupNamed(name, at)
   const held = join(at.folder, `${backup.name}.restoring`)
   rmSync(held, { force: true })
   copyFileSync(backup.path, held)

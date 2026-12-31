@@ -59,6 +59,9 @@ if (what === 'seed') {
   const inFile = Object.keys(JSON.parse(readFileSync(settingsFile, 'utf8')))
   const own = Object.fromEntries(Object.entries(saved.settings).filter(([key]) => inFile.includes(key)))
   writeFileSync(before, JSON.stringify({ ...saved, own }))
+} else if (what === 'use') {
+  todoCli('add', '--dir', 'none', 'Made after the update')
+  writeFileSync(before, JSON.stringify({ ...JSON.parse(readFileSync(before, 'utf8')), todos: todos() }))
 } else {
   const was = JSON.parse(readFileSync(before, 'utf8'))
   const is = await now()

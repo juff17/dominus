@@ -103,7 +103,7 @@ export function box(t: TestContext, { isEmpty = false } = {}): Box {
     path,
     write,
     read: name => JSON.parse(readFileSync(path(name), 'utf8')),
-    files: () => filesUnder(root, name => !/^dominus\/(?:dominus\.db|backups|unread)/.test(name)),
+    files: () => filesUnder(root, name => !/^dominus\/(?:dominus\.db|data-)/.test(name)),
     forbid: (path, mode) => {
       forbidden.push(path)
       chmodSync(path, mode)

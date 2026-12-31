@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { basename } from 'node:path'
 import { test } from 'node:test'
 import { createDatabase } from '../../core/database.ts'
 import { backUp, backupsIn } from './backups.ts'
@@ -141,5 +141,5 @@ test('an older database set aside twice over is not kept for ever', async t => {
     writeBackToFiles({ at: b.at, kinds: b.kinds, log: quiet().log })
   }
   assert.equal(readdirSync(b.at.folder).filter(n => n.includes('rolled-back')).length, 2)
-  assert.equal(readdirSync(join(b.at.folder, 'backups')).filter(n => n.startsWith('files-')).length, 2)
+  assert.equal(readdirSync(b.at.backups).filter(n => n.startsWith('files-')).length, 2)
 })

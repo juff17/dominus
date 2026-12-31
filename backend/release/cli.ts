@@ -273,7 +273,7 @@ export async function restart({ daemonOnly = false, wasRunning: ran = false, onc
   outliveTerminal()
   const daemon = await stopDominusd()
   const wasRunning = ran || daemon !== StopResult.None
-  say(`  dominusd: ${wasRunning ? daemon : 'not running'}`)
+  if (!ran) say(`  dominusd: ${wasRunning ? daemon : 'not running'}`)
   if (daemonOnly) {
     swapPackages(staged, say)
     if (wasRunning) startDaemon(dir)

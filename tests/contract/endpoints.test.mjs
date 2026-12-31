@@ -14,6 +14,7 @@ const RAW = {
 const WEB = {
   'core/api.ts': 'the client, which sends requests',
   'daemon/dominusd.ts': 'the server itself, with the event stream',
+  'daemon/refuse.ts': 'the server when the data can’t be opened, which says why to every request',
   'mcp/http.ts': 'the MCP server',
   'server/http.ts': 'reads a request and sends a reply, streams and files included',
 }

@@ -85,7 +85,8 @@ async function keep(side: string | undefined, say: Say): Promise<number> {
 }
 
 async function restore(name: string | undefined, say: Say, stopped: (work: () => Promise<void>) => Promise<void>): Promise<number> {
-  const { restoreBackup } = await moving()
+  const { backupNamed, restoreBackup } = await moving()
+  backupNamed(name)
   await stopped(async () => {
     const { backup, present } = await restoreBackup(name)
     say(`  restored ${backup.name}, from ${when(backup.at)}`)

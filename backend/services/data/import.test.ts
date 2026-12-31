@@ -52,7 +52,7 @@ test('only the user can read the database, its log, its backups and an export', 
   const { db } = await opened(t, b)
   savedStore(db, b.kinds).folder(b.path('dominus/notes'))?.write('n.json', { title: 'x' })
   exported(b, db)
-  const open = Object.keys(filesUnder(b.root)).filter(name => /^dominus\/(?:dominus\.db|backups)|^out\//.test(name) && (statSync(b.path(name)).mode & 0o077) !== 0)
+  const open = Object.keys(filesUnder(b.root)).filter(name => /^dominus\/(?:dominus\.db|data-)|^out\//.test(name) && (statSync(b.path(name)).mode & 0o077) !== 0)
   assert.deepEqual(open, [])
   assert.ok(existsSync(`${b.at.database}-wal`), 'the log was looked at too')
 })
