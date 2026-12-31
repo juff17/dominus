@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import type { Agent } from '../agents/classify.ts'
 import { type DaemonBox, daemonBox, until } from '../../tests/daemon-box.ts'
@@ -175,10 +177,29 @@ test('what an agent hands over with its push is kept for the PR’s monitor once
   assert.deepEqual([kept.text, kept.session, kept.isOpening], [text, 's-mon', false])
 })
 
+function committed(branch: string): { dir: string; base: string; head: string } {
+  const dir = join(d.w.root, 'projects', 'gizmo', '.claude', 'worktrees', 'limit-exports')
+  const git = (...args: string[]) => execFileSync('git', ['-C', dir, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...args], { encoding: 'utf8' }).trim()
+  execFileSync('git', ['-C', join(d.w.root, 'projects', 'gizmo'), 'worktree', 'add', '-q', '-b', branch, dir, 'main'])
+  const base = git('rev-parse', 'HEAD')
+  writeFileSync(join(dir, 'limit.js'), 'export const limit = 100\n')
+  git('add', '.')
+  git('commit', '-qm', 'Limit the exports')
+  return { dir, base, head: git('rev-parse', 'HEAD') }
+}
+
 test('a PR just opened is read, and gets its monitor when a rule asks for one', async () => {
   const reads = () => d.w.calls('forge-calls').filter(c => c.includes('graphql')).length
   const before = reads()
-  d.hub.tell('pr opened', { id: 'p1', forge: 'gh', host: 'github.com', repo: PROJECT, number: 78, url: pullUrl(78), openedBy: 's-work' })
+  const branch = 'jd/limit-exports'
+  const { dir, base, head } = committed(branch)
+  d.w.forgeSays('gh/repos_jd_gizmo_pulls.json', [])
+  d.w.forgeSays('gh-POST/repos_jd_gizmo_pulls.json', { html_url: pullUrl(78) })
+  const pr = { key: `github.com/${PROJECT}@${branch}`, url: '', host: 'github.com', project: PROJECT, number: '', forge: 'github', repo: 'gizmo', ref: branch }
+  const plan = { worktree: dir, remote: 'origin', branch, local: branch, base: 'main', from: base, lease: '', head, commits: [{ sha: head, subject: 'Limit the exports', added: 1, removed: 0 }], checks: [], removes: [] }
+  writeFileSync(d.file('dominus', 'approvals', '2001-open-gizmo.json'), JSON.stringify({ id: '2001-open-gizmo', kind: 'open', status: 'pending', at: 1, title: 'Open PR', pr_title: 'Limit the exports', body: 'Limits them.', key: 'open', session: 's-work', claude_session: 's-work', pr, ...plan, command: `git push --receive-pack=git-receive-pack --no-follow-tags --no-recurse-submodules --force-with-lease=${branch}: --end-of-options origin ${head}:refs/heads/${branch}` }))
+  const said = (await d.ask('POST', '/v1/proposals/2001-open-gizmo/approve?wait=true')).json as { isOk: boolean; message: string }
+  assert.equal(said.isOk, true, said.message)
   await until(() => reads() > before, 'the PRs read again')
   await until(() => d.w.calls('claude-calls').some(c => c.args.at(-1)?.includes(`pr-babysit ${pullUrl(78)}`)), 'its monitor started')
 })

@@ -54,8 +54,14 @@ export async function daemonBox({ settings = {}, rules = {}, prepare = () => {} 
   const { mcpSessions } = await import('../backend/daemon/mcp-sessions.ts')
   const { paramsAt, routeAt, Problem: Refusal } = await import('../backend/server/http.ts')
   let jobs: BgJob[] | null = null
-  const agentd = createAgentd({ readOnly: true, onJobs: all => (jobs = all) })
-  const { hub, module } = connect({ log: logger('dominusd'), tokens: noTokens, mcp: { sessions: mcpSessions(), port: () => null }, bgJobs: () => jobs, lastSaid: agentd.lastSaid })
+  const agentd = createAgentd({
+    readOnly: true,
+    onJobs: all => {
+      jobs = all
+      past.record(all)
+    },
+  })
+  const { hub, module, past } = connect({ log: logger('dominusd'), tokens: noTokens, mcp: { sessions: mcpSessions(), port: () => null }, bgJobs: () => jobs, lastSaid: agentd.lastSaid })
 
   const ask: DaemonBox['ask'] = async (method, path, o = {}) => {
     const url = new URL(path, 'http://dominusd')

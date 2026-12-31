@@ -5,61 +5,18 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import type { Gate, Rule } from '../../settings/automations.ts'
+import type { Gate } from '../../settings/automations.ts'
 import { rulesWith } from '../../settings/rule-fixtures.test.ts'
-import { pullUrl, REPO_NAME } from '../../../tests/fixtures/names.ts'
+import { fakeKind, manual, pr, who, world } from './engine-fixture.test.ts'
 
-process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'engine-'))
-
-const { engine, fileStore, realClock, DEADLINE_S, SEND_S } = await import('./engine.ts')
+const { engine, realClock, DEADLINE_S, SEND_S } = await import('./engine.ts')
 const { MAX_S } = await import('./forge.ts')
 const { WAIT_MS } = await import('../../core/api.ts')
 const { SEND_MS } = await import('../../release/cli.ts')
-type World = import('./engine.ts').World
-type Kind = import('./types.ts').Kind
 type Stored = import('./types.ts').Stored
 const { LockHeld } = await import('../../core/lock.ts')
 const { OnlyUserError, OutdatedError } = await import('./types.ts')
 const { readProposalFile, readProposals } = await import('../../agents/proposals.ts')
-
-const who = { session: 's-1', pane: '%3', tmux: '' }
-const pr = { key: 'github.com/jd/gizmo#77', url: pullUrl(77), number: 77, forge: 'github', repo: REPO_NAME, ref: '#77' }
-
-function fakeKind(over: Partial<Kind> = {}): Kind & { ran: Stored[] } {
-  const ran: Stored[] = []
-  return {
-    ran,
-    kinds: ['reply', 'retry', 'deploy', 'move'],
-    isEditable: true,
-    build: async req => ({ kind: String(req.kind), title: `Do ${req.kind}`, key: `${req.kind}:${req.thing ?? 1}`, pr, body: String(req.body ?? '') }),
-    mustAsk: p => p.body === 'briefed',
-    handBack: p => (p.kind === 'move' ? { message: 'Approved: the session moves' } : null),
-    run: async p => {
-      ran.push(structuredClone(p))
-      if (p.body === 'fail') throw new Error('The forge said no')
-      return { message: `Did ${p.kind}`, extra: { head: 'abc' } }
-    },
-    ...over,
-  }
-}
-
-const manual = { isOn: true }
-
-function world(kind: Kind, rules: () => readonly Rule[] = () => rulesWith()) {
-  const dir = mkdtempSync(join(tmpdir(), 'approvals-'))
-  const w: World = {
-    store: fileStore(dir),
-    kind: name => (kind.kinds.includes(name) ? kind : undefined),
-    exec: async () => ({ ok: true, out: '', err: '', exit: 0 }),
-    fetch: async () => ({ ok: true, status: 200, text: async () => '' }),
-    rules,
-    mayRunManual: () => manual.isOn,
-    env: {},
-    now: () => 1000,
-    clock: s => realClock(s),
-  }
-  return { w, dir, done: () => rmSync(dir, { recursive: true, force: true }) }
-}
 
 test('propose stores it pending with who proposed it, replacing an older one by the same agent about the same thing', async () => {
   const { w, done } = world(fakeKind())

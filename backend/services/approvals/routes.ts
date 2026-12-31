@@ -74,8 +74,13 @@ export function proposalRoutes(ctx: Context, { engine: eng, history }: Approvals
     {
       name: 'run scheduled approvals',
       everyMs: SCHEDULE_TICK_MS,
-      run: async () => {
-        if (await eng.tick()) ctx.publish()
+      run: () => {
+        eng
+          .tick()
+          .then(ran => {
+            if (ran) ctx.publish()
+          })
+          .catch((err: unknown) => ctx.log.error('scheduled approvals failed', { err }))
       },
     },
   ]

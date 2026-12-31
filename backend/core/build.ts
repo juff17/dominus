@@ -60,7 +60,7 @@ export function newBuildCheck(moved: (from: string, to: string) => void, build: 
     if (isTold) return
     const to = build()
     if (!to || to === from) return
-    isTold = true
     moved(from, to)
+    isTold = true
   }
 }

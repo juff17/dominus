@@ -163,14 +163,18 @@ export function createAgentd({
   let jobsKnown = false
   const startedAt = now()
   let stopping = false
+  let marking: Promise<void> = Promise.resolve()
   const unseenSince = new Map<string, number>()
 
   const listPanes = () => out(servers.tabs, ['list-panes', '-a', '-F', PANE_FORMAT])
 
   const panes = async () => parsePanes(await listPanes())
 
-  async function runEach(commands: string[][]) {
-    for (const args of commands) await servers.tabs(...args)
+  async function runEach(commands: string[][], isOver = () => false) {
+    for (const args of commands) {
+      if (isOver()) return
+      await servers.tabs(...args)
+    }
   }
 
   function reviewed(live: Set<string>, at: number): Map<string, number> {
@@ -407,20 +411,18 @@ export function createAgentd({
     onState?.({ at: now(), agents, tabServer, isListed: waitedForJobs() })
   }
 
-  async function markTabs(agents: Agent[], marked = marks) {
-    await runEach(tabMarkArgs(agents, marked))
-  }
-
   async function step() {
     const agents = await tick()
     hand(agents)
     onStep?.(now())
-    await markTabs(agents)
+    marking = runEach(tabMarkArgs(agents, marks), () => stopping)
+    await marking
     return agents
   }
 
   async function clearTabs() {
-    await markTabs([], (await panes()).marks)
+    await Promise.allSettled([marking])
+    await runEach(tabMarkArgs([], (await panes()).marks))
   }
 
   return {

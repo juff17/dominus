@@ -13,6 +13,7 @@ import { maySkipImages, needsYouToPost, pasteInto, pasteRefused, takeOutPasted }
 import { JobKind } from './babysit-kinds.ts'
 import { titled } from './headline.ts'
 import { decide } from './policy.ts'
+import { dueRunner } from './scheduled.ts'
 import { historyEntry, isLongSettled, mayBePosted } from './settled.ts'
 import type { Clock, Exec, Fetch, HandBack, HistoryEntry, Kind, ProposeCx, RunCx, Stored, Who } from './types.ts'
 import { OnlyUserError, OutdatedError, ProposeError } from './types.ts'
@@ -202,6 +203,7 @@ export function engine(w: World): Engine {
   const isRunning = (p: Stored): boolean => busy.has(p.id) || runningNow(p.running)
   const runCx = (): RunCx => ({ exec: w.exec, fetch: w.fetch, clock: w.clock(DEADLINE_S), env: w.env })
   const approverOf = (by: unknown): By => Object.values(By).find(b => b === by) ?? By.User
+  const runDue = dueRunner({ kind: name => w.kind(name), runCx, run: p => approve(p.id, { by: approverOf(p.scheduled_by), isDue: true }) })
   const isCutOff = (p: Stored): boolean => Boolean(p.running) && !isRunning(p) && !unsaved.has(p.id) && !w.kind(p.kind)?.handBack?.(p, [])
 
   function claimCutOff(id: string): { p: Stored; by: By } | null {
@@ -254,29 +256,13 @@ export function engine(w: World): Engine {
   }
 
   async function tick(): Promise<number> {
-    const started = w.now()
+    const at = w.now()
     saveUnsaved()
     settleCutOff()
-    const seen = new Set<string>()
-    let ran = 0
-    for (const p of w.store.every()) {
-      if (isLongSettled(p, w.now()) && !isRunning(p)) forget(p)
-      if (p.status !== 'scheduled' || isRunning(p) || seen.has(p.pr?.key)) continue
-      const kind = w.kind(p.kind)
-      if (!kind?.isDue) continue
-      let isDue: boolean
-      try {
-        isDue = await kind.isDue(p, runCx())
-      } catch (err) {
-        log.warn('schedule not checked', { id: p.id, kind: p.kind, err })
-        continue
-      }
-      if (!isDue) continue
-      seen.add(p.pr?.key)
-      ran++
-      await approve(p.id, { by: approverOf(p.scheduled_by), isDue: true })
-    }
-    if (ran) log.info('scheduled approvals ran', { n: ran, ms: w.now() - started })
+    const every = w.store.every()
+    for (const p of every) if (isLongSettled(p, w.now()) && !isRunning(p)) forget(p)
+    const ran = await runDue(every.filter(p => p.status === 'scheduled' && !isRunning(p)))
+    if (ran) log.info('scheduled approvals ran', { n: ran, ms: w.now() - at })
     return ran
   }
 

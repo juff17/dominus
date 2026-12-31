@@ -1,6 +1,8 @@
 import { Level, type Logger, errorMessage } from './log.ts'
 
 const REPEAT_ERROR_MS = 60_000
+const MOST_ERRORS = 50
+const STUCK_MS = 5 * 60_000
 
 export type Job = {
   name: string
@@ -22,21 +24,24 @@ type Row = { name: string; isWokenBy: (event: string) => boolean; start: () => v
 type JobLog = Pick<Logger, 'enabled' | 'debug' | 'warn' | 'error'>
 
 function reporter(name: string, log: JobLog): (work: () => unknown) => Promise<void> {
-  let last = { err: '', at: Number.NEGATIVE_INFINITY }
+  const toldAt = new Map<string, number>()
   return async work => {
     const isTold = log.enabled(Level.Debug)
     const started = performance.now()
     if (isTold) log.debug('job started', { id: name })
     try {
       await work()
-      last = { err: '', at: Number.NEGATIVE_INFINITY }
+      toldAt.clear()
       if (isTold) log.debug('job ended', { id: name, ms: Math.round(performance.now() - started) })
     } catch (err) {
       const now = performance.now()
       const fields = { id: name, ms: Math.round(now - started), err }
       const text = errorMessage(err)
-      if (text === last.err && now - last.at < REPEAT_ERROR_MS) return log.debug('job failed', fields)
-      last = { err: text, at: now }
+      if (now - (toldAt.get(text) ?? Number.NEGATIVE_INFINITY) < REPEAT_ERROR_MS) return log.debug('job failed', fields)
+      toldAt.delete(text)
+      toldAt.set(text, now)
+      const [oldest] = toldAt.keys()
+      if (toldAt.size > MOST_ERRORS && oldest !== undefined) toldAt.delete(oldest)
       log.error('job failed', fields)
     }
   }
@@ -50,6 +55,7 @@ function rowOf(job: Job, log: JobLog): Row {
   let mayRunAt = 0
   let beat: NodeJS.Timeout | undefined
   let next: NodeJS.Timeout | undefined
+  let stuck: NodeJS.Timeout | undefined
 
   const after = (ms: number): void => {
     clearTimeout(next)
@@ -59,6 +65,7 @@ function rowOf(job: Job, log: JobLog): Row {
 
   function ended(started: number): void {
     running = null
+    clearTimeout(stuck)
     if (isStopped) return
     const now = performance.now()
     mayRunAt = now + Math.min(job.everyMs, now - started)
@@ -71,6 +78,7 @@ function rowOf(job: Job, log: JobLog): Row {
     isAsked = false
     clearTimeout(next)
     const started = performance.now()
+    stuck = setTimeout(() => log.warn('job still running', { id: job.name, ms: Math.round(performance.now() - started) }), STUCK_MS).unref()
     running = report(job.run)
     void running.then(() => ended(started))
   }
@@ -92,6 +100,7 @@ function rowOf(job: Job, log: JobLog): Row {
       isStopped = true
       clearInterval(beat)
       clearTimeout(next)
+      clearTimeout(stuck)
     },
     running: () => running,
   }

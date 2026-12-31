@@ -294,7 +294,8 @@ async function main(): Promise<void> {
     stopping = true
     refresh.stop()
     claudeSessions.stop()
-    await Promise.all([mcp.drain(MCP_DRAIN_MS), runner?.stop(JOBS_STOP_MS)])
+    const jobsStopped = runner?.stop(JOBS_STOP_MS)
+    await mcp.drain(MCP_DRAIN_MS)
     mcp.close()
     server.close()
     const letGo = () => {
@@ -315,6 +316,7 @@ async function main(): Promise<void> {
       await requests.idle()
     }
     server.closeAllConnections()
+    await jobsStopped
     watching.stop()
     if (reason !== 'replaced' && reason !== 'new code') {
       await watching.clearTabs()
