@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 import { images as imagesPrompt } from '../../core/prompts/shared.ts'
-import { chatPage, feedOf, runningTools } from './feed.ts'
+import { chatPage, feedOf, runningTools, subagentPage } from './feed.ts'
 
 const CWD = '/work/api'
 const at = '2026-12-30T10:00:00.000Z'
@@ -23,7 +23,7 @@ function talk(t: TestContext, ...first: object[]) {
   mkdirSync(join(file, '..'), { recursive: true })
   const lines = (entries: object[]) => entries.map(e => `${JSON.stringify(e)}\n`).join('')
   writeFileSync(file, lines(first))
-  return { a, file, add: (...more: object[]) => appendFileSync(file, lines(more)), page: (since?: string) => chatPage(a, { since }, dir), older: (before: number) => chatPage(a, { before }, dir), running: () => runningTools(feedOf(a, dir)) }
+  return { a, dir, file, add: (...more: object[]) => appendFileSync(file, lines(more)), page: (since?: string) => chatPage(a, { since }, dir), older: (before: number) => chatPage(a, { before }, dir), running: () => runningTools(feedOf(a, dir)) }
 }
 
 const brief = (items: ReturnType<typeof chatPage>['items']) => items.map(i => (i.kind === 'tool' ? [i.kind, i.name, i.what, i.state, i.note] : [i.kind, i.text]))
@@ -155,4 +155,94 @@ test('Esc ends what ran, and is said', t => {
 
 test('no transcript yet is an empty talk', () => {
   assert.deepEqual(chatPage({ id: 's-none', cwd: CWD }, {}, '/nowhere').items, [])
+})
+
+const later = new Date('2026-12-30T10:05:00.000Z')
+function helper(c: ReturnType<typeof talk>, id: string, meta: object, ...entries: object[]) {
+  const dir = join(c.file.replace(/\.jsonl$/, ''), 'subagents')
+  mkdirSync(dir, { recursive: true })
+  const file = join(dir, `${id}.jsonl`)
+  const write = (more: object, ...lines: object[]) => {
+    appendFileSync(file, lines.map(e => `${JSON.stringify({ ...e, isSidechain: true })}\n`).join(''))
+    utimesSync(file, later, later)
+    writeFileSync(join(dir, `${id}.meta.json`), JSON.stringify({ agentType: 'Explore', spawnDepth: 1, ...meta, ...more }))
+  }
+  write({}, ...entries)
+  return write
+}
+const agentsOf = (page: ReturnType<typeof chatPage>) => page.agents.map(x => [x.name, x.state, x.doing])
+const starts = (id: string, description: string) => agent(use(id, 'Agent', { description, prompt: 'Look' }))
+const isSent = (id: string) => result(id, 'Async agent launched', { isAsync: true })
+
+test('a subagent shows what it does now, then the first line of its report, and only its own change is sent', t => {
+  const c = talk(t, user('Fix it'), starts('a1', 'Check the callers'), isSent('a1'), agent(text('Meanwhile.')))
+  assert.equal(c.page().agents.length, 0, 'it has no transcript yet')
+  const write = helper(c, 'agent-1', { toolUseId: 'a1', description: 'Check the callers' }, user('Look'), agent(use('g', 'Grep', { pattern: 'parse' })))
+  const first = c.page()
+  assert.deepEqual(agentsOf(first), [['Check the callers', 'working', 'Grep parse']])
+  assert.deepEqual(c.page(first.version).items, [])
+  assert.equal(c.page(first.version).version, first.version)
+  write({ finished: true }, result('g', '4 files'), agent(text('## Two callers\nBoth are safe.')))
+  const next = c.page(first.version)
+  assert.deepEqual(next.items.map(i => i.n), [1])
+  const [x] = next.agents
+  assert.deepEqual([x.state, x.doing, x.endedAt - x.startedAt], ['done', 'Two callers', 300_000])
+})
+
+const ended = (id: string, status: string, when = later) => user(`<task-notification><task-id>1</task-id><tool-use-id>${id}</tool-use-id><status>${status}</status><summary>Ended</summary></task-notification>`, { timestamp: when.toISOString() })
+
+test('a subagent that failed, was stopped, was interrupted or outlived its agent’s process no longer works', t => {
+  const c = talk(t, user('Go'), ...['a1', 'a2', 'a3', 'a4'].flatMap(id => [starts(id, id), isSent(id)]),
+    ended('a1', 'failed'), ended('a2', 'killed'))
+  for (const id of ['a1', 'a2', 'a4']) helper(c, `agent-${id}`, { toolUseId: id, description: id }, user('Look'))
+  helper(c, 'agent-a3', { toolUseId: 'a3', description: 'a3', finished: true }, user('Look'), user([text('[Request interrupted by user]')]))
+  const states = (startedAt?: number) => chatPage({ ...c.a, startedAt }, {}, c.dir).agents.map(x => x.state)
+  assert.deepEqual(states(), ['failed', 'stopped', 'stopped', 'working'])
+  assert.deepEqual(states(later.getTime() + 1), ['failed', 'stopped', 'stopped', 'stopped'])
+})
+
+test('a subagent that failed and then went on works again', t => {
+  const c = talk(t, user('Go'), starts('a1', 'again'), isSent('a1'), ended('a1', 'failed', new Date(later.getTime() - 60_000)))
+  helper(c, 'agent-1', { toolUseId: 'a1', description: 'again' }, user('Look'), agent(use('g', 'Grep', { pattern: 'x' })))
+  assert.deepEqual(agentsOf(c.page()), [['again', 'working', 'Grep x']])
+})
+
+test('agents done before your last message leave the list, and one still working stays', t => {
+  const c = talk(t, user('Go'), starts('a1', 'old'), isSent('a1'), starts('a2', 'slow'), isSent('a2'), user('And this'), starts('a3', 'new'), isSent('a3'))
+  helper(c, 'agent-1', { toolUseId: 'a1', description: 'old', finished: true }, user('Look'))
+  helper(c, 'agent-2', { toolUseId: 'a2', description: 'slow' }, user('Look'))
+  helper(c, 'agent-3', { toolUseId: 'a3', description: 'new', finished: true }, user('Look'))
+  assert.deepEqual(c.page().agents.map(x => x.name), ['slow', 'new'])
+})
+
+test('a subagent’s own conversation, with the one it started, and none for an id it doesn’t have', t => {
+  const c = talk(t, user('Go'), starts('a1', 'outer'), isSent('a1'))
+  helper(c, 'agent-1', { toolUseId: 'a1', description: 'outer' }, user('Look around'), agent(text('Looking.')), starts('b1', 'inner'), isSent('b1'))
+  helper(c, 'agent-2', { toolUseId: 'b1', description: 'inner', spawnDepth: 2 }, user('Deeper'))
+  const page = subagentPage(c.a, 'agent-1', {}, c.dir)
+  assert.ok(page)
+  assert.deepEqual(brief(page.items).slice(0, 2), [['you', 'Look around'], ['agent', 'Looking.']])
+  assert.deepEqual(agentsOf(page), [['inner', 'working', '']])
+  assert.deepEqual(c.page().agents.map(x => x.name), ['outer'])
+  assert.equal(subagentPage(c.a, '../../secrets', {}, c.dir), null)
+})
+
+test('a report handed back with a tool call shows as what the subagent said', t => {
+  const c = talk(t, user('Go'), starts('a1', 'outer'), isSent('a1'))
+  helper(c, 'agent-1', { toolUseId: 'a1', description: 'outer', finished: true }, user('Look'), agent(use('h', 'SubagentHandback', { message: '**Verdict:** safe.\n\nMore.' })), result('h', 'Report delivered to your caller.'))
+  assert.deepEqual(agentsOf(c.page()), [['outer', 'done', 'Verdict: safe.']])
+  assert.deepEqual(brief(subagentPage(c.a, 'agent-1', {}, c.dir)?.items ?? []), [['you', 'Look'], ['agent', '**Verdict:** safe.\n\nMore.']])
+})
+
+test('task calls make the list and never show in the talk, and one that failed changes nothing', t => {
+  const c = talk(t, user('Go'),
+    agent(use('t1', 'TaskCreate', { subject: 'Fix the loop' })), result('t1', 'ok', { task: { id: '1' } }),
+    agent(use('t2', 'TaskUpdate', { taskId: '1', status: 'in_progress' })), result('t2', 'ok', { success: true }),
+    agent(use('t3', 'TaskUpdate', { taskId: '1', status: 'completed' })), result('t3', 'no', 'Error', true))
+  const first = c.page()
+  assert.deepEqual([brief(first.items), first.tasks], [[['you', 'Go']], [{ id: '1', text: 'Fix the loop', state: 'doing' }]])
+  c.add(agent(use('t4', 'TaskUpdate', { taskId: '1', status: 'completed' })), result('t4', 'ok', { success: true }))
+  const next = c.page(first.version)
+  assert.notEqual(next.version, first.version)
+  assert.deepEqual([next.items, next.tasks.map(x => x.state)], [[], ['done']])
 })

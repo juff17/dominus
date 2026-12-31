@@ -1067,6 +1067,7 @@
     "leftTyped": "It’s typed in the agent’s terminal but not sent. Finish it there.",
     "notStopped": "It didn’t stop. Look at its terminal.",
     "notTaken": "The agent didn’t take it. Look at its terminal.",
+    "noSubagent": "That subagent isn’t there any more.",
     "questionGone": "It no longer asks that. Look at what it asks now.",
     "answerAll": "Answer every question first.",
     "nothingToSend": "Write a message or attach an image first."

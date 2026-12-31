@@ -1,4 +1,4 @@
-import { readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const slug = p => p.replace(/[^a-zA-Z0-9]/g, '-')
@@ -10,16 +10,26 @@ export const reply = text => ({ type: 'assistant', timestamp: at(), message: { r
 export const uses = (id, name, input) => ({ type: 'assistant', timestamp: at(), message: { role: 'assistant', model: 'claude-opus-5-5', content: [{ type: 'tool_use', id, name, input }], stop_reason: 'tool_use' } })
 export const got = (id, content, toolUseResult = {}) => ({ ...said([{ type: 'tool_result', tool_use_id: id, content }]), toolUseResult })
 
-export function chatIn(w, { id, job, folder, entries, status = 'idle', ...screen }) {
+export function chatIn(w, { id, job, folder, entries, status = 'idle', startedAt = 0, ...screen }) {
   const session = join(w.box.claude, 'sessions', `${id}.json`)
   const transcript = join(w.box.claude, 'projects', slug(join(w.root, 'projects', folder)), `${id}.jsonl`)
   writeFileSync(`${transcript}.new`, entries.map(e => `${JSON.stringify(e)}\n`).join(''))
   renameSync(`${transcript}.new`, transcript)
   writeFileSync(join(w.root, `chat-${job}.json`), JSON.stringify({ session, transcript, ...screen }))
   const since = Date.now()
-  writeFileSync(session, JSON.stringify({ ...JSON.parse(readFileSync(session, 'utf8')), status, statusUpdatedAt: since }))
+  writeFileSync(session, JSON.stringify({ ...JSON.parse(readFileSync(session, 'utf8')), status, statusUpdatedAt: since, ...(startedAt ? { startedAt } : {}) }))
   return since
 }
+
+export function subagentIn(w, { id, folder, agent, call, name, type = 'Explore', entries, isFinished = false }) {
+  const dir = join(w.box.claude, 'projects', slug(join(w.root, 'projects', folder)), id, 'subagents')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, `${agent}.jsonl`), entries.map(e => `${JSON.stringify({ ...e, isSidechain: true })}\n`).join(''))
+  writeFileSync(join(dir, `${agent}.meta.json`), JSON.stringify({ agentType: type, description: name, toolUseId: call, spawnDepth: 1, ...(isFinished ? { finished: true } : {}) }))
+}
+
+export const plans = (...subjects) => subjects.flatMap((subject, i) => [uses(`plan${i}`, 'TaskCreate', { subject }), got(`plan${i}`, 'Created', { task: { id: String(i + 1), subject } })])
+export const task = (n, status) => [uses(`task${n}-${status}`, 'TaskUpdate', { taskId: String(n), status }), got(`task${n}-${status}`, 'Updated', { success: true })]
 
 export const CHOICES = ['Yes', 'Yes, and don’t ask again for: npm test *', 'No']
 const pick = (label, description) => ({ label, description })

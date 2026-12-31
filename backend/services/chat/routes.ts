@@ -6,7 +6,7 @@ import { imagesLine, renumber } from '../../core/images.ts'
 import { t } from '../../core/text.ts'
 import { type Ask, CHAT_API, type CommandList } from './api.ts'
 import { askClaude, commandLists } from './commands.ts'
-import { type ToolItem, chatPage, feedOf, runningTools } from './feed.ts'
+import { type ToolItem, chatPage, feedOf, runningTools, subagentPage } from './feed.ts'
 import { type Chat, type Done, type Given, chatHands } from './hands.ts'
 import type { Question } from './items.ts'
 import { agentClients } from '../../agents/clients.ts'
@@ -96,7 +96,12 @@ export function chatRoutes(ctx: Context, { chat, lists }: ChatWorld = chatWorld(
     }
   }
   const routes = [
-    serve('GET /v1/agents/{agentId}/chat', ({ params, query, answer }) => answer(200, chatPage(need(params.agentId), query))),
+    serve('GET /v1/agents/{agentId}/chat', ({ params, query: { subagent, ...asked }, answer }) => {
+      const a = need(params.agentId)
+      const page = subagent === undefined ? chatPage(a, asked) : subagentPage(a, subagent, asked)
+      if (!page) throw notFound(t('chat.noSubagent'))
+      return answer(200, page)
+    }),
 
     serve('POST /v1/agents/{agentId}/chat', async ({ params, body, answer }) => {
       const a = live(params.agentId)

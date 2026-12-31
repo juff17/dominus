@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto'
-import { closeSync, openSync, readSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { closeSync, existsSync, openSync, readSync, statSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { type Agent, toolParts } from '../../agents/classify.ts'
 import type { HookedId } from '../../agents/coders/coder.ts'
 import { entriesOf, findTranscript } from '../../agents/tail.ts'
@@ -12,7 +12,9 @@ import { errorMessage, logger, warnOnce } from '../../core/log.ts'
 import { CLAUDE_DIR } from '../../core/paths.ts'
 import { plainScreen } from '../../agents/screen.ts'
 import { t } from '../../core/text.ts'
-import { type ChatItem, ItemKind, type Question, ToolState } from './items.ts'
+import { type ChatItem, ItemKind, type Question, type Subagent, SubagentState, type Task, ToolState } from './items.ts'
+import { type End, type Subagents, readSubagents, reportIn, subagentOf } from './subagents.ts'
+import { TASK_TOOLS, type Tasks, applyTasks, taskList } from './tasks.ts'
 
 const log = logger('chat')
 
@@ -26,9 +28,10 @@ const WANTED = /"type":\s*"(?:user|assistant|system|attachment|queue-operation|p
 
 export type ToolItem = Extract<ChatItem, { kind: 'tool' }>
 type Item = ChatItem & { rev: number }
-export type Feed = { path: string; run: string; file: string; offset: number; rest: Buffer; rev: number; items: Item[]; tools: Map<string, number>; started: Map<string, ToolItem>; queued: string[]; mode: string; problem: string }
+type TaskCall = { tool: string; input: JsonRecord }
+export type Feed = { path: string; isSub: boolean; tasks: Tasks; taskCalls: Map<string, TaskCall>; subs: Subagents; agentCalls: Map<string, number>; agentEnds: Map<string, End>; run: string; file: string; offset: number; rest: Buffer; rev: number; items: Item[]; tools: Map<string, number>; started: Map<string, ToolItem>; queued: string[]; mode: string; problem: string }
 
-const emptyFeed = (path: string, file = ''): Feed => ({ path, run: randomBytes(6).toString('hex'), file, offset: 0, rest: Buffer.alloc(0), rev: 0, items: [], tools: new Map(), started: new Map(), queued: [], mode: '', problem: '' })
+const emptyFeed = (path: string, isSub: boolean, file = ''): Feed => ({ path, isSub, tasks: new Map(), taskCalls: new Map(), subs: new Map(), agentCalls: new Map(), agentEnds: new Map(), run: randomBytes(6).toString('hex'), file, offset: 0, rest: Buffer.alloc(0), rev: 0, items: [], tools: new Map(), started: new Map(), queued: [], mode: '', problem: '' })
 
 const middleCut = (s: string): string => (s.length <= KEEP_CHARS * 2 ? s : Buffer.from(`${s.slice(0, KEEP_CHARS)}\n…\n${s.slice(-KEEP_CHARS)}`).toString())
 const short = (s: string, most = NOTE_CHARS): string => (s.length > most ? `${s.slice(0, most - 1)}…` : s)
@@ -48,6 +51,8 @@ const notice = (f: Feed, at: number, text: string, isBad = false): void => {
 
 const COMMAND = /^(\/[\w:.-]+)(?:\s+([\s\S]*))?$/
 const TAGGED = /^<(local-command-stdout|local-command-stderr|bash-stdout|bash-stderr)>([\s\S]*?)<\/\1>/
+const CALL_ID = /<tool-use-id>([^<]+)<\/tool-use-id>/
+const STATUS = /<status>(\w+)<\/status>/
 const BASH = /^<bash-input>([\s\S]*?)<\/bash-input>/
 
 function you(f: Feed, at: number, text: string, images: number, isCommand = false): void {
@@ -61,6 +66,8 @@ function hearText(f: Feed, at: number, text: string, images = 0): void {
   const said = text.trim()
   if (said.startsWith('<task-notification>')) {
     notice(f, at, parseNotification(said)?.summary ?? '')
+    const call = CALL_ID.exec(said)?.[1]
+    if (call) f.agentEnds.set(call, { status: STATUS.exec(said)?.[1] ?? '', at })
     return
   }
   const shell = BASH.exec(said)
@@ -90,9 +97,11 @@ function questionsOf(input: JsonRecord): Question[] {
   }))
 }
 
+const startsAgent = (name: string): boolean => name === 'Agent' || name === 'Task'
+
 function wholeInput(name: string, input: JsonRecord): string {
   if (name === 'Bash') return str(input.command)
-  if (name === 'Agent' || name === 'Task') return str(input.prompt)
+  if (startsAgent(name)) return str(input.prompt)
   return ''
 }
 
@@ -134,19 +143,30 @@ function resultOf(name: string, output: string, result: JsonRecord): Shown {
 function toolOf(at: number, id: string, tool: string, input: JsonRecord, cwd: string): Unnumbered<ToolItem> {
   const { name, arg } = toolParts({ name: tool, input }, cwd)
   const questions = tool === 'AskUserQuestion' ? questionsOf(input) : []
-  return { kind: ItemKind.Tool, at, id, name, what: arg, input: middleCut(wholeInput(tool, input)), about: name === 'Bash' ? str(input.description) : '', state: ToolState.Running, note: '', out: '', add: 0, del: 0, questions, answers: [] }
+  return { kind: ItemKind.Tool, at, id, name, what: arg, input: middleCut(wholeInput(tool, input)), about: name === 'Bash' ? str(input.description) : '', state: ToolState.Running, note: '', out: '', add: 0, del: 0, questions, answers: [], agent: null }
 }
 
 function use(f: Feed, at: number, block: JsonRecord, cwd: string): void {
   const id = str(block.id)
+  const name = str(block.name)
   f.started.delete(id)
-  const n = push(f, toolOf(at, id, str(block.name), rec(block.input), cwd))
+  const report = reportIn(name, rec(block.input))
+  if (report) {
+    push(f, { kind: ItemKind.Agent, at, text: report })
+    return
+  }
+  if (TASK_TOOLS.has(name)) {
+    f.taskCalls.set(id, { tool: name, input: rec(block.input) })
+    return
+  }
+  const n = push(f, toolOf(at, id, name, rec(block.input), cwd))
   if (id) f.tools.set(id, n)
+  if (id && startsAgent(name)) f.agentCalls.set(id, n)
 }
 
 function start(f: Feed, at: number, e: JsonRecord, cwd: string): void {
   const id = str(e.toolUseId)
-  if (!id || f.tools.has(id)) return
+  if (!id || f.tools.has(id) || TASK_TOOLS.has(str(e.name))) return
   f.started.set(id, { ...toolOf(at, id, str(e.name), rec(e.input), cwd), n: 0 })
   f.rev++
 }
@@ -154,6 +174,14 @@ function start(f: Feed, at: number, e: JsonRecord, cwd: string): void {
 function finish(f: Feed, block: JsonRecord, result: unknown): void {
   const id = str(block.tool_use_id)
   if (f.started.delete(id)) f.rev++
+  const task = f.taskCalls.get(id)
+  if (task) {
+    f.taskCalls.delete(id)
+    if (block.is_error === true) log.debug('task call failed', { path: f.path, id, tool: task.tool })
+    else applyTasks(f.tasks, task.tool, task.input, result)
+    f.rev++
+    return
+  }
   const n = f.tools.get(id)
   const was = n === undefined ? undefined : f.items[n]
   if (n === undefined || was?.kind !== ItemKind.Tool) return
@@ -177,6 +205,7 @@ function closeTools(f: Feed): void {
     if (item.kind === ItemKind.Tool) f.items[n] = { ...item, state: ToolState.Failed, rev: ++f.rev }
   }
   f.tools.clear()
+  f.taskCalls.clear()
   f.started.clear()
 }
 
@@ -232,7 +261,7 @@ function sentText(f: Feed, text: string): void {
 }
 
 function hear(f: Feed, e: unknown, cwd: string): void {
-  if (!isRecord(e) || e.isSidechain === true) return
+  if (!isRecord(e) || (e.isSidechain === true && !f.isSub)) return
   const at = time(e.timestamp)
   if (e.type === 'permission-mode') {
     const mode = str(e.permissionMode)
@@ -285,22 +314,47 @@ function follow(f: Feed, size: number, cwd: string, coder?: HookedId): void {
   }
 }
 
+const subagentsDir = (f: Feed): string => (f.isSub ? dirname(f.path) : join(f.path.replace(/\.jsonl$/, ''), 'subagents'))
+
+function watchSubagents(f: Feed, cwd: string, since: number): void {
+  if (!f.agentCalls.size) return
+  readSubagents(subagentsDir(f), f.subs, cwd)
+  for (const k of f.subs.values()) {
+    const item = f.items[f.agentCalls.get(k.toolUseId) ?? -1]
+    if (item?.kind !== ItemKind.Tool) continue
+    const agent = subagentOf(k, { at: item.at, isFailed: item.state === ToolState.Failed, end: f.agentEnds.get(k.toolUseId) }, since)
+    if (JSON.stringify(agent) !== JSON.stringify(item.agent)) f.items[item.n] = { ...item, agent, rev: ++f.rev }
+  }
+}
+
+function agentsNow(f: Feed): Subagent[] {
+  const asked = f.items.findLast(i => i.kind === ItemKind.You)?.n ?? -1
+  return [...f.agentCalls.values()].flatMap(n => {
+    const item = f.items[n]
+    if (item.kind !== ItemKind.Tool || !item.agent) return []
+    return n > asked || item.agent.state === SubagentState.Working ? [item.agent] : []
+  })
+}
+
 const feeds = new Map<string, Feed>()
 
-function feedAt(path: string, cwd = '', coder?: HookedId): Feed {
+type Read = { cwd: string; coder?: HookedId; isSub?: boolean; since?: number }
+
+function feedAt(path: string, { cwd, coder, isSub = false, since = 0 }: Read): Feed {
   let f = feeds.get(path)
   try {
     const st = statSync(path)
     const file = `${st.dev}:${st.ino}`
     if (!f || st.size < f.offset || f.file !== file) {
-      f = emptyFeed(path, file)
+      f = emptyFeed(path, isSub, file)
       f.offset = Math.max(0, st.size - MOST_READ)
     }
     if (st.size > f.offset) follow(f, st.size, cwd, coder)
+    watchSubagents(f, cwd, since)
     f.problem = ''
   } catch (err) {
     warnOnce(log, 'transcript unreadable', err, { path })
-    f ??= emptyFeed(path)
+    f ??= emptyFeed(path, isSub)
     f.problem = errorMessage(err)
   }
   feeds.delete(path)
@@ -310,15 +364,15 @@ function feedAt(path: string, cwd = '', coder?: HookedId): Feed {
 }
 
 type Asked = { since?: string; before?: number }
-type Page = { version: string; isWhole: boolean; items: ChatItem[]; hasOlder: boolean; running: ToolItem[]; queued: { text: string; images: number }[]; mode: string; problem: string }
+type Page = { version: string; isWhole: boolean; items: ChatItem[]; hasOlder: boolean; running: ToolItem[]; queued: { text: string; images: number }[]; tasks: Task[]; agents: Subagent[]; mode: string; problem: string }
 
-const NOTHING: Page = { version: '', isWhole: true, items: [], hasOlder: false, running: [], queued: [], mode: '', problem: '' }
+const NOTHING: Page = { tasks: [], agents: [], version: '', isWhole: true, items: [], hasOlder: false, running: [], queued: [], mode: '', problem: '' }
 const bare = ({ rev: _, ...item }: Item): ChatItem => item
 
 function pageOf(f: Feed, { since, before }: Asked): Page {
   const version = `${f.run}:${f.rev}`
   const running = [...f.started.values()].map((x, i) => ({ ...x, n: f.items.length + i }))
-  const rest = { version, running, queued: f.queued.filter(q => typedText(q) !== null).map(withoutImagesLine), mode: f.mode, problem: f.problem }
+  const rest = { version, running, queued: f.queued.filter(q => typedText(q) !== null).map(withoutImagesLine), tasks: taskList(f.tasks), agents: agentsNow(f), mode: f.mode, problem: f.problem }
   if (before !== undefined) {
     const from = Math.max(0, Math.min(before, f.items.length) - PAGE)
     return { ...rest, isWhole: false, items: f.items.slice(from, Math.max(0, before)).map(bare), hasOlder: from > 0 }
@@ -332,16 +386,29 @@ function pageOf(f: Feed, { since, before }: Asked): Page {
   return { ...rest, isWhole: true, items: f.items.slice(from).map(bare), hasOlder: from > 0 }
 }
 
-type Talker = Pick<Agent, 'id' | 'cwd' | 'coder'>
+type Talker = Pick<Agent, 'id' | 'cwd' | 'coder' | 'startedAt'>
 
 export function feedOf(a: Talker, claudeDir = CLAUDE_DIR): Feed | null {
   const path = findTranscript(join(claudeDir, 'projects'), { sessionId: a.id, cwd: a.cwd, coder: a.coder })
-  return path ? feedAt(path, a.cwd, a.coder) : null
+  return path ? feedAt(path, { cwd: a.cwd, coder: a.coder, since: a.startedAt }) : null
+}
+
+function subagentFeed(a: Talker, id: string, claudeDir: string): Feed | null {
+  const main = feedOf(a, claudeDir)
+  if (!main) return null
+  if (!main.subs.has(id)) readSubagents(subagentsDir(main), main.subs, a.cwd)
+  const path = join(subagentsDir(main), `${id}.jsonl`)
+  return main.subs.has(id) && existsSync(path) ? feedAt(path, { cwd: a.cwd, isSub: true, since: a.startedAt }) : null
 }
 
 export function chatPage(a: Talker, asked: Asked, claudeDir = CLAUDE_DIR): Page {
   const f = feedOf(a, claudeDir)
   return f ? pageOf(f, asked) : NOTHING
+}
+
+export function subagentPage(a: Talker, id: string, asked: Asked, claudeDir = CLAUDE_DIR): Page | null {
+  const f = subagentFeed(a, id, claudeDir)
+  return f && pageOf(f, asked)
 }
 
 export function runningTools(f: Feed | null): ToolItem[] {

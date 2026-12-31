@@ -1,15 +1,15 @@
-import type { ChatItem } from '../../../../../backend/services/chat/items.ts'
+import { type ChatItem, type Subagent, SubagentState, type Task, TaskState } from '../../../../../backend/services/chat/items.ts'
 import type { Got } from '../../endpoints.ts'
 
 export type Page = Got<'GET /v1/agents/{agentId}/chat'>
 export type ToolItem = Extract<ChatItem, { kind: 'tool' }>
-export type Talk = { version: string; items: readonly ChatItem[]; hasOlder: boolean; running: readonly ChatItem[]; queued: readonly { text: string; images: number }[]; mode: string }
-export type Block = { kind: 'tools'; n: number; tools: readonly ToolItem[] } | { kind: 'item'; n: number; item: Exclude<ChatItem, ToolItem> } | { kind: 'asked'; n: number; tool: ToolItem }
+export type Talk = { version: string; items: readonly ChatItem[]; hasOlder: boolean; running: readonly ChatItem[]; queued: readonly { text: string; images: number }[]; tasks: readonly Task[]; agents: readonly Subagent[]; mode: string }
+export type Block = { kind: 'agents'; n: number; agents: readonly Subagent[] } | { kind: 'tools'; n: number; tools: readonly ToolItem[] } | { kind: 'item'; n: number; item: Exclude<ChatItem, ToolItem> } | { kind: 'asked'; n: number; tool: ToolItem }
 
-export const NO_TALK: Talk = { version: '', items: [], hasOlder: false, running: [], queued: [], mode: '' }
+export const NO_TALK: Talk = { version: '', items: [], hasOlder: false, running: [], queued: [], tasks: [], agents: [], mode: '' }
 
 export function merged(was: Talk, page: Page): Talk {
-  const rest = { version: page.version, running: page.running, queued: page.queued, mode: page.mode }
+  const rest = { version: page.version, running: page.running, queued: page.queued, tasks: page.tasks, agents: page.agents, mode: page.mode }
   if (page.isWhole) return { ...rest, items: page.items, hasOlder: page.hasOlder }
   if (!page.items.length) return { ...rest, items: was.items, hasOlder: was.hasOlder }
   const byPlace = new Map(was.items.map(i => [i.n, i]))
@@ -26,10 +26,36 @@ export function blocksOf(items: readonly ChatItem[]): Block[] {
     const last = out.at(-1)
     if (item.kind !== 'tool') out.push({ kind: 'item', n: item.n, item })
     else if (item.questions.length) out.push({ kind: 'asked', n: item.n, tool: item })
-    else if (last?.kind === 'tools') out[out.length - 1] = { ...last, tools: [...last.tools, item] }
+    else if (item.agent) {
+      if (last?.kind === 'agents') out[out.length - 1] = { ...last, agents: [...last.agents, item.agent] }
+      else out.push({ kind: 'agents', n: item.n, agents: [item.agent] })
+    } else if (last?.kind === 'tools') out[out.length - 1] = { ...last, tools: [...last.tools, item] }
     else out.push({ kind: 'tools', n: item.n, tools: [item] })
   }
   return out
+}
+
+export const MOST_LISTED = 5
+
+export function tasksShown(tasks: readonly Task[]): readonly Task[] {
+  if (tasks.length <= MOST_LISTED) return tasks
+  const doing = tasks.findIndex(x => x.state === TaskState.Doing)
+  const next = doing >= 0 ? doing : tasks.findIndex(x => x.state === TaskState.Todo)
+  const from = next < 0 ? tasks.length : Math.max(0, next - 1)
+  return tasks.slice(Math.min(from, tasks.length - MOST_LISTED)).slice(0, MOST_LISTED)
+}
+
+const isWorking = (x: Subagent): boolean => x.state === SubagentState.Working
+
+export const workingFirst = (agents: readonly Subagent[]): Subagent[] => [...agents.filter(isWorking), ...agents.filter(x => !isWorking(x)).sort((a, b) => b.endedAt - a.endedAt)]
+
+const stopped = (x: Subagent): Subagent => (isWorking(x) ? { ...x, state: SubagentState.Stopped } : x)
+
+export const halted = (talk: Talk): Talk => ({ ...talk, agents: talk.agents.map(stopped), items: talk.items.map(i => (i.kind === 'tool' && i.agent ? { ...i, agent: stopped(i.agent) } : i)) })
+
+export function latestOf(talk: Talk, x: Subagent): Subagent {
+  const item = talk.items.find(i => i.kind === 'tool' && i.agent?.id === x.id)
+  return talk.agents.find(y => y.id === x.id) ?? (item?.kind === 'tool' && item.agent ? item.agent : x)
 }
 
 export const openGroup = (blocks: readonly Block[], isBusy: boolean): number => (isBusy ? (blocks.findLast(b => b.kind === 'tools')?.n ?? -1) : -1)

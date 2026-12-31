@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { ChatItem } from '../../../../../backend/services/chat/items.ts'
-import { NOTHING_PICKED, NO_TALK, type Page, type ToolItem, blocksOf, givenOf, isArrived, isPicked, merged, openGroup, summary, toggled, withOlder, withOther } from './model.ts'
+import type { ChatItem, Subagent, Task } from '../../../../../backend/services/chat/items.ts'
+import { NOTHING_PICKED, NO_TALK, type Page, type ToolItem, blocksOf, givenOf, halted, isArrived, isPicked, latestOf, merged, openGroup, summary, tasksShown, toggled, withOlder, withOther, workingFirst } from './model.ts'
 
 const you = (n: number, text: string, command = ''): ChatItem => ({ kind: 'you', n, at: 0, text, command, images: 0 })
 const agent = (n: number, text: string): ChatItem => ({ kind: 'agent', n, at: 0, text })
-const tool = (n: number, name: string, what = '', more: Partial<ToolItem> = {}): ToolItem => ({ kind: 'tool', n, at: 0, id: `t${n}`, name, what, input: '', about: '', state: 'done', note: '', out: '', add: 0, del: 0, questions: [], answers: [], ...more })
-const page = (items: ChatItem[], more: Partial<Page> = {}): Page => ({ version: 'v', isWhole: false, items, hasOlder: false, running: [], queued: [], mode: '', problem: '', ...more })
+const tool = (n: number, name: string, what = '', more: Partial<ToolItem> = {}): ToolItem => ({ kind: 'tool', n, at: 0, id: `t${n}`, name, what, input: '', about: '', state: 'done', note: '', out: '', add: 0, del: 0, questions: [], answers: [], agent: null, ...more })
+const page = (items: ChatItem[], more: Partial<Page> = {}): Page => ({ version: 'v', isWhole: false, items, hasOlder: false, running: [], queued: [], tasks: [], agents: [], mode: '', problem: '', ...more })
 
 test('a change lands in its place, a new item at the end, and an old one you haven’t scrolled to is left out', () => {
   const was = { ...NO_TALK, items: [tool(5, 'Bash', 'ls', { state: 'running' })], hasOlder: true }
@@ -56,4 +56,32 @@ test('one answer replaces the other, several add up, and your own words count on
   assert.deepEqual(givenOf(toggled({ ...single, other: 'x' }, 0, false)), { picks: [0], other: '' })
   const many = toggled(toggled(toggled(NOTHING_PICKED, 2, true), 0, true), 2, true)
   assert.deepEqual(givenOf(many), { picks: [0], other: '' })
+})
+
+const helper = (id: string, more: Partial<Subagent> = {}): Subagent => ({ id, name: id, type: 'Explore', state: 'working', doing: '', startedAt: 1, endedAt: 0, ...more })
+const todos = (...states: Task['state'][]): Task[] => states.map((state, i) => ({ id: String(i + 1), text: '', state }))
+const ids = (list: readonly { id: string }[]) => list.map(x => x.id).join('')
+
+test('subagents in a row are one block of their own, between the other tool calls', () => {
+  const blocks = blocksOf([tool(1, 'Read'), tool(2, 'Agent', 'a', { agent: helper('a') }), tool(3, 'Agent', 'b', { agent: helper('b') }), tool(4, 'Agent', 'c'), tool(5, 'Bash')])
+  assert.deepEqual(blocks.map(b => [b.kind, b.n]), [['tools', 1], ['agents', 2], ['tools', 4]])
+  assert.ok(blocks[1].kind === 'agents')
+  assert.equal(ids(blocks[1].agents), 'ab')
+})
+
+test('at most five tasks show: the last one done, the one being done and what comes next', () => {
+  assert.equal(ids(tasksShown(todos('done', 'done', 'doing'))), '123')
+  assert.equal(ids(tasksShown(todos('done', 'done', 'done', 'doing', 'todo', 'todo', 'todo', 'todo'))), '34567')
+  assert.equal(ids(tasksShown(todos('done', 'done', 'done', 'done', 'done', 'todo', 'todo'))), '34567')
+  assert.equal(ids(tasksShown(todos('done', 'done', 'done', 'done', 'done', 'done'))), '23456')
+})
+
+test('agents at work come first, then the ones that ended last', () => {
+  assert.equal(ids(workingFirst([helper('a', { state: 'done', endedAt: 5 }), helper('b'), helper('c', { state: 'failed', endedAt: 9 }), helper('d')])), 'bdca')
+})
+
+test('once the agent stops, none of its subagents still works, and an open one follows its latest state', () => {
+  const talk = { ...NO_TALK, items: [tool(1, 'Agent', '', { agent: helper('a') })], agents: [helper('b')] }
+  const now = halted(talk)
+  assert.deepEqual([latestOf(now, helper('a')).state, latestOf(now, helper('b')).state, latestOf(now, helper('c')).state], ['stopped', 'stopped', 'working'])
 })
