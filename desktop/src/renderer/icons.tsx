@@ -122,7 +122,7 @@ const ART: Record<Mark, ComponentChildren> = {
 }
 
 export const Glyph = ({ mark, size = 14, isLead }: { mark: Mark; size?: number; isLead?: boolean }) => (
-  <svg class={isLead ? 'glyph lead' : 'glyph'} width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
+  <svg class={`glyph${isLead ? ' lead' : ''}${mark === '✻' ? ' turns' : ''}`} width={size} height={size} viewBox="0 0 16 16" aria-hidden="true">
     {ART[mark]}
   </svg>
 )
