@@ -74,7 +74,7 @@ async function askWhole(): Promise<Whole<Snapshot> | null> {
 const following = followState<Snapshot>({
   askWhole: async () => {
     const whole = await askWhole()
-    if (whole && isFromOlder(whole) && !live.snapshot) show(whole)
+    if (whole && isFromOlder(whole) && !live.snapshot) older.snapshot(whole)
     return whole
   },
   onState: (snap, stale) => {
