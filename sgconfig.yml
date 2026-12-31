@@ -5,4 +5,4 @@ utilDirs:
 testConfigs:
   - testDir: scripts/ast-grep/tests
 languageGlobs:
-  tsx: ["*.ts", "*.mts", "*.cts", "*.js", "*.mjs", "*.cjs"]
+  tsx: ["*.ts", "*.mts", "*.cts", "*.js", "*.mjs", "*.cjs", "dominus-todo"]

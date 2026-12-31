@@ -41,7 +41,7 @@ if (partial && values.save) fail('--save needs the whole area, so leave out --ch
 const workers = Number(values.workers)
 if (!Number.isInteger(workers) || workers < 1) fail('--workers takes a whole number from 1.')
 
-const git = (...args: string[]): string => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+const git = (...args: string[]): string => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 60_000 })
 const files = trackedFiles()
 const areas = AREAS.filter(a => positionals.length === 0 || positionals.includes(a.name))
 const strays = values.file.filter(path => !files.has(path) || !areas.some(a => a.code.test(path)))
@@ -49,7 +49,7 @@ if (strays.length > 0) fail(`Not in ${areas.map(a => a.name).join(', ')}: ${stra
 const codeOf = (area: Area): string[] => [...files.keys()].filter(path => area.code.test(path)).sort()
 
 function find(paths: string[]): Mutant[] {
-  const out = execFileSync(join(ROOT, 'node_modules/.bin/ast-grep'), ['scan', '--inline-rules', RULES, '--json=compact', ...paths], { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 })
+  const out = execFileSync(join(ROOT, 'node_modules/.bin/ast-grep'), ['scan', '--inline-rules', RULES, '--json=compact', ...paths], { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: 300_000 })
   const matches: Match[] = JSON.parse(out)
   return mutantsOf(files, matches)
 }

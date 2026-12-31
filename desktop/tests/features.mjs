@@ -139,12 +139,14 @@ export const FEATURES = [
   },
   {
     id: 'chat',
-    does: 'An agent’s session as a chat, in place of its terminal when Settings › General › Show agents as is Chat: messages, tool calls, / for skills, permission prompts and questions. Also in Monitors, Logs, the Hub’s panel and pop-outs.',
+    does: 'An agent’s session as a chat, in place of its terminal when Settings › General › Show agents as is Chat: messages, tool calls, the agent’s tasks and subagents, / for skills, permission prompts and questions. Also in Monitors, Logs, the Hub’s panel and pop-outs.',
     code: ['desktop/src/renderer/screens/chat/', 'backend/services/chat/', 'backend/agents/screen.ts'],
     routes: ['/v1/agents/{agentId}/chat', '/v1/agents/{agentId}/chat/ask', '/v1/agents/{agentId}/commands'],
     tests: ['desktop/tests/chat.test.mjs', 'tests/e2e/chat.test.mjs'],
     tasks: [
       { does: 'Find a skill', file: 'desktop/tests/chat.test.mjs', test: 'chat: / filters the skills as you type, Tab picks one, and its hint shows until you write' },
+      { does: 'See the tasks and the subagents at work', file: 'desktop/tests/chat.test.mjs', test: 'chat: the strip over the box keeps the tasks and agents in sight, five tasks at most until you ask for all' },
+      { does: 'Read what a subagent does', file: 'desktop/tests/chat.test.mjs', test: 'chat: a subagent opens in place of the chat, read only, and Back to chat returns' },
       { does: 'Allow a command', file: 'desktop/tests/chat.test.mjs', test: 'chat: a permission prompt is answered from its card' },
       { does: 'Answer a question', file: 'desktop/tests/chat.test.mjs', test: 'chat: questions one after the other, then the answers in the talk' },
     ],

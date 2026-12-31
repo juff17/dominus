@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, truncateSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, truncateSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 import { images as imagesPrompt } from '../../core/prompts/shared.ts'
 import { openFeeds } from './feed.ts'
 import { hearLines, newFeed } from './hear.ts'
-import type { ChatItem } from './items.ts'
+import type { ChatItem, Subagent } from './items.ts'
 
 const CWD = '/work/api'
 const at = '2026-12-30T10:00:00.000Z'
@@ -28,7 +28,7 @@ function talk(t: TestContext, ...first: object[]) {
   let settled = () => {}
   const isSettled = new Promise<void>(done => (settled = done))
   const feeds = openFeeds({ claudeDir: dir, settled: id => void (id === a.id && settled()) })
-  return { a, dir, file, isSettled, add: (...more: object[]) => appendFileSync(file, lines(more)), page: (since?: string) => feeds.page(a, { since }), older: (before: number) => feeds.page(a, { before }), running: () => feeds.running(a) }
+  return { a, dir, file, isSettled, add: (...more: object[]) => appendFileSync(file, lines(more)), page: (since?: string) => feeds.page(a, { since }), older: (before: number) => feeds.page(a, { before }), running: () => feeds.running(a), subagent: (id: string, before?: number) => feeds.subagent(a, id, { before }) }
 }
 
 const words = (items: readonly ChatItem[]) => items.map(i => (i.kind === 'tool' ? i.what : i.text))
@@ -365,4 +365,143 @@ test('other work gets its turn many times while a long chat is opened and read',
   await c.older(items[0].n)
   isDone = true
   assert.ok(turns > most, `${turns} turns for ${most * 4} MB`)
+})
+
+const later = new Date('2026-12-30T10:05:00.000Z')
+function helper(c: Talk, id: string, meta: object, ...entries: object[]) {
+  const dir = join(c.file.replace(/\.jsonl$/, ''), 'subagents')
+  mkdirSync(dir, { recursive: true })
+  const file = join(dir, `${id}.jsonl`)
+  const write = (more: object, ...lines: object[]) => {
+    appendFileSync(file, lines.map(e => `${JSON.stringify({ ...e, isSidechain: true })}\n`).join(''))
+    utimesSync(file, later, later)
+    writeFileSync(join(dir, `${id}.meta.json`), JSON.stringify({ agentType: 'Explore', spawnDepth: 1, ...meta, ...more }))
+  }
+  write({}, ...entries)
+  return write
+}
+const agentsOf = (page: { agents: Subagent[] }) => page.agents.map(x => [x.name, x.state, x.doing])
+const starts = (id: string, description: string) => agent(use(id, 'Agent', { description, prompt: 'Look' }))
+const isSent = (id: string) => result(id, 'Async agent launched', { isAsync: true })
+
+test('a subagent shows what it does now, then the first line of its report, and only its own change is sent', async t => {
+  const c = talk(t, user('Fix it'), starts('a1', 'Check the callers'), isSent('a1'), agent(text('Meanwhile.')))
+  assert.equal((await c.page()).agents.length, 0, 'it has no transcript yet')
+  const write = helper(c, 'agent-1', { toolUseId: 'a1', description: 'Check the callers' }, user('Look'), agent(use('g', 'Grep', { pattern: 'parse' })))
+  const first = (await c.page())
+  assert.deepEqual(agentsOf(first), [['Check the callers', 'working', 'Grep parse']])
+  assert.deepEqual((await c.page(first.version)).items, [])
+  assert.equal((await c.page(first.version)).version, first.version)
+  write({ finished: true }, result('g', '4 files'), agent(text('## Two callers\nBoth are safe.')))
+  const next = (await c.page(first.version))
+  assert.deepEqual(next.items.map(i => i.n), [first.items[1].n])
+  const [x] = next.agents
+  assert.deepEqual([x.state, x.doing, x.endedAt - x.startedAt], ['done', 'Two callers', 300_000])
+})
+
+const ended = (id: string, status: string, when = later) => user(`<task-notification><task-id>1</task-id><tool-use-id>${id}</tool-use-id><status>${status}</status><summary>Ended</summary></task-notification>`, { timestamp: when.toISOString() })
+
+test('a subagent that failed, was stopped, was interrupted or outlived its agent’s process no longer works', async t => {
+  const c = talk(t, user('Go'), ...['a1', 'a2', 'a3', 'a4'].flatMap(id => [starts(id, id), isSent(id)]),
+    ended('a1', 'failed'), ended('a2', 'killed'))
+  for (const id of ['a1', 'a2', 'a4']) helper(c, `agent-${id}`, { toolUseId: id, description: id }, user('Look'))
+  helper(c, 'agent-a3', { toolUseId: 'a3', description: 'a3', finished: true }, user('Look'), user([text('[Request interrupted by user]')]))
+  const states = async (startedAt?: number) => (await openFeeds({ claudeDir: c.dir }).page({ ...c.a, startedAt }, {})).agents.map(x => x.state)
+  assert.deepEqual(await states(), ['failed', 'stopped', 'stopped', 'working'])
+  assert.deepEqual(await states(later.getTime() + 1), ['failed', 'stopped', 'stopped', 'stopped'])
+})
+
+test('a subagent that failed and then went on works again', async t => {
+  const c = talk(t, user('Go'), starts('a1', 'again'), isSent('a1'), ended('a1', 'failed', new Date(later.getTime() - 60_000)))
+  helper(c, 'agent-1', { toolUseId: 'a1', description: 'again' }, user('Look'), agent(use('g', 'Grep', { pattern: 'x' })))
+  assert.deepEqual(agentsOf((await c.page())), [['again', 'working', 'Grep x']])
+})
+
+test('agents done before your last message leave the list, and one still working stays', async t => {
+  const c = talk(t, user('Go'), starts('a1', 'old'), isSent('a1'), starts('a2', 'slow'), isSent('a2'), user('And this'), starts('a3', 'new'), isSent('a3'))
+  helper(c, 'agent-1', { toolUseId: 'a1', description: 'old', finished: true }, user('Look'))
+  helper(c, 'agent-2', { toolUseId: 'a2', description: 'slow' }, user('Look'))
+  helper(c, 'agent-3', { toolUseId: 'a3', description: 'new', finished: true }, user('Look'))
+  assert.deepEqual((await c.page()).agents.map(x => x.name), ['slow', 'new'])
+})
+
+test('a subagent’s own conversation, with the one it started, and none for an id it doesn’t have', async t => {
+  const c = talk(t, user('Go'), starts('a1', 'outer'), isSent('a1'))
+  helper(c, 'agent-1', { toolUseId: 'a1', description: 'outer' }, user('Look around'), agent(text('Looking.')), starts('b1', 'inner'), isSent('b1'))
+  helper(c, 'agent-2', { toolUseId: 'b1', description: 'inner', spawnDepth: 2 }, user('Deeper'))
+  const page = await c.subagent('agent-1')
+  assert.ok(page)
+  assert.deepEqual(brief(page.items).slice(0, 2), [['you', 'Look around'], ['agent', 'Looking.']])
+  assert.deepEqual(agentsOf(page), [['inner', 'working', '']])
+  assert.deepEqual((await c.page()).agents.map(x => x.name), ['outer'])
+  assert.equal(await c.subagent('../../secrets'), null)
+})
+
+test('a report handed back with a tool call shows as what the subagent said', async t => {
+  const c = talk(t, user('Go'), starts('a1', 'outer'), isSent('a1'))
+  helper(c, 'agent-1', { toolUseId: 'a1', description: 'outer', finished: true }, user('Look'), agent(use('h', 'SubagentHandback', { message: '**Verdict:** safe.\n\nMore.' })), result('h', 'Report delivered to your caller.'))
+  assert.deepEqual(agentsOf((await c.page())), [['outer', 'done', 'Verdict: safe.']])
+  assert.deepEqual(brief((await c.subagent('agent-1'))?.items ?? []), [['you', 'Look'], ['agent', '**Verdict:** safe.\n\nMore.']])
+})
+
+test('task calls make the list and never show in the talk, and one that failed changes nothing', async t => {
+  const c = talk(t, user('Go'),
+    agent(use('t1', 'TaskCreate', { subject: 'Fix the loop' })), result('t1', 'ok', { task: { id: '1' } }),
+    agent(use('t2', 'TaskUpdate', { taskId: '1', status: 'in_progress' })), result('t2', 'ok', { success: true }),
+    agent(use('t3', 'TaskUpdate', { taskId: '1', status: 'completed' })), result('t3', 'no', 'Error', true))
+  const first = (await c.page())
+  assert.deepEqual([brief(first.items), first.tasks], [[['you', 'Go']], [{ id: '1', text: 'Fix the loop', state: 'doing' }]])
+  c.add(agent(use('t4', 'TaskUpdate', { taskId: '1', status: 'completed' })), result('t4', 'ok', { success: true }))
+  const next = (await c.page(first.version))
+  assert.notEqual(next.version, first.version)
+  assert.deepEqual([next.items, next.tasks.map(x => x.state)], [[], ['done']])
+})
+
+test('tasks and subagents from before the end of a long chat are there once the rest is read, and told', async t => {
+  const c = talk(t, user('Go'),
+    agent(use('t1', 'TaskCreate', { subject: 'Fix the loop' })), result('t1', 'ok', { task: { id: '1' } }),
+    starts('early', 'Look around'), isSent('early'),
+    ...steps(0, 400).filter(e => !JSON.stringify(e).includes('"Step ')),
+    starts('late', 'Look again'), isSent('late'))
+  for (const [id, call] of [['agent-1', 'early'], ['agent-2', 'late']]) helper(c, id, { toolUseId: call, description: id }, user('Look'), agent(use('g', 'Grep', { pattern: id })))
+  const first = await c.page()
+  assert.deepEqual([first.tasks, agentsOf(first)], [[], [['agent-2', 'working', 'Grep agent-2']]], 'only the end is read')
+  await c.isSettled
+  const now = await c.page(first.version)
+  assert.deepEqual([now.isWhole, now.tasks.map(x => x.text), now.agents.map(x => x.name)], [false, ['Fix the loop'], ['agent-1', 'agent-2']])
+  const last = new Set(first.items.map(x => x.n))
+  assert.deepEqual(now.items.filter(x => last.has(x.n)), [], 'nothing the app has is sent again')
+})
+
+test('an agent that was started long ago and still works keeps its state in a chat that went on', async t => {
+  const c = talk(t, user('Go'), starts('a1', 'slow'), isSent('a1'))
+  const write = helper(c, 'agent-1', { toolUseId: 'a1', description: 'slow' }, user('Look'))
+  await c.page()
+  c.add(...Array.from({ length: 400 }, (_, i) => agent(text(`m${i}`))))
+  const { version } = await c.page()
+  write({ finished: true }, agent(text('All safe.')))
+  const now = await c.page(version)
+  assert.deepEqual([agentsOf(now), now.items.map(x => x.kind)], [[['slow', 'done', 'All safe.']], ['tool']])
+})
+
+test('a subagent’s own long conversation goes back to its start, and others get their turn meanwhile', async t => {
+  const c = talk(t, user('Go'), starts('a1', 'outer'), isSent('a1'))
+  helper(c, 'agent-1', { toolUseId: 'a1', description: 'outer' }, ...steps(0, 400))
+  let turns = 0
+  let isDone = false
+  const turn = () => {
+    turns++
+    if (!isDone) setImmediate(turn)
+  }
+  setImmediate(turn)
+  const back = async (before?: number): Promise<ChatItem[]> => {
+    const page = await c.subagent('agent-1', before)
+    assert.ok(page)
+    return page.hasOlder ? [...await back(page.items[0].n), ...page.items] : page.items
+  }
+  const all = await back()
+  isDone = true
+  assert.deepEqual(words(all).filter(w => w.startsWith('Step ')), Array.from({ length: 400 }, (_, i) => `Step ${i}`))
+  assert.equal(new Set(all.map(i => i.n)).size, all.length)
+  assert.ok(turns > 12, `${turns} turns`)
 })

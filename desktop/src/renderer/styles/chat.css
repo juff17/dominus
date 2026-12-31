@@ -5,6 +5,9 @@
 .chat-column, .chat-foot { width: 100%; max-width: 760px; margin: 0 auto; padding: 0 20px 16px; display: flex; flex-direction: column; }
 .chat-column { gap: 14px; padding-top: 20px; }
 .chat-foot { flex-shrink: 0; max-height: 75%; gap: 10px; }
+.chat-write { min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.chat-sub { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+:is(.chat-flow, .chat-foot, .chat-write, .chat-sub)[hidden] { display: none; }
 .chat-column > * { flex-shrink: 0; }
 .chat-column > .md { line-height: 21px; }
 .chat-you { align-self: flex-end; max-width: 82%; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border-radius: var(--radius-xl); background: var(--border); line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -19,6 +22,19 @@
 .chat-tool > .icon, .chat-tool > .mono { color: var(--sub); }
 .chat-tool b { font-weight: 500; }
 .chat-note { flex-shrink: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sub); font-variant-numeric: tabular-nums; }
+.chat-strip { min-height: 34px; display: flex; flex-direction: column; border-radius: var(--radius-lg); background: var(--card); overflow: hidden; }
+.chat-strip > .chat-tool { flex-shrink: 0; }
+.chat-strip-body { min-height: 0; max-height: 320px; padding: 4px 0; border-top: 1px solid var(--hairline); overflow: auto; }
+.chat-strip-body > h3 { padding: 8px 12px 4px; }
+.chat-strip-body > .chat-tool ~ .chat-tool { border-top: 0; }
+.chat-tasks { margin: 0; padding: 0; list-style: none; }
+.chat-tasks li { padding: 4px 12px; display: flex; gap: 9px; font-size: var(--text-sm); line-height: 20px; }
+.chat-tasks li > :last-child { min-width: 0; overflow-wrap: anywhere; }
+.chat-tasks .doing { font-weight: 500; }
+.chat-tasks .done { color: var(--sub); }
+.chat-all { margin: 2px 4px; }
+.chat-subhead { flex-shrink: 0; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--hairline); }
+.chat-subhead h2 { font-size: var(--text-md); font-weight: 600; }
 .chat-out { margin: 0; max-height: 320px; padding: 8px 12px 10px 35px; background: var(--sunken); font: var(--text-sm)/18px var(--font-mono); color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; }
 .chat-out.asked { color: var(--sub); }
 .chat-out .add { color: var(--ok); }

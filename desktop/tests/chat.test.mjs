@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { appendFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { CHOICES, QUESTIONS, chatIn, got, linesOf, parserTalk, reply, said, transcriptIn, uses } from '../../tests/e2e/chat-world.mjs'
+import { CHOICES, QUESTIONS, chatIn, got, linesOf, parserTalk, plans, reply, said, subagentIn, task, transcriptIn, uses } from '../../tests/e2e/chat-world.mjs'
 import { changedRepo } from './changed-repo.mjs'
 import { PNG, holdsPlace, launch, until } from './harness.mjs'
 
@@ -18,6 +18,8 @@ const open = async id => {
 const talkOf = n => Array.from({ length: n }, (_, i) => [said(`Question ${i}`), reply(`Answer ${i}`)]).flat()
 const firstPlace = async id => `before=${(await t.d.get(`/v1/agents/${id}/chat`)).body.items[0].n}`
 const placeOf = async at => Math.round((await at.boundingBox()).y)
+const starts = (id, description) => [uses(id, 'Agent', { description, prompt: description }), got(id, 'Launched')]
+const withHelpers = [...plans('Find where the line is lost', 'Fix the loop', 'Add tests', 'Test Windows newlines', 'Check the import', 'Update the changelog', 'Open the PR'), ...task(1, 'completed'), ...task(2, 'completed'), ...task(3, 'completed'), ...task(4, 'in_progress'), ...starts('a1', 'Check the callers of parse()'), ...starts('a2', 'Find loops with the same bug'), ...['a3', 'a4', 'a5', 'a6'].flatMap(id => starts(id, `Read part ${id}`))]
 
 before(async () => {
   t = await launch({
@@ -25,8 +27,12 @@ before(async () => {
       w.box.settings({ 'general.agentView': 'chat' })
       w.box.write(join(w.root, 'no-commands'), '')
       changedRepo(join(w.root, 'projects', 'api'))
-      chatIn(w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: [...parserTalk, reply('Checking the callers.'), uses('p5', 'Read', { file_path: 'src/import.js' })] })
-      chatIn(w, { id: 's-perm', job: 'job-perm', folder: 'api', status: 'waiting', entries: [said('Find the flaky test'), uses('b1', 'Bash', { command: 'npm test -- checkout' })], permission: { id: 'b1', command: 'npm test -- checkout', choices: CHOICES } })
+      chatIn(w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: [...parserTalk, reply('Checking the callers.'), ...withHelpers, uses('p5', 'Read', { file_path: 'src/import.js' })] })
+      subagentIn(w, { id: 's-work', folder: 'web', agent: 'agent-1', call: 'a1', name: 'Check the callers of parse()', entries: [said('Find every caller of parse()'), uses('g1', 'Grep', { pattern: 'parse(' })] })
+      subagentIn(w, { id: 's-work', folder: 'web', agent: 'agent-2', call: 'a2', name: 'Find loops with the same bug', isFinished: true, entries: [said('Find the same bug elsewhere'), reply('Found 1 more, in src/import.js.')] })
+      for (const id of ['a3', 'a4', 'a5', 'a6']) subagentIn(w, { id: 's-work', folder: 'web', agent: `agent-${id}`, call: id, name: `Read part ${id}`, isFinished: true, entries: [said('Read it'), reply('Nothing there.')] })
+      subagentIn(w, { id: 's-perm', folder: 'api', agent: 'agent-7', call: 'a7', name: 'Read the test', isFinished: true, entries: [said('Read it'), reply('It waits a fixed time.')] })
+      chatIn(w, { id: 's-perm', job: 'job-perm', folder: 'api', status: 'waiting', entries: [said('Find the flaky test'), ...plans('Find it'), ...task(1, 'completed'), ...starts('a7', 'Read the test'), uses('b1', 'Bash', { command: 'npm test -- checkout' })], permission: { id: 'b1', command: 'npm test -- checkout', choices: CHOICES } })
       writeFileSync(transcriptIn(w, 's-past', 'api'), linesOf(talkOf(300)))
       chatIn(w, { id: 's-done', job: 'job-done', folder: 'api', status: 'waiting', entries: [said('Fix it'), uses('ask', 'AskUserQuestion', { questions: QUESTIONS })], asked: 'ask', questions: QUESTIONS })
     },
@@ -44,6 +50,85 @@ test('chat: the talk with its tool calls folded, the last ones open, and a patch
   await chat().getByRole('button', { name: /^Edit src\/parse\.js/ }).click()
   await chat().getByText('+ if (line) push(line)').waitFor()
   await chat().getByText('src/import.js', { exact: true }).waitFor()
+})
+
+test('chat: the strip over the box keeps the tasks and agents in sight, five tasks at most until you ask for all', async () => {
+  await open('s-work')
+  const strip = chat().getByRole('region', { name: 'Tasks and agents' })
+  const head = strip.getByRole('button', { name: /^Tasks 3 of 7/ })
+  assert.match(await head.innerText(), /Test Windows newlines[\s\S]*1 agent working/)
+  assert.equal(await strip.getByRole('listitem').count(), 0)
+  await head.click()
+  assert.deepEqual(await strip.getByRole('listitem').allInnerTexts(), ['Add tests', 'Test Windows newlines', 'Check the import', 'Update the changelog', 'Open the PR'])
+  await until('the end of the chat in sight', () => chat().getByRole('log').evaluate(el => el.scrollHeight > el.clientHeight && el.scrollHeight - el.scrollTop - el.clientHeight < 2))
+  await strip.getByRole('button', { name: 'Show all 7 tasks' }).click()
+  assert.equal(await strip.getByRole('listitem').count(), 7)
+  const helpers = strip.getByRole('button', { name: /^(Check the callers|Find loops|Read part)/ })
+  assert.match(await helpers.first().innerText(), /^Check the callers/)
+  assert.equal(await helpers.count(), 5)
+  await strip.getByRole('button', { name: 'Show all 6 agents' }).click()
+  assert.equal(await helpers.count(), 6)
+  await head.click()
+})
+
+test('chat: with every task done and no agent at work the strip is gone, and a permission still shows over an open subagent', async () => {
+  await open('s-perm')
+  const permission = chat().getByRole('region', { name: 'Permission' })
+  await permission.waitFor()
+  await chat().getByRole('button', { name: /^Read the test/ }).waitFor()
+  assert.equal(await chat().getByRole('region', { name: 'Tasks and agents' }).count(), 0)
+  await chat().getByRole('button', { name: /^Read the test/ }).click()
+  await chat().getByRole('log', { name: 'Read the test' }).getByText('It waits a fixed time.').waitFor()
+  await permission.getByText('npm test -- checkout').waitFor()
+  await chat().getByRole('button', { name: 'Back to chat' }).click()
+})
+
+test('chat: a subagent opens in place of the chat, read only, and Back to chat returns', async () => {
+  await open('s-work')
+  await chat().getByLabel('Images to attach').setInputFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') })
+  const taken = chat().getByRole('button', { name: /^Remove/ })
+  await taken.waitFor()
+  const log = chat().getByRole('log', { name: 'Chat' })
+  await log.getByRole('button', { name: 'Edited 1 file, ran 1 command' }).click()
+  await log.evaluate(el => el.scrollTo(0, 10))
+  await t.settled()
+  await log.getByRole('button', { name: /^Find loops with the same bug/ }).evaluate(el => el.click())
+  await chat().getByRole('log', { name: 'Find loops with the same bug' }).getByText('Found 1 more').waitFor()
+  assert.equal(await box().count(), 0)
+  await chat().getByRole('button', { name: 'Back to chat' }).click()
+  await chat().getByText('The loop in').waitFor()
+  assert.equal(await log.evaluate(el => el.scrollTop), 10)
+  assert.equal(await log.getByRole('button', { name: 'Edited 1 file, ran 1 command' }).getAttribute('aria-expanded'), 'true')
+  await box().waitFor()
+  await taken.click()
+})
+
+test('chat: what an open subagent writes shows soon after, long before the app would ask by itself', async () => {
+  await open('s-work')
+  await chat().getByRole('log', { name: 'Chat' }).getByRole('button', { name: /^Check the callers/ }).click()
+  const log = chat().getByRole('log', { name: /^Check the callers/ })
+  await log.getByText('Find every caller of parse()').waitFor()
+  await t.settled()
+  const file = join(transcriptIn(t.w, 's-work', 'web').replace(/\.jsonl$/, ''), 'subagents', 'agent-1.jsonl')
+  const from = performance.now()
+  for (let i = 0; i < 8; i++) {
+    appendFileSync(file, linesOf([{ ...reply(`Place ${i} is safe.`), isSidechain: true }]))
+    // ast-grep-ignore: await-in-loop
+    await log.getByText(`Place ${i} is safe.`).waitFor()
+  }
+  const ms = performance.now() - from
+  await chat().getByRole('button', { name: 'Back to chat' }).click()
+  assert.ok(ms < 4000, `8 lines, each written once the one before showed, took ${Math.round(ms)} ms. An app that only asks once a second takes 8000`)
+})
+
+test('chat: a subagent that ends while you watch shows its report, and the strip stops counting it', async () => {
+  await open('s-work')
+  const log = chat().getByRole('log')
+  await log.getByRole('button', { name: /^Check the callers.*Grep parse/ }).waitFor()
+  subagentIn(t.w, { id: 's-work', folder: 'web', agent: 'agent-1', call: 'a1', name: 'Check the callers of parse()', isFinished: true, entries: [said('Find every caller of parse()'), reply('All four callers are safe.')] })
+  await log.getByRole('button', { name: /^Check the callers.*All four callers are safe/ }).waitFor()
+  await chat().getByText('1 agent working').waitFor({ state: 'detached' })
+  await chat().getByRole('button', { name: /^Tasks 3 of 7/ }).waitFor()
 })
 
 test('chat: a / list Claude Code couldn’t give is asked for again the next time / opens it', async () => {

@@ -32,7 +32,7 @@ export type Box = {
   cleanup: () => void
 }
 
-const which = (cmd: string): string => spawnSync('sh', ['-c', `command -v ${cmd}`], { encoding: 'utf8' }).stdout.trim()
+const which = (cmd: string): string => spawnSync('sh', ['-c', `command -v ${cmd}`], { encoding: 'utf8', timeout: 60_000 }).stdout.trim()
 
 export function box(name = 'watchers'): Box {
   const root = mkdtempSync(join(tmpdir(), `dominus-${name}-`))
@@ -85,8 +85,8 @@ export function box(name = 'watchers'): Box {
       const path = join(root, `clone${++clones}`)
       mkdirSync(path)
       const e = env()
-      spawnSync('git', ['init', '-q', path], { env: e })
-      for (const [n, url] of remotes) spawnSync('git', ['-C', path, 'remote', 'add', n, url], { env: e })
+      spawnSync('git', ['init', '-q', path], { env: e, timeout: 60_000 })
+      for (const [n, url] of remotes) spawnSync('git', ['-C', path, 'remote', 'add', n, url], { env: e, timeout: 60_000 })
       return path
     },
     apply(extra = {}) {

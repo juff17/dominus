@@ -39,4 +39,8 @@ Pre-commit runs the check and every unit and hub test. CI runs everything. Don't
 - Code carries no comments. A trap the code can't show, and no tool can check, goes in `docs/constraints.md`. A rule there that is wrong or in the way of a better change goes too: say why in the PR.
 - Add or change the test that pins a behavior in the same commit as the behavior.
 - Each change adds a file to `changelog.d/`. See [Changelog](README.md#changelog).
+- See a new test fail with the behavior broken before you trust it. A loose match, a stand-in that accepts anything or an expected value worked out by the code under test passes with the bug in place.
+- A pattern that looks for code or commands gets a test for each other way to write the same thing, and for the nearest thing it must leave alone.
+- After an await, read shared state again before you use or write it, and drop a reply when a newer request has gone out.
+- In a loop over items or listeners, one that fails or hangs doesn't stop the rest: give each a time limit, catch its error, log which one, and go on.
 - A mistake made twice becomes a lint rule in `scripts/ast-grep/rules` or a ratchet, not another line here.

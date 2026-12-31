@@ -1,16 +1,19 @@
 import { randomBytes } from 'node:crypto'
-import { type FileHandle, open } from 'node:fs/promises'
-import { join } from 'node:path'
+import { existsSync } from 'node:fs'
+import type { FileHandle } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import type { Agent } from '../../agents/classify.ts'
-import { IN_BACKGROUND, lineAt, lineStart, linesFrom } from '../../agents/lines.ts'
+import { IN_BACKGROUND, lineAt, lineStart, linesFrom, withFile } from '../../agents/lines.ts'
 import { findTranscript } from '../../agents/tail.ts'
 import { typedText } from '../../agents/transcript.ts'
 import { withoutImagesLine } from '../../core/images.ts'
 import { errorMessage, logger, warnOnce } from '../../core/log.ts'
 import { CLAUDE_DIR } from '../../core/paths.ts'
 import { t } from '../../core/text.ts'
-import { type Entry, type Feed, type Talker, type ToolItem, hearLines, newFeed, runningIn } from './hear.ts'
-import { type ChatItem, ToolState } from './items.ts'
+import { type Entry, type Feed, type Talker, type ToolItem, agentsNow, hearLines, newFeed, runningIn } from './hear.ts'
+import { type ChatItem, ItemKind, type Subagent, type Task, ToolState } from './items.ts'
+import { type Subagents, readSubagents, subagentOf } from './subagents.ts'
+import { taskList } from './tasks.ts'
 
 const log = logger('chat')
 
@@ -22,17 +25,18 @@ const PAGE = 80
 const AT_ONCE = 4
 
 type Asked = { since?: string; before?: number }
-type Page = { version: string; isWhole: boolean; items: ChatItem[]; hasOlder: boolean; running: ToolItem[]; queued: { text: string; images: number }[]; mode: string; problem: string }
-type Speaker = Pick<Agent, 'id' | 'cwd' | 'coder'>
-type Talk = { id: string; talker: Talker; run: string; file: string; size: number; base: number; isAll: boolean; feed: Feed; slimTo: number; problem: string; turn: Promise<unknown>; rest: Promise<void> | null }
+type Page = { version: string; isWhole: boolean; items: ChatItem[]; hasOlder: boolean; running: ToolItem[]; queued: { text: string; images: number }[]; tasks: Task[]; agents: Subagent[]; mode: string; problem: string }
+type Speaker = Pick<Agent, 'id' | 'cwd' | 'coder' | 'startedAt'>
+type Talk = { id: string; since: number; subs: Subagents; talker: Talker; run: string; file: string; size: number; base: number; isAll: boolean; feed: Feed; slimTo: number; problem: string; turn: Promise<unknown>; rest: Promise<void> | null }
 
 export type Feeds = {
-  pathOf: (a: Speaker) => string | null
+  pathsOf: (a: Speaker) => string[]
   page: (a: Speaker, asked: Asked) => Promise<Page>
+  subagent: (a: Speaker, id: string, asked: Asked) => Promise<Page | null>
   running: (a: Speaker) => Promise<ToolItem[]>
 }
 
-const NOTHING: Page = { version: '', isWhole: true, items: [], hasOlder: false, running: [], queued: [], mode: '', problem: '' }
+const NOTHING: Page = { version: '', isWhole: true, items: [], hasOlder: false, running: [], queued: [], tasks: [], agents: [], mode: '', problem: '' }
 
 async function hearTo(f: Feed, file: FileHandle, size: number): Promise<void> {
   for await (const { lines, end } of linesFrom(file, f.end, size)) {
@@ -43,7 +47,11 @@ async function hearTo(f: Feed, file: FileHandle, size: number): Promise<void> {
 
 function slim(f: Feed, from = 0): number {
   const to = Math.max(from, f.entries.length - KEEP_WHOLE)
-  for (const e of f.entries.slice(from, to)) if (e.item?.kind !== 'tool' || e.item.state !== ToolState.Running) e.item = null
+  const started = new Set(f.agentCalls.values())
+  for (let i = from; i < to; i++) {
+    const { item } = f.entries[i]
+    if (!started.has(i) && (item?.kind !== ItemKind.Tool || item.state !== ToolState.Running)) f.entries[i].item = null
+  }
   return to
 }
 
@@ -58,15 +66,6 @@ async function lastOf(talker: Talker, file: FileHandle, base: number, size: numb
 const idOf = async (file: FileHandle): Promise<{ id: string; size: number }> => {
   const { dev, ino, size } = await file.stat()
   return { id: `${dev}:${ino}`, size }
-}
-
-async function withFile<T>(path: string, use: (file: FileHandle) => Promise<T>): Promise<T> {
-  const file = await open(path, 'r')
-  try {
-    return await use(file)
-  } finally {
-    await file.close()
-  }
 }
 
 async function itemsOf(talk: Talk, entries: readonly Entry[]): Promise<ChatItem[]> {
@@ -87,19 +86,40 @@ async function itemsOf(talk: Talk, entries: readonly Entry[]): Promise<ChatItem[
   throw new Error(t('chat.olderUnread'))
 }
 
-const told = (f: Feed): string => JSON.stringify([f.queued, f.mode, runningIn(f)])
+const subagentsDir = ({ path, isSub }: Talker): string => (isSub ? dirname(path) : join(path.replace(/\.jsonl$/, ''), 'subagents'))
 
-function replaced(was: Feed, now: Feed): boolean {
-  const revs = new Map(was.entries.map(e => [e.n, e.rev]))
-  for (const e of now.entries) e.rev = revs.get(e.n) ?? 0
-  const isNew = told(was) !== told(now)
-  now.rev = was.rev + (isNew ? 1 : 0)
-  return isNew
+async function watchSubagents({ feed: f, talker, subs, since }: Talk): Promise<void> {
+  if (!f.agentCalls.size) return
+  await readSubagents(subagentsDir(talker), subs, talker.cwd)
+  for (const k of subs.values()) {
+    const entry = f.entries[f.agentCalls.get(k.toolUseId) ?? -1]
+    const item = entry?.item
+    if (item?.kind !== ItemKind.Tool) continue
+    const agent = subagentOf(k, { at: item.at, isFailed: item.state === ToolState.Failed, end: f.agentEnds.get(k.toolUseId) }, since)
+    if (JSON.stringify(agent) !== JSON.stringify(item.agent)) Object.assign(entry, { item: { ...item, agent }, rev: ++f.rev })
+  }
+}
+
+const told = (f: Feed): string => JSON.stringify([f.queued, f.mode, runningIn(f), taskList(f.tasks), agentsNow(f)])
+
+async function replace(talk: Talk, now: Feed): Promise<boolean> {
+  const was = talk.feed
+  const had = new Map(was.entries.map(e => [e.n, e]))
+  for (const e of now.entries) {
+    const before = had.get(e.n)
+    e.rev = before?.rev ?? 0
+    if (e.item?.kind === ItemKind.Tool && before?.item?.kind === ItemKind.Tool) e.item.agent = before.item.agent
+  }
+  now.rev = was.rev
+  Object.assign(talk, { feed: now, isAll: true })
+  await watchSubagents(talk)
+  if (told(was) !== told(now)) now.rev++
+  return now.rev !== was.rev
 }
 
 function pageOf({ run, isAll, feed: f, problem }: Talk): Omit<Page, 'items' | 'isWhole'> {
   const queued = f.queued.filter(q => typedText(q) !== null).map(withoutImagesLine)
-  return { version: `${run}:${f.rev}`, hasOlder: !isAll, running: [...f.started.values()], queued, mode: f.mode, problem }
+  return { version: `${run}:${f.rev}`, hasOlder: !isAll, running: [...f.started.values()], queued, tasks: taskList(f.tasks), agents: agentsNow(f), mode: f.mode, problem }
 }
 
 function latest(talk: Talk, since: string | undefined): Page {
@@ -122,9 +142,10 @@ export function openFeeds({ claudeDir = CLAUDE_DIR, settled = () => {} }: { clau
   const talks = new Map<string, Talk>()
   let reading: Promise<void> = Promise.resolve()
 
-  function talkAt(path: string, a: Speaker): Talk {
-    const talker = { path, cwd: a.cwd, coder: a.coder }
-    const talk = talks.get(path) ?? { id: a.id, talker, run: '', file: '', size: 0, base: 0, isAll: true, feed: newFeed(talker), slimTo: 0, problem: '', turn: Promise.resolve(), rest: null }
+  function talkAt(path: string, a: Speaker, isSub = false): Talk {
+    const talker: Talker = isSub ? { path, cwd: a.cwd, isSub } : { path, cwd: a.cwd, coder: a.coder }
+    const talk = talks.get(path) ?? { id: a.id, since: 0, subs: new Map(), talker, run: '', file: '', size: 0, base: 0, isAll: true, feed: newFeed(talker), slimTo: 0, problem: '', turn: Promise.resolve(), rest: null }
+    talk.since = a.startedAt ?? 0
     talks.delete(path)
     talks.set(path, talk)
     for (const old of [...talks.keys()].slice(0, Math.max(0, talks.size - MOST_KEPT))) talks.delete(old)
@@ -140,7 +161,7 @@ export function openFeeds({ claudeDir = CLAUDE_DIR, settled = () => {} }: { clau
   async function begin(talk: Talk, file: FileHandle, id: string, size: number): Promise<void> {
     const base = Math.max(0, size - MOST_READ)
     const { feed, isAll } = await lastOf(talk.talker, file, base, size)
-    Object.assign(talk, { run: randomBytes(6).toString('hex'), file: id, base, isAll, feed, slimTo: slim(feed), rest: null })
+    Object.assign(talk, { run: randomBytes(6).toString('hex'), subs: new Map(), file: id, base, isAll, feed, slimTo: slim(feed), rest: null })
     if (!isAll) void readRest(talk)
   }
 
@@ -156,6 +177,7 @@ export function openFeeds({ claudeDir = CLAUDE_DIR, settled = () => {} }: { clau
         }
         talk.size = size
       })
+      await watchSubagents(talk)
       talk.problem = ''
     } catch (err) {
       warnOnce(log, 'transcript unreadable', err, { path })
@@ -183,8 +205,9 @@ export function openFeeds({ claudeDir = CLAUDE_DIR, settled = () => {} }: { clau
         if (!isKept()) return
         await hearTo(all, file, talk.feed.end)
         if (all.end !== talk.feed.end) return
-        const isNew = replaced(talk.feed, all)
-        Object.assign(talk, { feed: all, isAll: true, slimTo: slim(all, slimTo) })
+        slimTo = slim(all, slimTo)
+        const isNew = await replace(talk, all)
+        talk.slimTo = slimTo
         log.debug('long chat read', { path: talker.path, n: all.entries.length, ms: Math.round(performance.now() - started) })
         if (isNew) settled(talk.id)
       })
@@ -223,17 +246,37 @@ export function openFeeds({ claudeDir = CLAUDE_DIR, settled = () => {} }: { clau
 
   const pathOf = (a: Speaker): string | null => findTranscript(join(claudeDir, 'projects'), { sessionId: a.id, cwd: a.cwd, coder: a.coder })
 
+  function pageFor(talk: Talk, { since, before }: Asked): Promise<Page> {
+    if (before !== undefined) return older(talk, before)
+    return inTurn(talk, async () => {
+      await follow(talk)
+      return latest(talk, since)
+    })
+  }
+
   return {
-    pathOf,
-    page: async (a, { since, before }) => {
+    pathsOf: a => {
       const path = pathOf(a)
-      if (!path) return NOTHING
-      const talk = talkAt(path, a)
-      if (before !== undefined) return older(talk, before)
-      return inTurn(talk, async () => {
+      if (!path) return []
+      const talk = talks.get(path)
+      return talk?.feed.agentCalls.size ? [path, subagentsDir(talk.talker)] : [path]
+    },
+    page: async (a, asked) => {
+      const path = pathOf(a)
+      return path ? pageFor(talkAt(path, a), asked) : NOTHING
+    },
+    subagent: async (a, id, asked) => {
+      const main = pathOf(a)
+      if (!main) return null
+      const talk = talkAt(main, a)
+      const dir = subagentsDir(talk.talker)
+      const isKnown = await inTurn(talk, async () => {
         await follow(talk)
-        return latest(talk, since)
+        if (!talk.subs.has(id)) await readSubagents(dir, talk.subs, a.cwd)
+        return talk.subs.has(id)
       })
+      const path = join(dir, `${id}.jsonl`)
+      return isKnown && existsSync(path) ? pageFor(talkAt(path, a, true), asked) : null
     },
     running: async a => {
       const path = pathOf(a)

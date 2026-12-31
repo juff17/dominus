@@ -1,4 +1,4 @@
-import type { FileHandle } from 'node:fs/promises'
+import { type FileHandle, open } from 'node:fs/promises'
 
 export type Line = { at: number; text: string }
 
@@ -8,6 +8,15 @@ const FIRST_BACK = 1 << 18
 const MOST_BACK = 1 << 21
 const FIRST_ONE = 1 << 16
 const LINE_END = 10
+
+export async function withFile<T>(path: string, use: (file: FileHandle) => Promise<T>): Promise<T> {
+  const file = await open(path, 'r')
+  try {
+    return await use(file)
+  } finally {
+    await file.close()
+  }
+}
 
 function split(data: Buffer, at: number): { lines: Line[]; end: number } {
   const lines: Line[] = []
@@ -37,7 +46,7 @@ export async function* linesFrom(file: FileHandle, from: number, to: number, pie
   }
 }
 
-async function bytesAt(file: FileHandle, at: number, length: number): Promise<Buffer> {
+export async function bytesAt(file: FileHandle, at: number, length: number): Promise<Buffer> {
   const { buffer, bytesRead } = await file.read(Buffer.allocUnsafe(length), 0, length, at)
   return buffer.subarray(0, bytesRead)
 }

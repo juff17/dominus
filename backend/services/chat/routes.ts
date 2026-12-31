@@ -101,10 +101,12 @@ export function chatRoutes(ctx: Context, { chat, lists }: ChatWorld = chatWorld(
     }
   }
   const routes = [
-    serve('GET /v1/agents/{agentId}/chat', async ({ params, query, answer }) => {
+    serve('GET /v1/agents/{agentId}/chat', async ({ params, query: { subagent, ...asked }, answer }) => {
       const a = need(params.agentId)
-      const isWatched = ctx.sendsChanges() && watched.asked(a.id, feeds.pathOf(a))
-      return answer(200, { ...(await feeds.page(a, query)), isWatched })
+      const isAsked = ctx.sendsChanges() && watched.asked(a.id, feeds.pathsOf(a))
+      const page = subagent === undefined ? await feeds.page(a, asked) : await feeds.subagent(a, subagent, asked)
+      if (!page) throw notFound(t('chat.noSubagent'))
+      return answer(200, { ...page, isWatched: isAsked && watched.covers(a.id, feeds.pathsOf(a)) })
     }),
 
     serve('POST /v1/agents/{agentId}/chat', async ({ params, body, answer }) => {
