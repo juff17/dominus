@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 
+import { NoAnswer, type TodoBook, apiBook } from './todo-book.ts'
 import { parentPid, readStat } from '../../core/procfs.ts'
 import { pluginInstalled, pluginMissing } from '../../core/hub-skills.ts'
 import { attachFiles } from '../../core/images.ts'
@@ -18,6 +19,11 @@ import * as todo from '../../services/workspace/todos/store.ts'
 import { CATEGORIES, type CategoryName, DEFAULT_CATEGORY, ItemBy, TYPES, type TypeName, category, taskType } from '../../services/workspace/todos/words.ts'
 
 const log = logger('todo')
+
+type Out = { say: (text: string) => void; complain: (text: string) => void }
+type Cx = { cli: string; book: TodoBook; out: Out }
+
+const terminal: Out = { say: s => void process.stdout.write(s), complain: s => void process.stderr.write(s) }
 
 export const USAGE = `dominus-todo add [--cat C] [--type T] [--note N] [--dir D] [--by claude|you] title…
 dominus-todo file [--dir D] [--image P]… message…  |  file --retry id
@@ -124,10 +130,10 @@ export function claudeSession(start = process.ppid, claudeDir = CLAUDE_DIR, pare
 
 const ownFiling = (item: todo.Item): boolean => item.filing?.pid === process.pid
 
-function runFiler(item: todo.Item, cli: string): Promise<string> {
+async function runFiler(item: todo.Item, { cli, book }: Cx): Promise<string> {
   if (!pluginInstalled()) {
     log.error('filer not started', { id: item.id, err: 'plugin missing' })
-    return Promise.resolve(pluginMissing())
+    return pluginMissing()
   }
   const settings = loadSettings()
   const filer = {
@@ -135,7 +141,7 @@ function runFiler(item: todo.Item, cli: string): Promise<string> {
     effort: fitEffort(settings['todo.filing.model'], settings['todo.filing.effort']),
     limitMs: settings['todo.filing.limit'] * 60 * 1000,
   }
-  const repos = todo.knownRepos(todo.load())
+  const repos = todo.knownRepos(await book.load())
   const roots = [...new Set(repos.map(r => dirname(r.root)))]
   const dir = [item.worktree, item.cwd, item.root].find(d => d && existsSync(d)) || homedir()
   const clis = [...new Set([cli, todo.INSTALLED_CLI, '~/.local/share/dominus/backend/bin/dominus-todo'])]
@@ -159,37 +165,38 @@ function runFiler(item: todo.Item, cli: string): Promise<string> {
     ...roots.flatMap(r => ['--add-dir', r]),
     ...(todo.imagesOf(item).length ? ['--add-dir', todo.IMAGES_DIR] : []),
   ]
-  return new Promise(done => {
-    let output = ''
-    let late = false
-    const child = spawn(claudeBin(), args, { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] })
-    const timer = setTimeout(() => {
-      late = true
-      child.kill()
-    }, filer.limitMs)
-    const keep = (chunk: Buffer) => {
-      output = (output + chunk.toString()).slice(-4000)
-    }
-    child.stdout.on('data', keep)
-    child.stderr.on('data', keep)
-    process.on('SIGTERM', () => {
-      child.kill()
-      process.exit(1)
-    })
-    child.on('error', error => {
-      clearTimeout(timer)
-      done(`couldn’t start claude: ${error.message}`)
-    })
-    child.on('close', code => {
-      clearTimeout(timer)
-      const still = todo.load().find(i => i.id === item.id && ownFiling(i))
-      if (!still) return done('')
-      const said = output.trim().split('\n').filter(Boolean).pop()?.slice(0, 200) ?? ''
-      if (late) return done(`Claude took longer than ${filer.limitMs / 60000} minutes`)
-      if (code) return done(`claude exited with code ${code}${said ? `: ${said}` : ''}`)
-      done(`Claude finished without filing it${said ? `: ${said}` : ''}`)
-    })
+  let late = false
+  let output = ''
+  const { promise: ended, resolve: end } = Promise.withResolvers<{ err: string } | { code: number | null }>()
+  const child = spawn(claudeBin(), args, { cwd: dir, stdio: ['ignore', 'pipe', 'pipe'] })
+  const timer = setTimeout(() => {
+    late = true
+    child.kill()
+  }, filer.limitMs)
+  const keep = (chunk: Buffer) => {
+    output = (output + chunk.toString()).slice(-4000)
+  }
+  child.stdout.on('data', keep)
+  child.stderr.on('data', keep)
+  process.on('SIGTERM', () => {
+    child.kill()
+    process.exit(1)
   })
+  child.on('error', error => {
+    clearTimeout(timer)
+    end({ err: `couldn’t start claude: ${error.message}` })
+  })
+  child.on('close', code => {
+    clearTimeout(timer)
+    end({ code })
+  })
+  const how = await ended
+  if ('err' in how) return how.err
+  if (!(await book.load()).some(i => i.id === item.id && ownFiling(i))) return ''
+  const said = output.trim().split('\n').filter(Boolean).pop()?.slice(0, 200) ?? ''
+  if (late) return `Claude took longer than ${filer.limitMs / 60000} minutes`
+  if (how.code) return `claude exited with code ${how.code}${said ? `: ${said}` : ''}`
+  return `Claude finished without filing it${said ? `: ${said}` : ''}`
 }
 
 export function show(item: todo.Item, now = Date.now()): string {
@@ -204,41 +211,35 @@ export function show(item: todo.Item, now = Date.now()): string {
 
 const described = (item: todo.Item): string => `${item.id}: ${item.title} (${[item.cat, item.type, item.repo].filter(Boolean).join(', ')})`
 
-async function fillFiled(id: string, title: string, opts: Opts<typeof ADD_FLAGS>, type: TypeName | null | undefined): Promise<string> {
+async function fillFiled(id: string, title: string, opts: Opts<typeof ADD_FLAGS>, type: TypeName | null | undefined, book: TodoBook): Promise<string> {
   let moved: todo.Fields = {}
   if (opts.dir === 'none') {
-    const sent = todo.load().find(i => i.id === id && i.filing)
+    const sent = (await book.load()).find(i => i.id === id && i.filing)
     moved = { repo: 'none', worktree: '', branch: '', ...(sent?.repo !== 'none' && { root: homedir() }) }
   } else if (opts.dir) {
     const dir = existing(opts.dir)
     moved = { cwd: dir, ...(await todo.repoOf(dir)) }
     if (moved.repo === 'none') fail(`--dir ${opts.dir} isn’t in a git repo; use --dir none for no repo`)
   }
-  const item = todo.fill(id, {
-    title,
-    cat: pickCategory(opts.cat) ?? DEFAULT_CATEGORY,
-    ...(type ? { type } : {}),
-    note: opts.note ?? '',
-    by: ItemBy.Claude,
-    ...moved,
-  })
+  const fields = { title, cat: pickCategory(opts.cat) ?? DEFAULT_CATEGORY, ...(type ? { type } : {}), note: opts.note ?? '', by: ItemBy.Claude, ...moved }
+  const item = await book.change({ change: 'file', id, fields })
   if (!item) return fail(`nothing is filing as ${id}: it was dropped or filed already`)
   return `Filed ${described(item)}`
 }
 
 const ADD_FLAGS = { cat: 'value', type: 'value', note: 'value', dir: 'value', by: 'value', filing: 'value' } as const
 
-async function add(args: string[]): Promise<string> {
+async function add(args: string[], { book }: Cx): Promise<string> {
   const { opts, rest } = parse(args, ADD_FLAGS)
   const title = rest.join(' ').trim()
   if (!title) fail('add needs a title')
   const type = pickType(opts.type)
-  if (opts.filing) return fillFiled(opts.filing, title, opts, type)
+  if (opts.filing) return fillFiled(opts.filing, title, opts, type, book)
   const dir = existing(opts.dir === 'none' ? homedir() : opts.dir || process.cwd())
   const claude = claudeSession()
-  const by = opts.by ?? (claude.session ? 'claude' : 'you')
-  if (by !== 'claude' && by !== 'you') return fail('--by is claude or you')
-  const item = todo.add({
+  const by = opts.by ?? (claude.session ? ItemBy.Claude : ItemBy.You)
+  if (by !== ItemBy.Claude && by !== ItemBy.You) return fail('--by is claude or you')
+  const added: todo.NewItem = {
     title,
     cat: pickCategory(opts.cat) ?? DEFAULT_CATEGORY,
     ...(type ? { type } : {}),
@@ -248,17 +249,19 @@ async function add(args: string[]): Promise<string> {
     ...(opts.dir === 'none' ? { root: dir, repo: 'none', worktree: '', branch: '' } : await todo.repoOf(dir)),
     ...tab(),
     ...claude,
-  })
+  }
+  const item = await book.change({ change: 'add', item: added })
   if (!item) return fail('the todo list couldn’t be written; see the todo log')
   return `Added ${described(item)}`
 }
 
-async function file(args: string[], cli: string): Promise<string> {
+async function file(args: string[], cx: Cx): Promise<string> {
+  const { book } = cx
   const { opts, rest } = parse(args, { dir: 'value', retry: 'value', image: 'list' })
   const filing = { started: Date.now(), pid: process.pid }
-  let item: todo.Item | undefined
+  let item: todo.Item | null
   if (opts.retry) {
-    item = todo.change(opts.retry, it => (it.filing && !todo.filerAlive(it.filing.pid) ? { filing } : {}))
+    item = await book.change({ change: 'refile', id: opts.retry, filing })
     if (!item?.filing) return fail(`no filing todo matches "${opts.retry}"`)
     if (item.filing.pid !== process.pid) fail(`${item.id} is still being filed by process ${item.filing.pid}; wait for it to finish or fail`)
   } else {
@@ -268,32 +271,31 @@ async function file(args: string[], cli: string): Promise<string> {
     const missing = (opts.image ?? []).find(p => !existsSync(p))
     if (missing) fail(`--image ${missing} doesn’t exist`)
     const images = attachFiles((opts.image ?? []).map(p => resolve(p)), todo.IMAGES_DIR).map((c, i) => ({ n: i + 1, path: 'image' in c ? c.image : fail(c.error) }))
-    item = todo.add({ title: message, by: ItemBy.Claude, cwd: dir, ...(await todo.repoOf(dir)), filing, ...(images.length ? { images } : {}) })
+    item = await book.change({ change: 'add', item: { title: message, by: ItemBy.Claude, cwd: dir, ...(await todo.repoOf(dir)), filing, ...(images.length ? { images } : {}) } })
     if (!item) return fail('the todo list couldn’t be written; see the todo log')
   }
-  process.stdout.write(`Filing ${item.id} with Claude: ${item.title}\n`)
-  const error = await runFiler(item, cli)
+  cx.out.say(`Filing ${item.id} with Claude: ${item.title}\n`)
+  const error = await runFiler(item, cx)
   if (error) {
-    todo.change(item.id, it => (ownFiling(it) && it.filing ? { filing: { started: it.filing.started, error } } : {}))
+    await book.change({ change: 'giveUp', id: item.id, pid: process.pid, error })
     fail(error)
   }
-  const filed = todo.load().find(i => i.id === item.id)
+  const filed = (await book.load()).find(i => i.id === item.id)
   if (!filed) return `Dropped ${item.id}`
   if (filed.filing) return `Retried ${item.id}: a later filer has it`
   return `Filed ${filed.id}: ${filed.title} (${filed.cat}, ${filed.repo})`
 }
 
-function repos(): string {
-  const known = todo.knownRepos(todo.load())
+async function repos(book: TodoBook): Promise<string> {
+  const known = todo.knownRepos(await book.load())
   return known.length ? known.map(r => `${r.repo}\t${r.root}`).join('\n') : 'No git repos known yet: none are on the list.'
 }
 
-async function list(args: string[]): Promise<string> {
+async function list(args: string[], book: TodoBook): Promise<string> {
   const { opts } = parse(args, { all: 'bool', done: 'bool', json: 'bool' })
   const { root } = await todo.repoOf(process.cwd())
   const rank = (cat: string) => CATEGORIES.findIndex(c => c.name === cat)
-  const items = todo
-    .load()
+  const items = (await book.load())
     .filter(i => !i.filing && (opts.all || i.root === root) && (opts.done || !i.done))
     .sort((a, b) => rank(a.cat) - rank(b.cat) || a.created - b.created)
   if (opts.json) return JSON.stringify(items, null, 1)
@@ -316,21 +318,22 @@ function stopFiler(pid: number): void {
   }
 }
 
-function mark(command: keyof typeof MARKED, ids: string[]): string {
+async function mark(command: keyof typeof MARKED, ids: string[], { book, out }: Cx): Promise<string> {
   if (!ids.length) fail(`${command} needs an id`)
   const said: string[] = []
   for (const id of ids) {
-    const item = command === 'rm' ? todo.remove(id) : todo.change(id, { done: command === 'done' ? Date.now() : null })
+    // ast-grep-ignore: await-in-loop
+    const item = await book.change(command === 'rm' ? { change: 'remove', id } : { change: 'edit', id, fields: { done: command === 'done' ? Date.now() : null } })
     if (command === 'rm' && item?.filing?.pid && todo.filerAlive(item.filing.pid)) stopFiler(item.filing.pid)
     if (!item) {
-      if (said.length) process.stdout.write(`${said.join('\n')}\n`)
+      if (said.length) out.say(`${said.join('\n')}\n`)
       fail(`no single todo matches "${id}"`)
     } else said.push(`${MARKED[command]} ${item.id}: ${item.title}`)
   }
   return said.join('\n')
 }
 
-async function edit(args: string[]): Promise<string> {
+async function edit(args: string[], book: TodoBook): Promise<string> {
   const { opts, rest } = parse(args, { title: 'value', cat: 'value', type: 'value', note: 'value', dir: 'value' })
   if (rest.length !== 1) fail('edit needs one id')
   const fields: todo.Fields = {}
@@ -346,27 +349,27 @@ async function edit(args: string[]): Promise<string> {
     Object.assign(fields, { repo, root, cwd: root, worktree: '', branch: '', session: '' })
   }
   if (!Object.keys(fields).length) fail('edit needs --title, --cat, --type, --note or --dir')
-  const item = todo.change(rest[0], fields)
+  const item = await book.change({ change: 'edit', id: rest[0], fields })
   if (!item) return fail(`no single todo matches "${rest[0]}"`)
   return `Edited ${described(item)}`
 }
 
-async function run(command: string | undefined, args: string[], cli: string): Promise<string> {
+async function run(command: string | undefined, args: string[], cx: Cx): Promise<string> {
   switch (command) {
     case 'add':
-      return add(args)
+      return add(args, cx)
     case 'file':
-      return file(args, cli)
+      return file(args, cx)
     case 'repos':
-      return repos()
+      return repos(cx.book)
     case 'list':
-      return list(args)
+      return list(args, cx.book)
     case 'done':
     case 'undo':
     case 'rm':
-      return mark(command, args)
+      return mark(command, args, cx)
     case 'edit':
-      return edit(args)
+      return edit(args, cx.book)
     case undefined:
     case 'help':
     case '--help':
@@ -376,15 +379,14 @@ async function run(command: string | undefined, args: string[], cli: string): Pr
   }
 }
 
-export async function main(argv: string[], cli = process.argv[1]): Promise<number> {
-  todo.moveOldStoreOnce()
+export async function main(argv: string[], cli = process.argv[1], book = apiBook, out = terminal): Promise<number> {
   const [command, ...args] = argv
   try {
-    process.stdout.write(`${await run(command, args, cli)}\n`)
+    out.say(`${await run(command, args, { cli, book, out })}\n`)
     return 0
   } catch (err) {
-    if (!(err instanceof CliError)) throw err
-    process.stderr.write(`dominus-todo: ${err.message}\n`)
+    if (!(err instanceof CliError || err instanceof NoAnswer)) throw err
+    out.complain(`dominus-todo: ${err.message}\n`)
     return 1
   }
 }

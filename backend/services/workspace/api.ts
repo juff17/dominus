@@ -48,6 +48,23 @@ export const WORKSPACE_API = {
     }),
     replies: { 201: { says: 'The note', location: 'The note, as DELETE /v1/notes/{noteId} names it', schema: NoteCreated } },
   },
+  'POST /v1/watched/notes': {
+    id: 'createWatcherNote', scope: 'local', tag: 'Watchers',
+    summary: 'Leave a note for a PR or pipeline watcher',
+    description: 'The watcher runs in the shell of its agent, so it names the session and pane itself.',
+    body: z.strictObject({
+      title: filled,
+      message: z.string(),
+      detail: z.string().optional(),
+      url: z.string().optional(),
+      isKept: z.boolean().default(false).describe('Keep it for a week, not only as long as Settings says'),
+      session: z.string(),
+      pane: z.string(),
+      tmux: z.string(),
+      pid: z.int().min(1),
+    }),
+    replies: { 204: { says: 'Left' } },
+  },
   'DELETE /v1/notes/{noteId}': {
     id: 'dismissNote', scope: 'act', tag: 'Notes',
     summary: 'Dismiss a note an agent left for you',

@@ -5,10 +5,9 @@ import { OptKind, type Spec, fail, parse } from '../../../agents/watching/args.t
 import { sessionOr } from '../../../agents/watching/cli.ts'
 import { type Forge, GitHub, GitLab, type Job, duration, progress, short, stages } from './forge.ts'
 import { filled, items, need, opt, show, textIn } from '../../../agents/watching/reply.ts'
-import { expire } from './babysit.ts'
 import { blockingOf, runsOf } from './pr-checks.ts'
 import { type Emit, FIRST_CALL_WAITS, type Sleep, type State, type Write, cacheBase, emitter, firstCall, flat, isRetryable, isShape, isSystemError, loadState, lockHeld, once, pollFailed, saveState, sessionState as clearOthers, settings, sleepS, stateFiles, stoppedByUser, takeLock } from '../../../agents/watching/shared.ts'
-import { trayNote } from './tray-note.ts'
+import { type Desk, apiDesk, leaveNote, withdrawn } from './desk.ts'
 import type { NoteMore } from '../../workspace/public.ts'
 
 export const LOG = logger('watch_pipeline')
@@ -191,7 +190,7 @@ export function sessionState(base: string, session: string): string {
 
 type PipeArgs = { target: string; until: string; forge: ForgeKind | null; interval: number; session: string | null; once: boolean }
 
-type PipeDeps = { write: Write; sleep?: Sleep; note?: Note }
+type PipeDeps = { write: Write; sleep?: Sleep; note?: Note; desk?: Desk }
 
 class Poller {
   readonly args: PipeArgs
@@ -204,13 +203,15 @@ class Poller {
   readonly errorAfter: number
   readonly emit: Emit
   readonly noteTo: Note
+  readonly desk: Desk
 
-  constructor(args: PipeArgs, forge: GitHub | GitLab, path: string | null, emit: Emit, noteTo: Note) {
+  constructor(args: PipeArgs, forge: GitHub | GitLab, path: string | null, emit: Emit, noteTo: Note, desk: Desk) {
     this.args = args
     this.forge = forge
     this.path = path
     this.emit = emit
     this.noteTo = noteTo
+    this.desk = desk
     this.state = (path ? loadState(path) : null) ?? { events: new Set() }
     this.log = LOG.child({ target: args.target, session: args.session ?? undefined })
     this.errorAfter = Math.ceil(settings()['prBabysit.errorAfter'])
@@ -230,14 +231,9 @@ class Poller {
     this.log.info('watch started', { pipeline: this.state.pipeline, until: this.args.until, interval: this.args.interval, once: this.args.once })
   }
 
-  withdraw(): void {
-    try {
-      const gone = expire(`${this.forge.host}/${this.forge.project}/pipelines/${show(this.state.pipeline)}`, 'superseded')
-      if (gone.length) this.log.info('proposals superseded', { pipeline: this.state.pipeline, gone: gone.length })
-    } catch (err) {
-      if (!isSystemError(err)) throw err
-      this.log.warn('proposals not superseded', { pipeline: this.state.pipeline, err: errorMessage(err) })
-    }
+  async withdraw(): Promise<void> {
+    const gone = await withdrawn(this.desk, { what: 'everything', pr: `${this.forge.host}/${this.forge.project}/pipelines/${show(this.state.pipeline)}` }, this.log)
+    if (gone.length) this.log.info('proposals superseded', { pipeline: this.state.pipeline, gone: gone.length })
   }
 
   note(title: string, message: string, more?: NoteMore): void {
@@ -305,7 +301,8 @@ export function isPipelineTarget(argv: readonly string[]): boolean {
 export async function main(argv: readonly string[], deps: PipeDeps): Promise<number> {
   const emit = emitter(LOG, deps.write)
   const sleep = deps.sleep ?? sleepS
-  const noteTo: Note = deps.note ?? ((t, m, more) => void trayNote(t, m, LOG, more))
+  const desk = deps.desk ?? apiDesk
+  const noteTo: Note = deps.note ?? ((t, m, more) => leaveNote(desk, t, m, LOG, more))
   const sp = spec()
   const p = parse(sp, argv)
   const args: PipeArgs = {
@@ -341,7 +338,7 @@ export async function main(argv: readonly string[], deps: PipeDeps): Promise<num
   if (problem) return giveUp('setup', problem)
 
   const watch = async (path: string | null): Promise<number> => {
-    const poller = new Poller(args, forge, path, emit, noteTo)
+    const poller = new Poller(args, forge, path, emit, noteTo, desk)
     const resumed = filled(poller.state.pipeline)
     let snap: PipeSnap | null
     try {
@@ -359,7 +356,8 @@ export async function main(argv: readonly string[], deps: PipeDeps): Promise<num
     for (;;) {
       const over = snap !== null ? poller.tell(snap) : null
       if (over) {
-        if (over === 'superseded' && !args.once) poller.withdraw()
+        // ast-grep-ignore: await-in-loop
+        if (over === 'superseded' && !args.once) await poller.withdraw()
         poller.log.info('watch ended', { why: over, result: snap?.result })
         return 0
       }

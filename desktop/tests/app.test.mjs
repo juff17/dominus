@@ -683,9 +683,9 @@ test('todo: File it still has Claude file the text', async () => {
 })
 
 test('todo: one Claude is still filing offers no edit', async () => {
-  await w.addTodos({ id: 'f9', title: 'Being filed', cat: 'bug', note: '', by: 'claude', created: Date.now(), done: null, root: '', repo: '', filing: { started: Date.now() } })
+  const [id] = await w.addTodos({ title: 'Being filed', cat: 'bug', note: '', by: 'claude', done: null, root: '', repo: '', filing: { started: Date.now() } })
   await nav('todo')
-  const row = page.locator('[data-todo=f9]')
+  const row = page.locator(`[data-todo="${id}"]`)
   await row.getByRole('button', { name: 'Discard' }).waitFor()
   assert.equal(await row.getByRole('button', { name: 'Edit' }).count(), 0)
   await row.getByRole('button', { name: 'Discard' }).click()

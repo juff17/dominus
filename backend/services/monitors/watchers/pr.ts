@@ -5,10 +5,10 @@ import { Level, errorMessage } from '../../../core/log.ts'
 import type { Git } from '../merge-cleanup.ts'
 import type { HostResult } from '../../../clients/forge/prs.ts'
 import { type Spec, OptKind, fail, parse } from '../../../agents/watching/args.ts'
-import { type Notes, type Outcome, type Tell, NotesError, dropFollow, expire, loadNotes, notesPath, outcomes, prBase, prKey, setNotes, showNotes } from './babysit.ts'
+import { type Notes, NotesError, loadNotes, notesPath, prBase, prKey, setNotes, showNotes } from './babysit.ts'
+import { type Desk, type Tell, Unreachable, apiDesk, leaveNote, tellOutcomes, withdrawn } from './desk.ts'
 import { sessionOr } from '../../../agents/watching/cli.ts'
-import type { Forge } from './forge.ts'
-import { type AfterCx, type Ask, afterOf, answerAfter, askAgain, askToFollow, startAfter, stepAfter } from './pr-after.ts'
+import { type AfterCx, afterOf, answerAfter, askAgain, startAfter, stepAfter } from './pr-after.ts'
 import { reportChecks } from './pr-checks.ts'
 import { cleanedWorktree } from './pr-cleanup.ts'
 import { type PrForge, type Snap, LOG, prUrl } from './pr-forge.ts'
@@ -16,10 +16,9 @@ import { takeLock } from './pr-lock.ts'
 import { supersedeOlder, tellHandoffs } from './pr-pushes.ts'
 import { findRemote } from './pr-remote.ts'
 import { babysitSettings } from './pr-settings.ts'
-import { ShapeError, filled, show, textIn } from '../../../agents/watching/reply.ts'
+import { filled, show, textIn } from '../../../agents/watching/reply.ts'
 import { type Shared, cachedHosts, sharedMark } from './shared-read.ts'
-import { type Emit, Exit, FIRST_CALL_WAITS, type Held, type Sleep, type State, type Write, emitter, errFields, firstCall, flat, isRetryable, isShape, isSystemError, loadState, once, pollFailed, saveState, sessionState, settings, sleepS, stoppedByUser } from '../../../agents/watching/shared.ts'
-import { trayNote } from './tray-note.ts'
+import { type Emit, Exit, FIRST_CALL_WAITS, type Held, type Sleep, type State, type Write, emitter, errFields, firstCall, flat, isRetryable, isShape, loadState, once, pollFailed, saveState, sessionState, settings, sleepS, stoppedByUser } from '../../../agents/watching/shared.ts'
 
 const COMMAND = 'dominus-watch-pr'
 
@@ -43,7 +42,7 @@ export function savePrState(path: string, state: PrState): void {
 
 export type Note = (title: string, message: string) => void
 
-export function report(snap: Snap, state: PrState, me: string, stuckAfter: number, emit: Emit, note: Note = (t, m) => void trayNote(t, m, LOG)): void {
+export function report(snap: Snap, state: PrState, me: string, stuckAfter: number, emit: Emit, note: Note): void {
   const sha = textIn(snap.sha, 'the head sha')
   const sh = sha.slice(0, 8)
   const fresh = (state.sha ?? null) !== sha
@@ -105,24 +104,6 @@ export function report(snap: Snap, state: PrState, me: string, stuckAfter: numbe
 
 const APPROVAL_CHECK = 2
 const FULL_READ_S = 300
-export const TOLD = new Set<string>()
-
-export type Outcomes = (key: string, session: string, tell?: Tell) => Outcome[]
-
-export function approvalOutcomes(forge: Pick<Forge, 'host' | 'project'>, n: number, session: string, tell?: Tell, read: Outcomes = outcomes): Outcome[] {
-  try {
-    return read(prKey(forge, n), session, tell)
-  } catch (err) {
-    if (!(isSystemError(err) || err instanceof ShapeError || err instanceof SyntaxError)) throw err
-    const said = `couldn't read the approvals folder: ${errorMessage(err)}`
-    if (TOLD.has(said)) return []
-    TOLD.add(said)
-    const one = { text: said, ran: false }
-    tell?.(one)
-    return [one]
-  }
-}
-
 type PrArgs = { url: string; cwd: string; interval: number; stuckAfter: number; session: string | null; once: boolean; set: string[] | null }
 
 export type PrDeps = {
@@ -132,12 +113,11 @@ export type PrDeps = {
   findRemote?: (forge: PrForge, cwd: string) => Promise<string | null>
   preflight?: boolean
   takeLock?: (base: string, session: string) => Promise<Held | object | null>
-  outcomes?: (forge: PrForge, n: number, session: string, tell: Tell) => Outcome[]
+  desk?: Desk
   note?: Note
   hosts?: () => readonly HostResult[]
   now?: () => number
   git?: Git
-  ask?: Ask
 }
 
 class Watch {
@@ -160,6 +140,8 @@ class Watch {
   readonly log: typeof LOG
   readonly emit: Emit
   readonly deps: PrDeps
+  readonly desk: Desk
+  readonly note: Note
 
   constructor(args: PrArgs, forge: PrForge, n: number, base: string, remote: string, me: string, emit: Emit, deps: PrDeps) {
     this.args = args
@@ -170,6 +152,8 @@ class Watch {
     this.me = me
     this.emit = emit
     this.deps = deps
+    this.desk = deps.desk ?? apiDesk
+    this.note = deps.note ?? ((title, message) => leaveNote(this.desk, title, message, LOG))
     const session = args.session ?? ''
     this.path = args.once ? null : sessionState(base, session, [notesPath(base, session)])
     this.state = (this.path ? loadPrState(this.path) : null) ?? { comments: new Set(), events: new Set() }
@@ -215,8 +199,8 @@ class Watch {
     return shared
   }
 
-  tellHandoffs(url: string): void {
-    if (this.path && tellHandoffs(url, this.state, this.args.session ?? '', this.emit, this.log)) savePrState(this.path, this.state)
+  async tellHandoffs(url: string): Promise<void> {
+    if (this.path && (await tellHandoffs(this.desk, url, this.state, this.args.session ?? '', this.emit, this.log))) savePrState(this.path, this.state)
   }
 
   tellSettings(): void {
@@ -232,7 +216,7 @@ class Watch {
     const mark = shared && 'mark' in shared ? shared.mark : null
     if (this.attached && mark !== null && mark === this.mark && this.now() - this.readAt < FULL_READ_S * 1000) {
       this.tellSettings()
-      this.tellHandoffs(this.args.url)
+      await this.tellHandoffs(this.args.url)
       if (this.log.enabled(Level.Debug)) this.log.debug('poll skipped', { mark })
       return null
     }
@@ -243,10 +227,10 @@ class Watch {
       if (!this.attached) this.attach(snap)
       this.tellSettings()
       const was = this.state.sha ?? null
-      report(snap, this.state, this.me, this.args.stuckAfter, this.emit, this.deps.note)
+      report(snap, this.state, this.me, this.args.stuckAfter, this.emit, this.note)
       if (this.path) savePrState(this.path, this.state)
-      this.tellHandoffs(this.args.url)
-      if (snap.state === 'open' && filled(was) && was !== snap.sha) supersedeOlder(prKey(this.forge, this.n), textIn(snap.sha, 'the head sha'), this.emit, this.log)
+      await this.tellHandoffs(this.args.url)
+      if (snap.state === 'open' && filled(was) && was !== snap.sha) await supersedeOlder(this.desk, prKey(this.forge, this.n), textIn(snap.sha, 'the head sha'), this.emit, this.log)
       this.failures = 0
       this.mark = mark
       this.readAt = this.now()
@@ -259,6 +243,10 @@ class Watch {
 
   failed(err: unknown): number | null {
     this.mark = null
+    if (err instanceof Unreachable) {
+      this.log.warn('answer not read', { err: err.message })
+      return null
+    }
     if (err instanceof AuthError) {
       this.emit('auth', `${loginHint(this.forge.cli, this.forge.host)} (${err.message})`)
       this.log.error('token refused', errFields(err))
@@ -271,7 +259,7 @@ class Watch {
   }
 
   afterCx(): AfterCx {
-    return { state: this.state, emit: this.emit, log: this.log, now: () => this.now(), stuckAfter: this.args.stuckAfter }
+    return { state: this.state, emit: this.emit, log: this.log, now: () => this.now(), stuckAfter: this.args.stuckAfter, desk: this.desk }
   }
 
   save(): void {
@@ -283,7 +271,7 @@ class Watch {
     if (!this.attached && a) this.emit('watch', `resumed ${this.args.url}, merged, watching ${a.base} at ${a.sha} after the merge, polling every ${this.args.interval}s`)
     this.attached = true
     try {
-      await askAgain(this.afterCx(), { url: this.args.url, branch: this.notes.branch ?? '' }, this.args.session ?? '', this.deps.ask ?? askToFollow)
+      await askAgain(this.afterCx(), { url: this.args.url, branch: this.notes.branch ?? '' }, this.args.session ?? '')
       const isOver = await stepAfter(this.afterCx(), (sha, base) => this.forge.mergeRun(sha, base))
       this.failures = 0
       this.save()
@@ -297,7 +285,7 @@ class Watch {
     if (!this.path || snap.state !== 'merged') return false
     const session = this.args.session ?? ''
     const pr = { url: this.args.url, branch: show(snap.branch), base: show(snap.base), sha: show(snap.merged_sha) }
-    const isOn = await startAfter(this.afterCx(), pr, this.forge.cli === CLI.gh ? ForgeKind.Github : ForgeKind.Gitlab, session, this.deps.ask ?? askToFollow)
+    const isOn = await startAfter(this.afterCx(), pr, this.forge.cli === CLI.gh ? ForgeKind.Github : ForgeKind.Gitlab, session)
     if (!isOn) return false
     setNotes(notesPath(this.base, session), [`follows=${pr.sha}`])
     this.save()
@@ -305,13 +293,7 @@ class Watch {
   }
 
   async end(snap: Snap): Promise<number | null> {
-    let expired: string[] = []
-    try {
-      expired = expire(prKey(this.forge, this.n), show(snap.state))
-    } catch (err) {
-      if (!isSystemError(err)) throw err
-      this.log.warn('proposals not expired', errFields(err))
-    }
+    const expired = await withdrawn(this.desk, { what: 'everything', pr: prKey(this.forge, this.n) }, this.log)
     this.emit(show(snap.state), show(snap.url) + (snap.state === 'merged' ? this.cleaned(show(snap.url)) : ''))
     if (await this.goesOn(snap)) return null
     this.log.info('watch ended', { state: snap.state, expired: expired.length })
@@ -322,8 +304,7 @@ class Watch {
     if (!this.path) return ''
     const forge = this.forge.cli === CLI.gh ? 'gh' : 'gl'
     const pr = { forge, host: this.forge.host, repo: this.forge.project, number: this.n, url, head: '' } as const
-    const note = this.deps.note ?? ((title: string, message: string) => void trayNote(title, message, LOG))
-    return cleanedWorktree({ pr, notesFile: notesPath(this.base, this.args.session ?? ''), note, log: this.log, git: this.deps.git })
+    return cleanedWorktree({ pr, notesFile: notesPath(this.base, this.args.session ?? ''), note: this.note, log: this.log, git: this.deps.git })
   }
 
   async waitForApprovals(): Promise<void> {
@@ -336,7 +317,8 @@ class Watch {
       this.save()
     }
     for (let i = 0; i < Math.max(1, Math.floor(interval / APPROVAL_CHECK)); i++) {
-      const settled = this.deps.outcomes ? this.deps.outcomes(this.forge, this.n, this.args.session ?? '', tell) : approvalOutcomes(this.forge, this.n, this.args.session ?? '', tell)
+      // ast-grep-ignore: await-in-loop
+      const settled = await tellOutcomes(this.desk, prKey(this.forge, this.n), this.args.session ?? '', tell)
       if (settled.some(one => one.ran || one.follows !== undefined)) {
         this.mark = null
         return
@@ -416,7 +398,7 @@ export async function main(argv: readonly string[], deps: PrDeps): Promise<numbe
       return 0
     }
     if (!args.once && stoppedByUser([COMMAND, ...argv], LOG)) {
-      dropFollow(prKey(forge, n), 'unwatched')
+      await withdrawn(deps.desk ?? apiDesk, { what: 'follow', pr: prKey(forge, n) }, LOG)
       emit('unwatched', 'stopped by the user from Monitors; do not re-arm')
       return 0
     }

@@ -26,6 +26,13 @@ export function noteRoutes(ctx: Context, dismissed: (id: string) => void): Part 
       return answer(201, { id: note.file, title: note.title, message: note.message, ...(more ? { detail: more } : {}), ...(link ? { url: link } : {}), at: note.at }, { location: `/v1/notes/${encodeURIComponent(note.file)}` })
     }),
 
+    serve('POST /v1/watched/notes', ({ body: { title, message, detail, url, isKept, ...to } }) => {
+      const note = writeNote(title, message, to, { detail, url, isKept })
+      ctx.log.info('watcher note written', { id: note.file, session: to.session })
+      ctx.publish()
+      return none()
+    }),
+
     serve('DELETE /v1/notes/{noteId}', ({ params: { noteId: id }, caller }) => {
       const note = readNotes().find(n => n.file === id)
       if (!note || (caller && !ownsNote(caller, note, ctx.agents()))) throw notFound(t('desktop.api.noteGone'))

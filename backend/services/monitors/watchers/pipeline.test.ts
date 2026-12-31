@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, test } from 'node:test'
 
 import { Usage } from '../../../agents/watching/args.ts'
 import { type Box, box, capture } from './fixtures/box.ts'
+import { localDesk } from './fixtures/desk.ts'
 import { GitHub } from './forge.ts'
 import { LOG, SetupError, basePath, isPipelineTarget, parseTarget, sessionState } from './pipeline.ts'
 import { main } from './watch.ts'
@@ -100,7 +101,7 @@ describe('the target', () => {
 
 async function once(...argv: string[]): Promise<[number, string[]]> {
   const c = capture()
-  const code = await main([...argv, '--once'], { write: c.write, sleep: async () => {} })
+  const code = await main([...argv, '--once'], { write: c.write, sleep: async () => {}, desk: localDesk() })
   return [code, c.lines]
 }
 
@@ -195,7 +196,7 @@ async function watch(target: string, polls: Record<string, unknown>[], argv: str
     b.routes(next)
   }
   try {
-    return [await main([target, '--session', 's1', ...argv], { write: c.write, sleep }), c.lines]
+    return [await main([target, '--session', 's1', ...argv], { write: c.write, sleep, desk: localDesk() }), c.lines]
   } catch (err) {
     if (err instanceof Stop) return ['killed', c.lines]
     throw err

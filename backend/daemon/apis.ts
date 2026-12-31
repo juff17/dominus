@@ -2,6 +2,7 @@ import type { Api } from '../server/endpoint.ts'
 import { AGENT_API } from '../services/agents/api.ts'
 import { HISTORY_API } from '../services/agents/history-api.ts'
 import { APPROVAL_API } from '../services/approvals/api.ts'
+import { WATCHED_API } from '../services/approvals/watched-api.ts'
 import { DIFF_API } from '../services/approvals/diffs/api.ts'
 import { AUTOMATION_API } from '../services/automations/api.ts'
 import { CHAT_API } from '../services/chat/api.ts'
@@ -26,6 +27,7 @@ export const APIS: readonly Api[] = [
   HISTORY_API,
   APPROVAL_API,
   DIFF_API,
+  WATCHED_API,
   MONITOR_API,
   TICKET_API,
   DRAFT_API,

@@ -6,6 +6,7 @@ import type { Image } from '../../core/images.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { processes } from '../../core/procfs.ts'
 import { fileVersion } from '../../core/versions.ts'
+import { handoffsFile, readHandoffs } from './handoff.ts'
 import { attachedFile, disarm, isArming } from './attach.ts'
 import { t } from '../../core/text.ts'
 import type { AttachOptions } from './attach.ts'
@@ -148,6 +149,8 @@ export function monitorRoutes(ctx: Context, m: Monitors, { retrying, closeSessio
       if (r.isOk && found.task === SESSION_WATCH) ctx.tell('agent closed', found.agent)
       return answer(200, actionBody(r))
     }),
+
+    serve('GET /v1/watched/handoffs', ({ query: { url }, answer }) => answer(200, { handoffs: readHandoffs(url, handoffsFile(), log) })),
 
     serve('GET /v1/prs', ({ answer }) => answer(200, prsView(m))),
 

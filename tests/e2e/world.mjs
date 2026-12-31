@@ -586,8 +586,20 @@ export async function world({ pushesTo = '' } = {}) {
       throw new Error(`timed out waiting for ${what}`)
     },
     addTodos: async (...added) => {
-      const { update } = await import('../../backend/services/workspace/todos/store.ts')
-      return update(items => ({ items: [...items, ...added] }), box.env.TODO_FILE)
+      const change = async body => {
+        const r = await client(sock).call('POST', '/v1/todos/changes', body)
+        if (r.status !== 200) throw new Error(`todo not changed: ${r.status} ${JSON.stringify(r.body)}`)
+        return r.body.item.id
+      }
+      const ids = []
+      for (const { filingError, ...item } of added) {
+        // ast-grep-ignore: await-in-loop
+        const id = await change({ change: 'add', item: filingError ? { ...item, filing: { ...item.filing, pid: process.pid } } : item })
+        // ast-grep-ignore: await-in-loop
+        if (filingError) await change({ change: 'giveUp', id, pid: process.pid, error: filingError })
+        ids.push(id)
+      }
+      return ids
     },
     sock,
     close,

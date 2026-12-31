@@ -6,6 +6,7 @@ import { t } from '../../../core/text.ts'
 import { chosenFolderSetting, defaultFolder, load as settings } from '../../../settings/settings.ts'
 import { FilingState, type Item, STORE, add, change, filerAlive, filingState, filingTimeoutMs, handoffHere, knownRepos, load, moveOldStoreOnce, removeIf, replaceFiling, repoOf } from './store.ts'
 import { fileVersion } from '../../../core/versions.ts'
+import { changeTodo } from './changes.ts'
 import { handedAgent } from './agent.ts'
 import { type HandoffHow, type TodoServices, todoServices } from './work.ts'
 import { type ActionResult, type Context, actionBody as body } from '../../../server/context.ts'
@@ -144,6 +145,10 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): P
       if (gone.filing) todoSvc.stopFiler(gone)
       return none()
     }),
+
+    serve('GET /v1/todos/saved', ({ answer }) => answer(200, { items: load() })),
+
+    serve('POST /v1/todos/changes', ({ body, answer }) => answer(200, { item: changeTodo(body) })),
 
     serve('POST /v1/todos/file', ({ body: b, answer }) => answer(200, body(todoSvc.file(folderOf(b.folder), b.text, b.images ?? [])))),
 
