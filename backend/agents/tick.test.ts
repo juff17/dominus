@@ -452,7 +452,7 @@ test('a job that moved into a worktree is placed there, on its branch, as Claude
   assert.deepEqual(seen.at(-1)?.find(j => j.id === 'stop1')?.cwd, '/p/dominus/.claude/worktrees/fix-it')
 })
 
-test('agentd asks claude for its jobs every five seconds, and keeps the last list when it fails', async () => {
+test('agentd keeps the last list of jobs when claude can’t give a new one, and tells the history again', async () => {
   setRestart(false)
   const seen: Job[][] = []
   const { d, jobs, tick } = agentd({ jobs: JOBS, onJobs: list => seen.push(list) })

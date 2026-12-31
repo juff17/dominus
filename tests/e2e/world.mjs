@@ -8,6 +8,7 @@ import { finished } from 'node:stream/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { CONF, REPO, sandbox } from '../harness.mjs'
 import { GITLAB_HOST, PROJECT, pullUrl, REPO_NAME } from '../fixtures/names.ts'
+import { saveJobs } from './jobs.mjs'
 
 const FORGE = join(REPO, 'tests/fixtures/forge/fake-forge.mjs')
 const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000' + '1f15c4890000000d49444154789c63f8cfc0f01f0005000201a5d2a1b20000000049454e44ae426082', 'hex')
@@ -71,7 +72,7 @@ if (args[0] === 'agents') {
 } else if (args[0] === 'respawn') {
   const j = changeJobs(W, list => {
     const found = list.find(x => x.id === args[1])
-    if (found) found.pid = Number(process.env.E2E_AGENT_PID)
+    if (found) Object.assign(found, { pid: Number(process.env.E2E_AGENT_PID), state: 'working' })
     return found
   })
   if (!j) { process.stderr.write('no such job\\n'); process.exit(1) }
@@ -91,7 +92,7 @@ if (args[0] === 'agents') {
   })
   setInterval(() => {}, 1000)
 } else if (args[0] === '--bg' && args[1] === '--resume') {
-  const j = changeJobs(W, list => Object.assign(list.find(x => x.sessionId === args[2]), { pid: Number(process.env.E2E_AGENT_PID), state: 'running', cwd: process.cwd() }))
+  const j = changeJobs(W, list => Object.assign(list.find(x => x.sessionId === args[2]), { pid: Number(process.env.E2E_AGENT_PID), state: 'working', cwd: process.cwd() }))
   session(j.sessionId, j.id, j.cwd, j.name, 'carry on')
   process.stdout.write('backgrounded · ' + j.id + '\\n  claude attach ' + j.id + '    open in this terminal\\n')
 } else if (args[0] === '--bg') {
@@ -425,7 +426,7 @@ export async function world({ pushesTo = '' } = {}) {
   const lost = join(root, 'projects', 'web', '.claude', 'worktrees', 'AB-62-lost')
   jobs.push({ kind: 'background', id: 'job-lost', sessionId: 's-lost', name: 'lost-worktree', nameSource: 'peer', cwd: lost, startedAt: min(700), state: 'stopped' })
   box.write(join(projects, slug(lost), 's-lost.jsonl'), `${JSON.stringify(user(min(700), 'Tidy the web build'))}\n`)
-  writeFileSync(join(root, 'jobs.json'), JSON.stringify(jobs))
+  saveJobs(root, jobs)
 
   for (const name of ['dot-demo', 'gizmo-clone']) {
     const dir = join(box.home, 'projects', name)

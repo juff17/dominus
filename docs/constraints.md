@@ -14,6 +14,10 @@ Agents run as the user, with no sandbox. Deny rules and the approval guard read 
 - `backend/services/approvals/history.ts`: agents can write this file, so use it to show or narrow things, never as proof that the user approved something. Check anything that will be sent or deleted against the forge first.
 - `backend/services/data/late.ts`, `backend/services/data/import.ts`: versions before the database still write the old files, and the user may go back to one. Never delete, move or change those files, except in a rollback, or to answer a watcher from before the update.
 
+## What Dominus watches
+
+- `backend/agents/job-changes.ts`, `backend/agents/stopped.ts`: Claude Code is asked for its jobs only when a session comes or goes, or when one of the fields `markOf` compares changes in a job's file. A new field read from the list or the file goes there too, or its changes show up to 30 seconds late.
+
 ## Privacy and permissions
 
 - `backend/services/logs/kube.ts`, `backend/services/logs/hub.ts`: kubectl runs with the user's login for any agent. Only run commands that read, and call `allowed()` first in a new entry point, because nothing below it checks the context.
