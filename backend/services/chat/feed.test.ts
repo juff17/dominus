@@ -189,15 +189,22 @@ test('a subagent shows what it does now, then the first line of its report, and 
   assert.deepEqual([x.state, x.doing, x.endedAt - x.startedAt], ['done', 'Two callers', 300_000])
 })
 
+const ended = (id: string, status: string, when = later) => user(`<task-notification><task-id>1</task-id><tool-use-id>${id}</tool-use-id><status>${status}</status><summary>Ended</summary></task-notification>`, { timestamp: when.toISOString() })
+
 test('a subagent that failed, was stopped, was interrupted or outlived its agent’s process no longer works', t => {
   const c = talk(t, user('Go'), ...['a1', 'a2', 'a3', 'a4'].flatMap(id => [starts(id, id), isSent(id)]),
-    user('<task-notification><task-id>1</task-id><tool-use-id>a1</tool-use-id><status>failed</status><summary>Failed</summary></task-notification>'),
-    user('<task-notification><task-id>2</task-id><tool-use-id>a2</tool-use-id><status>killed</status><summary>Stopped</summary></task-notification>'))
+    ended('a1', 'failed'), ended('a2', 'killed'))
   for (const id of ['a1', 'a2', 'a4']) helper(c, `agent-${id}`, { toolUseId: id, description: id }, user('Look'))
   helper(c, 'agent-a3', { toolUseId: 'a3', description: 'a3', finished: true }, user('Look'), user([text('[Request interrupted by user]')]))
   const states = (startedAt?: number) => chatPage({ ...c.a, startedAt }, {}, c.dir).agents.map(x => x.state)
   assert.deepEqual(states(), ['failed', 'stopped', 'stopped', 'working'])
   assert.deepEqual(states(later.getTime() + 1), ['failed', 'stopped', 'stopped', 'stopped'])
+})
+
+test('a subagent that failed and then went on works again', t => {
+  const c = talk(t, user('Go'), starts('a1', 'again'), isSent('a1'), ended('a1', 'failed', new Date(later.getTime() - 60_000)))
+  helper(c, 'agent-1', { toolUseId: 'a1', description: 'again' }, user('Look'), agent(use('g', 'Grep', { pattern: 'x' })))
+  assert.deepEqual(agentsOf(c.page()), [['again', 'working', 'Grep x']])
 })
 
 test('agents done before your last message leave the list, and one still working stays', t => {

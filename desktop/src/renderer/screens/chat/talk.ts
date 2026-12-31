@@ -85,7 +85,7 @@ export function useTalk(a: Agent, isShown: boolean, subagent?: string): Talking 
       if (r.status === 200) {
         if (r.body.version !== version) keep(merged(live.current, r.body))
         heard(r.body.problem)
-      } else if (r.status !== 404) heard(messageOf(r).message)
+      } else if (r.status !== 404 || subagent) heard(messageOf(r).message)
     } finally {
       busy.current = false
     }

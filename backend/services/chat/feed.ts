@@ -13,7 +13,7 @@ import { CLAUDE_DIR } from '../../core/paths.ts'
 import { plainScreen } from '../../agents/screen.ts'
 import { t } from '../../core/text.ts'
 import { type ChatItem, ItemKind, type Question, type Subagent, SubagentState, type Task, ToolState } from './items.ts'
-import { type Subagents, readSubagents, reportIn, subagentOf } from './subagents.ts'
+import { type End, type Subagents, readSubagents, reportIn, subagentOf } from './subagents.ts'
 import { TASK_TOOLS, type Tasks, applyTasks, taskList } from './tasks.ts'
 
 const log = logger('chat')
@@ -29,7 +29,7 @@ const WANTED = /"type":\s*"(?:user|assistant|system|attachment|queue-operation|p
 export type ToolItem = Extract<ChatItem, { kind: 'tool' }>
 type Item = ChatItem & { rev: number }
 type TaskCall = { tool: string; input: JsonRecord }
-export type Feed = { path: string; isSub: boolean; tasks: Tasks; taskCalls: Map<string, TaskCall>; subs: Subagents; agentCalls: Map<string, number>; agentEnds: Map<string, string>; run: string; file: string; offset: number; rest: Buffer; rev: number; items: Item[]; tools: Map<string, number>; started: Map<string, ToolItem>; queued: string[]; mode: string; problem: string }
+export type Feed = { path: string; isSub: boolean; tasks: Tasks; taskCalls: Map<string, TaskCall>; subs: Subagents; agentCalls: Map<string, number>; agentEnds: Map<string, End>; run: string; file: string; offset: number; rest: Buffer; rev: number; items: Item[]; tools: Map<string, number>; started: Map<string, ToolItem>; queued: string[]; mode: string; problem: string }
 
 const emptyFeed = (path: string, isSub: boolean, file = ''): Feed => ({ path, isSub, tasks: new Map(), taskCalls: new Map(), subs: new Map(), agentCalls: new Map(), agentEnds: new Map(), run: randomBytes(6).toString('hex'), file, offset: 0, rest: Buffer.alloc(0), rev: 0, items: [], tools: new Map(), started: new Map(), queued: [], mode: '', problem: '' })
 
@@ -67,7 +67,7 @@ function hearText(f: Feed, at: number, text: string, images = 0): void {
   if (said.startsWith('<task-notification>')) {
     notice(f, at, parseNotification(said)?.summary ?? '')
     const call = CALL_ID.exec(said)?.[1]
-    if (call) f.agentEnds.set(call, STATUS.exec(said)?.[1] ?? '')
+    if (call) f.agentEnds.set(call, { status: STATUS.exec(said)?.[1] ?? '', at })
     return
   }
   const shell = BASH.exec(said)
@@ -321,8 +321,7 @@ function watchSubagents(f: Feed, cwd: string, since: number): void {
   for (const k of f.subs.values()) {
     const item = f.items[f.agentCalls.get(k.toolUseId) ?? -1]
     if (item?.kind !== ItemKind.Tool) continue
-    const end = f.agentEnds.get(k.toolUseId)
-    const agent = subagentOf(k, { at: item.at, isFailed: item.state === ToolState.Failed || end === 'failed', isKilled: end === 'killed' || end === 'stopped' }, since)
+    const agent = subagentOf(k, { at: item.at, isFailed: item.state === ToolState.Failed, end: f.agentEnds.get(k.toolUseId) }, since)
     if (JSON.stringify(agent) !== JSON.stringify(item.agent)) f.items[item.n] = { ...item, agent, rev: ++f.rev }
   }
 }

@@ -37,7 +37,7 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
   return (
     <div class="chat" hidden={!isShown} data-testid="chat">
       {opened ? (
-        <SubChat key={opened.id} a={a} x={latestOf(talk, opened)} isShown={isShown && !ended} isLive={isLive} back="Back to chat" onBack={() => setOpened(null)} />
+        <SubChat key={opened.id} a={a} x={latestOf(talk, opened)} isShown={isShown} isLive={isLive} ended={ended} back="Back to chat" onBack={() => setOpened(null)} />
       ) : (
         <Flow label="Chat" hasOlder={talk.hasOlder} why={chat.why} paging={chat.paging} loaded={talk.items.length} onOlder={chat.older} follows={[talk, sending, ask, isBusy, isShown, chat.notSent, chat.menu]}>
           {ended && !talk.items.length && <Empty isSmall>This agent has ended. Its chat is under Past.</Empty>}

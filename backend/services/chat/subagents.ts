@@ -93,11 +93,16 @@ export function readSubagents(dir: string, known: Subagents, cwd: string): void 
   }
 }
 
-export type Call = { at: number; isFailed: boolean; isKilled: boolean }
+export type End = { status: string; at: number }
+export type Call = { at: number; isFailed: boolean; end?: End }
+
+const LAST_WRITE_MS = 5000
+const KILLED: ReadonlySet<string> = new Set(['killed', 'stopped'])
 
 function stateOf(k: Known, call: Call, since: number): SubagentState {
-  if (k.isCut || call.isKilled) return SubagentState.Stopped
-  if (call.isFailed) return SubagentState.Failed
+  const end = call.end && k.endedAt <= call.end.at + LAST_WRITE_MS ? call.end.status : ''
+  if (k.isCut || KILLED.has(end)) return SubagentState.Stopped
+  if (call.isFailed || end === 'failed') return SubagentState.Failed
   if (k.isFinished) return SubagentState.Done
   return k.endedAt < since ? SubagentState.Stopped : SubagentState.Working
 }

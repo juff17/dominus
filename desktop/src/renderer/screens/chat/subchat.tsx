@@ -12,16 +12,16 @@ import { ChatBlock, LiveLine } from './items.tsx'
 import { blocksOf, halted, latestOf, openGroup } from './model.ts'
 import { useTalk } from './talk.ts'
 
-type SubChatProps = { a: Agent; x: Subagent; isShown: boolean; isLive: boolean; back: string; onBack: () => void }
+type SubChatProps = { a: Agent; x: Subagent; isShown: boolean; isLive: boolean; ended: boolean; back: string; onBack: () => void }
 
-export function SubChat({ a, x, isShown, isLive, back, onBack }: SubChatProps) {
-  const chat = useTalk(a, isShown, x.id)
+export function SubChat({ a, x, isShown, isLive, ended, back, onBack }: SubChatProps) {
+  const chat = useTalk(a, isShown && !ended, x.id)
   const talk = useMemo(() => (isLive ? chat.talk : halted(chat.talk)), [chat.talk, isLive])
   const [opened, setOpened] = useState<Subagent | null>(null)
   const isBusy = x.state === SubagentState.Working
   const blocks = useMemo(() => blocksOf([...talk.items, ...talk.running]), [talk])
   const latest = openGroup(blocks, isBusy)
-  if (opened) return <SubChat key={opened.id} a={a} x={latestOf(talk, opened)} isShown={isShown} isLive={isLive} back="Back" onBack={() => setOpened(null)} />
+  if (opened) return <SubChat key={opened.id} a={a} x={latestOf(talk, opened)} isShown={isShown} isLive={isLive} ended={ended} back="Back" onBack={() => setOpened(null)} />
   return (
     <>
       <header class="chat-subhead">
@@ -33,7 +33,7 @@ export function SubChat({ a, x, isShown, isLive, back, onBack }: SubChatProps) {
         <span class="sub small nowrap">{[x.type, lasted(x)].filter(Boolean).join(' · ')}</span>
       </header>
       <Flow label={x.name || x.type} hasOlder={talk.hasOlder} why={chat.why} paging={chat.paging} loaded={talk.items.length} onOlder={chat.older} follows={[talk, isBusy, isShown]}>
-        {!talk.items.length && !chat.why && <Empty isSmall>{chat.isRead ? 'Nothing said yet.' : 'Reading the chat…'}</Empty>}
+        {!talk.items.length && !chat.why && <Empty isSmall>{ended ? 'This agent has ended. Its chat is under Past.' : chat.isRead ? 'Nothing said yet.' : 'Reading the chat…'}</Empty>}
         {blocks.map(b => (
           <ChatBlock key={b.n} b={b} isLatest={b.n === latest} onOpen={setOpened} />
         ))}
