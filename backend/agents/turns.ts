@@ -48,6 +48,11 @@ function turnsIn(e: unknown, cwd: string): Turn[] {
   return out
 }
 
+const mayHoldText = (line: string): boolean => (line.includes('"type":"assistant"') ? line.includes('"type":"text"') : line.includes('"type":"user"') && !line.includes(',"toolUseResult":'))
+
+export const saidOn = (line: string, path: string, coder?: HookedId): string[] =>
+  coder || mayHoldText(line) ? turnsOf(line, path, '', coder).flatMap(t => (t.role === TurnRole.Tool ? [] : [t.text])) : []
+
 type Read = { offset: number; rest: string; turns: Turn[] }
 const reads = new Map<string, Read>()
 const MOST_KEPT = 4

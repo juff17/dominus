@@ -1,6 +1,7 @@
 import type { ComponentChildren, RefObject } from 'preact'
 import { createPortal } from 'preact/compat'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { hitsIn } from '../../../backend/core/find.ts'
 import { type Question, messageOf, say } from './api.ts'
 import { upload } from './endpoints.ts'
 import { Button, IconButton } from './button.tsx'
@@ -145,13 +146,17 @@ export function Empty({ children, isSmall }: { children: ComponentChildren; isSm
 }
 
 export function Hit({ text, q }: { text: string; q: string }) {
-  const i = q ? text.toLowerCase().indexOf(q.toLowerCase()) : -1
-  if (i < 0) return <>{text}</>
   return (
     <>
-      {text.slice(0, i)}
-      <span class="hit">{text.slice(i, i + q.length)}</span>
-      {text.slice(i + q.length)}
+      {hitsIn(text, q).map((m, i) =>
+        m.isHit ? (
+          <span key={i} class="hit">
+            {m.text}
+          </span>
+        ) : (
+          m.text
+        ),
+      )}
     </>
   )
 }

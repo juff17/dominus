@@ -1,3 +1,4 @@
+import { type Mark, marked } from '../../../../../backend/core/find.ts'
 import { P, PODS, hueAt } from '../../../palette.ts'
 import { type FieldValue, type Level, type LogLine, type Query, QueryError, TermKind, fieldsOf, isSlowRegex, jsonOf, matches, parseQuery } from '../../../../../backend/core/logline.ts'
 import { decodePart } from '../../../../../backend/core/parse.ts'
@@ -141,21 +142,9 @@ function readParts(line: LogLine): Part[] {
   return out
 }
 
-export function marksOf(text: string, query: Query): { text: string; isHit: boolean }[] {
+export function marksOf(text: string, query: Query): Mark[] {
   const words = query.terms.flatMap(t => (!t.not && t.kind === TermKind.Text && t.text ? [t.text] : []))
-  if (!words.length) return [{ text, isHit: false }]
-  const lower = text.toLowerCase()
-  const out: { text: string; isHit: boolean }[] = []
-  let at = 0
-  while (at < text.length) {
-    const next = words.map(w => ({ w, i: lower.indexOf(w, at) })).filter(x => x.i >= 0).sort((a, b) => a.i - b.i || b.w.length - a.w.length)[0]
-    if (!next) break
-    if (next.i > at) out.push({ text: text.slice(at, next.i), isHit: false })
-    out.push({ text: text.slice(next.i, next.i + next.w.length), isHit: true })
-    at = next.i + next.w.length
-  }
-  if (at < text.length) out.push({ text: text.slice(at), isHit: false })
-  return out
+  return marked(text, words)
 }
 
 export type FieldNode = { name: string; path: string; children: FieldNode[]; values: { value: string; count: number }[]; distinct: number; range: [number, number] | null; count: number }

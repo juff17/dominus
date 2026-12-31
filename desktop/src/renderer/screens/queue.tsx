@@ -12,8 +12,9 @@ import { type Look, MONITORS, STATE } from '../states.ts'
 import { canStop, stopIcon, stopWord } from '../stopagent.ts'
 import { Search, useClickAway, useEscape } from '../ui.tsx'
 import { AgentName, ageOf, nameOf } from './board.tsx'
+import { ChatGroup } from './chats.tsx'
 import { MonitorGroup, MonitorRow, useMonitorRows } from './monitorgroup.tsx'
-import { PastGroup, usePast } from './past.tsx'
+import { PastGroup, pastFound, usePast } from './past.tsx'
 
 const MOST_NEEDS = 5
 const laneOf = (a: Agent): State => a.lane ?? a.state
@@ -53,6 +54,7 @@ export function Queue() {
   const past = usePast(q)
   const [isFinding, setFinding] = useState(q !== '')
   const live = new Set(snapshot?.agents.map(a => a.id))
+  const shown = new Set([...matching.map(a => a.id), ...pastFound(past, live).map(p => p.id)])
   const find = () => {
     if (isFinding) setQ('')
     setFinding(!isFinding)
@@ -76,6 +78,7 @@ export function Queue() {
       {snapshot && !agents.length && <p class="sub small">No agents running.</p>}
       <MonitorGroup ql={ql} max={max} />
       <PastGroup past={past} live={live} selected={here} />
+      <ChatGroup q={q} shown={shown} selected={here} />
     </aside>
   )
 }

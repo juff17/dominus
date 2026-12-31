@@ -20,6 +20,7 @@ import { type ApprovalsModule, openApprovalsModule } from '../services/approvals
 import { type MonitorsModule, openMonitorsModule } from '../services/monitors/module.ts'
 import { type AgentsModule, openAgentsModule } from '../services/agents/module.ts'
 import { openChatModule } from '../services/chat/module.ts'
+import { openSearchModule } from '../services/search/module.ts'
 import { openWorkspaceModule } from '../services/workspace/module.ts'
 import { writeNote } from '../services/workspace/public.ts'
 import { openDataModule } from '../services/data/module.ts'
@@ -92,6 +93,7 @@ export function connect({ log, tokens, mcp, bgJobs, lastSaid, data, stop }: Outs
     closeWriter: a => agents.control.close(a, ''),
   })
   const chat = openChatModule(hub)
+  const search = openSearchModule(hub, agents.past)
   const logs = openLogsModule(hub, { agents: agents.control, isCut: agents.carryOn.isWaiting })
   const workspace = openWorkspaceModule(hub, { past: agents.past, noteDismissed: logs.noteDismissed })
   const settings = openSettingsModule(hub, monitors.hosts)
@@ -99,7 +101,7 @@ export function connect({ log, tokens, mcp, bgJobs, lastSaid, data, stop }: Outs
 
   const saved = openDataModule(hub, data, (title, message) => void writeNote(title, message, { session: '', pane: '', pid: process.pid }, { isKept: true }))
 
-  const modules: readonly Module[] = [joined(ownRoutes(hub, { tokens, mcp, stop })), saved, agents, chat, approvals, monitors, tickets, logs, workspace, settings, automations]
+  const modules: readonly Module[] = [joined(ownRoutes(hub, { tokens, mcp, stop })), saved, agents, chat, search, approvals, monitors, tickets, logs, workspace, settings, automations]
   approvals.engine.settleCutOff()
   const all = joined(...modules)
   return { hub, module: { ...all, routes: [...all.routes, ...oldRoutes(hub, all.routes)] }, engine: approvals.engine, carryOn: agents.carryOn, past: agents.past, syncDiagrams: workspace.syncDiagrams, sweepImages: workspace.sweepImages }
