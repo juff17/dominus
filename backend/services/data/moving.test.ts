@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
-import { basename } from 'node:path'
+import { basename, dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { createDatabase } from '../../core/database.ts'
@@ -285,4 +285,38 @@ test('a backup from a newer version is not restored, nor is anything put over a 
   raise(path)
   await assert.rejects(restoreBackup(name, { at: b.at, kinds: b.kinds, log }), /is from a newer version/)
   assert.equal(existsSync(b.at.database), false)
+})
+
+type Json = Record<string, unknown>
+function changed(v: unknown): unknown {
+  if (Array.isArray(v)) return typeof v[0] === 'object' ? [changed(v[0]), ...v.slice(1)] : [...v, 'changed']
+  const [key] = Object.entries(v as Json).filter(([, x]) => typeof x === 'object' && x !== null).at(-1) ?? []
+  return key === undefined ? { ...(v as Json), changed: 1 } : { ...(v as Json), [key]: changed((v as Json)[key]) }
+}
+
+test('one record of every kind, changed since, is what its file says after going back', async t => {
+  const b = box(t)
+  const { db } = await opened(t, b)
+  const store = savedStore(db, b.kinds)
+  const wanted = new Map<string, unknown>()
+  for (const kind of b.kinds) {
+    const name = NAMES.find(n => b.path(n) === kind.path || dirname(b.path(n)) === kind.path)
+    assert.ok(name, `${kind.name} has no sample file in old-state.test.ts`)
+    const had = parsed(b.path(name))
+    if (kind.shape.as === 'lines') {
+      store.lines(kind.path)?.add({ kind: 'open' }, 1_000_000)
+      wanted.set(name, [...(had as unknown[]), { kind: 'open' }])
+    } else if (kind.shape.as === 'marks') {
+      store.folder(kind.path)?.write('s-9', undefined)
+      wanted.set('agent-hub/reviewed/s-9', '')
+    } else {
+      wanted.set(name, changed(had))
+      if (kind.shape.as === 'folder') store.folder(kind.path)?.write(basename(name), changed(had))
+      else store.whole(kind.path)?.write(changed(had))
+    }
+  }
+  db.close()
+  writeBackToFiles({ at: b.at, kinds: b.kinds, log: quiet().log })
+  assert.equal(wanted.size, b.kinds.length)
+  for (const [name, value] of wanted) assert.deepEqual(parsed(b.path(name)), value, name)
 })

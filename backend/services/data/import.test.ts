@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import type { Database } from '../../core/database.ts'
+import { backUp } from './backups.ts'
+import type { Work } from './crash.test.ts'
 import { exportTo } from './export.ts'
 import { type Box, NAMES, box, filesUnder, opened, quiet } from './old-state.test.ts'
 import { savedStore } from './store.ts'
@@ -100,7 +102,7 @@ test('no old files at all gives an empty database, not an error', async t => {
   assert.deepEqual([imported?.troubles, savedStore(db, b.kinds).counts().size], [[], 0])
 })
 
-async function crashed(b: Box, what: 'import' | 'write back', dieAt?: number): Promise<{ steps: string[]; signal: string | null }> {
+async function crashed(b: Box, what: Work, dieAt?: number): Promise<{ steps: string[]; signal: string | null }> {
   const child = spawn(process.execPath, [CRASH], { env: { ...b.env, DATA_CRASH: JSON.stringify({ do: what, at: b.at, kinds: b.kinds, dieAt }) }, stdio: ['ignore', 'pipe', 'inherit'] })
   let out = ''
   child.stdout.on('data', d => (out += d))
@@ -156,6 +158,50 @@ test('writing back to files, killed at any step, loses nothing: the database sta
     assert.deepEqual(store.folder(b.path('dominus/approvals'))?.names(), ['1002-reply.json'], steps[i - 1])
     db.close()
   })
+})
+
+for (const [work, how] of [['restore', 'a restore the user asked for'], ['start', 'a start that mends a damaged database']] as const)
+  test(`${how}, killed at any step, never brings the old files back nor lets a sent approval go out again`, { timeout: 60_000 }, async t => {
+    const todos = 'agent-hub/todos.json'
+    const prepared = async (): Promise<Box> => {
+      const b = box(t)
+      const { db } = await opened(t, b)
+      const store = savedStore(db, b.kinds)
+      store.whole(b.path(todos))?.write({ v: 1, items: [{ id: 'then', title: 'Backed up' }] })
+      await backUp(db, b.at, quiet().log, Date.now() - 1000)
+      store.whole(b.path(todos))?.write({ v: 1, items: [{ id: 'now', title: 'Since the backup' }] })
+      store.folder(b.path('dominus/approvals'))?.write('1001-push.json', { id: '1001-push', kind: 'push', status: 'done' })
+      db.close()
+      if (work === 'start') writeFileSync(b.at.database, 'hello')
+      return b
+    }
+    const { steps } = await crashed(await prepared(), work)
+    assert.ok(steps.length >= 4, steps.join())
+    await inBatches(steps.length, async i => {
+      const b = await prepared()
+      assert.equal((await crashed(b, work, i)).signal, 'SIGKILL')
+      const { db } = await opened(t, b)
+      const store = savedStore(db, b.kinds)
+      const saved = store.whole(b.path(todos))?.read()
+      const push = store.folder(b.path('dominus/approvals'))?.read('1001-push.json')
+      const id = saved?.found && (saved.value as { items: { id: string }[] }).items[0].id
+      assert.ok(id === 'then' || (work === 'restore' && id === 'now'), `after ${steps[i - 1]} the todos are ${id}`)
+      assert.equal(push?.found && (push.value as { status: string }).status, id === 'now' ? 'done' : 'failed', steps[i - 1])
+      db.close()
+    })
+  })
+
+test('a disk that fills up while the files are written back leaves the database the one that counts', async t => {
+  const b = box(t)
+  const { db } = await opened(t, b)
+  const items = [{ id: 'new', title: 'x'.repeat(200_000) }]
+  savedStore(db, b.kinds).whole(b.path('agent-hub/todos.json'))?.write({ v: 1, items })
+  db.close()
+  const r = spawnSync('bash', ['-c', 'ulimit -f 150; exec "$0" "$1"', process.execPath, CRASH], { env: { ...b.env, DATA_CRASH: JSON.stringify({ do: 'write back', at: b.at, kinds: b.kinds }) }, encoding: 'utf8' })
+  assert.notEqual(r.status, 0, 'the disk never filled up, so this shows nothing')
+  assert.deepEqual([existsSync(b.at.database), existsSync(b.at.filesRule)], [true, false])
+  const saved = savedStore((await opened(t, b)).db, b.kinds).whole(b.path('agent-hub/todos.json'))?.read()
+  assert.deepEqual(saved?.found && saved.value, { v: 1, items })
 })
 
 for (const blocks of [8, 32, 64])

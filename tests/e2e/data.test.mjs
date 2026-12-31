@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { text } from 'node:stream/consumers'
@@ -21,17 +21,18 @@ async function standing(t) {
   const w = await world()
   t.after(() => w.close())
   const folder = join(w.env.XDG_STATE_HOME, 'dominus')
-  const cli = async (...args) => {
-    const child = spawn(join(CONF, 'bin', 'dominus'), args, { env: w.env, stdio: ['ignore', 'pipe', 'pipe'] })
+  const run = async (cmd, args) => {
+    const child = spawn(cmd, args, { cwd: w.root, env: w.env, stdio: ['ignore', 'pipe', 'pipe'] })
     const [stdout, stderr, [status]] = await Promise.all([text(child.stdout), text(child.stderr), once(child, 'close')])
     return { stdout, stderr, status }
   }
+  const cli = (...args) => run(join(CONF, 'bin', 'dominus'), args)
   const stop = async child => {
     const gone = once(child, 'exit')
     child.kill('SIGTERM')
     await gone
   }
-  return { w, folder, database: join(folder, 'dominus.db'), cli, stop, approval: id => join(folder, 'approvals', `${id}.json`) }
+  return { w, folder, database: join(folder, 'dominus.db'), run, cli, stop, approval: id => join(folder, 'approvals', `${id}.json`) }
 }
 const readJson = path => JSON.parse(readFileSync(path, 'utf8'))
 
@@ -97,7 +98,7 @@ test('while the saved data can’t be moved, Dominus works on its files and says
 })
 
 test('a database from a newer version is left alone, and every answer says to update', async t => {
-  const { w, database, stop } = await standing(t)
+  const { w, database, stop, run } = await standing(t)
   const first = await w.dominusd()
   await stop(first.child)
   const db = new DatabaseSync(database)
@@ -111,6 +112,9 @@ test('a database from a newer version is left alone, and every answer says to up
   const r = await d.get('/v1/snapshot')
   assert.equal(r.status, 503)
   assert.match(r.body.detail, /saved by a newer version of Dominus\. Update Dominus/)
+  const todo = await run(process.execPath, [join(CONF, 'bin', 'dominus-todo'), 'add', '--cat', 'bug', 'the build breaks'])
+  assert.deepEqual([todo.status, todo.stdout], [1, ''])
+  assert.match(todo.stderr, /newer version of Dominus/)
   child.kill('SIGKILL')
   await once(child, 'exit')
   assert.deepEqual(readFileSync(database), had)
@@ -186,6 +190,16 @@ test('going back to a version that keeps files writes them first, and updating a
   const d = await w.dominusd()
   await d.post('/v1/todos', { title: 'Since the update', folder: w.root })
   assert.equal((await d.call('DELETE', `/v1/proposals/${PUSH}`)).status, 204)
+  const mine = async api => (await api.get('/v1/todos')).body.todos.some(x => x.title === 'Since the update')
+  chmodSync(join(folder, 'approvals'), 0o500)
+  const failed = await cli('rollback')
+  chmodSync(join(folder, 'approvals'), 0o700)
+  assert.equal(failed.status, 1, failed.stdout)
+  assert.match(failed.stderr, /EACCES/)
+  assert.deepEqual([readlinkSync(join(root, 'current')), existsSync(seen), existsSync(database)], [join('versions', '0.2.0'), false, true])
+  const still = await w.dominusd().catch(() => client(w.sock))
+  assert.deepEqual([await mine(still), (await still.get('/v1/data')).body.isInDatabase, (await still.get('/v1/data')).body.differences], [true, true, []])
+
   const back = await cli('rollback')
   assert.equal(back.status, 0, back.stderr + back.stdout)
   assert.match(back.stdout, /written back to them/)
@@ -215,4 +229,67 @@ test('a stop while something is saved loses nothing that was answered', async t 
   const second = await w.dominusd()
   const titles = new Set((await second.get('/v1/todos')).body.todos.map(x => x.title))
   assert.deepEqual(added.map((_, i) => `Kept ${i}`).filter(x => !titles.has(x)), [])
+})
+
+test('checking the data fails and names what could not be looked at, and says when there is no database', { skip: process.getuid?.() === 0 && 'root reads everything' }, async t => {
+  const { w, folder, cli, stop } = await standing(t)
+  const first = await w.dominusd()
+  chmodSync(join(folder, 'approvals'), 0)
+  const said = await cli('data', 'check')
+  chmodSync(join(folder, 'approvals'), 0o700)
+  assert.equal(said.status, 1)
+  assert.match(said.stdout, /^Not looked at: .*approvals\. The log says why\.$/m)
+  assert.doesNotMatch(said.stdout, /The data is well/)
+  assert.equal((await cli('data', 'check')).status, 0)
+  await stop(first.child)
+
+  const other = await standing(t)
+  mkdirSync(join(other.folder, 'dominus.db.importing', 'in-the-way'), { recursive: true })
+  await other.w.dominusd()
+  const inFiles = await other.cli('data', 'check')
+  assert.equal(inFiles.status, 1)
+  assert.match(inFiles.stdout, /Your data is in files[\s\S]*There is no database to look over/)
+})
+
+for (const how of ['can be marked', 'can’t be marked'])
+  test(`a push still being sent when Dominus stops, which ${how}, is sent once and its outcome kept`, async t => {
+    const { w } = await standing(t)
+    const [started, go, sent] = ['push-started', 'push-goes-on', 'pushes'].map(name => join(w.root, name))
+    writeFileSync(join(w.origin, 'hooks', 'post-receive'), `#!/bin/sh\necho pushed >>'${sent}'\ntouch '${started}'\nwhile [ ! -f '${go}' ]; do sleep 0.05; done\n`, { mode: 0o755 })
+    const first = await w.dominusd()
+    const run = join(w.env.XDG_RUNTIME_DIR, 'agent-hub')
+    const marker = join(run, 'dominusd.sending')
+    if (how === 'can’t be marked') mkdirSync(marker)
+    const answer = first.call('POST', `/v1/proposals/${PUSH}/approve?wait=true`, {}).catch(() => null)
+    await until('the push to start', () => existsSync(started))
+    const gone = once(first.child, 'exit')
+    first.child.kill('SIGTERM')
+    if (how === 'can be marked') await until('the mark that it is still sending', () => existsSync(marker) && readFileSync(marker, 'utf8') === String(first.child.pid))
+    else await until('the log to say so', () => /sending not marked/.test(readFileSync(join(w.env.XDG_STATE_HOME, 'agent-hub', 'logs', 'dominusd.log'), 'utf8')))
+    assert.equal(first.child.exitCode, null, 'it left while the push ran')
+    writeFileSync(go, '')
+    assert.equal((await gone)[0], 0)
+    await answer
+    if (how === 'can be marked') assert.equal(existsSync(marker), false)
+    const second = await w.dominusd()
+    const { approvals } = (await second.get('/v1/approval-history')).body
+    assert.equal(approvals.find(x => x.id === PUSH)?.outcome, 'done')
+    assert.equal(readFileSync(sent, 'utf8'), 'pushed\n')
+  })
+
+test('dominusd --once lists the agents as the database has them, with and without one running', async t => {
+  const { w, run, stop } = await standing(t)
+  const first = await w.dominusd()
+  const listed = async () => {
+    const r = await run(process.execPath, [DAEMON, '--once'])
+    assert.equal(r.status, 0, r.stderr)
+    return JSON.parse(r.stdout).map(a => a.id).sort()
+  }
+  const ids = (await first.get('/v1/agents')).body.agents.map(a => a.id).sort()
+  assert.ok(ids.length)
+  assert.deepEqual(await listed(), ids)
+  assert.equal((await first.call('POST', '/v1/proposals/1003-retry/reject')).body.isOk, true)
+  await stop(first.child)
+  const waits = JSON.parse((await run(process.execPath, [DAEMON, '--once'])).stdout).flatMap(a => a.proposals ?? []).map(p => p.id)
+  assert.equal(waits.includes('1003-retry'), false)
 })

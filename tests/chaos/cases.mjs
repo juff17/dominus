@@ -241,6 +241,28 @@ const DISK = [
       await until('monitors to be saved once there is room', () => existsSync(join(h.state, 'monitors', 'running.json')))
     },
   },
+  {
+    name: 'disk-full-with-a-database',
+    says: 'dominusd starts on a full disk with the database it has, shows all of it, and changes no old file',
+    gaps: [{ file: '/services/data/late.ts', from: "swept.failed.push(kind.path)", to: 'throw err', says: /disk is full|dominusd exited/ }],
+    run: async h => {
+      const first = await h.start()
+      assert.equal((await first.post('/v1/todos', { title: 'In the database', folder: join(h.w.root, 'projects', 'web') })).status, 201)
+      first.child.kill('SIGTERM')
+      await dead(first.child)
+      const old = textOf(h.w.env.TODO_FILE)
+      writeFileSync(h.w.env.TODO_FILE, JSON.stringify({ v: 1, items: [...readJson(h.w.env.TODO_FILE).items, { id: 'late', title: 'By an older version', cat: 'bug', note: '', created: 1, done: null, root: '', repo: 'none' }] }))
+      assert.notEqual(textOf(h.w.env.TODO_FILE), old)
+      h.faults({ full: [h.w.env.XDG_STATE_HOME] })
+      const api = await h.start()
+      const titles = async () => (await api.get('/v1/todos')).body.todos.map(x => x.title)
+      assert.ok((await titles()).includes('In the database'), 'what was saved is not shown')
+      assert.equal((await api.get('/v1/data')).body.isInDatabase, true)
+      h.faults({})
+      assert.equal((await api.post('/v1/data/check')).body.tookIn.added, 1)
+      assert.ok((await titles()).includes('By an older version'))
+    },
+  },
 ]
 
 const HANGS_GH = 'gh-graphql.json'

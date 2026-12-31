@@ -6,6 +6,7 @@ import { createInterface } from 'node:readline'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { GH_URL, box, fixture } from '../../backend/services/monitors/watchers/fixtures/box.ts'
+import { noteId, writeNote } from '../../backend/services/workspace/notes.ts'
 import { rulesWith } from '../../backend/settings/rule-fixtures.test.ts'
 import { CLONE_URL, pullUrl } from '../fixtures/names.ts'
 import { CONF } from '../harness.mjs'
@@ -59,10 +60,20 @@ test('a question is withdrawn, and one that names no commit is refused', async (
 })
 
 test('a note a watcher leaves shows with its link', async () => {
-  const note = { id: '1764851200123456789-4821', title: 'Pipeline failed', message: 'unit failed', url: pullUrl(77), isKept: true, session: 's-mon', pane: '', tmux: '', pid: process.pid }
+  const note = { id: noteId(4821), title: 'Pipeline failed', message: 'unit failed', url: pullUrl(77), isKept: true, session: 's-mon', pane: '', tmux: '', pid: process.pid }
   assert.equal((await call('POST', '/v1/watched/notes', note)).status, 204)
   const { notes } = (await api.get('/v1/snapshot')).body
   assert.equal(notes.find(n => n.title === note.title)?.url, note.url)
+})
+
+test('a note that is both left as a file and answered for is there once', async () => {
+  const id = noteId(4821)
+  const to = { session: 's-mon', pane: '', tmux: '', pid: process.pid }
+  writeNote('Left twice', 'unit failed', to, { id }, join(w.env.XDG_STATE_HOME, 'dominus', 'notes'))
+  assert.equal((await call('POST', '/v1/watched/notes', { id, title: 'Left twice', message: 'unit failed', ...to })).status, 204)
+  assert.equal((await call('POST', '/v1/data/check')).status, 200)
+  assert.equal((await api.get('/v1/snapshot')).body.notes.filter(n => n.title === 'Left twice').length, 1)
+  assert.deepEqual((await api.get('/v1/data')).body.differences, [])
 })
 
 test('what was handed over about a PR reaches its watcher, and only that PR’s', async () => {

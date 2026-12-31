@@ -125,14 +125,15 @@ async function keepPresent(at: Places, kinds: readonly Kind[], log: Logger, spar
   }
 }
 
-export async function restoreBackup(name: string | undefined, { at = places(), kinds = allKinds(), log = logger('data') }: MoveWorld = {}): Promise<{ backup: Backup; present: string }> {
+export async function restoreBackup(name: string | undefined, { at = places(), kinds = allKinds(), log = logger('data'), step = () => {} }: MoveWorld = {}): Promise<{ backup: Backup; present: string }> {
   const backup = backupNamed(name, at)
   const held = join(at.folder, `${backup.name}.restoring`)
   rmSync(held, { force: true })
   copyFileSync(backup.path, held)
   try {
     const { path: present, seen } = await keepPresent(at, kinds, log, backup.name)
-    restoreFrom({ path: held }, at, kinds, { by: 'user', seen })
+    step('present kept')
+    restoreFrom({ path: held }, at, kinds, { by: 'user', seen }, step)
     log.info('backup restored', { path: backup.path, present })
     return { backup, present }
   } finally {

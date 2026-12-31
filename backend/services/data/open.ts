@@ -40,15 +40,18 @@ export function isBeingMoved(at: Pick<Places, 'busy'>): boolean {
 
 export const isNewer = (h: Header): boolean => h.kind === 'ours' && h.layout > LAYOUT
 
-export function restoreFrom({ path }: Pick<Backup, 'path'>, at: Places, kinds: readonly Kind[], how: RestoreHow): void {
+export function restoreFrom({ path }: Pick<Backup, 'path'>, at: Places, kinds: readonly Kind[], how: RestoreHow, step: (name: string) => void = () => {}): void {
   clearDatabase(at.importing)
   copyFileSync(path, at.importing)
   chmodSync(at.importing, 0o600)
+  step('backup copied')
   prepareRestored(at.importing, kinds, how)
+  step('prepared')
   syncPath(at.importing)
   for (const end of ['-wal', '-shm']) rmSync(`${at.database}${end}`, { force: true })
   renameSync(at.importing, at.database)
   syncFolder(at.database)
+  step('renamed')
   rmSync(at.filesRule, { force: true })
 }
 
@@ -113,7 +116,7 @@ async function openOrThrow({ at, kinds, log, now = Date.now, fsType = typeOf, wa
       writeAtomic(at.filesRule, STALE)
       return fromFiles({ at: null, damaged })
     }
-    restoreFrom(good, at, kinds, { by: 'itself', from: { at: good.at, damaged } })
+    restoreFrom(good, at, kinds, { by: 'itself', from: { at: good.at, damaged } }, step)
     log.warn('data restored from a backup', { path: good.path, damaged })
     return { in: 'database', db: openDatabase(at.database), backup: good }
   }

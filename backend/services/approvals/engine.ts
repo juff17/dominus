@@ -67,8 +67,10 @@ export function fileStore(dir = file('approvals')): Store {
       jsonNames(folder(), err => {
         if (errCode(err) !== 'ENOENT') log.warn('approvals folder unreadable', { path: dir, err })
       })
-        .map(read)
-        .filter((p): p is Stored => p !== null && typeof p.id === 'string'),
+        .flatMap(name => {
+          const p = read(name)
+          return p && name === `${p.id}.json` ? [p] : []
+        }),
     unlink: id => folder().remove(nameOf(id)),
     history: () => {
       try {

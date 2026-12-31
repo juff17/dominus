@@ -477,8 +477,10 @@ do. An import and a rollback each make the new side whole first, and switch by r
 | The import fails, the disk is full, or the folder is on a network drive | Dominus stays on the files, says so once, and tries again at the next start |
 | An older watcher still runs | What it writes is taken in, and approvals are also written to their files, so it can tell its agent |
 | An older version ran without `dominus rollback` | What only it changed is taken in. What both changed, or a todo it removed, waits for you, and `dominus data keep` picks a side |
-| `dominus rollback`, or `dominus use` with a version that keeps files | Everything is written back to the files, and the database is set aside as `dominus.db.rolled-back-<time>` |
-| The database is damaged | It is kept as `dominus.db.damaged-<time>`, and the newest good backup comes back. Approvals that waited in it may have been sent since, so they show as failed, for you to check |
+| `dominus rollback`, or `dominus use` with a version that keeps files | Everything is written back to the files, and the database is set aside as `dominus.db.rolled-back-<time>`. It stops and changes nothing while an old file can't be read |
+| The database is damaged | It is kept as `dominus.db.damaged-<time>`, and the newest good backup comes back. Approvals and ticket drafts that waited in it may have gone out since, so they show as failed or refused, for you to check |
+| No backup worked for two days | A note says why, and `dominus data` shows it |
+| A watcher can't reach dominusd | Its notes and withdrawals wait as files, and dominusd takes them in |
 | The database is from a newer version | It is never opened. Dominus asks you to update |
 
 Every save waits for the disk, so a power cut loses nothing that was answered. The files before it could
@@ -487,7 +489,7 @@ lose the last few seconds.
 | Command | What it does |
 |---|---|
 | `dominus data` | Say where the data is, how much there is, and list the backups: one a day, the last five |
-| `dominus data check` | Look for damage, and take in what an older version saved |
+| `dominus data check` | Look for damage, and take in what an older version saved. It fails and names what it couldn't look at |
 | `dominus data export <folder>` | Write everything to files in a new folder |
 | `dominus data restore [backup]` | Go back to a backup. What is there now is backed up first |
 | `dominus data keep <database\|files>` | Pick a side for what two versions changed |

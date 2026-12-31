@@ -11,6 +11,7 @@ import { draftStore } from '../tickets/drafts.ts'
 import { backupsIn } from './backups.ts'
 import { type Box, box, opened, quiet } from './old-state.test.ts'
 import { holdData } from './moving.ts'
+import { oldWatchers } from './old-watchers.ts'
 import { type Data, startData } from './session.ts'
 import { savedStore } from './store.ts'
 
@@ -291,6 +292,7 @@ test('the side of the files the user keeps stays when the ticket drafts or saved
   }
   data.check()
   assert.equal(data.settle('files'), 5)
+  assert.equal(drafts.get('dabc123')?.ask, 'Theirs')
   for (const { list } of lists) list.put({ id: 'later' })
   drafts.put({ ...draft, id: 'dabc999' })
   assert.deepEqual(names.map(name => open(name).all()[0].said), names.map(() => 'Theirs'))
@@ -315,7 +317,33 @@ test('an approval whose record could not be saved is in the history once when it
   const had = past.list().total
   const entry = { id: 'n1', kind: 'push', outcome: 'done', by: 'user', proposedAt: Date.now(), settledAt: Date.now(), title: 'Push', message: '', url: '', body: '', isEdited: false, thread: null, commits: [], agentId: '', work: null } as unknown as Parameters<typeof past.add>[0][number]
   assert.throws(() => past.add([entry]), /disk is full/)
+  assert.equal(past.list().total, had, 'one that is not saved is shown as if it were')
   isFull = false
   past.add([{ ...entry, id: 'n2' }])
   assert.deepEqual(past.list().approvals.map(x => x.id).sort().slice(0, had + 2).filter(id => id.startsWith('n')), ['n1', 'n2'])
+})
+
+test('what is handed over to a monitor is written to its file too while an older watcher runs', async t => {
+  const b = box(t)
+  const { data } = await started(t, b, { watchers: () => [123] })
+  data.sweep()
+  const file = b.path('agent-hub/monitors/handoffs.json')
+  const was = b.read('agent-hub/monitors/handoffs.json') as object
+  writeStateFile(file, { ...was, more: [{ at: 1, session: 's-2', isOpening: false, text: 'Mind the limits' }] })
+  await turn()
+  assert.deepEqual(b.read('agent-hub/monitors/handoffs.json'), { ...was, more: [{ at: 1, session: 's-2', isOpening: false, text: 'Mind the limits' }] })
+})
+
+const CMDLINES: [string, boolean][] = [
+  ['node /v/0.5.0/backend/services/monitors/watchers/watch.ts https://x/pull/1', true],
+  ['node /v/0.4.0/backend/services/watchers/watch.ts https://x/pull/1', true],
+  ['node /v/0.4.0/backend/services/watchers/pr.ts', true],
+  ['python3 /p/pr-babysit/scripts/watch_pr.py https://x/pull/1', true],
+  ['node /v/0.6.0/backend/services/monitors/watchers/watch-cli.ts https://x/pull/1', false],
+  ['vim notes/watch_pr.python', false],
+]
+test('watchers of versions that keep files are known by their command, and only those that save here', () => {
+  const list = () => CMDLINES.map(([cmdline], i) => ({ pid: i + 1, ppid: 1, cmdline }) as unknown as ReturnType<NonNullable<Parameters<typeof oldWatchers>[1]>>[number])
+  assert.deepEqual(oldWatchers('/here', list, () => true), CMDLINES.flatMap(([, isOld], i) => (isOld ? [i + 1] : [])))
+  assert.deepEqual(oldWatchers('/here', list, (pid, folder) => pid === 2 && folder === '/here'), [2])
 })

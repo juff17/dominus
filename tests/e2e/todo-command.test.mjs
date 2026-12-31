@@ -29,6 +29,11 @@ test('dominus-todo adds, changes, lists and removes through dominusd, which keep
   assert.deepEqual(shown.map(x => x.id), [...had, id])
   assert.equal(shown.at(-1).note, 'since Tuesday')
   assert.match(todo('list').stdout, new RegExp(`${id}  \\[ \\] bug`))
+  const doneAt = async () => (await api.get('/v1/todos')).body.todos.find(x => x.id === id).doneAt
+  assert.match(todo('done', id).stdout, new RegExp(`^Done ${id}`))
+  assert.ok((await doneAt()) > 0)
+  assert.equal(todo('undo', id).status, 0)
+  assert.equal(await doneAt(), null)
   assert.match(todo('rm', id).stdout, new RegExp(`^Removed ${id}`))
   assert.deepEqual((await api.get('/v1/todos')).body.todos.map(x => x.id), had)
 })
