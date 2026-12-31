@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { file } from './contract.ts'
 import { writeAtomic } from './json.ts'
 import { errCode, errorMessage, logger } from './log.ts'
-import { bin } from './paths.ts'
+import { bin, stable } from './paths.ts'
 import { authHeader } from './token.ts'
 
 const log = logger('client')
@@ -15,7 +15,7 @@ export type CallOptions = { raw?: { bytes: Uint8Array; type: string }; timeoutMs
 
 const FRESH_MS = 3000
 const heard = new Map<string, number>()
-const cantConnect = (err: unknown): boolean => ['ENOENT', 'ECONNREFUSED'].includes((err as NodeJS.ErrnoException)?.code ?? '')
+export const cantConnect = (err: unknown): boolean => ['ENOENT', 'ECONNREFUSED'].includes((err as NodeJS.ErrnoException)?.code ?? '')
 
 export const WAIT_MS = 10 * 60_000
 export const waits = (path: string): boolean => /[?&]wait=true(&|$)/.test(path)
@@ -115,7 +115,7 @@ const tooSoon = (socketPath: string): boolean => {
 
 const starting = new Map<string, Promise<boolean>>()
 
-export function ensureApi(socketPath = file('api'), waitMs = 5000, dominusd = bin('dominusd')): Promise<boolean> {
+export function ensureApi(socketPath = file('api'), waitMs = 5000, dominusd = stable(bin('dominusd'))): Promise<boolean> {
   if (Date.now() - (heard.get(socketPath) ?? 0) < FRESH_MS) return Promise.resolve(true)
   const under = starting.get(socketPath)
   if (under) return under

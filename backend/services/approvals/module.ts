@@ -5,11 +5,12 @@ import { changeRoutes } from './diffs/change-routes.ts'
 import { flagRoutes } from './diffs/flag-routes.ts'
 import { approvalHistoryRoutes } from './history-routes.ts'
 import { proposalRoutes } from './routes.ts'
+import { watchedRoutes } from './watched-routes.ts'
 import { type ApprovalNeeds, type Approvals, openApprovals } from './open-engine.ts'
 
 export type ApprovalsModule = Module & Approvals
 
 export function openApprovalsModule(ctx: Context, { seen, ...needs }: ApprovalNeeds & { seen: (a: Agent) => void }): ApprovalsModule {
   const approvals = openApprovals(ctx, needs)
-  return { ...joined(proposalRoutes(ctx, approvals, needs.prsOf), approvalHistoryRoutes(approvals.history), changeRoutes(ctx, seen), flagRoutes(ctx)), ...approvals }
+  return { ...joined(proposalRoutes(ctx, approvals, needs.prsOf), approvalHistoryRoutes(approvals.history), changeRoutes(ctx, seen), flagRoutes(ctx), watchedRoutes(ctx, approvals.engine)), ...approvals }
 }

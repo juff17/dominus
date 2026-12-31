@@ -234,6 +234,15 @@ export const MONITOR_API = {
     replies: { 200: RESULT },
     refuses: [404],
   },
+  'GET /v1/watched/handoffs': {
+    id: 'listHandoffs', scope: 'local', tag: 'Watchers',
+    dependsOn: [],
+    summary: 'What was handed over about a PR, for the watcher that tells its agent',
+    query: z.object({ url: filled }),
+    replies: {
+      200: { says: 'The handoffs, oldest first', schema: z.object({ handoffs: z.array(z.object({ at: z.number(), session: z.string(), isOpening: z.boolean(), text: z.string() })) }) },
+    },
+  },
   'GET /v1/prs': {
     id: 'listPrs', scope: 'read', tag: 'Forge',
     dependsOn: ['prs', 'approvals', 'settings'],

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { check } from './openapi.mjs'
@@ -66,17 +66,18 @@ test('a layout that breaks a rule gets 422 and the saved one stays', async () =>
   assert.equal(after.body.widgets.length, 3)
 })
 
-test('an unreadable file gives the starting layout, and reset removes the file', async () => {
-  writeFileSync(file, '{ not json')
+test('a layout this version can’t read gives the starting one and is kept aside, and reset removes it', async () => {
+  const newer = { version: 99, widgets: 'all' }
+  await w.save('agent-hub/hub.json', newer)
   const r = await call('GET', '/v1/hub')
   assert.equal(r.body.isDefault, true)
   assert.equal(r.body.isUnreadable, true)
   await call('PUT', '/v1/hub', mine)
   const kept = readdirSync(dirname(file)).filter(f => f.startsWith('hub.json.broken-'))
-  assert.deepEqual(kept.map(f => readFileSync(join(dirname(file), f), 'utf8')), ['{ not json'])
+  assert.deepEqual(kept.map(f => JSON.parse(readFileSync(join(dirname(file), f), 'utf8'))), [newer])
   assert.equal((await call('GET', '/v1/hub')).body.isUnreadable, false)
   const del = await call('DELETE', '/v1/hub')
   assert.equal(del.status, 204)
-  assert.equal(existsSync(file), false)
+  assert.equal(await w.saved('hub.json'), undefined)
   assert.equal((await call('GET', '/v1/hub')).body.isDefault, true)
 })

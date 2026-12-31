@@ -2,10 +2,12 @@ import assert from 'node:assert/strict'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
+import { file } from '../../../core/contract.ts'
 import { rulesWith } from '../../../settings/rule-fixtures.test.ts'
 import { openEngine } from '../../approvals/kinds.ts'
-import { approvalsDir, every, loadNotes, notesPath, prBase } from './babysit.ts'
+import { loadNotes, notesPath, prBase } from './babysit.ts'
 import { type Box, box, capture } from './fixtures/box.ts'
+import { localDesk, proposals } from './fixtures/desk.ts'
 import type { MergeRun } from './pr-after.ts'
 import type { PrForge, Snap } from './pr-forge.ts'
 import { type PrDeps, main } from './pr.ts'
@@ -55,7 +57,7 @@ async function watch(runs: (MergeRun | Error)[], deps: Partial<PrDeps> = {}, tic
       return r
     },
   }
-  const code = await main([URL, '--session', session, '--interval', '15'], { write: c.write, sleep: async () => tick(), parseUrl: () => [forge, 91], findRemote: async () => 'origin', preflight: false, takeLock: async () => ({}), ...deps })
+  const code = await main([URL, '--session', session, '--interval', '15'], { write: c.write, sleep: async () => tick(), parseUrl: () => [forge, 91], findRemote: async () => 'origin', preflight: false, takeLock: async () => ({}), desk: localDesk(), ...deps })
   return [code, c.lines.filter(l => !/^\[(watch|settings)\]/.test(l)), asked]
 }
 
@@ -135,7 +137,7 @@ test('no pipeline in ten minutes, or one still going a day later, ends the watch
 })
 
 const engine = openEngine({ postedOn: () => new Set(), treeUsers: () => null })
-const waiting = () => every().filter((p): p is { id: string; kind: string; title: string } => typeof p === 'object' && p !== null && 'kind' in p && p.kind === 'follow')
+const waiting = () => proposals().filter(p => p.kind === 'follow')
 
 test('on Ask me, one approval waits, and approving it starts the watch on main', async () => {
   rule({ gate: 'ask', opt: 'passes' })
@@ -194,7 +196,7 @@ test('a question lost with a reboot is asked again by the next watch', async () 
   writeFileSync(join(hub, 'login'), 'before')
   await assert.rejects(watch([run()], killed), /killed/)
   assert.equal(waiting().length, 1)
-  rmSync(approvalsDir(), { recursive: true })
+  rmSync(file('approvals'), { recursive: true })
   writeFileSync(join(hub, 'login'), 'after')
   const [code, lines] = await watch([run(job(1, 'unit', 'success'))], { sleep: async () => void (await Promise.all(waiting().map(p => engine.approve(p.id)))) })
   assert.equal(code, 0)
@@ -214,7 +216,7 @@ test('when it cannot ask, it says so and ends at the merge', async () => {
   const ask = async () => {
     throw new Error('no folder')
   }
-  const [code, lines] = await watch([run()], { ask })
+  const [code, lines] = await watch([run()], { desk: { ...localDesk(), ask } })
   assert.equal(code, 0)
   assert.equal(lines.at(-1), "[error] couldn't ask whether to watch main after the merge, so the watch ends: no folder")
 })

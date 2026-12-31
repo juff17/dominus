@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -407,7 +407,7 @@ test('proposals: listed, read whole, and a push’s diff whole or by commit', as
   for (const [of, status] of Object.entries({ '1002-reply-ci': 422, nope: 404 })) assert.equal((await view(['x'], true, of)).status, status, of)
 
   await patch('/v1/settings', { 'approvals.flags': true })
-  w.box.write(join(w.env.XDG_STATE_HOME, 'agent-hub', 'flags', 's-mon.json'), { at: 1, files: {}, flags: [{ path: 'log.js', start: 1, end: 1, kind: 'rule', why: 'Logs a message', text: kept.trimEnd() }] })
+  await w.save('agent-hub/flags/s-mon.json', { at: 1, files: {}, flags: [{ path: 'log.js', start: 1, end: 1, kind: 'rule', why: 'Logs a message', text: kept.trimEnd() }] })
   const flagNow = async () => (await get('/v1/proposals/1001-push-gizmo/diff')).body.files.find(f => f.path === 'log.js').review.flags[0]
   const { id } = await flagNow()
   assert.equal((await put('/v1/proposals/1001-push-gizmo/marks', { reviewed: { flagId: id } })).status, 204)
@@ -677,33 +677,33 @@ test('todos: hand one to an agent, file a message, retry', async () => {
 
 test('todos: replace a failed filing, drop one only while it files, move one, record its tab', async () => {
   const now = Date.now()
-  await w.addTodos(
-    { id: 'f5', title: 'Rotate the keys', cat: 'bug', note: '', by: 'claude', created: now - 60_000, done: null, root: '', repo: '', filing: { started: now - 60_000, error: 'claude exited' } },
-    { id: 'f6', title: 'Check the dashboard', cat: 'bug', note: '', by: 'claude', created: now - 1000, done: null, root: '', repo: '', filing: { started: now - 1000 } },
+  const [failed, filing] = await w.addTodos(
+    { title: 'Rotate the keys', cat: 'bug', note: '', by: 'claude', done: null, root: '', repo: '', filing: { started: now - 60_000 }, filingError: 'claude exited' },
+    { title: 'Check the dashboard', cat: 'bug', note: '', by: 'claude', done: null, root: '', repo: '', filing: { started: now - 1000 } },
   )
   const shown = (await get('/v1/todos')).body.todos
-  const f5 = shown.find(t => t.id === 'f5')
+  const f5 = shown.find(t => t.id === failed)
   assert.deepEqual([f5.filing, f5.filingError, f5.filingStartedAt], ['failed', 'claude exited', now - 60_000])
-  assert.equal(shown.find(t => t.id === 'f6').filing, 'filing')
+  assert.equal(shown.find(t => t.id === filing).filing, 'filing')
 
-  const replaced = await post('/v1/todos', { title: 'Rotate the API keys', category: 'bug', replaces: 'f5', images: [] })
+  const replaced = await post('/v1/todos', { title: 'Rotate the API keys', category: 'bug', replaces: failed, images: [] })
   assert.equal(replaced.status, 201)
-  assert.deepEqual([replaced.body.id, replaced.body.title, replaced.body.filing], ['f5', 'Rotate the API keys', null])
+  assert.deepEqual([replaced.body.id, replaced.body.title, replaced.body.filing], [failed, 'Rotate the API keys', null])
 
-  const filed = await del('/v1/todos/f5?ifFiling=true')
+  const filed = await del(`/v1/todos/${failed}?ifFiling=true`)
   assert.deepEqual([filed.status, filed.body.type], [409, 'filed'])
-  assert.equal((await del('/v1/todos/f6?ifFiling=true')).status, 204)
+  assert.equal((await del(`/v1/todos/${filing}?ifFiling=true`)).status, 204)
 
   const web = join(w.root, 'projects', 'web')
-  const moved = await patch('/v1/todos/f5', { repo: 'web', root: web })
+  const moved = await patch(`/v1/todos/${failed}`, { repo: 'web', root: web })
   assert.deepEqual([moved.body.repo, moved.body.root, moved.body.origin.cwd], ['web', web, web])
-  assert.equal((await patch('/v1/todos/f5', { repo: 'web' })).status, 422, 'a repo needs its root')
+  assert.equal((await patch(`/v1/todos/${failed}`, { repo: 'web' })).status, 422, 'a repo needs its root')
   const repos = (await get('/v1/repos')).body.repos
   assert.ok(repos.some(r => r.repo === 'web' && r.root === web), 'web is a repo a todo can move to')
   assert.ok(repos.some(r => r.repo === 'api'))
-  const tab = await patch('/v1/todos/f5', { pane: '%7', paneServer: '1700000500' })
+  const tab = await patch(`/v1/todos/${failed}`, { pane: '%7', paneServer: '1700000500' })
   assert.deepEqual([tab.body.origin.pane, tab.body.origin.paneServer], ['%7', '1700000500'])
-  assert.equal((await del('/v1/todos/f5')).status, 204)
+  assert.equal((await del(`/v1/todos/${failed}`)).status, 204)
 })
 
 test('settings: read, change, refuse, reset', async () => {
@@ -763,10 +763,9 @@ test('notes: listed in the snapshot with the agent they came from, then dismisse
 })
 
 test('notes: dismissed by id', async () => {
-  const notes = join(w.box.env.XDG_STATE_HOME, 'dominus', 'notes')
-  w.box.write(join(notes, 'note-2.json'), { title: 'Deploy waiting', message: 'prod', session: 's-mon', pane: '', at: Date.now() })
+  await w.save('dominus/notes/note-2.json', { title: 'Deploy waiting', message: 'prod', session: 's-mon', pane: '', at: Date.now() })
   assert.equal((await del('/v1/notes/note-2')).status, 204)
-  assert.ok(!readdirSync(notes).includes('note-2.json'))
+  assert.equal(await w.saved('notes/note-2.json'), undefined)
 })
 
 test('history: past agents are listed and searched, read, reopened in place, refused when their folder is gone, and removed', async () => {
@@ -810,7 +809,7 @@ test('proposals made through the API: an agent proposes, may not approve what as
   const made = await call('POST', '/v1/proposals', { kind: 'jira', ticket: 'ENG-7', body: 'Tested: **it works**.' }, mcp)
   assert.equal(made.status, 201, JSON.stringify(made.body))
   assert.deepEqual([made.body.kind, made.body.status, made.body.policy, made.body.replaced], ['jira', 'pending', 'ask', null])
-  const file = JSON.parse(readFileSync(join(w.box.env.XDG_STATE_HOME, 'dominus', 'approvals', `${made.body.id}.json`), 'utf8'))
+  const file = await w.saved(`approvals/${made.body.id}.json`)
   assert.deepEqual([file.claude_session, file.session, file.script], ['s-mon', 's-mon', undefined])
   const again = await call('POST', '/v1/proposals', { kind: 'jira', ticket: 'ENG-7', body: 'Tested again.' }, mcp)
   assert.equal(again.body.replaced, made.body.id)
@@ -829,13 +828,13 @@ test('proposals made through the API: an agent proposes, may not approve what as
 test('a request it cannot read, or a proposal with a field of the wrong type, never takes dominusd down', async () => {
   assert.equal((await d.get('//[')).status, 400)
   assert.equal((await d.call('GET', '//[', undefined, { authorization: '' })).status, 401)
-  const odd = join(w.env.XDG_STATE_HOME, 'dominus', 'approvals', 'odd-1.json')
-  writeFileSync(odd, JSON.stringify({ id: 'odd-1', kind: 'push', status: 'pending', tmux: 1, pane: 5, claude_session: 'nobody' }))
+  const odd = 'dominus/approvals/odd-1.json'
+  await w.save(odd, { id: 'odd-1', kind: 'push', status: 'pending', tmux: 1, pane: 5, claude_session: 'nobody' })
   try {
     assert.equal((await get('/v1/snapshot')).status, 200)
     assert.equal((await get('/v1/proposals')).status, 200)
   } finally {
-    rmSync(odd, { force: true })
+    assert.equal((await del('/v1/proposals/odd-1')).status, 204)
   }
   assert.equal((await get('/v1/health')).status, 200)
 })

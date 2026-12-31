@@ -23,9 +23,12 @@ const ITEMS = { v: 1, items: [{ id: 'abc', title: 'one', cat: 'bug', note: 'n', 
 export async function open(root) {
   const todos = String(process.env.TODO_FILE)
   const { main: todo } = await import('../../../backend/bin/lib/todo-cli.ts')
+  const { load } = await import('../../../backend/services/workspace/todos/store.ts')
+  const { changeTodo } = await import('../../../backend/services/workspace/todos/changes.ts')
+  const book = { load: async () => load(), change: async c => changeTodo(c) }
   const { main: env } = await import('../../../backend/bin/lib/env-cli.ts')
   const { testEnvDir } = await import('../../../backend/agents/test-env.ts')
-  const { main: watch } = await import('../../../backend/services/monitors/watchers/watch.ts')
+  const { main: watch } = await import('../../../backend/services/monitors/watchers/watch-cli.ts')
   const { parseLogs } = await import('../../../backend/services/logs/watch/logs.ts')
   const { parseSince } = await import('../../../backend/services/logs/watch/logs-filter.ts')
   const { Usage } = await import('../../../backend/agents/watching/args.ts')
@@ -43,7 +46,7 @@ export async function open(root) {
     writeFileSync(todos, JSON.stringify(ITEMS))
     const args = [r.pick(TODO), ...argv(r, [...FLAGS, ...WORDS])]
     shown = JSON.stringify(args)
-    const code = await todo(args, 'dominus-todo')
+    const code = await todo(args, 'dominus-todo', book)
     if (code !== 0 && code !== 1) return `ended with ${code}`
     const after = JSON.parse(readFileSync(todos, 'utf8'))
     if (!Array.isArray(after.items) || after.items.some(i => typeof i.id !== 'string' || typeof i.title !== 'string' || !i.title.trim())) return 'left a todo with no id or title'

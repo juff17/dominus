@@ -13,7 +13,7 @@ import { file } from '../core/contract.ts'
 import { rec } from '../core/json.ts'
 import { withLockSync } from '../core/lock.ts'
 import { errCode, errorMessage, logger } from '../core/log.ts'
-import { bin, claudeBin, currentLink, installRoot } from '../core/paths.ts'
+import { RUN, bin, claudeBin, currentLink, installRoot } from '../core/paths.ts'
 import { alivePid, ofProcess, readCmdline } from '../core/procfs.ts'
 import {
   DEV,
@@ -35,6 +35,7 @@ import {
   versionDir,
   versionsDir,
 } from './layout.ts'
+import { dataCommand, layoutIn, moving } from './data.ts'
 import { packagesMissing, stagePackages, swapPackages } from './packages.ts'
 
 const log = logger('dominus')
@@ -62,7 +63,8 @@ export const USAGE = `usage: dominus [command]
   use <release|dev|x.y.z>
                     run the newest installed release, the checkout, or one version
   install <file>    install a release tarball from disk, as an update would
-  version           print the version in use and dominusd’s build`
+  version           print the version in use and dominusd’s build
+  data              say where your data is; dominus data help lists what else it does`
 
 export async function fetchLatest(url = latestUrl(), timeoutMs = CHECK_MS): Promise<Latest> {
   const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), headers: { accept: 'application/json' } })
@@ -204,7 +206,7 @@ export async function stopFrom(pidFile: string, isIt: (cmdline: string) => boole
 const isDominusd = (cmdline: string): boolean => cmdline.includes('daemon/dominusd.ts')
 const isApp = (cmdline: string): boolean => /electron/.test(cmdline)
 
-const isSending = (pid: number): boolean => pidIn(file('dominusdPid')) !== pid || readProposals().some(p => 'running' in p && rec(p.running).pid === pid)
+const isSending = (pid: number): boolean => pidIn(file('dominusdPid')) !== pid || pidIn(join(RUN, 'dominusd.sending')) === pid || readProposals().some(p => 'running' in p && rec(p.running).pid === pid)
 const stopDominusd = (): Promise<StopResult> =>
   stopFrom(file('dominusdPid'), isDominusd, 'dominusd', STOP_MS, {
     is: isSending,
@@ -263,13 +265,15 @@ export function startApp(dir = currentDir(root)): string {
   return ''
 }
 
-export async function restart({ daemonOnly = false } = {}): Promise<number> {
+type Restart = { daemonOnly?: boolean; wasRunning?: boolean; once?: () => void }
+
+export async function restart({ daemonOnly = false, wasRunning: ran = false, once: stoppedAll = () => {} }: Restart = {}): Promise<number> {
   const dir = currentDir(root)
   const staged = dir && isCheckout(dir) && (!daemonOnly || packagesMissing(dir).length) ? stagePackages(dir, say) : []
   outliveTerminal()
   const daemon = await stopDominusd()
-  const wasRunning = daemon !== StopResult.None
-  say(`  dominusd: ${wasRunning ? daemon : 'not running'}`)
+  const wasRunning = ran || daemon !== StopResult.None
+  if (!ran) say(`  dominusd: ${wasRunning ? daemon : 'not running'}`)
   if (daemonOnly) {
     swapPackages(staged, say)
     if (wasRunning) startDaemon(dir)
@@ -277,6 +281,7 @@ export async function restart({ daemonOnly = false } = {}): Promise<number> {
   }
   const app = await stopFrom(file('desktopPid'), isApp, 'desktop')
   if (app !== StopResult.None) say(`  desktop app: ${app}`)
+  stoppedAll()
   if (dir && isCheckout(dir)) {
     swapPackages(staged, say)
     await rebuildApp(dir)
@@ -341,11 +346,48 @@ async function alone(run: () => Promise<number>, { isInstall = false } = {}): Pr
 }
 
 async function switchTo(name: string): Promise<number> {
+  const wrote = await writeBackFor(versionDir(root, name))
   pointCurrent(name)
   refreshPlugins()
-  const code = await restart()
+  const code = await restart(wrote)
   prune()
   return code
+}
+
+async function writeBackFor(dir: string): Promise<Restart> {
+  const { isInDatabase, holdData, layoutOfData, writeBackToFiles } = await moving()
+  if (!isInDatabase() || layoutIn(dir) >= layoutOfData()) return {}
+  say('  this version keeps its data in files, so your data is written back to them')
+  const letGo = holdData()
+  try {
+    const wasRunning = (await stopDominusd()) !== StopResult.None
+    try {
+      const { aside, copies, differences } = writeBackToFiles()
+      say(`  done; the database is kept as ${aside}`)
+      if (differences) say(`  an older version had changed ${differences} of the records too. The database’s side was written, and the older one is in ${copies}`)
+    } catch (err) {
+      letGo()
+      if (wasRunning) startDaemon(currentDir(root))
+      throw new Error(`your data couldn’t be written back, so nothing was switched: ${errorMessage(err)}`)
+    }
+    return { wasRunning, once: letGo }
+  } catch (err) {
+    letGo()
+    throw err
+  }
+}
+
+async function whileStopped(work: () => Promise<void>): Promise<void> {
+  const { holdData } = await moving()
+  const letGo = holdData()
+  let wasRunning = false
+  try {
+    wasRunning = (await stopDominusd()) !== StopResult.None
+    await work()
+  } finally {
+    letGo()
+    if (wasRunning) startDaemon(currentDir(root))
+  }
 }
 
 async function installTarball(tarball: string): Promise<number> {
@@ -447,6 +489,8 @@ export async function main(argv: string[]): Promise<number> {
       return alone(() => installTarball(rest[0]), { isInstall: true })
     case 'version':
       return version()
+    case 'data':
+      return dataCommand(rest, say, whileStopped)
     case '-h':
     case '--help':
     case 'help':

@@ -7,7 +7,7 @@ import { isDict } from '../../../agents/watching/reply.ts'
 import { type Held, type Sleep, errFields, sleepS, takeLock as takePidLock } from '../../../agents/watching/shared.ts'
 
 const LOG = logger('watch_pr')
-const ENTRIES = ['/services/monitors/watchers/watch.ts', '/services/monitors/watchers/pr.ts', '/services/watchers/watch.ts', '/services/watchers/pr.ts']
+const ENTRIES = ['/services/monitors/watchers/watch-cli.ts', '/services/monitors/watchers/watch.ts', '/services/monitors/watchers/pr.ts', '/services/watchers/watch.ts', '/services/watchers/pr.ts']
 
 const TAKEOVER_S = 10
 

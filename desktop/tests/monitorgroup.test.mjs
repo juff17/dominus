@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import { launch, until } from './harness.mjs'
@@ -99,7 +98,7 @@ test('folded, the sidebar counts monitors too, and opens them in a list', async 
 })
 
 test('a monitor’s More actions menu opens over the pane: whole, with no scroll bar, and closed by Escape or a click away', async () => {
-  rmSync(join(t.w.env.XDG_STATE_HOME, 'dominus', 'approvals', '1005-jira-handed.json'))
+  assert.equal((await t.d.call('DELETE', '/v1/proposals/1005-jira-handed')).status, 204)
   await nav('monitors')
   await page.locator('[data-monitor="s-mon:t1"]').click()
   const about = page.locator('.run-about')

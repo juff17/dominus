@@ -49,7 +49,6 @@ async function harness(gap) {
       renameSync(`${plan}.new`, plan)
     },
     state: join(w.env.XDG_STATE_HOME, 'agent-hub'),
-    approvals: join(w.env.XDG_STATE_HOME, 'dominus', 'approvals'),
     pushed: () => spawnSync('git', ['-C', w.origin, 'rev-parse', 'refs/heads/jd/sync-retry'], { encoding: 'utf8' }).stdout.trim() === w.shas.head,
     pushes: () => (existsSync(pushes) ? readFileSync(pushes, 'utf8').trim().split('\n').length : 0),
     log: name => {
@@ -103,8 +102,8 @@ const KILLED = STEPS.map(([step, when, kill, expected]) => ({
         ? [{ file: '/services/approvals/engine.ts', from: 'saveSettled(p)\n    } catch (err) {\n      if (!was)', to: '} catch (err) {\n      if (!was)', says: /timed out waiting for dominusd to die/ }]
         : [{ file: '/services/approvals/engine.ts', from: 'w.store.save(p)\n    return { p, kind, handed, wasCutOff }', to: 'return { p, kind, handed, wasCutOff }', says: /was pushed before it was marked as running/ }],
   run: async h => {
-    h.faults({ kill })
     const first = await h.start()
+    h.faults({ kill })
     first.post(`/v1/proposals/${PUSH}/approve`).catch(() => {})
     await dead(first.child)
     h.faults({})
@@ -174,19 +173,20 @@ const DISK = [
     run: async h => {
       const api = await h.start()
       assert.equal((await api.patch('/v1/settings', { 'approvals.flags': true })).status, 200)
-      const files = [h.w.env.AGENT_HUB_SETTINGS, h.w.env.TODO_FILE]
-      const had = files.map(textOf)
+      const file = h.w.env.AGENT_HUB_SETTINGS
+      const todos = async () => (await api.get('/v1/todos')).body.todos
+      const had = [textOf(file), await todos()]
       h.faults({ full: [h.w.env.XDG_STATE_HOME] })
       for (const r of [await api.raw('PATCH', '/v1/settings', { 'approvals.flags': false }), await api.raw('POST', '/v1/todos', { title: 'Lost', folder: join(h.w.root, 'projects', 'web') })]) {
         assert.ok(r.status >= 400, `a change that was not saved answered ${r.status}`)
         assert.match(JSON.stringify(r.body), DISK_FULL)
       }
-      assert.deepEqual(files.map(textOf), had, 'what was saved is gone')
-      for (const file of files) assert.deepEqual(readdirSync(dirname(file)).filter(f => f.endsWith('.tmp')), [], 'a half-written file was left behind')
+      assert.deepEqual([textOf(file), await todos()], had, 'what was saved is gone')
+      assert.deepEqual(readdirSync(dirname(file)).filter(f => f.endsWith('.tmp')), [], 'a half-written file was left behind')
       await answersFast(api, 'the disk is full')
       h.faults({})
       assert.equal((await api.patch('/v1/settings', { 'approvals.flags': false })).status, 200)
-      assert.equal(readJson(files[0])['approvals.flags'] ?? false, false)
+      assert.equal(readJson(file)['approvals.flags'] ?? false, false)
     },
   },
   {
@@ -195,7 +195,7 @@ const DISK = [
     gaps: [{ file: '/services/approvals/engine.ts', from: 'w.store.save(p)\n    return { p, kind, handed, wasCutOff }', to: 'return { p, kind, handed, wasCutOff }', says: /pushed with no mark/ }],
     run: async h => {
       const api = await h.start()
-      h.faults({ full: [h.approvals] })
+      h.faults({ full: [join(h.w.env.XDG_STATE_HOME, 'dominus')] })
       const r = await api.post(`/v1/proposals/${PUSH}/approve?wait=true`)
       assert.ok(!h.pushed(), 'it was pushed with no mark that it was running')
       assert.equal(r.body.isOk, false)
@@ -214,7 +214,7 @@ const DISK = [
     run: async h => {
       const hook = join(h.w.origin, 'hooks', 'post-receive')
       const filled = join(h.w.root, 'chaos-full.json')
-      writeFileSync(filled, JSON.stringify({ full: [h.approvals] }))
+      writeFileSync(filled, JSON.stringify({ full: [join(h.w.env.XDG_STATE_HOME, 'dominus')] }))
       appendFileSync(hook, `cp "${filled}" "${h.plan}"\n`)
       const api = await h.start()
       const r = await api.post(`/v1/proposals/${PUSH}/approve?wait=true`)
@@ -239,6 +239,28 @@ const DISK = [
       await answersFast(api, 'the disk is full')
       h.faults({})
       await until('monitors to be saved once there is room', () => existsSync(join(h.state, 'monitors', 'running.json')))
+    },
+  },
+  {
+    name: 'disk-full-with-a-database',
+    says: 'dominusd starts on a full disk with the database it has, shows all of it, and changes no old file',
+    gaps: [{ file: '/services/data/late.ts', from: "swept.failed.push(kind.path)", to: 'throw err', says: /disk is full|dominusd exited/ }],
+    run: async h => {
+      const first = await h.start()
+      assert.equal((await first.post('/v1/todos', { title: 'In the database', folder: join(h.w.root, 'projects', 'web') })).status, 201)
+      first.child.kill('SIGTERM')
+      await dead(first.child)
+      const old = textOf(h.w.env.TODO_FILE)
+      writeFileSync(h.w.env.TODO_FILE, JSON.stringify({ v: 1, items: [...readJson(h.w.env.TODO_FILE).items, { id: 'late', title: 'By an older version', cat: 'bug', note: '', created: 1, done: null, root: '', repo: 'none' }] }))
+      assert.notEqual(textOf(h.w.env.TODO_FILE), old)
+      h.faults({ full: [h.w.env.XDG_STATE_HOME] })
+      const api = await h.start()
+      const titles = async () => (await api.get('/v1/todos')).body.todos.map(x => x.title)
+      assert.ok((await titles()).includes('In the database'), 'what was saved is not shown')
+      assert.equal((await api.get('/v1/data')).body.isInDatabase, true)
+      h.faults({})
+      assert.equal((await api.post('/v1/data/check')).body.tookIn.added, 1)
+      assert.ok((await titles()).includes('By an older version'))
     },
   },
 ]
@@ -411,8 +433,7 @@ const DEATHS = [
       h.w.box.settings({ ...readJson(h.w.env.AGENT_HUB_SETTINGS), 'hub.restartStopped': true })
       const told = () => h.w.calls('claude-calls').filter(c => c.args[0] === '--resume' && c.args[1] === 's-work').length
       const api = await h.start()
-      const inWork = join(h.state, 'in-work.json')
-      await until('s-work to be known as working', () => existsSync(inWork) && 's-work' in readJson(inWork).sessions)
+      await until('s-work to be known as working', async () => 's-work' in ((await h.w.saved('in-work.json'))?.sessions ?? {}))
 
       api.child.kill('SIGSTOP')
       const session = join(h.w.box.claude, 'sessions', 's-work.json')

@@ -5,16 +5,19 @@ import { afterEach, beforeEach, describe, test } from 'node:test'
 import { aRule, rulesWith } from '../../../settings/rule-fixtures.test.ts'
 
 import { Usage } from '../../../agents/watching/args.ts'
-import { withProposalLock } from '../../../agents/proposals.ts'
+import { lockSync } from '../../../core/lock.ts'
 import { withFileLock } from '../../../core/state-file.ts'
-import { WARNED, babysits, loadNotes, notesPath, outcomes, prBase, setNotes } from './babysit.ts'
+import { babysits, watched } from '../../approvals/watched.ts'
+import { loadNotes, notesPath, prBase, setNotes } from './babysit.ts'
+import { type Desk, TOLD, Unreachable, tellOutcomes } from './desk.ts'
 import { type Box, GH_SHA, GH_URL, GL_PROJ, GL_SHA, GL_URL, box, capture, fixture } from './fixtures/box.ts'
+import { localDesk } from './fixtures/desk.ts'
 import { ApiError, AuthError, loginHint } from '../../../core/forge.ts'
 import type { Job } from './forge.ts'
 import type { HostResult, Pr } from '../../../clients/forge/prs.ts'
 import { recordHandoff } from '../handoff.ts'
 import { type PrForge, type Snap, LOG, PrGitHub, PrGitLab } from './pr-forge.ts'
-import { type PrDeps, type PrState, TOLD, UPGRADED, approvalOutcomes, loadPrState, main, report, savePrState } from './pr.ts'
+import { type PrDeps, type PrState, UPGRADED, loadPrState, main, report, savePrState } from './pr.ts'
 import { isWatcher, takeLock } from './pr-lock.ts'
 import { findRemote } from './pr-remote.ts'
 import { ShapeError } from '../../../agents/watching/reply.ts'
@@ -58,7 +61,6 @@ beforeEach(() => {
   b = box('pr')
   restore = b.apply()
   TOLD.clear()
-  WARNED.clear()
 })
 afterEach(() => {
   restore()
@@ -300,7 +302,7 @@ async function watch(forge: PrForge, ...argv: string[]): Promise<[number, string
 
 async function watchWith(forge: PrForge, deps: Partial<PrDeps>, ...argv: string[]): Promise<[number, string[]]> {
   const c = capture()
-  const code = await main([URL, ...argv], { write: c.write, sleep: async () => {}, parseUrl: () => [forge, 91], findRemote: async () => 'origin', preflight: false, takeLock: async () => ({}), ...deps })
+  const code = await main([URL, ...argv], { write: c.write, sleep: async () => {}, parseUrl: () => [forge, 91], findRemote: async () => 'origin', preflight: false, takeLock: async () => ({}), desk: localDesk(), ...deps })
   return [code, c.lines]
 }
 
@@ -452,7 +454,7 @@ describe('the watch loop', () => {
     assert.deepEqual([existsSync(good), existsSync(bad), existsSync(later)], [false, true, false])
   })
 
-  test('an outcome is told and settled under the proposal’s lock; a held lock leaves it for the next look', () => {
+  test('an outcome is told and settled under the proposal’s lock; a held lock leaves it for the next look', async () => {
     const key = 'github.com/jd/gizmo#91'
     const dir = join(b.root, 'state', 'dominus', 'approvals')
     const removed = propose('5-reply-done')
@@ -464,20 +466,18 @@ describe('the watch loop', () => {
         return false
       }
     }
-    const seen: boolean[] = []
-    withProposalLock(dir, '5-reply-done', () => {
-      const later = Date.now() / 1000 + 60
-      utimesSync(`${removed}.lock`, later, later)
-      const told = outcomes(key, 's1', () => seen.push(free('6-reply-failed')))
-      assert.deepEqual([told.length, existsSync(removed)], [1, true])
-    })
+    const release = lockSync(`${removed}.lock`, { staleMs: 2000 })
+    const later = Date.now() / 1000 + 60
+    utimesSync(`${removed}.lock`, later, later)
+    const there: boolean[] = []
+    const tell = () => void there.push(existsSync(removed) && JSON.parse(readFileSync(kept, 'utf8')).reported !== true)
+    const first = await tellOutcomes(localDesk(), key, 's1', tell)
+    release()
+    assert.deepEqual([first.map(o => o.id), existsSync(removed)], [['5-reply-done', '6-reply-failed'], true])
+    assert.deepEqual(there, [true, true], 'Tell an outcome before its proposal is settled, or a watcher stopped in between never tells it')
     assert.equal(JSON.parse(readFileSync(kept, 'utf8')).reported, true)
-    const settled = outcomes(key, 's1', () => {
-      assert.ok(existsSync(removed), 'Tell the outcome before its proposal is removed, or a watcher stopped in between never tells it')
-      seen.push(free('5-reply-done'))
-    })
-    assert.equal(settled.length, 1)
-    assert.deepEqual([seen, existsSync(removed), free('5-reply-done'), free('6-reply-failed')], [[false, false], false, true, true])
+    assert.deepEqual([await tellOutcomes(localDesk(), key, 's1', tell), existsSync(removed)], [[], false], 'What is already told is settled at the next look, and not told again')
+    assert.deepEqual([free('5-reply-done'), free('6-reply-failed')], [true, true])
   })
 
   test('a scheduled retry is told once, stays for Dominus to run, and goes when the PR merges', async () => {
@@ -498,7 +498,7 @@ describe('the watch loop', () => {
     propose('9-reply-unsure', { kind: 'reply', status: 'failed', title: 'Reply', result: { message: 'no answer', isForUser: true } })
     const key = 'github.com/jd/gizmo#91'
     assert.deepEqual(
-      outcomes(key, 's1').map(o => o.text),
+      (await tellOutcomes(localDesk(), key, 's1', () => {})).map(o => o.text),
       [
         "retry 7-retry-old (Retry job: unit) failed: unit is from an older head. It can't be tried again, so it left Approvals; go by the newest head's pipeline",
         "reply 9-reply-unsure (Reply) failed: no answer. Don't propose it again: the user checks whether it's there, and tries again from Approvals",
@@ -539,12 +539,41 @@ describe('the watch loop', () => {
     )
   })
 
-  test('an unreadable approvals folder is told once', () => {
-    const boom = () => {
-      throw Object.assign(new Error("EACCES: permission denied, scandir '/run/approvals'"), { code: 'EACCES' })
+  test('while Dominus is down the watch goes on, and tells an outcome once it is back', async () => {
+    const done = propose('5-reply-back')
+    let isUp = false
+    const gone = () => {
+      if (!isUp) throw new Unreachable('connect ECONNREFUSED')
+      return localDesk()
     }
-    assert.deepEqual(approvalOutcomes({ host: 'github.com', project: PROJECT }, 91, 's1', undefined, boom), [{ text: "couldn't read the approvals folder: EACCES: permission denied, scandir '/run/approvals'", ran: false }])
-    assert.deepEqual(approvalOutcomes({ host: 'github.com', project: PROJECT }, 91, 's1', undefined, boom), [])
+    const desk: Desk = {
+      ...localDesk(),
+      outcomes: async (...a) => gone().outcomes(...a),
+      handoffs: async url => gone().handoffs(url),
+      withdraw: async w => gone().withdraw(w),
+    }
+    const forge = stand([snap(), snap(), snap(), snap({ state: 'merged' })], n => {
+      isUp = n < 3
+    })
+    const [code, lines] = await watchWith(forge, { desk }, '--session', 's1', '--interval', '15')
+    assert.deepEqual([code, lines.filter(l => l.startsWith('[approval]')).length, lines.at(-1)], [0, 1, `[merged] ${URL}`])
+    assert.equal(existsSync(done), false)
+  })
+
+  test('a watcher stopped before the old head’s approvals are withdrawn does it when it runs again', async () => {
+    propose('old-deploy', { kind: 'deploy', status: 'pending', at: 1, job: { id: '7', sha: A } })
+    const desk: Desk = { ...localDesk(), withdraw: () => Promise.reject(new Error('stopped here')) }
+    await assert.rejects(watchWith(stand([snap(), snap({ sha: B })]), { desk }, '--session', 's1'), /stopped here/)
+    let left: string[] = []
+    await watch(stand([snap({ sha: B }), snap({ sha: B, state: 'merged' })], n => {
+      if (n === 1) left = readdirSync(join(b.root, 'state', 'dominus', 'approvals'))
+    }), '--session', 's1')
+    assert.deepEqual(left, [])
+  })
+
+  test('an approval withdrawn while being approved stays', () => {
+    propose('6-push-running', { kind: 'push', status: 'pending', running: { pid: process.pid } })
+    assert.deepEqual(watched().withdraw({ what: 'everything', pr: 'github.com/jd/gizmo#91' }), [])
   })
 })
 
@@ -579,12 +608,12 @@ describe('reading through dominusd', () => {
   test('an approval that ran reads the PR at the next poll, though the mark stayed', async () => {
     const d = dominusd(['m1'])
     let ran = true
-    const outcomes = () => {
-      const now = ran ? [{ text: 'push 1-push approved', ran: true }] : []
+    const outcomes = async () => {
+      const now = ran ? [{ id: '1-push', seen: 'a', text: 'push 1-push approved', ran: true }] : []
       ran = false
       return now
     }
-    await watchWith(d.forge([snap(), snap({ state: 'merged' })]), { ...d.deps, outcomes }, '--session', 's1')
+    await watchWith(d.forge([snap(), snap({ state: 'merged' })]), { ...d.deps, desk: { ...localDesk(), outcomes } }, '--session', 's1')
     assert.deepEqual(d.seen, { polls: 2, reads: 2 })
   })
 
@@ -599,7 +628,7 @@ describe('the command against a fake gh and glab', () => {
   async function cli(url: string, ...argv: string[]): Promise<[number, string[]]> {
     const clone = b.clone(['origin', url.includes('github') ? CLONE_URL : 'git@gitlab.com:grp/sub/gizmo.git'])
     const c = capture()
-    const code = await main([url, '-C', clone, ...argv], { write: c.write, sleep: async () => {} })
+    const code = await main([url, '-C', clone, ...argv], { write: c.write, sleep: async () => {}, desk: localDesk() })
     return [code, c.lines]
   }
 

@@ -5,7 +5,8 @@ import type * as z from 'zod'
 import type { Image } from '../../core/images.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { processes } from '../../core/procfs.ts'
-import { fileVersion } from '../../core/versions.ts'
+import { stateVersion } from '../../core/state-file.ts'
+import { handoffsFile, readHandoffs } from './handoff.ts'
 import { attachedFile, disarm, isArming } from './attach.ts'
 import { t } from '../../core/text.ts'
 import type { AttachOptions } from './attach.ts'
@@ -67,7 +68,7 @@ export function monitorRoutes(ctx: Context, m: Monitors, { retrying, closeSessio
   const log = logger('monitors')
   const watched = agentsPart(ctx, a => [a.id, a.title, a.state, a.stopped ?? false, a.monitors.map(x => [x.key, x.state, x.event?.at ?? 0, x.ended?.at ?? 0])])
   const resources = [
-    resource('monitors', () => [watched(), fileVersion(attachedFile()), m.data.hosts.map(h => [h.at, h.ok])]),
+    resource('monitors', () => [watched(), stateVersion(attachedFile()), m.data.hosts.map(h => [h.at, h.ok])]),
     resource('prs', () => [m.data.refreshing, m.data.hosts.map(h => [h.at, h.ok]), m.data.checkouts.size, [...m.data.autoWaits], watched(), [...m.reviewStates()].map(([url, r]) => `${r.state} ${url}`)]),
     resource('pipelines', () => {
       const p = m.data.pipes
@@ -148,6 +149,8 @@ export function monitorRoutes(ctx: Context, m: Monitors, { retrying, closeSessio
       if (r.isOk && found.task === SESSION_WATCH) ctx.tell('agent closed', found.agent)
       return answer(200, actionBody(r))
     }),
+
+    serve('GET /v1/watched/handoffs', ({ query: { url }, answer }) => answer(200, { handoffs: readHandoffs(url, handoffsFile(), log) })),
 
     serve('GET /v1/prs', ({ answer }) => answer(200, prsView(m))),
 

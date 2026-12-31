@@ -146,6 +146,18 @@ export const SCOPES = {
   'POST /v1/watchers': 'spawn',
   'PATCH /v1/watchers/{watcherId}': 'act',
   'GET /v1/watchers/{watcherId}/feed': 'read',
+  'GET /v1/data': 'local',
+  'POST /v1/data/check': 'local',
+  'POST /v1/data/differences': 'local',
+  'POST /v1/data/export': 'local',
+  'GET /v1/todos/saved': 'local',
+  'POST /v1/todos/changes': 'local',
+  'GET /v1/watched/handoffs': 'local',
+  'POST /v1/watched/notes': 'local',
+  'GET /v1/watched/outcomes': 'local',
+  'POST /v1/watched/outcomes/told': 'local',
+  'POST /v1/watched/withdraw': 'local',
+  'POST /v1/watched/follow': 'local',
 }
 
 export const OLD_SCOPES = {

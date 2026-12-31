@@ -1,6 +1,6 @@
 import { type Proposal, ProposalStatus, readApprovals, readProposalFile, readProposals } from '../../agents/proposals.ts'
 import { file } from '../../core/contract.ts'
-import { versionsIn } from '../../core/versions.ts'
+import { stateFolder } from '../../core/state-file.ts'
 import { t } from '../../core/text.ts'
 import { canAlways, openProposals } from './decisions.ts'
 import { gitAsync } from './diffs/diff.ts'
@@ -68,7 +68,7 @@ export function proposalRoutes(ctx: Context, { engine: eng, history }: Approvals
     return p
   }
   const resources = [
-    resource('approvals', () => new Map([...versionsIn(file('approvals'), isProposalFile)].map(([name, version]) => [name.slice(0, -JSON_END.length), version]))),
+    resource('approvals', () => new Map([...stateFolder(file('approvals')).versions()].filter(([name]) => isProposalFile(name)).map(([name, version]) => [name.slice(0, -JSON_END.length), version]))),
   ]
   const jobs: Job[] = [
     {

@@ -266,6 +266,145 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '413': { $ref: '#/components/responses/TooLarge' }
         '422': { $ref: '#/components/responses/Invalid' }
+  /v1/data:
+    get:
+      operationId: getData
+      x-scope: local
+      summary: Where Dominus keeps its own records, and what is wrong with them
+      tags: [ Data ]
+      responses:
+        '200':
+          description: The database, or the files when it could not be used
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  isInDatabase: { type: boolean }
+                  why: { type: string, description: Why it still saves to files. Empty when it uses the database }
+                  path: { type: string }
+                  size: { type: integer, description: Bytes }
+                  records:
+                    type: array
+                    items: { type: object, properties: { what: { type: string }, n: { type: integer } }, required: [ what, n ], additionalProperties: false }
+                  backups:
+                    type: array
+                    items:
+                      type: object
+                      properties: { name: { type: string }, at: { type: number }, size: { type: integer } }
+                      required: [ name, at, size ]
+                      additionalProperties: false
+                    description: Newest first
+                  backupError: { type: string, description: Why the last try to back up failed. Empty when it worked }
+                  unread:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        path: { type: string }
+                        err: { type: string }
+                        copy: { type: string, description: Where a copy of the damaged file is. Empty when there is none }
+                      required: [ path, err, copy ]
+                      additionalProperties: false
+                    description: Saved files that could not be read
+                  differences:
+                    type: array
+                    items:
+                      type: object
+                      properties: { kind: { type: string }, words: { type: string, description: 'What it is, in words' }, id: { type: string }, at: { type: number } }
+                      required: [ kind, words, id, at ]
+                      additionalProperties: false
+                    description: Records an older version of Dominus changed as well, which wait for the user to pick a side
+                required: [ isInDatabase, why, path, size, records, backups, backupError, unread, differences ]
+                additionalProperties: false
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/data/check:
+    post:
+      operationId: checkData
+      x-scope: local
+      summary: Look the database over, and take in what an older version of Dominus saved to files
+      tags: [ Data ]
+      responses:
+        '200':
+          description: What was found
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  problems: { type: array, items: { type: string }, description: Damage. Empty when the database is well }
+                  failed:
+                    type: array
+                    items: { type: string }
+                    description: Old files and folders that could not be looked at, so what an older version saved there is not taken in
+                  tookIn:
+                    type: object
+                    properties: { added: { type: integer }, updated: { type: integer }, removed: { type: integer }, differ: { type: integer } }
+                    required: [ added, updated, removed, differ ]
+                    additionalProperties: false
+                required: [ problems, failed, tookIn ]
+                additionalProperties: false
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/data/export:
+    post:
+      operationId: exportData
+      x-scope: local
+      summary: Write every record to files in a new folder, as Dominus kept them before the database
+      tags: [ Data ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { folder: { type: string, pattern: \S, description: A path from the root. It must be empty or not exist yet } }
+              required: [ folder ]
+              additionalProperties: false
+      responses:
+        '200':
+          description: How many files were written
+          content:
+            application/json: { schema: { type: object, properties: { files: { type: integer } }, required: [ files ], additionalProperties: false } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /v1/data/differences:
+    post:
+      operationId: settleDifferences
+      x-scope: local
+      summary: Pick which side to keep of the records two versions of Dominus changed
+      description: The other side is kept in the database too, out of use.
+      tags: [ Data ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, properties: { keep: { type: string, enum: [ database, files ] } }, required: [ keep ], additionalProperties: false }
+      responses:
+        '200':
+          description: How many were settled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  n: { type: integer, description: Those that now have the side you picked }
+                  kept:
+                    type: integer
+                    description: Those that stayed as the database has them, though you picked the files, because they may already have been sent
+                required: [ n, kept ]
+                additionalProperties: false
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Invalid' }
   /v1/agents/restart-stopped:
     post:
       operationId: restartStoppedAgents
@@ -1359,6 +1498,152 @@ paths:
         '409': { $ref: '#/components/responses/Problem' }
         '413': { $ref: '#/components/responses/TooLarge' }
         '422': { $ref: '#/components/responses/Invalid' }
+  /v1/watched/outcomes:
+    get:
+      operationId: listOutcomes
+      x-scope: local
+      summary: What became of a session's proposals about one PR, for its watcher to tell
+      description: An outcome is listed until the watcher says it told it, so one that stops in between tells it when it starts again.
+      tags: [ Watchers ]
+      parameters:
+        - in: query
+          name: pr
+          required: true
+          description: host/project#number, or host/project/pipelines/id for a pipeline
+          schema: { type: string, pattern: \S }
+        - { in: query, name: session, required: true, schema: { type: string, pattern: \S } }
+      responses:
+        '200':
+          description: The outcomes not told yet
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  outcomes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, description: The proposal's id }
+                        seen: { type: string, description: 'Names this outcome, to give back once it is told' }
+                        text: { type: string }
+                        ran: { type: boolean, description: 'Something went out, so the PR is worth reading again' }
+                        follows: { description: The answer to whether the watch goes on after the merge, type: boolean }
+                        isUnreadable: { description: The proposal lacks what its outcome needs. It stays until it is withdrawn, type: boolean, const: true }
+                      required: [ id, seen, text, ran ]
+                      additionalProperties: false
+                required: [ outcomes ]
+                additionalProperties: false
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /v1/watched/outcomes/told:
+    post:
+      operationId: tellOutcome
+      x-scope: local
+      summary: Say that an outcome was told
+      description: A settled proposal then goes. One that failed and can be tried again, or that waits for its time, stays.
+      tags: [ Watchers ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: { id: { type: string, pattern: \S }, seen: { type: string, pattern: \S } }
+              required: [ id, seen ]
+              additionalProperties: false
+      responses:
+        '200':
+          description: Whether it was still that outcome
+          content:
+            application/json: { schema: { type: object, properties: { isTold: { type: boolean } }, required: [ isTold ], additionalProperties: false } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /v1/watched/withdraw:
+    post:
+      operationId: withdrawWatched
+      x-scope: local
+      summary: Withdraw what no longer matters about a watcher's PR
+      description: One being approved right now stays.
+      tags: [ Watchers ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  properties:
+                    what: { type: string, const: everything }
+                    pr: { type: string, pattern: \S, description: 'host/project#number, or host/project/pipelines/id for a pipeline' }
+                  required: [ what, pr ]
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    what: { type: string, const: follow }
+                    pr: { type: string, pattern: \S, description: 'host/project#number, or host/project/pipelines/id for a pipeline' }
+                  required: [ what, pr ]
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    what: { type: string, const: older }
+                    pr: { type: string, pattern: \S, description: 'host/project#number, or host/project/pipelines/id for a pipeline' }
+                    head: { type: string, pattern: \S, description: The PR's head now. Job approvals for another commit go }
+                  required: [ what, pr, head ]
+                  additionalProperties: false
+                - type: object
+                  properties: { what: { type: string, const: question }, proposalId: { type: string, pattern: \S } }
+                  required: [ what, proposalId ]
+                  additionalProperties: false
+      responses:
+        '200':
+          description: The proposals that went
+          content:
+            application/json:
+              schema: { type: object, properties: { gone: { type: array, items: { type: string } } }, required: [ gone ], additionalProperties: false }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /v1/watched/follow:
+    post:
+      operationId: proposeFollow
+      x-scope: local
+      summary: Ask the user whether a watch goes on after its PR merged
+      tags: [ Watchers ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                prUrl: { type: string, pattern: \S }
+                branch: { type: string }
+                base: { type: string, pattern: \S }
+                sha: { type: string, pattern: \S }
+                until: { type: string, enum: [ finishes, passes, fails ] }
+                session: { type: string, pattern: \S }
+                pane: { type: string }
+                tmux: { type: string }
+              required: [ prUrl, branch, base, sha, until, session, pane, tmux ]
+              additionalProperties: false
+      responses:
+        '201':
+          description: Asked
+          content: { application/json: { schema: { type: object, properties: { id: { type: string } }, required: [ id ], additionalProperties: false } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Invalid' }
   /v1/agents/{agentId}/close-when-merged:
     put:
       operationId: setAgentCloseWhenMerged
@@ -1444,6 +1729,33 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/Problem' }
+  /v1/watched/handoffs:
+    get:
+      operationId: listHandoffs
+      x-scope: local
+      summary: What was handed over about a PR, for the watcher that tells its agent
+      tags: [ Watchers ]
+      parameters: [ { in: query, name: url, required: true, schema: { type: string, pattern: \S } } ]
+      responses:
+        '200':
+          description: The handoffs, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  handoffs:
+                    type: array
+                    items:
+                      type: object
+                      properties: { at: { type: number }, session: { type: string }, isOpening: { type: boolean }, text: { type: string } }
+                      required: [ at, session, isOpening, text ]
+                      additionalProperties: false
+                required: [ handoffs ]
+                additionalProperties: false
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/Invalid' }
   /v1/prs:
     get:
       operationId: listPrs
@@ -2842,6 +3154,187 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Invalid' }
+  /v1/todos/saved:
+    get:
+      operationId: listSavedTodos
+      x-scope: local
+      summary: Every todo as it is saved, for the dominus-todo command
+      tags: [ Todos ]
+      responses:
+        '200':
+          description: The todos
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        title: { type: string }
+                        cat: { type: string }
+                        note: { type: string }
+                        created: { type: number }
+                        done: { type: [ number, 'null' ] }
+                        root: { type: string }
+                        repo: { type: string }
+                      required: [ id, title, cat, note, created, done, root, repo ]
+                      additionalProperties: {}
+                required: [ items ]
+                additionalProperties: false
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /v1/todos/changes:
+    post:
+      operationId: changeSavedTodo
+      x-scope: local
+      summary: One change the dominus-todo command makes
+      description: It runs in the shell of an agent or of the process that files a todo, so it says itself where the todo comes from.
+      tags: [ Todos ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  properties:
+                    change: { type: string, const: add }
+                    item:
+                      type: object
+                      properties:
+                        title: { type: string, minLength: 1 }
+                        cat: { type: string }
+                        type: { type: [ string, 'null' ] }
+                        note: { type: string }
+                        by: { type: string, enum: [ claude, you ] }
+                        done: { type: [ number, 'null' ] }
+                        root: { type: string }
+                        repo: { type: string }
+                        cwd: { type: string }
+                        worktree: { type: string }
+                        branch: { type: string }
+                        pane: { type: string }
+                        paneServer: { type: string }
+                        session: { type: string }
+                        agent: { type: string }
+                        images: { type: array, items: { $ref: '#/components/schemas/Image' } }
+                        filing: { type: object, properties: { started: { type: number }, pid: { type: integer, minimum: 1 } }, required: [ started ] }
+                      required: [ title, root, repo ]
+                      additionalProperties: false
+                  required: [ change, item ]
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    change: { type: string, const: edit }
+                    id: { type: string, pattern: \S, description: 'The todo’s id, or the start of it when only one begins so' }
+                    fields:
+                      type: object
+                      properties:
+                        title: { type: string, minLength: 1 }
+                        cat: { type: string }
+                        type: { type: [ string, 'null' ] }
+                        note: { type: string }
+                        by: { type: string, enum: [ claude, you ] }
+                        done: { type: [ number, 'null' ] }
+                        root: { type: string }
+                        repo: { type: string }
+                        cwd: { type: string }
+                        worktree: { type: string }
+                        branch: { type: string }
+                        pane: { type: string }
+                        paneServer: { type: string }
+                        session: { type: string }
+                        agent: { type: string }
+                        images: { type: array, items: { $ref: '#/components/schemas/Image' } }
+                        filing: { type: object, properties: { started: { type: number }, pid: { type: integer, minimum: 1 } }, required: [ started ] }
+                      additionalProperties: false
+                  required: [ change, id, fields ]
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    change: { type: string, const: file }
+                    id: { type: string, pattern: \S, description: 'The todo’s id, or the start of it when only one begins so' }
+                    fields:
+                      type: object
+                      properties:
+                        title: { type: string, minLength: 1 }
+                        cat: { type: string }
+                        type: { type: [ string, 'null' ] }
+                        note: { type: string }
+                        by: { type: string, enum: [ claude, you ] }
+                        done: { type: [ number, 'null' ] }
+                        root: { type: string }
+                        repo: { type: string }
+                        cwd: { type: string }
+                        worktree: { type: string }
+                        branch: { type: string }
+                        pane: { type: string }
+                        paneServer: { type: string }
+                        session: { type: string }
+                        agent: { type: string }
+                        images: { type: array, items: { $ref: '#/components/schemas/Image' } }
+                        filing: { type: object, properties: { started: { type: number }, pid: { type: integer, minimum: 1 } }, required: [ started ] }
+                      additionalProperties: false
+                  required: [ change, id, fields ]
+                  additionalProperties: false
+                  description: Give a todo that is being filed its title, category and note
+                - type: object
+                  properties:
+                    change: { type: string, const: refile }
+                    id: { type: string, pattern: \S, description: 'The todo’s id, or the start of it when only one begins so' }
+                    filing: { type: object, properties: { started: { type: number }, pid: { type: integer, minimum: 1 } }, required: [ started, pid ] }
+                  required: [ change, id, filing ]
+                  additionalProperties: false
+                  description: Take over a filing whose process is gone
+                - type: object
+                  properties:
+                    change: { type: string, const: giveUp }
+                    id: { type: string, pattern: \S, description: 'The todo’s id, or the start of it when only one begins so' }
+                    pid: { type: integer, minimum: 1 }
+                    error: { type: string }
+                  required: [ change, id, pid, error ]
+                  additionalProperties: false
+                  description: Say why this process could not file it
+                - type: object
+                  properties:
+                    change: { type: string, const: remove }
+                    id: { type: string, pattern: \S, description: 'The todo’s id, or the start of it when only one begins so' }
+                  required: [ change, id ]
+                  additionalProperties: false
+      responses:
+        '200':
+          description: The todo as it is now, or was if it is gone. Null when none has that id
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  item:
+                    anyOf:
+                      - type: object
+                        properties:
+                          id: { type: string }
+                          title: { type: string }
+                          cat: { type: string }
+                          note: { type: string }
+                          created: { type: number }
+                          done: { type: [ number, 'null' ] }
+                          root: { type: string }
+                          repo: { type: string }
+                        required: [ id, title, cat, note, created, done, root, repo ]
+                        additionalProperties: {}
+                      - { type: 'null' }
+                required: [ item ]
+                additionalProperties: false
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Invalid' }
   /v1/todos/file:
     post:
       operationId: fileTodos
@@ -2997,6 +3490,43 @@ paths:
           description: The note
           headers: { Location: { description: 'The note, as DELETE /v1/notes/{noteId} names it', schema: { type: string } } }
           content: { application/json: { schema: { $ref: '#/components/schemas/NoteCreated' } } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /v1/watched/notes:
+    post:
+      operationId: createWatcherNote
+      x-scope: local
+      summary: Leave a note for a PR or pipeline watcher
+      description: The watcher runs in the shell of its agent, so it names the session and pane itself. It names the note too, so one it sends or leaves twice is there once.
+      tags: [ Watchers ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: string
+                  pattern: ^\d{16,20}-\d+$
+                  description: When it was made, in nanoseconds, and the watcher’s process id
+                  example: 1764851200123456789-4821
+                title: { type: string, pattern: \S }
+                message: { type: string }
+                detail: { type: string }
+                url: { type: string }
+                isKept: { default: false, description: 'Keep it for a week, not only as long as Settings says', type: boolean }
+                session: { type: string }
+                pane: { type: string }
+                tmux: { type: string }
+                pid: { type: integer, minimum: 1 }
+              required: [ id, title, message, session, pane, tmux, pid ]
+              additionalProperties: false
+      responses:
+        '204': { description: Left }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }

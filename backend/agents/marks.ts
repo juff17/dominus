@@ -1,17 +1,19 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, statSync, unlinkSync, utimesSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { writeAtomic } from '../core/json.ts'
 import { errCode, logger, warnOnce } from '../core/log.ts'
+import { stateFolder } from '../core/state-file.ts'
 
 const log = logger('watch')
 
 export function reviews(dir: string, ids: Iterable<string>): Map<string, number> {
   const map = new Map<string, number>()
+  const marks = stateFolder(dir)
   for (const id of ids) {
     try {
-      map.set(id, statSync(join(dir, id)).mtimeMs)
+      const at = marks.at(id)
+      if (at !== undefined) map.set(id, at)
     } catch (err) {
-      if (errCode(err) !== 'ENOENT') warnOnce(log, 'review mark unreadable', err, { path: join(dir, id) })
+      warnOnce(log, 'review mark unreadable', err, { path: join(dir, id) })
     }
   }
   return map
@@ -50,9 +52,10 @@ export const MARK_STALE_MS = 14 * 24 * 3600_000
 export function goneMarks(keep = REVIEW_KEEP_MS, stale = MARK_STALE_MS): GoneMarks {
   const since = new Map<string, number>()
   return (dir, sessionOf, live, now) => {
+    const marks = stateFolder(dir)
     let names: string[] = []
     try {
-      names = readdirSync(dir)
+      names = marks.names()
     } catch (err) {
       if (errCode(err) !== 'ENOENT') warnOnce(log, 'marks folder unreadable', err, { path: dir })
       return 0
@@ -68,13 +71,11 @@ export function goneMarks(keep = REVIEW_KEEP_MS, stale = MARK_STALE_MS): GoneMar
       }
       const from = since.get(key) ?? now
       since.set(key, from)
-      const path = join(dir, name)
       try {
-        if (now - from < keep && now - statSync(path).mtimeMs < stale) continue
-        unlinkSync(path)
-        removed++
+        if (now - from < keep && now - (marks.at(name) ?? now) < stale) continue
+        if (marks.remove(name)) removed++
       } catch (err) {
-        if (errCode(err) !== 'ENOENT') warnOnce(log, 'mark not removed', err, { path })
+        warnOnce(log, 'mark not removed', err, { path: join(dir, name) })
       }
       since.delete(key)
     }
@@ -129,7 +130,7 @@ function moveFile(from: string, to: string): boolean {
 
 export function review(dir: string, id: string): void {
   try {
-    writeAtomic(join(dir, id), '')
+    stateFolder(dir).write(id, undefined)
   } catch (err) {
     warnOnce(log, 'review mark not written', err, { path: join(dir, id) })
   }

@@ -101,12 +101,18 @@ upgrade_pass() {
   dominusd_runs "$VERSION"
   plugins_there
   data upgraded "the upgrade changed the user's data"
+  data use "couldn't add a todo after the upgrade"
 
   step "dominus rollback to $PREVIOUS" dominus rollback
   in_use "$PREVIOUS"
   dominusd_runs "$PREVIOUS"
   plugins_there
   data rolled-back "the rollback changed the user's data"
+
+  step "dominus update to $VERSION again" env DOMINUS_LATEST_URL=$LOCAL/latest.json dominus update
+  in_use "$VERSION"
+  dominusd_runs "$VERSION"
+  data upgraded "updating again after a rollback changed the user's data"
 }
 
 install_claude() { curl -fsSL https://claude.ai/install.sh | bash; }

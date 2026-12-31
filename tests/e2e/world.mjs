@@ -563,6 +563,13 @@ export async function world({ pushesTo = '' } = {}) {
   }
 
   const sock = join(box.env.XDG_RUNTIME_DIR, 'agent-hub', 'api.sock')
+  let exports = 0
+  async function exported() {
+    const folder = join(root, 'exports', String(++exports))
+    const r = await client(sock).call('POST', '/v1/data/export', { folder })
+    if (r.status !== 200) throw new Error(`nothing exported: ${r.status} ${JSON.stringify(r.body)}`)
+    return folder
+  }
   return {
     box,
     root,
@@ -586,9 +593,35 @@ export async function world({ pushesTo = '' } = {}) {
       }
       throw new Error(`timed out waiting for ${what}`)
     },
+    /** @param {string} path a record as an export names it, such as approvals/x.json */
+    async saved(path) {
+      const text = readText(join(await exported(), path))
+      return text ? JSON.parse(text) : undefined
+    },
+    exported,
+    /** @param {string} path below the state folder @param {unknown} value */
+    async save(path, value) {
+      box.write(join(box.env.XDG_STATE_HOME, path), value)
+      const { call } = client(sock)
+      const r = await call('POST', '/v1/data/check')
+      if (r.status !== 200) throw new Error(`not taken in: ${r.status} ${JSON.stringify(r.body)}`)
+      if ((await call('GET', '/v1/data')).body.differences.length) await call('POST', '/v1/data/differences', { keep: 'files' })
+    },
     addTodos: async (...added) => {
-      const { update } = await import('../../backend/services/workspace/todos/store.ts')
-      return update(items => ({ items: [...items, ...added] }), box.env.TODO_FILE)
+      const change = async body => {
+        const r = await client(sock).call('POST', '/v1/todos/changes', body)
+        if (r.status !== 200) throw new Error(`todo not changed: ${r.status} ${JSON.stringify(r.body)}`)
+        return r.body.item.id
+      }
+      const ids = []
+      for (const { filingError, ...item } of added) {
+        // ast-grep-ignore: await-in-loop
+        const id = await change({ change: 'add', item: filingError ? { ...item, filing: { ...item.filing, pid: process.pid } } : item })
+        // ast-grep-ignore: await-in-loop
+        if (filingError) await change({ change: 'giveUp', id, pid: process.pid, error: filingError })
+        ids.push(id)
+      }
+      return ids
     },
     sock,
     close,

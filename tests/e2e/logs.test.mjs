@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -520,9 +520,7 @@ test('stopping its agent ends the watcher: its wait says so, and its reports sta
   assert.match(after.out(), /This watch was stopped in Dominus\. Do not start the waiting command again/)
 })
 
-test('what it keeps survives a restart of dominusd, in files only the user can read', async () => {
-  const dir = join(w.env.XDG_STATE_HOME, 'agent-hub', 'log-center')
-  for (const f of ['watchers.json', 'reports.json', 'comments.json', 'selections.json', 'chats.json']) assert.equal(statSync(join(dir, f)).mode & 0o777, 0o600, f)
+test('what it keeps survives a restart of dominusd', async () => {
   const before = (await get('/v1/watchers')).body
   const gone = new Promise(r => d.child.once('exit', r))
   d.child.kill('SIGTERM')

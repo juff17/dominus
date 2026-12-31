@@ -2,7 +2,7 @@ import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { isRecord, num, str } from '../core/json.ts'
 import type { Logger } from '../core/log.ts'
-import { readStateFile, withFileLock, writeStateFile } from '../core/state-file.ts'
+import { readStateFile, stateVersion, withFileLock, writeStateFile } from '../core/state-file.ts'
 import { startedToDraft, startedToWatch } from './board.ts'
 import { repoOf } from './classify.ts'
 import type { HookedId } from './coders/coder.ts'
@@ -186,10 +186,7 @@ export function history(w: HistoryWorld): History {
     })
   }
 
-  function version(): string {
-    const st = statSync(w.file, { throwIfNoEntry: false })
-    return `${st?.mtimeMs ?? 0}:${listed?.size ?? -1}`
-  }
+  const version = (): string => `${stateVersion(w.file)}:${listed?.size ?? -1}`
 
   return { record, list, among, find, hide, version }
 }

@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { MODEL_IDS } from '../../../settings/models.ts'
 import { ACCEPTED, type Api, RESULT, filled, flag, image } from '../../../server/endpoint.ts'
+import type { Item } from './store.ts'
 import { CATEGORIES, HandoffWhere, ItemBy, TYPES, category, taskType } from './words.ts'
 
 const namesOf = <T extends string>(all: readonly { name: T }[]): T[] => all.map(x => x.name)
@@ -59,6 +60,30 @@ const Todo = z
   })
   .meta({ id: 'Todo' })
 
+const SavedFields = z
+  .strictObject({
+    title: z.string().min(1),
+    cat: z.string(),
+    type: text,
+    note: z.string(),
+    by: z.enum(ItemBy),
+    done: when,
+    root: z.string(),
+    repo: z.string(),
+    cwd: z.string(),
+    worktree: z.string(),
+    branch: z.string(),
+    pane: z.string(),
+    paneServer: z.string(),
+    session: z.string(),
+    agent: z.string(),
+    images: z.array(image),
+    filing: z.object({ started: z.number(), pid: z.int().min(1).optional() }),
+  })
+  .partial()
+const SavedTodo: z.ZodType<Item> = z.looseObject({ id: z.string(), title: z.string(), cat: z.string(), note: z.string(), created: z.number(), done: when, root: z.string(), repo: z.string() })
+const id = filled.describe('The todo’s id, or the start of it when only one begins so')
+
 const tag = 'Todos'
 const params = { todoId: 'The todo’s whole id (a prefix is not looked up)' }
 
@@ -96,6 +121,26 @@ export const TODO_API = {
     query: z.strictObject({ ifFiling: flag(false).describe('Only while it’s still a filing; one Claude filed meanwhile stays (409)') }),
     replies: { 204: { says: 'Deleted' } },
     refuses: [404, 409],
+  },
+  'GET /v1/todos/saved': {
+    id: 'listSavedTodos', scope: 'local', tag,
+    dependsOn: [],
+    summary: 'Every todo as it is saved, for the dominus-todo command',
+    replies: { 200: { says: 'The todos', schema: z.object({ items: z.array(SavedTodo) }) } },
+  },
+  'POST /v1/todos/changes': {
+    id: 'changeSavedTodo', scope: 'local', tag,
+    summary: 'One change the dominus-todo command makes',
+    description: 'It runs in the shell of an agent or of the process that files a todo, so it says itself where the todo comes from.',
+    body: z.discriminatedUnion('change', [
+      z.strictObject({ change: z.literal('add'), item: SavedFields.required({ title: true, root: true, repo: true }) }),
+      z.strictObject({ change: z.literal('edit'), id, fields: SavedFields }),
+      z.strictObject({ change: z.literal('file'), id, fields: SavedFields }).describe('Give a todo that is being filed its title, category and note'),
+      z.strictObject({ change: z.literal('refile'), id, filing: z.object({ started: z.number(), pid: z.int().min(1) }) }).describe('Take over a filing whose process is gone'),
+      z.strictObject({ change: z.literal('giveUp'), id, pid: z.int().min(1), error: z.string() }).describe('Say why this process could not file it'),
+      z.strictObject({ change: z.literal('remove'), id }),
+    ]),
+    replies: { 200: { says: 'The todo as it is now, or was if it is gone. Null when none has that id', schema: z.object({ item: SavedTodo.nullable() }) } },
   },
   'POST /v1/todos/file': {
     id: 'fileTodos', scope: 'spawn', tag,

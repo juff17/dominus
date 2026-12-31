@@ -1,0 +1,148 @@
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after } from 'node:test'
+
+import { fc, holds } from '../../../tests/property.ts'
+
+const root = mkdtempSync(join(tmpdir(), 'store-property-'))
+process.env.AGENT_HUB_LOG_DIR = join(root, 'logs')
+process.env.AGENT_HUB_SETTINGS = join(root, 'saved', 'agent-hub', 'settings.json')
+process.env.XDG_STATE_HOME = join(root, 'saved')
+delete process.env.TODO_FILE
+const { createDatabase } = await import('../../core/database.ts')
+const { jsonNames, keepStateIn, stateFolder, stateLines, stateVersion } = await import('../../core/state-file.ts')
+const { history } = await import('../../agents/history.ts')
+const { fileStore } = await import('../approvals/engine.ts')
+const { approvalHistory } = await import('../approvals/history.ts')
+const { collection } = await import('../logs/store.ts')
+const todos = await import('../workspace/todos/store.ts')
+const { kinds } = await import('./kinds.ts')
+const { LAYOUT, TABLES, savedStore } = await import('./store.ts')
+type Stored = import('../approvals/types.ts').Stored
+type SettledApproval = import('../approvals/history.ts').SettledApproval
+type Job = import('../../agents/stopped.ts').Job
+
+const all = kinds()
+let n = 0
+after(() => {
+  keepStateIn(null)
+  rmSync(root, { recursive: true, force: true })
+})
+
+type At = (name: string) => string
+type Way = { use: () => void; at: At }
+function ways(): { files: Way; database: Way; end: () => void } {
+  const plain = join(root, `plain-${++n}`)
+  mkdirSync(plain)
+  const db = createDatabase(join(root, `${n}.db`), LAYOUT, TABLES)
+  const store = savedStore(db, all)
+  const way = (s: typeof store | null, at: At): Way => ({ use: () => keepStateIn(s), at })
+  const pathOf = (name: string): string => {
+    const kind = all.find(k => k.name === name)
+    if (!kind) throw new Error(name)
+    return kind.path
+  }
+  return { files: way(null, name => join(plain, name)), database: way(store, pathOf), end: () => db.close() }
+}
+
+function same<Op>(make: (at: At) => (op: Op) => unknown): (ops: readonly Op[]) => void {
+  return ops => {
+    const w = ways()
+    const made = [w.files, w.database].map(way => {
+      way.use()
+      const run = make(way.at)
+      return (op: Op) => {
+        way.use()
+        return run(op)
+      }
+    })
+    for (const op of ops) {
+      const [plain, saved] = made.map(run => run(op))
+      assert.deepEqual(saved, plain, JSON.stringify(op))
+    }
+    w.end()
+  }
+}
+
+const id = fc.constantFrom('a', 'b', 'c', 'dd', '7', '__proto__')
+const text = fc.string({ unit: 'binary', maxLength: 12 })
+const at = fc.integer({ min: 1, max: 9 })
+const many = <T>(op: fc.Arbitrary<T>) => fc.array(op, { maxLength: 25 })
+const RUNS = { numRuns: 40 }
+
+const todoOp = fc.oneof(fc.record({ do: fc.constant('add' as const), id, text }), fc.record({ do: fc.constant('edit' as const), id, text }), fc.record({ do: fc.constant('remove' as const), id, text }))
+holds('todos come out of the database as they do out of their file, whatever is done to them', fc.property(many(todoOp), same(at => {
+  const file = at('todos')
+  return op => {
+    if (op.do === 'add') todos.update(items => ({ items: [...items, { id: op.id, title: op.text, cat: 'bug', note: op.text, created: 1, done: null, root: '', repo: 'api' }] }), file)
+    else if (op.do === 'edit') todos.change(op.id, { note: op.text }, file)
+    else todos.remove(op.id, file)
+    return todos.load(file)
+  }
+})), RUNS)
+
+const approvalOp = fc.record({ do: fc.constantFrom('save' as const, 'unlink' as const, 'log' as const), id: fc.constantFrom('a', 'b', 'c', 'dd', '7'), text: fc.string({ maxLength: 12 }) })
+holds('approvals and the record of what was sent too', fc.property(many(approvalOp), same(at => {
+  const store = fileStore(at('approvals'))
+  const lines = () => stateLines(at('sent'))
+  return op => {
+    const p = { id: op.id, kind: 'reply', status: 'pending', title: op.text } as Stored
+    const said = op.do === 'save' ? store.save(p) : op.do === 'unlink' ? store.unlink(op.id) : lines().add({ kind: op.text }, 120)
+    return [said, store.every(), lines().read()]
+  }
+})), RUNS)
+
+const settledOp = fc.array(fc.record({ id, at, text }), { minLength: 1, maxLength: 3 })
+holds('the approval history too', fc.property(many(settledOp), same(at => {
+  const past = approvalHistory({ file: at('approval-history'), log: { warn: () => {}, info: () => {} }, now: () => 10 })
+  return op => {
+    past.add(op.map((e): SettledApproval => ({ id: e.id, kind: 'push', outcome: 'done', by: 'user', proposedAt: 1, settledAt: e.at, title: e.text, message: '', url: '', body: '', isEdited: false, thread: null, commits: [], agentId: null, work: { repo: '', forge: '', mr: null, ticket: '', branch: '', base: '', worktree: '', agent: '' } })))
+    return past.list()
+  }
+})), RUNS)
+
+const agentOp = fc.record({ do: fc.constantFrom('record' as const, 'hide' as const), id, text, at })
+holds('past agents too', fc.property(many(agentOp), same(at => {
+  const file = at('history')
+  const past = history({ file, projects: root, log: { warn: () => {}, info: () => {} } })
+  return op => {
+    const job = { id: `j-${op.id}`, sessionId: op.id, cwd: `/w/${op.id}`, name: op.text, nameSource: '', startedAt: op.at, state: 'done', live: false } as unknown as Job
+    return op.do === 'record' ? past.record([job]) : past.hide(op.id)
+  }
+})), RUNS)
+
+const itemOp = fc.record({ do: fc.constantFrom('put' as const, 'keep' as const, 'next' as const), id, text })
+holds('log reports and chats too, read again after a restart', fc.property(many(itemOp), same(at => {
+  const open = () => collection(at('log-reports'), v => v as { id: string }, { warn: () => {}, error: () => {} })
+  let items = open()
+  return op => {
+    const said = op.do === 'put' ? items.put({ id: op.id, text: op.text } as { id: string }) : op.do === 'keep' ? items.keep(x => x.id !== op.id) : items.next()
+    items = open()
+    return [said, items.all()]
+  }
+})), RUNS)
+
+const noteOp = fc.record({ do: fc.constantFrom('write' as const, 'remove' as const), id: fc.constantFrom('a.json', 'b.json', '7.json'), value: fc.jsonValue({ stringUnit: 'binary' }) })
+holds('a folder of records too, for any JSON', fc.property(many(noteOp), same(at => op => {
+  const folder = stateFolder(at('notes'))
+  const said = op.do === 'write' ? folder.write(op.id, op.value) : folder.remove(op.id)
+  const read = folder.read(op.id)
+  return [said, jsonNames(folder, err => assert.equal((err as NodeJS.ErrnoException).code, 'ENOENT')), read.found ? read.value : null]
+})), RUNS)
+
+holds('the version of a file changes when what it holds does, and only then', fc.property(many(todoOp), ops => {
+  const w = ways()
+  w.database.use()
+  const file = w.database.at('todos')
+  let [version, was] = [stateVersion(file), JSON.stringify(todos.load(file))]
+  for (const op of ops) {
+    if (op.do === 'remove') todos.remove(op.id, file)
+    else todos.update(items => ({ items: [...items.filter(i => i.id !== op.id), { id: op.id, title: op.text, cat: 'bug', note: '', created: 1, done: null, root: '', repo: 'api' }] }), file)
+    const now = JSON.stringify(todos.load(file))
+    assert.ok(now === was || stateVersion(file) !== version, 'a change went by unseen')
+    ;[version, was] = [stateVersion(file), now]
+  }
+  w.end()
+}), RUNS)

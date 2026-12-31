@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { commentSource, launch, until } from './harness.mjs'
@@ -81,7 +81,8 @@ test('approvals: a comment shows formatted, and its Markdown can be edited', asy
 test('approvals: a note shown because nothing else waits stays when a proposal arrives', async () => {
   const approvals = join(t.w.box.env.XDG_STATE_HOME, 'dominus', 'approvals')
   const retry = JSON.parse(readFileSync(join(approvals, '1003-retry.json'), 'utf8'))
-  for (const f of readdirSync(approvals).filter(f => f.endsWith('.json'))) rmSync(join(approvals, f))
+  const { proposals } = (await t.d.get('/v1/proposals')).body
+  await Promise.all(proposals.map(p => t.d.call('DELETE', `/v1/proposals/${p.id}`)))
   await until('Approvals to hold no proposal', async () => (await t.page.locator('[data-proposal]').count()) === 0)
   await t.nav('board')
   await t.nav('approvals')

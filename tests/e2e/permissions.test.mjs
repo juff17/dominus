@@ -46,7 +46,11 @@ async function gotIn(who, o) {
 
 test('every endpoint lets in only the tokens the table names, whoever asks', async () => {
   assert.deepEqual(operations.map(nameOf).sort(), Object.keys(NEEDED).sort())
-  const results = await Promise.all(Object.keys(tokens).flatMap(who => operations.map(o => ({ who, o }))).map(async ({ who, o }) => ({ who, name: nameOf(o), isIn: await gotIn(who, o) })))
+  const results = []
+  for (const who of Object.keys(tokens)) {
+    // ast-grep-ignore: await-in-loop
+    results.push(...(await Promise.all(operations.map(async o => ({ who, name: nameOf(o), isIn: await gotIn(who, o) })))))
+  }
   const wrong = results.filter(r => r.isIn !== mayCall(r.who, r.name)).map(r => `${r.name}: ${r.who} ${r.isIn ? 'got in' : 'was refused'}`)
   assert.deepEqual(wrong, [], 'A permission changed. If that is meant, change tests/e2e/scopes.mjs by hand and say so in the PR')
 })

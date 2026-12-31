@@ -4,8 +4,9 @@ import { bin, expandHome } from '../../../core/paths.ts'
 import { logger } from '../../../core/log.ts'
 import { t } from '../../../core/text.ts'
 import { chosenFolderSetting, defaultFolder, load as settings } from '../../../settings/settings.ts'
-import { FilingState, type Item, STORE, add, change, filerAlive, filingState, filingTimeoutMs, handoffHere, knownRepos, load, moveOldStoreOnce, removeIf, replaceFiling, repoOf } from './store.ts'
-import { fileVersion } from '../../../core/versions.ts'
+import { FilingState, type Item, STORE, add, change, filerAlive, filingState, filingTimeoutMs, handoffHere, knownRepos, load, removeIf, replaceFiling, repoOf } from './store.ts'
+import { stateVersion } from '../../../core/state-file.ts'
+import { changeTodo } from './changes.ts'
 import { handedAgent } from './agent.ts'
 import { type HandoffHow, type TodoServices, todoServices } from './work.ts'
 import { type ActionResult, type Context, actionBody as body } from '../../../server/context.ts'
@@ -82,7 +83,7 @@ const handedIds = (ctx: Context) => {
 function todosVersion(ctx: Context): () => unknown {
   let seen: { file: string; bucket: number; filing: boolean; handed: Pick<Item, 'handoff'>[] } = { file: '\0', bucket: -1, filing: false, handed: [] }
   return () => {
-    const file = fileVersion(STORE)
+    const file = stateVersion(STORE)
     const bucket = Math.floor(Date.now() / 5000)
     if (file !== seen.file || (seen.filing && bucket !== seen.bucket)) {
       const items = load()
@@ -94,7 +95,6 @@ function todosVersion(ctx: Context): () => unknown {
 }
 
 export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): Part {
-  moveOldStoreOnce()
   const resources = [
     resource('todos', todosVersion(ctx)),
   ]
@@ -144,6 +144,10 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): P
       if (gone.filing) todoSvc.stopFiler(gone)
       return none()
     }),
+
+    serve('GET /v1/todos/saved', ({ answer }) => answer(200, { items: load() })),
+
+    serve('POST /v1/todos/changes', ({ body, answer }) => answer(200, { item: changeTodo(body) })),
 
     serve('POST /v1/todos/file', ({ body: b, answer }) => answer(200, body(todoSvc.file(folderOf(b.folder), b.text, b.images ?? [])))),
 

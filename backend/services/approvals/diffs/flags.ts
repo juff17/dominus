@@ -1,9 +1,8 @@
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { writeAtomic } from '../../../core/json.ts'
 import { Level, errCode, logger, warnOnce } from '../../../core/log.ts'
+import { stateFolder } from '../../../core/state-file.ts'
 import type { ReviewFiles } from './changes.ts'
 import type { Git } from './diff.ts'
 import { type Viewed, markAllViewed, sigOf, viewedOf } from './viewed.ts'
@@ -27,7 +26,7 @@ const MAX_SPAN = 400
 const MAX_WHY = 300
 const MAX_ITEMS = 200
 
-const fileOf = (dir: string, id: string): string => join(dir, `${id}.json`)
+const nameOf = (id: string): string => `${id}.json`
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isLine = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1
@@ -39,20 +38,17 @@ function flagOf(v: unknown): Flag | null {
 }
 
 export function checkOf(dir: string, id: string): Check | null {
-  try {
-    const v: unknown = JSON.parse(readFileSync(fileOf(dir, id), 'utf8'))
-    if (!isObj(v) || typeof v.at !== 'number' || !isObj(v.files)) return null
-    const files: Record<string, string> = Object.create(null)
-    for (const [path, sig] of Object.entries(v.files)) if (typeof sig === 'string') files[path] = sig
-    const flags = (Array.isArray(v.flags) ? v.flags : []).map(flagOf).filter((f): f is Flag => f !== null)
-    return { at: v.at, files, flags }
-  } catch (err) {
-    if (errCode(err) !== 'ENOENT') warnOnce(log, 'review flags unreadable', err, { path: fileOf(dir, id) })
-    return null
-  }
+  const r = stateFolder(dir).read(nameOf(id))
+  if (!r.found && !r.missing) warnOnce(log, 'review flags unreadable', r.err, { path: join(dir, nameOf(id)) })
+  const v = r.found ? r.value : null
+  if (!isObj(v) || typeof v.at !== 'number' || !isObj(v.files)) return null
+  const files: Record<string, string> = Object.create(null)
+  for (const [path, sig] of Object.entries(v.files)) if (typeof sig === 'string') files[path] = sig
+  const flags = (Array.isArray(v.flags) ? v.flags : []).map(flagOf).filter((f): f is Flag => f !== null)
+  return { at: v.at, files, flags }
 }
 
-export const saveCheck = (dir: string, id: string, check: Check): void => writeAtomic(fileOf(dir, id), `${JSON.stringify(check)}\n`)
+export const saveCheck = (dir: string, id: string, check: Check): void => stateFolder(dir).write(nameOf(id), check)
 
 export type Lines = (path: string) => Promise<string[] | null>
 

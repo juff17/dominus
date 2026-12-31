@@ -19,6 +19,7 @@ export const CLAUDE_FILE = file('claude')
 export const ANTIGRAVITY_DIR = env.DOMINUS_ANTIGRAVITY_DIR || join(homedir(), '.gemini', 'antigravity-cli')
 export const SESSIONS = file('sessions')
 export const JOBS_DIR = file('jobs')
+export const withdrawalsDir = (): string => join(dir('closedState'), 'withdrawals')
 export const installRoot = (e: NodeJS.ProcessEnv = env): string => e.DOMINUS_HOME || join(e.HOME || homedir(), '.local', 'share', 'dominus')
 export const currentLink = (root: string): string => join(root, 'current')
 type ClaudeBinOptions = { env?: NodeJS.ProcessEnv; read?: (path: string) => string; runnable?: (path: string) => boolean }

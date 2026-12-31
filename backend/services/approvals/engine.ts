@@ -1,11 +1,12 @@
 import { randomBytes } from 'node:crypto'
-import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync } from 'node:fs'
+import { rmSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { runGroup, runningHere, runningNow, withProposalLock } from '../../agents/proposals.ts'
 import { file } from '../../core/contract.ts'
-import { rec, str, writeAtomic } from '../../core/json.ts'
+import { isRecord, rec, str } from '../../core/json.ts'
 import { LockHeld } from '../../core/lock.ts'
 import { errCode, errorMessage, logger, warnOnce } from '../../core/log.ts'
+import { jsonNames, stateFolder, stateLines } from '../../core/state-file.ts'
 import { Policy, type Rule, placeOf } from '../../settings/automations.ts'
 import { load as loadSettings } from '../../settings/settings.ts'
 import { t } from '../../core/text.ts'
@@ -32,7 +33,6 @@ export type Approval = { body?: string; images?: readonly string[]; dropImages?:
 type Proposed = { p: Stored; policy: Exclude<Policy, 'off'>; replaced: string | null; started: Promise<Settled> | null }
 
 const ID = /^[A-Za-z0-9_-]+$/
-const PRIVATE = { recursive: true, mode: 0o700 }
 const HISTORY_MOST = 512 * 1024
 
 export type Store = {
@@ -47,72 +47,40 @@ export type Store = {
 }
 
 export function fileStore(dir = file('approvals')): Store {
-  const pathOf = (id: string): string => {
+  const nameOf = (id: string): string => {
     if (!ID.test(id)) throw new ProposeError(404, 'not-found', `Not an approval id: ${id}`)
-    return join(dir, `${id}.json`)
+    return `${id}.json`
   }
-  const read = (path: string): Stored | null => {
-    try {
-      const v: unknown = JSON.parse(readFileSync(path, 'utf8'))
-      return typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Stored) : null
-    } catch (err) {
-      warnOnce(log, 'approval unreadable', err, { path })
-      return null
-    }
+  const folder = () => stateFolder(dir, { pretty: true })
+  const read = (name: string): Stored | null => {
+    const r = folder().read(name)
+    if (!r.found) warnOnce(log, 'approval unreadable', r.err, { path: join(dir, name) })
+    return r.found && isRecord(r.value) ? (r.value as Stored) : null
   }
   const logFile = join(dir, 'log.jsonl')
   return {
     dir,
     locked: (id, fn) => (ID.test(id) ? withProposalLock(dir, id, fn) : fn()),
-    load: id => (ID.test(id) ? read(pathOf(id)) : null),
-    save: p => {
-      mkdirSync(dir, PRIVATE)
-      writeAtomic(pathOf(p.id), JSON.stringify(p, null, 2))
-    },
-    every: () => {
-      let names: string[] = []
-      try {
-        names = readdirSync(dir).filter(f => f.endsWith('.json'))
-      } catch (err) {
+    load: id => (ID.test(id) ? read(nameOf(id)) : null),
+    save: p => folder().write(nameOf(p.id), p),
+    every: () =>
+      jsonNames(folder(), err => {
         if (errCode(err) !== 'ENOENT') log.warn('approvals folder unreadable', { path: dir, err })
-      }
-      return names
-        .sort()
-        .map(f => read(join(dir, f)))
-        .filter((p): p is Stored => p !== null && typeof p.id === 'string')
-    },
-    unlink: id => {
-      try {
-        unlinkSync(pathOf(id))
-        return true
-      } catch (err) {
-        if (errCode(err) === 'ENOENT') return false
-        throw err
-      }
-    },
+      })
+        .flatMap(name => {
+          const p = read(name)
+          return p && name === `${p.id}.json` ? [p] : []
+        }),
+    unlink: id => folder().remove(nameOf(id)),
     history: () => {
-      let text = ''
       try {
-        text = readFileSync(logFile, 'utf8')
+        return stateLines(logFile).read().filter((v): v is HistoryEntry => isRecord(v))
       } catch (err) {
-        if (errCode(err) !== 'ENOENT') log.warn('history unreadable', { path: logFile, err })
+        log.warn('history unreadable', { path: logFile, err })
         return []
       }
-      return text.split('\n').filter(Boolean).flatMap(line => {
-        try {
-          const v: unknown = JSON.parse(line)
-          return typeof v === 'object' && v !== null && !Array.isArray(v) ? [v as HistoryEntry] : []
-        } catch (err) {
-          warnOnce(log, 'history line skipped', err, { path: logFile })
-          return []
-        }
-      })
     },
-    logSettled: p => {
-      mkdirSync(dir, PRIVATE)
-      appendFileSync(logFile, `${JSON.stringify(historyEntry(p, Date.now()))}\n`, { mode: 0o600 })
-      if (statSync(logFile).size > HISTORY_MOST) writeAtomic(logFile, readFileSync(logFile, 'utf8').slice(-HISTORY_MOST / 2).replace(/^.*\n/, ''))
-    },
+    logSettled: p => stateLines(logFile).add(historyEntry(p, Date.now()), HISTORY_MOST),
   }
 }
 
@@ -144,6 +112,7 @@ export type World = {
   env: Record<string, string | undefined>
   now: () => number
   clock: (seconds: number) => Clock
+  refresh?: () => void
 }
 
 export function realClock(seconds: number, now = () => performance.now()): Clock {
@@ -185,6 +154,7 @@ export type Engine = {
   mayAgentApprove: (p: Stored) => boolean
   settled: () => Promise<void>
   isBusy: (id: string) => boolean
+  isSending: () => boolean
   onSettled: (fn: OnSettled) => () => void
   settleCutOff: () => void
   saveUnsaved: () => void
@@ -218,6 +188,7 @@ export function engine(w: World): Engine {
   }
 
   function settleCutOff(): void {
+    w.refresh?.()
     for (const { id, running: was } of w.store.every()) {
       if (!was) continue
       try {
@@ -504,6 +475,7 @@ export function engine(w: World): Engine {
     settled: async () => {
       while (running.size) await Promise.all([...running])
     },
+    isSending: () => running.size > 0,
     onSettled: fn => {
       listeners.add(fn)
       return () => listeners.delete(fn)

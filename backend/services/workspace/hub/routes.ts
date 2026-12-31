@@ -1,5 +1,5 @@
 import { errorMessage } from '../../../core/log.ts'
-import { fileVersion } from '../../../core/versions.ts'
+import { stateVersion } from '../../../core/state-file.ts'
 import { check, normalize } from './layout.ts'
 import { clearHub, hubFile, readHub, saveHub } from './store.ts'
 import type { Context } from '../../../server/context.ts'
@@ -17,7 +17,7 @@ function failed(ctx: Context, message: string, type: string, err: unknown): Prob
 
 export function hubRoutes(ctx: Context): Part {
   const resources = [
-    resource('hub', () => fileVersion(hubFile())),
+    resource('hub', () => stateVersion(hubFile())),
   ]
   const routes = [
     serve('GET /v1/hub', ({ answer }) => {

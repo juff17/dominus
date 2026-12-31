@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { DETAIL_MOST, MESSAGE_MOST, TITLE_MOST, URL_MOST } from './notes.ts'
+import { DETAIL_MOST, MESSAGE_MOST, NOTE_ID, TITLE_MOST, URL_MOST } from './notes.ts'
 import { type Api, filled } from '../../server/endpoint.ts'
 
 export const Note = z.object({
@@ -47,6 +47,25 @@ export const WORKSPACE_API = {
       url: z.string().max(URL_MOST).describe('A link the open note shows, such as the PR or pipeline. Empty counts as left out').meta({ example: 'https://gitlab.com/acme/api/-/pipelines/900' }).optional(),
     }),
     replies: { 201: { says: 'The note', location: 'The note, as DELETE /v1/notes/{noteId} names it', schema: NoteCreated } },
+  },
+  'POST /v1/watched/notes': {
+    id: 'createWatcherNote', scope: 'local', tag: 'Watchers',
+    summary: 'Leave a note for a PR or pipeline watcher',
+    description: 'The watcher runs in the shell of its agent, so it names the session and pane itself. It names the note too, so one it sends or leaves twice is there once.',
+    isExact: true,
+    body: z.strictObject({
+      id: z.string().regex(NOTE_ID).describe('When it was made, in nanoseconds, and the watcher’s process id').meta({ example: '1764851200123456789-4821' }),
+      title: filled,
+      message: z.string(),
+      detail: z.string().optional(),
+      url: z.string().optional(),
+      isKept: z.boolean().default(false).describe('Keep it for a week, not only as long as Settings says'),
+      session: z.string(),
+      pane: z.string(),
+      tmux: z.string(),
+      pid: z.int().min(1),
+    }),
+    replies: { 204: { says: 'Left' } },
   },
   'DELETE /v1/notes/{noteId}': {
     id: 'dismissNote', scope: 'act', tag: 'Notes',

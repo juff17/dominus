@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'carry-over-logs-'))
-const { carryOver } = await import('./carry-over.ts')
+const { carryOver, forgetOldPanes } = await import('./carry-over.ts')
 
 function box(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), 'carry-over-'))
@@ -18,7 +18,11 @@ function box(t: TestContext) {
     writeFileSync(join(dir, name), typeof v === 'string' ? v : JSON.stringify(v))
   }
   const read = (name: string) => JSON.parse(readFileSync(join(now, name), 'utf8'))
-  const start = (login = 'one') => carryOver(login, { places: [{ old, now }], login: join(root, 'state', 'login') })
+  const start = (login = 'one') => {
+    const waiting = { places: [{ old, now }], login: join(root, 'state', 'login') }
+    carryOver(waiting)
+    forgetOldPanes(login, waiting)
+  }
   return { old, now, aside: `${old}.moving`, write, read, start }
 }
 

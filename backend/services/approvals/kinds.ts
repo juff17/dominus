@@ -12,11 +12,11 @@ import { comment, general } from './review.ts'
 import type { Kind } from './types.ts'
 import { type TreeUsers, worktreeKind } from './worktree.ts'
 
-type EngineWorld = { postedOn: PostedOn; treeUsers: TreeUsers }
+type EngineWorld = { postedOn: PostedOn; treeUsers: TreeUsers; refresh?: () => void }
 
-export function openEngine({ postedOn, treeUsers }: EngineWorld): Engine {
+export function openEngine({ postedOn, treeUsers, refresh }: EngineWorld): Engine {
   const kinds: readonly Kind[] = [...BABYSIT_KINDS, follow, job, open, comment, general, ...retractKinds(postedOn), jira, notice, worktreeKind(treeUsers)]
-  return engine(realWorld(name => kinds.find(k => k.kinds.includes(name))))
+  return engine({ ...realWorld(name => kinds.find(k => k.kinds.includes(name))), ...(refresh ? { refresh } : {}) })
 }
 
 export const openHistory = (): ApprovalHistory => approvalHistory({ file: APPROVAL_HISTORY, log: logger('approvals') })

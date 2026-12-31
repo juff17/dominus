@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { readFileSync, rmSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -90,7 +90,9 @@ test('a wait for a proposal its watcher already cleared says how it went, but on
   const mine = await sessionHeaders()
   const { id } = JSON.parse((await tool(mine, 'propose_jira', { ticket: 'ENG-8', body: 'Tested.' })).content[0].text)
   assert.equal((await d.call('POST', `/v1/proposals/${id}/reject`, {})).status, 200)
-  rmSync(join(w.box.env.XDG_STATE_HOME, 'dominus', 'approvals', `${id}.json`))
+  const { session } = await w.saved(`approvals/${id}.json`)
+  const [{ seen }] = (await d.call('GET', `/v1/watched/outcomes?pr=jira:ENG-8&session=${session}`)).body.outcomes
+  assert.equal((await d.call('POST', '/v1/watched/outcomes/told', { id, seen })).body.isTold, true)
   const told = await tool(mine, 'wait_for_proposal', { id })
   assert.equal(told.isError, false, told.content[0].text)
   assert.equal(JSON.parse(told.content[0].text).status, 'rejected')

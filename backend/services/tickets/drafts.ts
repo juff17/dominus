@@ -1,10 +1,9 @@
 import { randomBytes } from 'node:crypto'
-import { readdirSync, unlinkSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
-import { isRecord, num, readJsonFile, records, str } from '../../core/json.ts'
-import { errCode, errorMessage, logger } from '../../core/log.ts'
-import { writeStateFile } from '../../core/state-file.ts'
+import { isRecord, num, records, str } from '../../core/json.ts'
+import { errorMessage, logger, warnOnce } from '../../core/log.ts'
+import { stateFolder } from '../../core/state-file.ts'
 import type { Link } from './board.ts'
 import { NOTE_MOST } from './words.ts'
 
@@ -126,8 +125,8 @@ const unrefused = (d: Draft): Draft => {
   return refused ? rest : d
 }
 
-const MAY_EXIST: readonly (RefusedBy | undefined)[] = [RefusedBy.Stopped, RefusedBy.Unsure]
-const mayExist = (d: Draft): d is Draft & { refused: NonNullable<Draft['refused']> } => MAY_EXIST.includes(d.refused?.by)
+export const MAY_EXIST: ReadonlySet<unknown> = new Set([RefusedBy.Stopped, RefusedBy.Unsure])
+const mayExist = (d: Draft): d is Draft & { refused: NonNullable<Draft['refused']> } => MAY_EXIST.has(d.refused?.by)
 const reworked = (d: Draft): Draft => (mayExist(d) ? d : unrefused(d))
 
 const refuse = (code: string, message: string): never => {
@@ -338,31 +337,44 @@ export type DraftStore = { all: () => Draft[]; get: (id: string) => Draft | unde
 
 export function draftStore(dir: string): DraftStore {
   const drafts = new Map<string, Draft>()
-  let files: string[] = []
-  try {
-    files = readdirSync(dir).filter(f => f.endsWith('.json'))
-  } catch (err) {
-    if (errCode(err) !== 'ENOENT') log.warn('drafts folder unreadable', { path: dir, err: errorMessage(err) })
-  }
-  for (const f of files) {
-    const d = draftOf(readJsonFile(join(dir, f), log, 'draft unreadable'))
+  let seen: ReadonlyMap<string, string> = new Map()
+
+  function load(f: string): void {
+    const r = stateFolder(dir).read(f)
+    if (!r.found && !r.missing) log.warn('draft unreadable', { path: join(dir, f), err: errorMessage(r.err) })
+    const d = draftOf(r.found ? r.value : undefined)
     if (d && `${d.id}.json` === f) drafts.set(d.id, d.state === DraftState.Filing ? filedRefused(d, RefusedBy.Stopped, 'Check the tracker before you submit it again.', Date.now()) : d)
     else log.warn('draft skipped', { path: join(dir, f) })
   }
+
+  function current(): Map<string, Draft> {
+    let now = seen
+    try {
+      now = stateFolder(dir).versions()
+    } catch (err) {
+      warnOnce(log, 'drafts folder unreadable', err, { path: dir })
+    }
+    for (const f of seen.keys()) if (!now.has(f)) drafts.delete(basename(f, '.json'))
+    for (const [f, version] of now) if (f.endsWith('.json') && seen.get(f) !== version) load(f)
+    seen = now
+    return drafts
+  }
+
+  current()
   return {
-    all: () => [...drafts.values()],
-    get: id => drafts.get(id),
+    all: () => [...current().values()],
+    get: id => current().get(id),
     put(d) {
-      writeStateFile(join(dir, `${d.id}.json`), d)
+      current()
+      stateFolder(dir).write(`${d.id}.json`, d)
       drafts.set(d.id, d)
+      seen = stateFolder(dir).versions()
     },
     remove(id) {
-      try {
-        unlinkSync(join(dir, `${id}.json`))
-      } catch (err) {
-        if (errCode(err) !== 'ENOENT') throw err
-      }
+      current()
+      stateFolder(dir).remove(`${id}.json`)
       drafts.delete(id)
+      seen = stateFolder(dir).versions()
     },
   }
 }

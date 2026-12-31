@@ -1,9 +1,6 @@
-import { rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { readJson } from '../../../core/json.ts'
 import { type Logger, errCode } from '../../../core/log.ts'
-import { isDamage, keepAside, writeStateFile } from '../../../core/state-file.ts'
-import { fileVersion } from '../../../core/versions.ts'
+import { isDamage, keepAside, readState, removeStateFile, stateVersion, writeStateFile } from '../../../core/state-file.ts'
 import { settingsFile } from '../../../settings/settings.ts'
 import { type Layout, START, normalize } from './layout.ts'
 
@@ -15,7 +12,7 @@ type Log = Pick<Logger, 'warn'>
 let warned = ''
 
 export function readHub(log?: Log, file = hubFile()): Saved {
-  const r = readJson(file)
+  const r = readState(file)
   if (!r.found) {
     if (r.missing) return { layout: START, isDefault: true, isUnreadable: false }
     const code = String(errCode(r.err) ?? '')
@@ -32,7 +29,7 @@ export function readHub(log?: Log, file = hubFile()): Saved {
 }
 
 function warnOnce(log: Log | undefined, file: string, err: string): void {
-  const seen = `${file}:${fileVersion(file)}`
+  const seen = `${file}:${stateVersion(file)}`
   if (seen === warned) return
   warned = seen
   log?.warn('hub layout unreadable', { path: file, err })
@@ -49,5 +46,5 @@ export function saveHub(layout: Layout, log?: Log, file = hubFile()): void {
 
 export function clearHub(log?: Log, file = hubFile()): void {
   spare(file, log)
-  rmSync(file, { force: true })
+  removeStateFile(file)
 }

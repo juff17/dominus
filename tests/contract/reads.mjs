@@ -12,6 +12,7 @@ export const DEPENDS_ON = {
   'GET /v1/agents/{agentId}/transcript': [],
   'GET /v1/approval-history': ['approval history'],
   'GET /v1/automations': ['settings', 'environments', 'automations'],
+  'GET /v1/data': [],
   'GET /v1/diagrams': ['diagrams', 'history'],
   'GET /v1/dictation': ['dictation'],
   'GET /v1/environments': ['environments'],
@@ -60,7 +61,10 @@ export const DEPENDS_ON = {
   'GET /v1/tickets/{ticketKey}/context': ['tickets'],
   'GET /v1/tickets/{ticketKey}/details': ['board'],
   'GET /v1/todos': ['todos'],
+  'GET /v1/todos/saved': [],
   'GET /v1/tokens': [],
+  'GET /v1/watched/handoffs': [],
+  'GET /v1/watched/outcomes': [],
   'GET /v1/watchers': ['watchers', 'reports', 'settings'],
   'GET /v1/watchers/{watcherId}/feed': [],
 }

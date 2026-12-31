@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
-import { fileURLToPath } from 'node:url'
+import type { TodoBook } from './todo-book.ts'
 
 const ROOT = mkdtempSync(join(tmpdir(), 'todo-cli-'))
 after(() => rmSync(ROOT, { recursive: true, force: true }))
 process.env.AGENT_HUB_LOG_DIR = join(ROOT, 'logs')
 process.env.TODO_FILE = join(ROOT, 'todos.json')
-const { CliError, claudeSession, parse, tab } = await import('./todo-cli.ts')
+const { CliError, claudeSession, main, parse, tab } = await import('./todo-cli.ts')
+const { load } = await import('../../services/workspace/todos/store.ts')
+const { changeTodo } = await import('../../services/workspace/todos/changes.ts')
 const { TABS_SOCKET } = await import('../../core/paths.ts')
 
 test('flags go anywhere among the words, take = or the next word, and -- ends them', () => {
@@ -56,38 +57,39 @@ test('the Claude session is the nearest parent with a session file', () => {
   assert.deepEqual(claudeSession(40, join(ROOT, 'none'), pid => parents[pid], [{ sessionId: 'a-1', pid: 20, cwd: '/p' }]), { session: 'a-1', agent: '' })
 })
 
-const SHIM = fileURLToPath(new URL('../dominus-todo', import.meta.url))
-const env = {
-  ...process.env,
-  HOME: ROOT,
-  XDG_STATE_HOME: join(ROOT, 'state'),
-  XDG_CACHE_HOME: join(ROOT, 'cache'),
-  AGENT_HUB_SETTINGS: join(ROOT, 'settings.json'),
-  CLAUDE_CONFIG_DIR: join(ROOT, 'claude-none'),
-  TMUX: '',
-  TMUX_PANE: '',
-}
-const todo = (...args: string[]) => spawnSync(process.execPath, [SHIM, ...args], { cwd: ROOT, env, encoding: 'utf8', timeout: 10_000 })
+const book: TodoBook = { load: async () => load(), change: async c => changeTodo(c) }
+const here = process.cwd()
 
-test('add, list, edit, done and rm, through bin/dominus-todo', () => {
-  const added = todo('add', '--cat', 'bug', '--by', 'you', 'the', 'build', 'breaks')
+async function todo(...args: string[]): Promise<{ status: number; stdout: string; stderr: string }> {
+  const said = { stdout: '', stderr: '' }
+  process.chdir(ROOT)
+  try {
+    const status = await main(args, 'dominus-todo', book, { say: s => void (said.stdout += s), complain: s => void (said.stderr += s) })
+    return { status, ...said }
+  } finally {
+    process.chdir(here)
+  }
+}
+
+test('add, list, edit, done and rm', async () => {
+  const added = await todo('add', '--cat', 'bug', '--by', 'you', 'the', 'build', 'breaks')
   assert.equal(added.status, 0, added.stderr)
   const id = added.stdout.match(/^Added (\w+): the build breaks \(bug, none\)$/m)?.[1]
   assert.ok(id, added.stdout)
-  assert.match(todo('list').stdout, new RegExp(`^${id}  \\[ \\] bug     the build breaks  \\(none · `))
-  assert.match(todo('edit', id, '--note', 'since Tuesday').stdout, new RegExp(`^Edited ${id}: the build breaks`))
-  assert.equal(JSON.parse(todo('list', '--json').stdout)[0].note, 'since Tuesday')
-  assert.match(todo('done', id).stdout, new RegExp(`^Done ${id}: the build breaks`))
-  assert.match(todo('list').stdout, /^No open todos in /)
-  assert.match(todo('rm', id).stdout, new RegExp(`^Removed ${id}`))
+  assert.match((await todo('list')).stdout, new RegExp(`^${id}  \\[ \\] bug     the build breaks  \\(none · `))
+  assert.match((await todo('edit', id, '--note', 'since Tuesday')).stdout, new RegExp(`^Edited ${id}: the build breaks`))
+  assert.equal(JSON.parse((await todo('list', '--json')).stdout)[0].note, 'since Tuesday')
+  assert.match((await todo('done', id)).stdout, new RegExp(`^Done ${id}: the build breaks`))
+  assert.match((await todo('list')).stdout, /^No open todos in /)
+  assert.match((await todo('rm', id)).stdout, new RegExp(`^Removed ${id}`))
 })
 
-test('a mistake says why on stderr and exits 1; help says how on stdout', () => {
-  const r = todo('add', '--cat', 'nonsense', 'x')
+test('a mistake says why on stderr and exits 1; help says how on stdout', async () => {
+  const r = await todo('add', '--cat', 'nonsense', 'x')
   assert.equal(r.status, 1)
   assert.match(r.stderr, /^dominus-todo: unknown category "nonsense"; use bug, feature/)
-  assert.equal(todo('done', 'zzz').status, 1)
-  const help = todo('help')
+  assert.equal((await todo('done', 'zzz')).status, 1)
+  const help = await todo('help')
   assert.equal(help.status, 0)
   assert.match(help.stdout, /^dominus-todo add \[--cat C\]/)
 })
