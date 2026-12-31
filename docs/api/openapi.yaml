@@ -68,6 +68,8 @@ security:
 tags:
   - name: State
   - name: Agents
+  - name: Chat
+    description: An agent's session as a conversation, and what you type or answer in it
   - name: Proposals
   - name: Monitors
   - name: Forge
@@ -731,6 +733,212 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/TranscriptPage' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /v1/agents/{agentId}/chat:
+    get:
+      operationId: getChat
+      x-scope: read
+      summary: The conversation with its tool calls, and what changed in it since
+      tags: [ Chat ]
+      parameters:
+        - { in: path, name: agentId, required: true, description: The agent’s session id, schema: { type: string } }
+        - in: query
+          name: since
+          description: The version of the page before. Only what changed since is sent, unless isWhole says otherwise
+          schema: { type: string }
+        - in: query
+          name: before
+          description: The items before this one, for scrolling back
+          schema: { type: integer, minimum: 0, maximum: 9007199254740991 }
+      responses:
+        '200':
+          description: The items, oldest first
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  version: { type: string }
+                  isWhole: { type: boolean, description: The items take the place of all you have }
+                  items: { type: array, items: { $ref: '#/components/schemas/ChatItem' } }
+                  hasOlder: { type: boolean, description: There are items before the first one here. Read it when isWhole is true or before was given }
+                  running: { type: array, items: { $ref: '#/components/schemas/ChatItem' }, description: Tool calls that began but are not in the conversation yet }
+                  queued: { type: array, items: { type: string }, description: Messages that wait for the agent’s step to end }
+                  problem: { type: string, description: 'Why the conversation can’t be read, or empty' }
+                  mode: { type: string, description: 'The permission mode, such as auto, or empty when unknown' }
+                required: [ version, isWhole, items, hasOlder, running, queued, problem, mode ]
+                additionalProperties: false
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Invalid' }
+    post:
+      operationId: sendChat
+      x-scope: spawn
+      summary: Send the agent a message, as if typed in its terminal
+      tags: [ Chat ]
+      parameters: [ { in: path, name: agentId, required: true, description: The agent’s session id, schema: { type: string } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                text: { type: string, maxLength: 100000, pattern: \S }
+                images: { type: array, items: { $ref: '#/components/schemas/Image' } }
+                denies:
+                  description: The id of the permission, or the prompt of the question, that the user sees and that this message turns down. Without it, an agent that asks something gets no message
+                  type: string
+              required: [ text ]
+      responses:
+        '200':
+          description: How it went
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  isOk: { type: boolean }
+                  message: { type: string }
+                  isTyped: { type: boolean, description: 'It is typed in the terminal but not sent, so don’t send it again' }
+                  isMenu: { type: boolean, description: The command opened a menu that only the terminal shows }
+                required: [ isOk, message, isTyped, isMenu ]
+                additionalProperties: false
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /v1/agents/{agentId}/chat/stop:
+    post:
+      operationId: stopTurn
+      x-scope: act
+      summary: Interrupt what the agent is doing now, as Esc does
+      tags: [ Chat ]
+      parameters: [ { in: path, name: agentId, required: true, description: The agent’s session id, schema: { type: string } } ]
+      responses:
+        '200': { $ref: '#/components/responses/Result' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /v1/agents/{agentId}/chat/ask:
+    get:
+      operationId: getChatAsk
+      x-scope: read
+      summary: The permission prompt or question the agent waits on
+      tags: [ Chat ]
+      parameters: [ { in: path, name: agentId, required: true, description: The agent’s session id, schema: { type: string } } ]
+      responses:
+        '200':
+          description: What it asks, or null when it asks nothing
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: { ask: { anyOf: [ { $ref: '#/components/schemas/ChatAsk' }, { type: 'null' } ] } }
+                required: [ ask ]
+                additionalProperties: false
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /v1/agents/{agentId}/chat/choose:
+    post:
+      operationId: chooseInChat
+      x-scope: approve
+      summary: Pick one of the choices of a permission prompt
+      tags: [ Chat ]
+      parameters: [ { in: path, name: agentId, required: true, description: The agent’s session id, schema: { type: string } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: string
+                  pattern: \S
+                  description: 'The id of the ask. When the terminal shows another prompt by now, nothing is pressed: 200 with isOk false'
+                n: { type: integer, minimum: 1, maximum: 9 }
+              required: [ id, n ]
+      responses:
+        '200': { $ref: '#/components/responses/Result' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /v1/agents/{agentId}/chat/answers:
+    post:
+      operationId: answerInChat
+      x-scope: spawn
+      summary: Answer the questions the agent asked
+      tags: [ Chat ]
+      parameters: [ { in: path, name: agentId, required: true, description: The agent’s session id, schema: { type: string } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id: { type: string, pattern: \S, description: The id of the ask }
+                answers:
+                  minItems: 1
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      picks: { type: array, items: { type: integer, minimum: 0, maximum: 9007199254740991 }, description: 'The options picked, from 0' }
+                      other: { type: string, maxLength: 4000, description: 'An answer of your own, or empty' }
+                    required: [ picks, other ]
+              required: [ id, answers ]
+      responses:
+        '200': { $ref: '#/components/responses/Result' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Invalid' }
+
+  /v1/agents/{agentId}/commands:
+    get:
+      operationId: listCommands
+      x-scope: read
+      summary: The skills and commands that / offers in the agent’s folder
+      tags: [ Chat ]
+      parameters: [ { in: path, name: agentId, required: true, description: The agent’s session id, schema: { type: string } } ]
+      responses:
+        '200':
+          description: The commands, in the agent’s own order
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  commands: { type: array, items: { $ref: '#/components/schemas/ChatCommand' } }
+                  isPartial: { type: boolean, description: 'Claude Code didn’t answer, so only the names of installed skills are here' }
+                required: [ commands, isPartial ]
+                additionalProperties: false
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/Problem' }
 
   /v1/agents/{agentId}/last-message:
@@ -6054,6 +6262,132 @@ components:
                 key: { type: string }
                 url: { type: [string, 'null'], description: "The ticket's page, null when .env names no site" }
         tickets: { type: array, items: { $ref: '#/components/schemas/Ticket' } }
+
+    ChatAsk:
+      oneOf:
+        - type: object
+          properties:
+            kind: { type: string, const: permission }
+            id: { type: string, description: 'This very prompt. Choosing takes it back, so a prompt that changed is never answered' }
+            tool: { type: string }
+            what: { type: string, description: 'What it wants to run, whole, or empty when only its terminal shows it' }
+            about: { type: string, description: What the agent says it is for }
+            isScreen: { type: boolean, description: 'what is the prompt as its terminal shows it, not the command alone' }
+            choices:
+              type: array
+              items:
+                type: object
+                properties: { n: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }, label: { type: string } }
+                required: [ n, label ]
+                additionalProperties: false
+              description: As the agent words them
+          required: [ kind, id, tool, what, about, isScreen, choices ]
+          additionalProperties: false
+        - type: object
+          properties:
+            kind: { type: string, const: question }
+            id: { type: string }
+            prompt: { type: string, description: 'What the terminal shows of it now, for denies' }
+            questions: { type: array, items: { $ref: '#/components/schemas/ChatQuestion' } }
+          required: [ kind, id, prompt, questions ]
+          additionalProperties: false
+        - type: object
+          properties: { kind: { type: string, const: terminal } }
+          required: [ kind ]
+          additionalProperties: false
+          description: It waits for something only its terminal can show
+
+    ChatCommand:
+      type: object
+      properties:
+        name: { type: string, description: Without its / }
+        what: { type: string, description: What it does }
+        args: { type: string, description: A hint for what to write after it }
+        from: { type: string, description: 'The plugin it comes with, Claude for a built-in one, or empty for your own' }
+        aliases: { type: array, items: { type: string } }
+      required: [ name, what, args, from, aliases ]
+      additionalProperties: false
+
+    ChatItem:
+      oneOf:
+        - type: object
+          properties:
+            kind: { type: string, const: you }
+            n:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+              description: Its place in the conversation, from 0. A tool call keeps its place when its result comes
+            at: { type: number }
+            text: { type: string }
+            command: { type: string, description: 'The skill or command it ran, such as /dominus:check, or empty' }
+            images: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+          required: [ kind, n, at, text, command, images ]
+          additionalProperties: false
+        - type: object
+          properties:
+            kind: { type: string, const: agent }
+            n:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+              description: Its place in the conversation, from 0. A tool call keeps its place when its result comes
+            at: { type: number }
+            text: { type: string, description: Markdown }
+          required: [ kind, n, at, text ]
+          additionalProperties: false
+        - type: object
+          properties:
+            kind: { type: string, const: tool }
+            n:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+              description: Its place in the conversation, from 0. A tool call keeps its place when its result comes
+            at: { type: number }
+            id: { type: string }
+            name: { type: string }
+            what: { type: string, description: 'What it works on, on one line' }
+            input: { type: string, description: 'The whole command or prompt, where it has one' }
+            about: { type: string, description: What the agent says a command is for }
+            state: { type: string, enum: [ running, done, failed ] }
+            note: { type: string, description: 'How it went, in a few words' }
+            out: { type: string, description: 'Its output or patch, with the middle left out when it is long' }
+            add: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+            del: { type: integer, minimum: -9007199254740991, maximum: 9007199254740991 }
+            questions: { type: array, items: { $ref: '#/components/schemas/ChatQuestion' }, description: What AskUserQuestion asked }
+            answers: { type: array, items: { type: string }, description: 'The answer to each question, once given' }
+          required: [ kind, n, at, id, name, what, input, about, state, note, out, add, del, questions, answers ]
+          additionalProperties: false
+        - type: object
+          properties:
+            kind: { type: string, const: notice }
+            n:
+              type: integer
+              minimum: -9007199254740991
+              maximum: 9007199254740991
+              description: Its place in the conversation, from 0. A tool call keeps its place when its result comes
+            at: { type: number }
+            text: { type: string }
+            isBad: { type: boolean }
+          required: [ kind, n, at, text, isBad ]
+          additionalProperties: false
+
+    ChatQuestion:
+      type: object
+      properties:
+        question: { type: string }
+        header: { type: string }
+        isMany: { type: boolean, description: More than one option may be picked }
+        options:
+          type: array
+          items:
+            type: object
+            properties: { label: { type: string }, description: { type: string } }
+            required: [ label, description ]
+            additionalProperties: false
+      required: [ question, header, isMany, options ]
+      additionalProperties: false
 
     Todo:
       type: object

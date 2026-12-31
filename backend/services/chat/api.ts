@@ -1,0 +1,108 @@
+import * as z from 'zod'
+import { type Api, RESULT, filled, image } from '../../server/endpoint.ts'
+import { ChatItem, Question } from './items.ts'
+
+const MOST_CHARS = 100_000
+
+const Command = z
+  .object({
+    name: z.string().describe('Without its /'),
+    what: z.string().describe('What it does'),
+    args: z.string().describe('A hint for what to write after it'),
+    from: z.string().describe('The plugin it comes with, Claude for a built-in one, or empty for your own'),
+    aliases: z.array(z.string()),
+  })
+  .meta({ id: 'ChatCommand' })
+export type Command = z.output<typeof Command>
+
+const CommandList = z.object({ commands: z.array(Command), isPartial: z.boolean().describe('Claude Code didn’t answer, so only the names of installed skills are here') })
+export type CommandList = z.output<typeof CommandList>
+
+const Ask = z
+  .discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('permission'),
+      id: z.string().describe('This very prompt. Choosing takes it back, so a prompt that changed is never answered'),
+      tool: z.string(),
+      what: z.string().describe('What it wants to run, whole, or empty when only its terminal shows it'),
+      about: z.string().describe('What the agent says it is for'),
+      isScreen: z.boolean().describe('what is the prompt as its terminal shows it, not the command alone'),
+      choices: z.array(z.object({ n: z.int(), label: z.string() })).describe('As the agent words them'),
+    }),
+    z.object({ kind: z.literal('question'), id: z.string(), prompt: z.string().describe('What the terminal shows of it now, for denies'), questions: z.array(Question) }),
+    z.object({ kind: z.literal('terminal') }).describe('It waits for something only its terminal can show'),
+  ])
+  .meta({ id: 'ChatAsk' })
+export type Ask = z.output<typeof Ask>
+
+const tag = 'Chat'
+const params = { agentId: 'The agent’s session id' }
+
+export const CHAT_API = {
+  'GET /v1/agents/{agentId}/chat': {
+    id: 'getChat', scope: 'read', tag, params,
+    summary: 'The conversation with its tool calls, and what changed in it since',
+    query: z.object({
+      since: z.string().optional().describe('The version of the page before. Only what changed since is sent, unless isWhole says otherwise'),
+      before: z.coerce.number().int().min(0).optional().describe('The items before this one, for scrolling back'),
+    }),
+    replies: {
+      200: {
+        says: 'The items, oldest first',
+        schema: z.object({
+          version: z.string(),
+          isWhole: z.boolean().describe('The items take the place of all you have'),
+          items: z.array(ChatItem),
+          hasOlder: z.boolean().describe('There are items before the first one here. Read it when isWhole is true or before was given'),
+          running: z.array(ChatItem).describe('Tool calls that began but are not in the conversation yet'),
+          queued: z.array(z.string()).describe('Messages that wait for the agent’s step to end'),
+          problem: z.string().describe('Why the conversation can’t be read, or empty'),
+          mode: z.string().describe('The permission mode, such as auto, or empty when unknown'),
+        }),
+      },
+    },
+    refuses: [404],
+  },
+  'POST /v1/agents/{agentId}/chat': {
+    id: 'sendChat', scope: 'spawn', tag, params,
+    summary: 'Send the agent a message, as if typed in its terminal',
+    body: z.object({ text: filled.max(MOST_CHARS), images: z.array(image).optional(), denies: z.string().optional().describe('The id of the permission, or the prompt of the question, that the user sees and that this message turns down. Without it, an agent that asks something gets no message') }),
+    replies: { 200: { says: 'How it went', schema: z.object({ isOk: z.boolean(), message: z.string(), isTyped: z.boolean().describe('It is typed in the terminal but not sent, so don’t send it again'), isMenu: z.boolean().describe('The command opened a menu that only the terminal shows') }) } },
+    refuses: [404, 409],
+  },
+  'POST /v1/agents/{agentId}/chat/stop': {
+    id: 'stopTurn', scope: 'act', tag, params,
+    summary: 'Interrupt what the agent is doing now, as Esc does',
+    replies: { 200: RESULT },
+    refuses: [404, 409],
+  },
+  'GET /v1/agents/{agentId}/chat/ask': {
+    id: 'getChatAsk', scope: 'read', tag, params,
+    summary: 'The permission prompt or question the agent waits on',
+    replies: { 200: { says: 'What it asks, or null when it asks nothing', schema: z.object({ ask: Ask.nullable() }) } },
+    refuses: [404],
+  },
+  'POST /v1/agents/{agentId}/chat/choose': {
+    id: 'chooseInChat', scope: 'approve', tag, params,
+    summary: 'Pick one of the choices of a permission prompt',
+    body: z.object({ id: filled.describe('The id of the ask. When the terminal shows another prompt by now, nothing is pressed: 200 with isOk false'), n: z.int().min(1).max(9) }),
+    replies: { 200: RESULT },
+    refuses: [404, 409],
+  },
+  'POST /v1/agents/{agentId}/chat/answers': {
+    id: 'answerInChat', scope: 'spawn', tag, params,
+    summary: 'Answer the questions the agent asked',
+    body: z.object({
+      id: filled.describe('The id of the ask'),
+      answers: z.array(z.object({ picks: z.array(z.int().min(0)).describe('The options picked, from 0'), other: z.string().max(4000).describe('An answer of your own, or empty') })).min(1),
+    }),
+    replies: { 200: RESULT },
+    refuses: [404, 409],
+  },
+  'GET /v1/agents/{agentId}/commands': {
+    id: 'listCommands', scope: 'read', tag, params,
+    summary: 'The skills and commands that / offers in the agent’s folder',
+    replies: { 200: { says: 'The commands, in the agent’s own order', schema: CommandList } },
+    refuses: [404],
+  },
+} as const satisfies Api

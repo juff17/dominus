@@ -165,6 +165,10 @@ export async function pastedImages(e: ClipboardEvent, forWhat: ImageFor): Promis
     return f ? [{ f, type: item.type }] : []
   })
   if (files.length) e.preventDefault()
+  return savedImages(files, forWhat)
+}
+
+async function savedImages(files: readonly { f: File; type: string }[], forWhat: ImageFor): Promise<{ path: string; url: string }[]> {
   const out: { path: string; url: string }[] = []
   for (const { f, type } of files) {
     const bytes = new Uint8Array(await f.arrayBuffer())
@@ -181,13 +185,14 @@ export function usePasted(forWhat: ImageFor) {
   const live = useRef(images)
   live.current = images
   useEffect(() => () => live.current.forEach(i => URL.revokeObjectURL(i.url)), [])
-  const paste = async (e: ClipboardEvent): Promise<Pasted[]> => {
-    const got = await pastedImages(e, forWhat)
+  const keep = (got: readonly { path: string; url: string }[]): Pasted[] => {
     const added = got.map((g, k) => ({ ...g, n: last.current + k + 1 }))
     last.current += got.length
     if (added.length) setImages(i => [...i, ...added])
     return added
   }
+  const paste = async (e: ClipboardEvent): Promise<Pasted[]> => keep(await pastedImages(e, forWhat))
+  const add = async (files: readonly File[]): Promise<Pasted[]> => keep(await savedImages(files.map(f => ({ f, type: f.type })), forWhat))
   const remove = (n: number) => {
     const gone = live.current.find(i => i.n === n)
     if (gone) URL.revokeObjectURL(gone.url)
@@ -197,7 +202,7 @@ export function usePasted(forWhat: ImageFor) {
     live.current.forEach(i => URL.revokeObjectURL(i.url))
     setImages([])
   }
-  return { images, paste, remove, clear }
+  return { images, paste, add, remove, clear }
 }
 
 export function Thumbs({ images, remove }: { images: readonly Pasted[]; remove: (n: number) => void }) {

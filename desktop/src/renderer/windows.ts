@@ -121,9 +121,9 @@ export const typerElsewhere =
   }
 
 export const popOut = (address: PopAddress): void => void D().win.popOut(address).then(opened)
-export function popAgent(a: Pick<Agent, 'id' | 'state'>, tab: PopTab = PopTab.Terminal): void {
+export function popAgent(a: Pick<Agent, 'id' | 'state'>, tab?: PopTab): void {
   if (a.state === State.Done) void call('POST', `/v1/agents/${enc(a.id)}/seen`)
-  popOut({ kind: PopKind.Agent, id: a.id, tab })
+  popOut({ kind: PopKind.Agent, id: a.id, ...(tab ? { tab } : {}) })
 }
 
 type Clicks = { onClick: (e: MouseEvent) => void; onAuxClick: (e: MouseEvent) => void }

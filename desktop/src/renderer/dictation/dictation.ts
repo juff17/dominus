@@ -1,19 +1,23 @@
 import type { RefObject } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Heard } from '../../../../backend/services/workspace/dictation/session.ts'
-import { D, type Reply, call, messageOf, useSetting } from '../api.ts'
+import { D, type Reply, call, messageOf, useApi } from '../api.ts'
 import { type Mic, openMic } from './mic.ts'
-import { type Spot, caretAfter, movedSpot, writeAt } from './spot.ts'
+import { clearSound, hearSound } from './wave.ts'
+import { type Spot, caretAfter, movedSpot, revealed, writeAt } from './spot.ts'
 
 export const Phase = { Off: 'off', Starting: 'starting', Listening: 'listening', Finishing: 'finishing' } as const
 export type Phase = (typeof Phase)[keyof typeof Phase]
 export type Dictation = { isOn: boolean; phase: Phase; problem: string; isLoud: boolean; toggle: () => void }
-type Run = { phase: Phase; isGone: boolean; isFull: boolean; mic: Mic | null; id: string; queue: Int16Array[]; sent: Promise<void> | null; spot: Spot; seen: string; stop: () => Promise<void> }
+type Run = { phase: Phase; isGone: boolean; isFull: boolean; mic: Mic | null; id: string; queue: Int16Array[]; sent: Promise<void> | null; spot: Spot; seen: string; heard: string; shown: string; isRevealing: boolean; stop: () => Promise<void> }
 
-const SEND_MS = 300
+const SEND_MS = 100
+const REVEAL_MS = 50
 const SESSIONS = '/v1/dictation/sessions'
 const FULL = 'Dictation stopped at 15 minutes, the most it takes at once. Your words are kept. Start it again to go on.'
 let active: Run | null = null
+
+const prefersStill = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 const why = (err: unknown): string => {
   const name = err instanceof Error ? err.name : ''
@@ -39,7 +43,8 @@ const heardFrom = (r: Reply): Heard => {
 }
 
 export function useDictation(box: RefObject<HTMLTextAreaElement | null>, onChange: (text: string) => void, isDisabled: boolean): Dictation {
-  const isOn = useSetting('dictation.on') === true
+  const { data } = useApi<{ isOn: boolean; model: { state: string } }>('/v1/dictation')
+  const isOn = data?.isOn === true && data.model.state === 'ready'
   const [shown, setShown] = useState({ phase: Phase.Off as Phase, problem: '', isLoud: false })
   const mine = useRef<Run | null>(null)
   const change = useRef(onChange)
@@ -64,21 +69,35 @@ export function useDictation(box: RefObject<HTMLTextAreaElement | null>, onChang
     setShown(s => ({ ...s, phase, problem: '' }))
   }
 
-  const land = (run: Run, heard: Heard) => {
+  const write = (run: Run, text: string) => {
     const el = box.current
     if (run.isGone || !el) return
     const spot = movedSpot(run.spot, run.seen, el.value)
     if (!spot) return drop(run, el.value ? 'Dictation stopped because you changed its words.' : '')
-    const next = writeAt(el.value, spot, heard.text, el.maxLength > 0 ? el.maxLength : undefined)
+    const next = writeAt(el.value, spot, text, el.maxLength > 0 ? el.maxLength : undefined)
     run.spot = next.spot
     run.seen = next.value
-    setShown(s => (s.isLoud === heard.isLoud ? s : { ...s, isLoud: heard.isLoud }))
+    run.shown = text
     if (next.value === el.value) return
     const [from, to] = [el.selectionStart, el.selectionEnd].map(c => caretAfter(c, spot, next.spot))
     el.value = next.value
     el.setSelectionRange(from, to)
     if (to === next.value.length) el.scrollTop = el.scrollHeight
     change.current(next.value)
+  }
+  const reveal = (run: Run) => {
+    write(run, prefersStill() ? run.heard : revealed(run.shown, run.heard))
+    run.isRevealing = !run.isGone && run.shown !== run.heard
+    if (run.isRevealing) setTimeout(() => reveal(run), REVEAL_MS)
+  }
+  const land = (run: Run, heard: Heard) => {
+    run.heard = heard.text
+    setShown(s => (s.isLoud === heard.isLoud ? s : { ...s, isLoud: heard.isLoud }))
+    if (!run.isRevealing) reveal(run)
+  }
+  const fail = (run: Run, err: unknown) => {
+    write(run, run.heard)
+    drop(run, why(err))
   }
 
   const send = async (run: Run) => {
@@ -105,10 +124,11 @@ export function useDictation(box: RefObject<HTMLTextAreaElement | null>, onChang
       await run.sent
       await send(run)
       if (run.isGone) return
-      land(run, heardFrom(await call('POST', `${SESSIONS}/${run.id}/finish`)))
+      run.heard = heardFrom(await call('POST', `${SESSIONS}/${run.id}/finish`)).text
+      write(run, run.heard)
       end(run, run.isFull ? FULL : '')
     } catch (err) {
-      drop(run, why(err))
+      fail(run, err)
     }
   }
 
@@ -117,20 +137,24 @@ export function useDictation(box: RefObject<HTMLTextAreaElement | null>, onChang
     const el = box.current
     if (!el || active || mine.current || el.disabled) return
     el.focus()
-    const run: Run = { phase: Phase.Starting, isGone: false, isFull: false, mic: null, id: '', queue: [], sent: null, spot: { start: el.selectionEnd, text: '' }, seen: el.value, stop: () => stop(run) }
+    const run: Run = { phase: Phase.Starting, isGone: false, isFull: false, mic: null, id: '', queue: [], sent: null, spot: { start: el.selectionEnd, text: '' }, seen: el.value, heard: '', shown: '', isRevealing: false, stop: () => stop(run) }
     active = run
     mine.current = run
+    clearSound()
     setShown({ phase: Phase.Starting, problem: '', isLoud: false })
     try {
       const r = await call<{ id: string }>('POST', SESSIONS)
       if (r.status !== 201) return end(run, messageOf(r).message)
       run.id = r.body.id
       if (run.isGone) return void call('DELETE', `${SESSIONS}/${run.id}`)
-      const mic = await openMic({ audio: pcm => void run.queue.push(pcm), ended: () => void stop(run).then(() => setShown(s => ({ ...s, problem: 'The microphone was disconnected.' }))) })
+      const mic = await openMic({ audio: pcm => {
+        run.queue.push(pcm)
+        hearSound(pcm)
+      }, ended: () => void stop(run).then(() => setShown(s => ({ ...s, problem: 'The microphone was disconnected.' }))) })
       if (run.isGone) return mic.close()
       run.mic = mic
       show(run, Phase.Listening)
-      run.sent = pump(run).catch((err: unknown) => drop(run, why(err)))
+      run.sent = pump(run).catch((err: unknown) => fail(run, err))
     } catch (err) {
       drop(run, why(err))
     }

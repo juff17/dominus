@@ -1,8 +1,9 @@
 import type { Answer, Asking, Body } from '../../../backend/server/endpoint.ts'
+import type { CHAT_API } from '../../../backend/services/chat/api.ts'
 import type { TODO_API } from '../../../backend/services/workspace/todos/api.ts'
 import { type Reply, act, call, enc, useApi } from './api.ts'
 
-type Served = typeof TODO_API
+type Served = typeof CHAT_API & typeof TODO_API
 export type Name = keyof Served
 type Getter = Extract<Name, `GET ${string}`>
 type InPath<P> = P extends `${string}{${infer K}}${infer Rest}` ? K | InPath<Rest> : never

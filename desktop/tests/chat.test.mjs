@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict'
+import { after, before, test } from 'node:test'
+import { CHOICES, QUESTIONS, chatIn, parserTalk, reply, said, uses } from '../../tests/e2e/chat-world.mjs'
+import { launch, until } from './harness.mjs'
+
+let t
+const chat = () => t.page.getByTestId('chat')
+const box = () => chat().getByRole('textbox', { name: /^Message/ })
+const open = async id => {
+  await t.nav('board')
+  await t.page.locator(`main [data-agent=${id}]`).first().click()
+  await chat().waitFor()
+}
+
+before(async () => {
+  t = await launch({
+    prepare: w => {
+      w.box.settings({ 'general.agentView': 'chat' })
+      chatIn(w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: [...parserTalk, reply('Checking the callers.'), uses('p5', 'Read', { file_path: 'src/import.js' })] })
+      chatIn(w, { id: 's-perm', job: 'job-perm', folder: 'api', status: 'waiting', entries: [said('Find the flaky test'), uses('b1', 'Bash', { command: 'npm test -- checkout' })], permission: { id: 'b1', command: 'npm test -- checkout', choices: CHOICES } })
+      chatIn(w, { id: 's-done', job: 'job-done', folder: 'api', status: 'waiting', entries: [said('Fix it'), uses('ask', 'AskUserQuestion', { questions: QUESTIONS })], asked: 'ask', questions: QUESTIONS })
+    },
+  })
+  t.page.setDefaultTimeout(10_000)
+})
+after(async () => {
+  await t?.close()
+})
+
+test('chat: the talk with its tool calls folded, the last ones open, and a patch on a click', async () => {
+  await open('s-work')
+  await chat().getByText('The loop in').waitFor()
+  await chat().getByRole('button', { name: 'Edited 1 file, ran 1 command' }).click()
+  await chat().getByRole('button', { name: /^Edit src\/parse\.js/ }).click()
+  await chat().getByText('+ if (line) push(line)').waitFor()
+  await chat().getByText('src/import.js', { exact: true }).waitFor()
+})
+
+test('chat: / filters the skills as you type, Tab picks one, and its hint shows until you write', async () => {
+  await open('s-work')
+  const options = () => chat().getByRole('option')
+  await box().fill('/')
+  await until('the whole list', async () => (await options().count()) > 8)
+  await box().fill('/dmchk')
+  await until('one match', async () => (await options().count()) === 1)
+  assert.match(await options().first().textContent(), /\/dominus:check/)
+  await box().press('Tab')
+  assert.equal(await box().inputValue(), '/dominus:check ')
+  await chat().getByText('[ticket | PR | branch]').waitFor()
+  await box().fill('/rev')
+  await until('review first', async () => /^\/review/.test(await options().first().textContent()))
+  await box().press('ArrowDown')
+  await box().press('Enter')
+  assert.equal(await box().inputValue(), '/dominus:review ')
+  await box().fill('/rev')
+  await options().first().waitFor()
+  await box().press('Escape')
+  assert.equal(await options().count(), 0)
+  await box().fill('')
+})
+
+test('chat: Send shows once there is text, and Stop takes its place while the agent works', async () => {
+  const send = () => chat().getByRole('button', { name: 'Send', exact: true })
+  const stop = () => chat().getByRole('button', { name: 'Stop this turn' })
+  await open('s-work')
+  await stop().waitFor()
+  assert.equal(await send().count(), 0)
+  await box().fill('And the tests')
+  await send().waitFor()
+  assert.equal(await stop().count(), 0)
+  await box().fill('')
+  await send().waitFor({ state: 'detached' })
+  await open('s-perm')
+  assert.deepEqual([await send().count(), await stop().count()], [0, 0])
+})
+
+test('chat: a permission prompt is answered from its card', async () => {
+  await open('s-perm')
+  const card = chat().getByRole('region', { name: 'Permission' })
+  await card.getByText('npm test -- checkout').waitFor()
+  await card.getByRole('button', { name: 'Yes', exact: true }).click()
+  await card.waitFor({ state: 'detached' })
+  await chat().getByText('12 passed').waitFor()
+})
+
+test('chat: questions one after the other, then the answers in the talk', async () => {
+  await open('s-done')
+  await chat().getByText('Fake the clock').click()
+  await chat().getByRole('button', { name: 'Next' }).click()
+  await chat().getByRole('checkbox', { name: /^Login/ }).check()
+  await chat().getByRole('button', { name: 'Send answers' }).click()
+  await until('the answers', async () => (await chat().getByRole('definition').allInnerTexts()).join() === 'Fake the clock,Login')
+})
+
+test('chat: a message goes out on Enter, and a command with a menu points at the terminal', async () => {
+  await open('s-done')
+  await box().fill('Now the login test')
+  await box().press('Enter')
+  assert.equal(await box().inputValue(), '')
+  await chat().getByText('Now the login test').waitFor()
+  await box().fill('/model ')
+  await box().press('Enter')
+  await chat().getByText('/model opened a menu').waitFor()
+  await chat().getByRole('button', { name: 'Open Terminal' }).click()
+  await until('the Terminal tab', async () => (await t.page.getByRole('tab', { name: 'Terminal' }).getAttribute('aria-selected')) === 'true')
+})
+
+test('chat: the setting puts the terminal back', async () => {
+  await t.d.call('PATCH', '/v1/settings', { 'general.agentView': 'terminal' })
+  await t.nav('board')
+  await t.page.locator('main [data-agent=s-work]').first().click()
+  await t.page.getByTestId('terminal').waitFor()
+  assert.equal(await t.page.getByRole('tab', { name: 'Chat' }).count(), 0)
+})

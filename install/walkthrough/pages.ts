@@ -1,6 +1,7 @@
 import type { JiraLogin } from '../../backend/clients/jira/jira.ts'
 import { CoderId } from '../../backend/agents/coders/coder.ts'
 import { TERMINALS, type TerminalId, problemWith, terminalApp } from '../../backend/settings/apps.ts'
+import { AgentView } from '../../backend/settings/agent-view.ts'
 import type { Settings } from '../../backend/settings/catalog.ts'
 import { editorOf } from '../../backend/settings/editor.ts'
 import { TerminalChoice } from '../../backend/settings/terminal.ts'
@@ -21,6 +22,7 @@ export type Screen = JiraScreen
 export type Current = {
   coders: CoderId[]
   desktop: boolean
+  view: AgentView
   editor: EditorPick
   editorCommand: string
   editors: SelectChoice<EditorPick>[]
@@ -41,7 +43,8 @@ export type Forges = (typeof Forges)[keyof typeof Forges]
 type EditorPick = Settings['editor.app']
 export type Picked = Omit<Current, 'editors' | 'hasAnswered' | 'terminals' | 'found' | 'jira'> & { jira: JiraLogin | null }
 
-const PAGES = 8
+const PAGES = 9
+const DESKTOP_PAGES = 3
 const DEFAULT_FOLDER = '~'
 
 const ALWAYS = [
@@ -61,8 +64,17 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, check
   })
   screen.page(2, PAGES)
   const desktop = await ask.confirm({ message: 'Install the desktop app?', default: now.desktop })
-  const of = desktop ? PAGES : PAGES - 2
+  const of = desktop ? PAGES : PAGES - DESKTOP_PAGES
   let n = 2
+
+  let view = now.view
+  if (desktop) {
+    screen.page(++n, of, [
+      'The app can show each agent as a chat or as its terminal. Both are the same session,',
+      'and you can change it at any time in Settings › General.',
+    ])
+    view = await ask.select({ message: 'How should the app show your agents?', choices: VIEW_CHOICES, default: now.hasAnswered ? now.view : AgentView.Chat })
+  }
 
   let editor = now.editor
   let editorCommand = now.editorCommand
@@ -76,7 +88,7 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, check
   let terminalPath = now.terminalPath
   let terminalArgs = now.terminalArgs
   if (desktop) {
-    screen.page(++n, of, ['The app shows each agent in a terminal of its own, so this one is optional: Show in terminal opens an agent in it.'])
+    screen.page(++n, of, ['The app shows every agent itself, so this one is optional: Show in terminal opens an agent in it.'])
     terminal = await ask.select({ message: 'External terminal that Show in terminal opens', choices: terminalChoices(now), default: defaultTerminal(now) })
     if (terminal === TerminalChoice.Other) {
       terminalPath = (await ask.input({ message: 'Path to the terminal', default: now.terminalPath, validate: pathOk })).trim()
@@ -110,6 +122,7 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, check
   return {
     coders,
     desktop,
+    view,
     editor,
     editorCommand,
     terminal,
@@ -121,6 +134,11 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, check
     folder: !typed ? now.folder : typed === DEFAULT_FOLDER ? '' : typed,
   }
 }
+
+const VIEW_CHOICES: SelectChoice<AgentView>[] = [
+  { value: AgentView.Chat, name: 'Chat', description: 'Messages, tool calls and questions, with / for skills' },
+  { value: AgentView.Terminal, name: 'Terminal', description: 'The agent’s own terminal' },
+]
 
 const FORGE_CHOICES: SelectChoice<Forges>[] = [
   { value: Forges.Github, name: 'GitHub', description: 'github.com, through gh' },

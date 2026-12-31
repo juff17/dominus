@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import { REPO } from '../../tests/harness.mjs'
+import { chatIn, reply } from '../../tests/e2e/chat-world.mjs'
 import { launch, until } from './harness.mjs'
 
 let page
@@ -12,6 +13,7 @@ let t
 
 const FAKE_MIC = ['--use-fake-device-for-media-stream']
 const prepare = w => {
+  chatIn(w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Done.')] })
   w.env.DOMINUS_HOME = join(w.root, 'dominus-home')
   w.env.DOMINUS_SPEECH_ENGINE = join(REPO, 'tests/fixtures/speech-engine.mjs')
   const dir = join(w.env.DOMINUS_HOME, 'speech', 'sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8')
@@ -19,6 +21,12 @@ const prepare = w => {
   for (const f of ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt']) writeFileSync(join(dir, f), '')
 }
 const set = on => page.evaluate(v => window.dominus.call('PATCH', '/v1/settings', { 'dictation.on': v }), on)
+const openChat = async () => {
+  await page.evaluate(() => window.dominus.call('PATCH', '/v1/settings', { 'general.agentView': 'chat' }))
+  await nav('board')
+  await page.locator('main [data-agent=s-done]').first().click()
+  return page.getByTestId('chat')
+}
 const mic = inside => inside.locator('.prompt-mic')
 const isOpen = () => page.evaluate(() => window.micTracks.some(x => x.readyState === 'live'))
 const openNewAgent = async () => {
@@ -167,7 +175,7 @@ test('the other boxes have the same mic', async () => {
 test('Settings turns it on and shows the model', async () => {
   await nav('settings')
   await page.locator('[data-section=dictation]').click()
-  await page.getByText('Installed').waitFor()
+  await page.getByText('Installed', { exact: true }).waitFor()
   await shot('dictation-settings')
   const list = page.getByRole('table', { name: 'Words to replace' })
   assert.equal(await list.count(), 0)
@@ -180,4 +188,51 @@ test('Settings turns it on and shows the model', async () => {
   await shot('dictation-words')
   await list.getByRole('button', { name: 'Remove cube control' }).click()
   await list.getByRole('row', { name: /cube control/ }).waitFor({ state: 'detached' })
+})
+
+test('the chat has the mic beside Send while dictation is on, and sends only when you do', async () => {
+  await set(true)
+  const chat = await openChat()
+  const box = chat.getByRole('textbox', { name: /^Message/ })
+  await chat.getByRole('button', { name: 'Dictate' }).click()
+  await chat.locator('[data-dictation=listening]').waitFor()
+  const send = chat.getByRole('button', { name: 'Send', exact: true })
+  await chat.getByRole('status', { name: 'Recording' }).waitFor()
+  await until('the sound to move', async () => /v[1-9]/.test((await chat.locator('.prompt-wave path').getAttribute('d')) ?? ''))
+  const right = async at => (await at.boundingBox()).x
+  assert.ok((await right(chat.locator('.prompt-wave'))) < (await right(mic(chat))) && (await right(mic(chat))) < (await right(send)))
+  await shot('dictation-listening')
+  await until('dictated words', async () => (await box.inputValue()) !== '')
+  await shot('dictation-chat')
+  await page.keyboard.press('Escape')
+  await chat.locator('[data-dictation=off]').waitFor()
+  assert.notEqual(await box.inputValue(), '')
+  assert.equal(await chat.locator('.chat-you').count(), 0, 'nothing was sent')
+  assert.equal(await isOpen(), false)
+  await set(false)
+  await mic(chat).waitFor({ state: 'detached' })
+})
+
+const announced = async change => {
+  const revOf = snapshot => snapshot.revs['/v1/dictation']
+  const was = revOf((await t.d.get('/v1/snapshot')).body)
+  const live = t.d.events()
+  try {
+    change()
+    await live.until(e => e.event === 'snapshot' && revOf(e.data) !== was)
+  } finally {
+    live.stop()
+  }
+}
+
+test('with the speech model gone no mic shows, and it comes back once installed', async () => {
+  await set(true)
+  const chat = await openChat()
+  await mic(chat).waitFor()
+  const speech = join(t.w.env.DOMINUS_HOME, 'speech')
+  await announced(() => renameSync(speech, `${speech}-away`))
+  await mic(chat).waitFor({ state: 'detached' })
+  await chat.getByRole('button', { name: 'Attach an image' }).waitFor()
+  await announced(() => renameSync(`${speech}-away`, speech))
+  await mic(chat).waitFor()
 })

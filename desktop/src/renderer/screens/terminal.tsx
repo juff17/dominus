@@ -50,7 +50,7 @@ let next = 0
 
 export type Typer = (text: string, o?: { isSent?: boolean }) => Promise<void>
 
-const isTyping = (): boolean => {
+export const isTyping = (): boolean => {
   const el = document.activeElement
   return !!el?.matches('input, textarea, select, option') && !el.closest('.xterm')
 }

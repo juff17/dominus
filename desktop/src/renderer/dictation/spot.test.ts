@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { caretAfter, movedSpot, writeAt } from './spot.ts'
+import { caretAfter, movedSpot, revealed, writeAt } from './spot.ts'
 
 test('words land at the cursor with the spaces they need, and typed text stays', () => {
   const r = writeAt('Fix the test. Thanks', { start: 13, text: '' }, 'Run it twice.')
@@ -45,4 +45,24 @@ test('the caret follows the dictated words, and stays put elsewhere', () => {
   assert.equal(caretAfter(7, was, now), 13)
   assert.equal(caretAfter(1, was, now), 1)
   assert.equal(caretAfter(9, was, now), 15)
+})
+
+test('new words are revealed a few at a time until all are shown', () => {
+  const heard = 'one two three four five six seven'
+  const steps = ['one']
+  while (steps.at(-1) !== heard) steps.push(revealed(steps.at(-1) ?? '', heard))
+  assert.deepEqual(steps.slice(0, 3), ['one', 'one two three', 'one two three four'])
+  assert.equal(steps.length, 6)
+})
+
+test('a changed or shorter guess shows at once, up to the words already there', () => {
+  assert.equal(revealed('look at teh', 'look at the save button'), 'look at the save')
+  assert.equal(revealed('look at the', 'look there'), 'look there')
+  assert.equal(revealed('look at the', ''), '')
+})
+
+test('a caret right before the dictated words stays there, so typing goes on in front of them', () => {
+  const was = { start: 3, text: 'open a tree' }
+  assert.equal(caretAfter(3, was, { start: 3, text: 'open a tree and' }), 3)
+  assert.equal(caretAfter(3, { start: 3, text: '' }, { start: 3, text: 'open' }), 7, 'the first words push it along')
 })

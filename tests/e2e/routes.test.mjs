@@ -37,6 +37,13 @@ test('tokens: every operation names the scope its route declares', () => {
 })
 
 const SCOPES = {
+  'GET /v1/agents/{agentId}/chat': 'read',
+  'POST /v1/agents/{agentId}/chat': 'spawn',
+  'POST /v1/agents/{agentId}/chat/stop': 'act',
+  'GET /v1/agents/{agentId}/chat/ask': 'read',
+  'POST /v1/agents/{agentId}/chat/choose': 'approve',
+  'POST /v1/agents/{agentId}/chat/answers': 'spawn',
+  'GET /v1/agents/{agentId}/commands': 'read',
   'GET /v1/todos': 'read',
   'POST /v1/todos': 'act',
   'PATCH /v1/todos/{todoId}': 'act',

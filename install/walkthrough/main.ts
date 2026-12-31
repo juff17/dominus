@@ -64,6 +64,7 @@ function current(saved: Answers): Current {
   return {
     coders: saved.coders.length ? saved.coders : [s['general.coder']],
     desktop: saved.desktop ?? true,
+    view: s['general.agentView'],
     editor: s['editor.app'],
     editorCommand: s['editor.command'],
     editors: row('editor.app').choices.map(ch => ({ value: ch.value, name: ch.label, description: ch.value === 'other' ? 'any editor, by its command' : `runs ${EDITORS[ch.value].cmds[0]}; it has to be on PATH` })),
@@ -85,6 +86,7 @@ function savePicked(now: Current, picked: Picked): void {
   const nextCoder = picked.coders.includes(currentCoder) ? currentCoder : (picked.coders[0] ?? 'claude')
   const changes: [string, unknown, unknown][] = [
     ['general.coder', currentCoder, nextCoder],
+    ['general.agentView', now.view, picked.view],
     ['editor.command', now.editorCommand, picked.editorCommand],
     ['editor.app', now.editor, picked.editor],
     ['terminal.path', now.terminalPath, picked.terminalPath],

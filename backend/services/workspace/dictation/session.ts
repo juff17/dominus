@@ -2,7 +2,8 @@ import { randomBytes } from 'node:crypto'
 import type { Logger } from '../../../core/log.ts'
 import { SAMPLE_RATE, bytesIn, clippedIn, quietestCut, secondsOf } from './audio.ts'
 import type { Engine } from './engine-process.ts'
-import { replaceWords, joined } from './words.ts'
+import { type Word, splitAt, textOf, withSkipped } from './timed.ts'
+import { joined, replaceWords } from './words.ts'
 
 export type Heard = { text: string; isLoud: boolean; isFull: boolean }
 type Dictation = {
@@ -13,18 +14,18 @@ type Dictation = {
   sweep: (now?: number) => void
 }
 
-const STEP = bytesIn(0.5)
+const STEP = bytesIn(0.3)
 const SEGMENT = bytesIn(20)
 const CUT_FROM = bytesIn(10)
 const CUT_TO = bytesIn(19)
 const SHORTEST = bytesIn(0.2)
-const PREVIEW_FROM = bytesIn(1.5)
+const PREVIEW_FROM = bytesIn(1)
 const LONGEST = bytesIn(15 * 60)
 const QUIET_MS = 30_000
 const ENGINE_IDLE_MS = 5 * 60_000
 const LOUD_SHARE = 0.02
 
-type Session = { id: string; pending: Buffer; heard: number; kept: string; tail: string; bytes: number; clipped: number; at: number; startedAt: number; running: Promise<void> | null; err: Error | null; isGone: boolean; isEnding: boolean; isFull: boolean }
+type Session = { id: string; pending: Buffer; heard: number; kept: string; tail: Word[]; bytes: number; clipped: number; at: number; startedAt: number; running: Promise<void> | null; err: Error | null; isGone: boolean; isEnding: boolean; isFull: boolean }
 
 type Options = { engine: Engine; isOn: () => boolean; words: () => readonly string[]; log: Logger }
 
@@ -38,21 +39,22 @@ export function dictation({ engine, isOn, words, log }: Options): Dictation {
     if (session === s) session = null
     log.info('dictation dropped', { id: s.id, reason })
   }
-  const heardBy = (s: Session): Heard => ({ text: replaceWords(joined(s.kept, s.tail), words()), isLoud: s.bytes >= 2 * SAMPLE_RATE && s.clipped / (s.bytes / 2) > LOUD_SHARE, isFull: s.isFull })
+  const heardBy = (s: Session): Heard => ({ text: replaceWords(joined(s.kept, textOf(s.tail)), words()), isLoud: s.bytes >= 2 * SAMPLE_RATE && s.clipped / (s.bytes / 2) > LOUD_SHARE, isFull: s.isFull })
 
   const work = async (s: Session, isLast: boolean) => {
     const [step, shortest] = isLast ? [1, SHORTEST] : [STEP, PREVIEW_FROM]
     while (!s.isGone) {
       if (s.pending.length > SEGMENT) {
         const cut = quietestCut(s.pending, CUT_FROM, CUT_TO)
-        const text = await engine.hear(s.pending.subarray(0, cut))
-        s.kept = joined(s.kept, text)
+        const now = await engine.hear(s.pending.subarray(0, cut))
+        const [start, rest] = splitAt(s.tail, secondsOf(cut))
+        s.kept = joined(s.kept, textOf(withSkipped(start, now)))
         s.pending = s.pending.subarray(cut)
         s.heard = 0
-        s.tail = ''
+        s.tail = rest
       } else if (s.pending.length - s.heard >= step && s.pending.length >= shortest) {
         const size = s.pending.length
-        s.tail = await engine.hear(s.pending)
+        s.tail = withSkipped(s.tail, await engine.hear(s.pending))
         s.heard = size
       } else return
     }
@@ -72,7 +74,7 @@ export function dictation({ engine, isOn, words, log }: Options): Dictation {
     start: () => {
       if (session) drop(session, 'another started')
       const id = randomBytes(9).toString('base64url')
-      session = { id, pending: Buffer.alloc(0), heard: 0, kept: '', tail: '', bytes: 0, clipped: 0, at: Date.now(), startedAt: Date.now(), running: null, err: null, isGone: false, isEnding: false, isFull: false }
+      session = { id, pending: Buffer.alloc(0), heard: 0, kept: '', tail: [], bytes: 0, clipped: 0, at: Date.now(), startedAt: Date.now(), running: null, err: null, isGone: false, isEnding: false, isFull: false }
       engine.warm()
       log.info('dictation started', { id })
       return id

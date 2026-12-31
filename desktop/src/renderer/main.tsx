@@ -2,7 +2,7 @@ import { render } from 'preact'
 import 'preact/compat'
 import { useEffect, useState } from 'preact/hooks'
 import { pageOf } from '../../../backend/settings/pages.ts'
-import { PopKind, type PopAddress, PopTab, routeOfHash } from '../main/popaddress.ts'
+import { PopKind, type PopAddress, routeOfHash } from '../main/popaddress.ts'
 import { D, Dialog, Screen, closeToast, currentNav, go, holdToast, openDialog, pin, popped, say, startLive, useFailures, useLive, useNav, useQuestion, useSetting, useToast } from './api.ts'
 import { schemeOf } from './codecolors.ts'
 import { showCodeColors } from './codethemes.ts'
@@ -131,7 +131,7 @@ function PopOut({ at }: { at: PopAddress }) {
   const Screen = at.kind === PopKind.Page ? SCREENS[at.page] : null
   return (
     <>
-      {at.kind === PopKind.Agent ? <PopSession id={at.id} first={at.tab ?? PopTab.Terminal} /> : <PopPage page={at.page}>{Screen && <Screen />}</PopPage>}
+      {at.kind === PopKind.Agent ? <PopSession id={at.id} first={at.tab} /> : <PopPage page={at.page}>{Screen && <Screen />}</PopPage>}
       <div class="pop-banners">
         <Banners />
       </div>
