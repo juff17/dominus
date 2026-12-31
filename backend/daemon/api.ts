@@ -107,7 +107,7 @@ export const OWN_API = {
   'GET /v1/agents': {
     id: 'listAgents', scope: 'read', tag: 'Agents',
     summary: 'Every agent dominusd knows, live or stopped',
-    dependsOn: ['agents'],
+    dependsOn: [],
     replies: { 200: { says: 'The agents', schema: z.object({ agents: z.array(Agent) }) } },
   },
 } as const satisfies Api

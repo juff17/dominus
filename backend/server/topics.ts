@@ -1,5 +1,4 @@
 const TOPICS = [
-  'agents',
   'approval history',
   'approvals',
   'automations',

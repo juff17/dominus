@@ -6,7 +6,7 @@ import type { DependsOn, Topic } from '../server/topics.ts'
 
 type Version = { whole: string; items: ReadonlyMap<string, string> }
 export type StaleReads = {
-  look: (agents?: readonly string[]) => string[]
+  look: () => string[]
   touch: (topic: Topic, id?: string) => void
   versionOf: (topic: Topic) => string
 }
@@ -48,7 +48,7 @@ export function staleReads({ apis, resources, log }: { apis: readonly Api[]; res
     })
 
   return {
-    look: (agents = []) => {
+    look: () => {
       const now = new Map(resources().map(r => [r.topic, versionNow(r)]))
       const changed = new Map<Topic, readonly string[]>()
       for (const [topic, v] of now) {
@@ -56,7 +56,6 @@ export function staleReads({ apis, resources, log }: { apis: readonly Api[]; res
         if (was.whole !== v.whole) changed.set(topic, idsBetween(was, v))
       }
       for (const [topic, ids] of touched) changed.set(topic, [...new Set([...(changed.get(topic) ?? []), ...ids])])
-      if (agents.length) changed.set('agents', agents)
       last = now
       touched = new Map()
       return [...new Set(reads.flatMap(r => namesFor(r, changed)))]

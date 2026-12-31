@@ -56,8 +56,7 @@ export function createHub({ log, apis, modules, snapshot: build, sendsChanges }:
     const now = snapshot()
     const parts = cut(now)
     const change = changeBetween(last?.parts ?? EMPTY, parts)
-    const { agents: changed } = change?.lists ?? {}
-    const reads = stale.look(!changed ? [] : 'all' in changed ? now.agents.map(a => a.id) : [...(changed.set ?? []).map(a => (a as { id: string }).id), ...(changed.gone ?? [])])
+    const reads = stale.look()
     if (last && !change && !reads.length) return { shot: last, message: null }
     last = { run, seq: (last?.seq ?? 0) + 1, state: now, parts }
     return { shot: last, message: { run, seq: last.seq, lists: change?.lists ?? {}, rest: change?.rest ?? {}, reads } }
