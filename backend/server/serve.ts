@@ -14,11 +14,14 @@ function tooBig(field: string, i: { origin: string; maximum: number | bigint; in
   return i.origin === 'array' ? `${field} holds ${i.maximum} at most` : `${field} must be ${i.maximum} at most`
 }
 
+const kindsOf = (union: unknown): string[] =>
+  union instanceof z.ZodDiscriminatedUnion ? union.def.options.flatMap(o => (o instanceof z.ZodObject ? [...(o.shape[union.def.discriminator]._zod.values ?? [])].map(String) : [])) : []
+
 function words(i: z.core.$ZodRawIssue): string {
   const field = fieldOf(i.path ?? [])
   if (i.code === 'invalid_type') return i.input === undefined ? `${field} is required` : `${field} must be ${NOUN[i.expected] ?? `a ${i.expected}`}`
   if (i.code === 'invalid_value') return i.input === undefined ? `${field} is required` : `${field} must be one of ${i.values.join(', ')}`
-  if (i.code === 'invalid_union' && typeof i.discriminator === 'string') return isObj(i.input) && i.input[i.discriminator] === undefined ? `${field} is required` : `${field} is not one Dominus knows`
+  if (i.code === 'invalid_union' && typeof i.discriminator === 'string') return isObj(i.input) && i.input[i.discriminator] === undefined ? `${field} is required` : `${field} must be one of ${kindsOf(i.inst).join(', ')}`
   if (i.code === 'too_small') return i.origin === 'number' || i.origin === 'int' ? `${field} must be ${i.minimum} or more` : `${field} must not be empty`
   if (i.code === 'too_big') return tooBig(field, i)
   if (i.code === 'unrecognized_keys') return `${i.keys[0]} is not a field here`
@@ -50,15 +53,17 @@ function withoutNulls(schema: z.core.$ZodType, given: unknown): unknown {
   return Object.fromEntries(Object.entries(given).filter(([k, v]) => v !== null || (has(k) ? takesNull(shape[k]) : !(s.def.catchall instanceof z.ZodNever))).map(([k, v]) => [k, has(k) ? withoutNulls(shape[k], v) : v]))
 }
 
-function read<S extends z.ZodType>(schema: S, given: Record<string, unknown>): z.output<S> {
-  const r = schema.safeParse(withoutNulls(schema, given), { error: words })
+function read<S extends z.ZodType>(schema: S, given: Record<string, unknown>, isExact = false): z.output<S> {
+  const r = schema.safeParse(isExact ? given : withoutNulls(schema, given), { error: words })
   if (r.success) return r.data
   const errors = r.error.issues.slice(0, MOST_ERRORS).map(i => ({ field: fieldOf(i.code === 'unrecognized_keys' ? [...i.path, i.keys[0]] : i.path), message: i.message }))
   throw new Problem(422, 'invalid', errors[0].message, '', errors)
 }
 
-function queryOf(schema: z.ZodObject, given: URLSearchParams): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(schema.shape).flatMap(([k, s]) => (given.has(k) ? [[k, within(s) instanceof z.ZodArray ? given.getAll(k) : given.get(k)]] : [])))
+function queryOf(schema: z.ZodObject, given: URLSearchParams, isExact = false): Record<string, unknown> {
+  const known = Object.entries(schema.shape).flatMap(([k, s]) => (given.has(k) ? [[k, within(s) instanceof z.ZodArray ? given.getAll(k) : given.get(k)]] : []))
+  const others = isExact ? [...given].filter(([k]) => k !== 'wait' && !Object.hasOwn(schema.shape, k)) : []
+  return Object.fromEntries([...known, ...others])
 }
 
 type CallerOf<E> = E extends { scope: 'propose' } ? Agent : Agent | null
@@ -77,8 +82,8 @@ const typeOf = (req: Request): string => String(req.headers['content-type'] ?? '
 
 async function askedOf(e: Endpoint, req: Request): Promise<Asked<Endpoint>> {
   const caller = neededCaller(e.scope, req.caller)
-  const query = e.query ? read(e.query, queryOf(e.query, req.query)) : {}
-  const body = e.body && read(e.body, objectBody(await req.body()))
+  const query = e.query ? read(e.query, queryOf(e.query, req.query, e.isExact), e.isExact) : {}
+  const body = e.body && read(e.body, objectBody(await req.body()), e.isExact)
   const bytes = e.takes ? await req.raw() : Buffer.alloc(0)
   return { params: req.params, query, body: body as never, bytes, type: e.takes ? typeOf(req) : '', caller: caller as never, isWaiting: req.query.get('wait') === 'true' }
 }

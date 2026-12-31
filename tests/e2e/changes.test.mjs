@@ -3,6 +3,7 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { applied } from '../../backend/core/changes.ts'
+import { REPO_NAME } from '../fixtures/names.ts'
 import { asker, until } from './ask.mjs'
 import { changeJobs } from './jobs.mjs'
 import { world } from './world.mjs'
@@ -39,9 +40,9 @@ async function follow() {
   const readsAfter = async (act, wanted) => {
     const from = seen().length
     await act()
-    const named = () => [...new Set(seen().slice(from).flatMap(e => e.data.reads))].filter(r => !TIMED.has(r)).sort()
+    const named = () => [...new Set(seen().slice(from).flatMap(e => e.data.reads))].sort()
     await until(`${wanted} to be named, not ${named()}`, () => wanted.every(r => named().includes(r)))
-    return named()
+    return named().filter(r => !TIMED.has(r))
   }
   return { state, readsAfter, seen, stop: stream.stop }
 }
@@ -62,11 +63,39 @@ test('each action names the reads it makes out of date, and no others', async ()
     const file = join(w.root, 'projects', 'web', 'login.js')
     writeFileSync(file, 'export const path = "/"\n')
     const view = () => api.put('/v1/agents/s-work/marks', { viewed: { paths: ['login.js'] } })
-    assert.deepEqual(await app.readsAfter(view, ['/v1/agents/s-work/changes']), ['/v1/agents/s-work/changes'], 'only that agent’s files')
+    const shows = ['/v1/agents/s-work/changes', '/v1/proposals/{proposalId}/diff']
+    assert.deepEqual(await app.readsAfter(view, shows), shows, 'that agent’s files, and the pushes that show them')
 
     const id = '1006-comment-gizmo'
-    const rejected = await app.readsAfter(() => api.post(`/v1/proposals/${id}/reject`), [`/v1/proposals/${id}`, '/v1/approval-history'])
+    const rejected = await app.readsAfter(() => api.post(`/v1/proposals/${id}/reject`), [`/v1/proposals/${id}`, '/v1/approval-history', '/v1/proposals', '/v1/monitors', '/v1/prs', '/v1/pipelines'])
     assert.ok(!rejected.some(r => /todos|tickets$|settings|hub|jira|proposals\/100[1-57]/.test(r)), rejected.join())
+  } finally {
+    app.stop()
+  }
+})
+
+const ok = async sent => {
+  const r = await sent
+  assert.ok(r.status < 300 && r.body?.isOk !== false, JSON.stringify(r.body))
+}
+
+test('a setting, a ticket refresh, a monitor and a mark on a push make the screens that show them out of date', async () => {
+  const app = await follow()
+  try {
+    await app.readsAfter(() => ok(api.call('PATCH', '/v1/settings', { 'approvals.flags': true })), ['/v1/settings', '/v1/terminal', '/v1/logins', '/v1/prs', '/v1/pipelines', '/v1/tickets', '/v1/tickets/fields', '/v1/watchers', '/v1/automations'])
+    await app.readsAfter(() => ok(api.post('/v1/tickets/refresh?wait=true')), ['/v1/tickets', '/v1/tickets/{ticketKey}/details', '/v1/tickets/{ticketKey}/context', '/v1/tickets/fields'])
+    await app.readsAfter(() => ok(api.post('/v1/monitors?wait=true', { prUrls: ['https://github.com/jd/dot-demo/pull/44'] })), ['/v1/monitors', '/v1/prs'])
+
+    const push = '/v1/proposals/1001-push-gizmo'
+    const shows = ['/v1/agents/s-mon/changes', '/v1/proposals/{proposalId}/diff']
+    const mark = body => ok(api.put(`${push}/marks`, body))
+    await app.readsAfter(() => mark({ viewed: { paths: ['log.js'] } }), shows)
+    const text = readFileSync(join(w.root, 'projects', REPO_NAME, 'log.js'), 'utf8').trimEnd()
+    w.box.write(join(w.env.XDG_STATE_HOME, 'agent-hub', 'flags', 's-mon.json'), { at: 1, files: {}, flags: [{ path: 'log.js', start: 1, end: 1, kind: 'rule', why: 'Logs a message', text }] })
+    const flag = async () => (await api.get(`${push}/diff`)).body.files.find(f => f.path === 'log.js').review.flags[0]
+    const { id: flagId } = await flag()
+    await app.readsAfter(() => mark({ reviewed: { flagId } }), shows)
+    assert.equal((await flag()).isReviewed, true)
   } finally {
     app.stop()
   }

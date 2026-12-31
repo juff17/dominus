@@ -71,7 +71,6 @@ export function oldRoutes(hub: Pick<Context, 'agent'>, routes: readonly Route[])
       const { name: _name, ...login } = json(await ask(req, 'PUT /v1/jira', { body: { store: 'keyring' } }))
       return answer(200, login as never)
     }),
-    serve('GET /v1/logs/places', async ({ query: { path }, answer }, req) => answer(200, json(await ask(req, 'GET /v1/logs/status', { query: { place: path ?? '', inside: 'true' } })).inside as never)),
     serve('POST /v1/tickets/drafts/{draftId}/seen', (_, req) => ask(req, 'PUT /v1/tickets/drafts/{draftId}/marks', { body: { isSeen: true } })),
     serve('POST /v1/untrusted/{repoId}/dismiss', (_, req) => ask(req, 'DELETE /v1/untrusted/{repoId}')),
   ]

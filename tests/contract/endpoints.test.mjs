@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import * as z from 'zod'
 import { APIS } from '../../backend/daemon/apis.ts'
 import { CONF, failure } from '../harness.mjs'
+import { DEPENDS_ON } from './reads.mjs'
 
 const RAW = {
   'daemon/mcp-sessions.ts': 'reads the pid the caller’s header names, before any agent is known',
@@ -44,9 +45,19 @@ test('every read says what it depends on, and no write does', () => {
   assert.deepEqual(bad, [], failure('Give each GET a dependsOn with the topics from backend/server/topics.ts whose change makes it out of date, or [] when nothing can tell. The app reads it again only then.', bad))
 })
 
+test('what each read depends on is the pinned list', () => {
+  const now = Object.fromEntries(endpoints.filter(([name, e]) => name.startsWith('GET ') && !e.useInstead).map(([name, e]) => [name, e.dependsOn]))
+  assert.deepEqual(now, DEPENDS_ON, 'What a read depends on changed. Left out, the app keeps old data on screen. If it is meant, change tests/contract/reads.mjs by hand')
+})
+
 test('a read that depends on one item names it by a value in its own path', () => {
   const bad = endpoints.flatMap(([name, e]) => (e.dependsOn ?? []).filter(d => d.includes('/') && !name.includes(d.split('/')[1])).map(d => `${name}: ${d}`))
   assert.deepEqual(bad, [])
+})
+
+test('an old address needs the same permission as the one that took its place', () => {
+  const scopes = new Map(endpoints.map(([name, e]) => [name, e.scope]))
+  assert.deepEqual(endpoints.filter(([, e]) => e.useInstead && scopes.get(e.useInstead) !== e.scope).map(([name, e]) => `${name}: ${e.scope}, ${e.useInstead}: ${scopes.get(e.useInstead)}`), [])
 })
 
 test('an old address names a new one that exists and isn’t old itself', () => {

@@ -8,6 +8,7 @@ import { followOlder, isFromOlder } from '../older/state.ts'
 import { backTo, sessionLeft } from './lastsession.ts'
 import { CallOutcome, outcomeOf } from './outcome.ts'
 import { type Toast, toasts } from './toasts.ts'
+import { wholeState } from './wholestate.ts'
 import { watchesWithSession } from '../../../backend/agents/coders/coder.ts'
 import type { Snapshot } from '../../../backend/daemon/api.ts'
 import type { Agent, Monitor } from '../../../backend/services/agents/api.ts'
@@ -58,19 +59,11 @@ function shownFrom(snap: Snapshot): Snapshot {
 }
 const show = (snap: Snapshot): void => emit({ snapshot: shownFrom(snap), isUp: true, isDown: false })
 
-const WHOLE_TRIES = 5
 const WHOLE_AGAIN_MS = 1000
-async function askWhole(): Promise<Whole<Snapshot> | null> {
-  for (let left = WHOLE_TRIES; left > 0; left--) {
-    // ast-grep-ignore: await-in-loop
-    const r = await send('GET /v1/snapshot')
-    if (r.status === 200) return r.body
-    // ast-grep-ignore: await-in-loop
-    await new Promise(done => setTimeout(done, WHOLE_AGAIN_MS))
-  }
-  return null
-}
+const askWhole = (): Promise<Whole<Snapshot> | null> =>
+  wholeState<Whole<Snapshot>>({ ask: () => send('GET /v1/snapshot'), againMs: WHOLE_AGAIN_MS, gaveUp: status => D().state.unread(status) })
 
+let isOlderShown = false
 const following = followState<Snapshot>({
   askWhole: async () => {
     const whole = await askWhole()
@@ -78,13 +71,20 @@ const following = followState<Snapshot>({
     return whole
   },
   onState: (snap, stale) => {
+    readAgain(isOlderShown ? 'all' : stale)
+    isOlderShown = false
     show(snap)
-    readAgain(stale)
   },
   onMismatch: ({ seq, parts }) => D().state.differed(seq, parts),
 })
-const older = followOlder<Snapshot>({ show, readAgain: isStale => again(r => isStale(r.path)) })
-const isNumbered = (): boolean => following.held() !== null
+const older = followOlder<Snapshot>({
+  show: snap => {
+    isOlderShown = true
+    show(snap)
+  },
+  readAgain: isStale => again(r => isStale(r.path)),
+})
+const isNumbered = (): boolean => following.held() !== null && !isOlderShown
 
 export function startLive(): void {
   D().onEvent(e => {
@@ -269,23 +269,14 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): Read<T> & 
   const owner = useRef(Symbol('useApi')).current
   const [state, setState] = useState<Read<T> & { path: string | null }>({ path: null, data: null, error: null, notApplicable: null, isLoading: true })
   const [n, setN] = useState(0)
-  const [stale, setStale] = useState(0)
+  const latest = useRef(0)
   const { isUp } = useLive()
-  useSync(() => {
-    if (!path) return null
-    const mine: OnScreen = { path, again: () => setStale(x => x + 1) }
-    onScreen.add(mine)
-    return () => void onScreen.delete(mine)
-  }, [path])
-  useEffect(() => {
-    if (!path) {
-      setFailure(owner, null)
-      return
-    }
-    let gone = false
+  const read = () => {
+    if (!path) return
+    const mine = ++latest.current
     setState(s => ({ ...s, isLoading: true }))
     void sharedGet<T>(path).then(r => {
-      if (gone) return
+      if (mine !== latest.current) return
       const outcome = outcomeOf(r)
       if (outcome !== CallOutcome.Failed) {
         setState({ path, data: outcome === CallOutcome.Ok ? r.body : null, error: null, notApplicable: outcome === CallOutcome.Ok ? null : messageOf(r).message, isLoading: false })
@@ -296,10 +287,20 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): Read<T> & 
       setState(s => ({ path, data: s.path === path ? s.data : null, error: message, notApplicable: null, isLoading: false }))
       setFailure(owner, { path: path.split('?')[0] ?? path, message })
     })
+  }
+  useSync(() => {
+    if (!path) return null
+    const mine: OnScreen = { path, again: read }
+    onScreen.add(mine)
+    return () => void onScreen.delete(mine)
+  }, [path])
+  useEffect(() => {
+    if (path) read()
+    else setFailure(owner, null)
     return () => {
-      gone = true
+      latest.current++
     }
-  }, [path, n, stale, isUp && state.error !== null, ...deps])
+  }, [path, n, isUp && state.error !== null, ...deps])
   useEffect(() => () => setFailure(owner, null), [])
   const isThis = state.path === path
   return { data: isThis ? state.data : null, error: isThis ? state.error : null, notApplicable: isThis ? state.notApplicable : null, isLoading: !isThis || state.isLoading, reload: () => setN(x => x + 1) }

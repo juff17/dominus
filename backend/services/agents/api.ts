@@ -123,7 +123,8 @@ export const AGENT_API = {
   'POST /v1/agents/restart-stopped': {
     id: 'restartStoppedAgents', scope: 'spawn', tag,
     summary: 'Restart every stopped background agent',
-    body: z.object({ agentIds: z.array(z.string()).describe('Only these, of those still stopped; the ones a question named').optional() }),
+    body: z.strictObject({ agentIds: z.array(z.string()).describe('Only these, of those still stopped; the ones a question named').optional() }),
+    isExact: true,
     replies: { 200: RESULT, 202: ACCEPTED },
   },
   'POST /v1/agents/{agentId}/go': {
@@ -139,7 +140,8 @@ export const AGENT_API = {
     params: { agentId: "The agent's Claude Code session id" },
     summary: "Close an agent's tab or end its background job, as the desktop app's Stop does",
     description: 'Stops it even while it works or needs you, as the user asked for it. Automatic cleanups leave a busy agent alone.',
-    body: z.object({
+    isExact: true,
+    body: z.strictObject({
       place: z.string().max(80).describe(`The tab in the caller's words ("tab 2"), for the answer's message`).optional(),
       how: z.enum(['tab+job', 'tab', 'job']).describe("What the caller's question said would close. When the agent would now close another way (its tab was parked on a job), 409 changed").optional(),
     }),

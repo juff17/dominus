@@ -118,10 +118,12 @@ export function logRoutes(ctx: Context, l: Logs): Part {
       return answer(200, await reading(() => searchAll(places, p => hub.search(p, ask), limit)))
     }),
 
+    serve('GET /v1/logs/places', async ({ query: { path }, answer }) => answer(200, await hub.choices(path === '' ? null : placeOf(path, 'path')))),
+
     serve('GET /v1/logs/status', async ({ query, caller, answer }) => {
       const text = query.place ?? (caller && agentPlaces(l, caller)?.[0]) ?? ''
       const place = text === '' ? null : placeOf(text)
-      if (!place || query.inside || !isReadable(place)) return answer(200, { inside: await hub.choices(place), details: null, reach: null })
+      if (!place || !isReadable(place)) return answer(200, { inside: await hub.choices(place), details: null, reach: null })
       const { pods, events } = query
       const details = await reading(() => hub.details(place, { pods, events, find: query.find.slice(0, 200) }))
       return answer(200, { inside: null, details, reach: query.reach ? await hub.reach(place) : null })

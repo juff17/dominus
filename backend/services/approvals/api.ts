@@ -191,7 +191,7 @@ export const APPROVAL_API = {
   },
   'GET /v1/proposals/{proposalId}/diff': {
     id: 'getProposalDiff', scope: 'read', tag,
-    dependsOn: ['approvals/{proposalId}', 'flags'],
+    dependsOn: ['approvals/{proposalId}', 'flags', 'marks'],
     summary: 'What a push or an open would push, whole or one commit',
     description: "The whole push's file list, with neither commit nor path, says of each file whether it's marked Viewed in the proposing agent's Changes marks as it is at the push's head (`PUT /v1/proposals/{proposalId}/marks`).",
     query: z.object({
@@ -253,7 +253,8 @@ export const APPROVAL_API = {
     id: 'approveProposal', scope: 'approve', tag,
     summary: 'Approve a proposal, edited or trimmed, and maybe always',
     description: "`body` replaces an editable proposal's text (a reply, a comment). `images` adds pictures you pasted into a PR comment, reply or general comment, as the paths `POST /v1/images?for=comment` gave, each named in `body` by its file name. `dropImages` takes out ones an earlier try that failed had added. `skipImages` leaves a push's or a new PR's screenshots out of what is posted. `drop` leaves those commits out of a push. `always` approves this kind from now on, as the Approve always button does.\n\ndominusd runs the kind's action itself (`backend/services/approvals/`). A proposal a Python skill's approval.py wrote (it names a `script`) is still settled by that script, until stage 7 of the Dominus MCP spec.",
-    body: z.object({
+    isExact: true,
+    body: z.strictObject({
       body: z.string().optional(),
       images: z.array(z.string()).max(20).optional(),
       dropImages: z.array(z.string()).max(20).optional(),

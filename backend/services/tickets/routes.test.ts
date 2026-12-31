@@ -7,6 +7,8 @@ import { after, test } from 'node:test'
 import type { Agent } from '../../agents/classify.ts'
 import { logger } from '../../core/log.ts'
 import type { Settings } from '../../settings/catalog.ts'
+import type { HostResult, Pr } from '../../clients/forge/prs.ts'
+import type { PrMonitor } from '../monitors/public.ts'
 import type { Context } from '../../server/context.ts'
 import { Problem, type Reply } from '../../server/http.ts'
 import { startModel } from './board.ts'
@@ -19,7 +21,7 @@ import { ticketRoutes } from './routes.ts'
 import { ticketsService } from './service.ts'
 import { ok } from '../../core/result.ts'
 import type { TicketFields } from '../../clients/jira/tracker.ts'
-import { ACCOUNT_EMAIL } from '../../../tests/fixtures/names.ts'
+import { ACCOUNT_EMAIL, PROJECT, pullUrl } from '../../../tests/fixtures/names.ts'
 
 const dirs: string[] = []
 after(() => dirs.forEach(d => rmSync(d, { recursive: true, force: true })))
@@ -45,7 +47,9 @@ async function open() {
   const svc: typeof real = { ...real, pick: async b => (picked.push(b), ok('')), start: async (t, ...o) => (started.push([t.key, ...o]), ok('')) }
   await svc.refresh()
   const log = logger('tickets')
-  const ctx = { log, publish: () => {}, state: () => ({ agents: [] }), agents: () => [], act: async (_asked: unknown, _name: string, _fields: unknown, work: () => Promise<unknown>): Promise<Reply> => ({ status: 200, json: await work() }) } as unknown as Context
+  const seen = { agents: [] as Agent[], hosts: [] as HostResult[], monitors: [] as PrMonitor[], pasts: '', opened: [] as ReturnType<TicketNeeds['openedBy']> }
+  let state = { agents: seen.agents }
+  const ctx = { log, publish: () => {}, state: () => (state.agents === seen.agents ? state : (state = { agents: seen.agents })), agents: () => seen.agents, act: async (_asked: unknown, _name: string, _fields: unknown, work: () => Promise<unknown>): Promise<Reply> => ({ status: 200, json: await work() }) } as unknown as Context
   const drafting: DraftWorld = {
     store: draftStore(join(dir, 'drafts')),
     now: Date.now,
@@ -63,10 +67,10 @@ async function open() {
   }
   const drafts = draftsService(drafting)
   const needs: Omit<TicketNeeds, 'closeWriter'> = {
-    hosts: () => [],
-    monitorsNow: () => () => [],
-    past: { record: () => {}, list: () => [], among: () => [], find: () => undefined, hide: () => false, version: () => '' },
-    openedBy: () => [],
+    hosts: () => seen.hosts,
+    monitorsNow: () => () => seen.monitors,
+    past: { record: () => {}, list: () => [], among: () => [], find: () => undefined, hide: () => false, version: () => seen.pasts },
+    openedBy: () => seen.opened,
     reopenRefused: () => null,
     reopen: async () => ({ ...ok(''), data: { jobId: 'job-2' } }),
   }
@@ -84,7 +88,7 @@ async function open() {
   }
   const versionOf = (topic: string) => parts.flatMap(p => p.resources ?? []).find(r => r.topic === topic)?.version()
   const envText = () => readFileSync(w.envFile, 'utf8')
-  return { ask, refused, versionOf, envText, envFile: w.envFile, picked, searched, started, drafts }
+  return { ask, refused, versionOf, envText, envFile: w.envFile, picked, searched, started, drafts, m, seen }
 }
 
 test('the Jira login: null clears a value, an unknown one is refused, and nothing to change is refused', async () => {
@@ -109,6 +113,39 @@ test('the Jira token moves to the keyring by store alone', async () => {
   writeFileSync(envFile, 'JIRA_API_TOKEN=not-real\n')
   assert.deepEqual(await refused(name, { body: { store: 'keyring' } }), [409, 'no-keyring', []])
   assert.match(envText(), /JIRA_API_TOKEN=not-real/)
+})
+
+test('everything the ticket board shows makes it out of date when it changes, and a new fetch the details too', async () => {
+  const { m, seen, versionOf } = await open()
+  const [ticket] = [...(m.board?.unassigned ?? []), ...(m.board?.mine ?? [])]
+  assert.ok(ticket)
+  const url = pullUrl(77)
+  const mark = { forge: 'gh', host: 'github.com', repo: PROJECT, number: 77, url, title: 'Retry the sync job', ref: '#77', at: 1, state: 'open' } as const
+  const changes: Record<string, () => void> = {
+    'the time of the fetch': () => void (m.fetchedAt += 1),
+    'how the fetch goes': () => void (m.fetch = { ...m.fetch, at: m.fetch.at + 1 }),
+    'the setup': () => void (m.setup = { ...m.setup, boardName: 'Other' }),
+    'who you are': () => void (m.me = { id: 'me-2', name: 'Other' }),
+    'an agent on the board': () => void (seen.agents = [SESSION]),
+    'an agent’s state': () => void (seen.agents = [{ ...SESSION, state: 'working' } as Agent]),
+    'a ticket’s column': () => void (ticket.column = `${ticket.column}-next`),
+    'a move under way': () => void (m.moving = { [ticket.key]: { from: 'a', to: 'b' } }),
+    'a start that failed': () => void (m.failed = { [ticket.key]: { at: 1, err: 'no', role: 'work' } as unknown as (typeof m.failed)[string] }),
+    'the past agents': () => void (seen.pasts = '2'),
+    'a ticket’s PR': () => void (m.links = { [ticket.key]: { work: { name: 'x', at: 1, prs: [mark] } } }),
+    'what the forge says of that PR': () => void (seen.hosts = [{ forge: 'gh', host: 'github.com', me: '', at: 1, ms: 1, ok: true, prs: [{ url, title: 'Renamed', draft: true, pipeline: null, reviews: null, branch: { state: 'ok', behind: 0 } } as unknown as Pr] }]),
+    'a monitor on that PR': () => void (seen.monitors = [{ key: 'k1', agentId: 's1' } as unknown as PrMonitor]),
+    'a ticket an agent opened': () => void (seen.opened = [{ ticket: 'ENG-900', url: '', at: 1 }]),
+  }
+  const quiet = Object.entries(changes).filter(([, change]) => {
+    const was = JSON.stringify(versionOf('tickets'))
+    change()
+    return JSON.stringify(versionOf('tickets')) === was
+  })
+  assert.deepEqual(quiet.map(([what]) => what), [])
+  const was = versionOf('board')
+  m.fetchedAt += 1
+  assert.notEqual(versionOf('board'), was)
 })
 
 test('boards: no words list them all, and one picked by its id alone goes by it', async () => {

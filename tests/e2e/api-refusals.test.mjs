@@ -164,8 +164,35 @@ test('a proposal with a field its kind doesn’t have is refused, and every fiel
   for (const s of resolve(resolve(spec.paths['/v1/proposals'].post.requestBody).content['application/json'].schema).oneOf.map(resolve))
     for (const kind of s.properties.kind.enum ?? [s.properties.kind.const]) {
       const propose = async more => (await call('POST', '/v1/proposals', { kind, ...more }, mcp)).body
-      assert.ok((await propose({ extra: 1 })).errors?.some(e => e.field === 'extra'), kind)
+      assert.deepEqual((await propose({ extra: 1 })).errors?.map(e => e.field).sort(), [...s.required.filter(f => f !== 'kind'), 'extra'].sort(), kind)
       const fields = Object.fromEntries(Object.keys(s.properties).filter(k => k !== 'kind').map(k => [k, null]))
       assert.doesNotMatch(JSON.stringify(await propose(fields)), /is not a field/, kind)
     }
+})
+
+test('a refusal says what would be taken: the kinds, a comment’s id, a login’s host', async () => {
+  const title = async (path, body, as) => (await call('POST', path, body, as)).body.title
+  assert.match(await title('/v1/proposals', { kind: 'rebase' }, mcp), /^kind must be one of reply, push, open, retry, manual, deploy, move, comment, general, delete, resolve, jira, notice$/)
+  assert.equal(await title('/v1/proposals', { kind: 'worktree' }, mcp), 'Only Dominus itself proposes a worktree')
+  assert.equal(await title('/v1/proposals', { kind: 'delete', prUrl: pullUrl(77), commentId: 'ic:7', context: 'x' }, mcp), 'Not a comment id from list_posted_comments: ic:7')
+  assert.equal(await title('/v1/logins/check?cli=gh&host=a%20b', {}), 'host is a hostname')
+})
+
+test('a null or misspelled field never widens what is hit', async () => {
+  const pipe = (await d.get('/v1/pipelines')).body.pipelines[0]
+  const actions = `/v1/pipelines/${encodeURIComponent(pipe.key)}/actions`
+  allAre(
+    await statuses([
+      ['POST', actions, { action: 'cancel', jobId: null }],
+      ['POST', actions, { action: 'cancel', jobID: '9000' }],
+      ['POST', actions, { action: 'retry', jobid: '9000' }],
+      ['POST', '/v1/agents/restart-stopped', { agentIds: null }],
+      ['POST', '/v1/agents/restart-stopped', { ids: ['a'] }],
+      ['POST', '/v1/proposals/1001-push-gizmo/approve', { drop: null }],
+      ['POST', '/v1/proposals/1001-push-gizmo/approve', { dropped: ['x'] }],
+      ['POST', '/v1/agents/s-done/close', { hwo: 'tab' }],
+      ['DELETE', '/v1/todos/a1?ifFilling=true'],
+    ]),
+    422,
+  )
 })

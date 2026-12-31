@@ -53,6 +53,19 @@ test('after a gap the whole state is asked for once, everything is read again, a
   assert.deepEqual([ids(), heard, answers.length], [['a', 'b', 'c', 'd'], [[], 'all', ['/v1/hub']], 1])
 })
 
+test('a check that finds other content under the same number says so once, shows the right state and reads everything again', async () => {
+  const { following, answer, heard, mismatches, ids } = app()
+  following.whole(whole('r1', 4, 'a'))
+  const checked = following.check()
+  await answer(0, whole('r1', 4, 'a', 'b'))
+  await checked
+  assert.deepEqual([mismatches, ids(), heard], [[{ seq: 4, parts: ['agents'] }], ['a', 'b'], [[], 'all']])
+  const again = following.check()
+  await answer(1, whole('r1', 4, 'a', 'b'))
+  await again
+  assert.deepEqual([mismatches.length, heard.length], [1, 2], 'the same content is no mismatch')
+})
+
 test('a list that ends with another size than the backend’s is a mismatch, and the whole state is asked for', () => {
   const { following, answers, mismatches } = app()
   following.whole(whole('r1', 1, 'a'))

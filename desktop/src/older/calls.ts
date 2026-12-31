@@ -30,7 +30,6 @@ const TURNS: readonly [string, RegExp, Turn][] = [
   ['POST', /^\/v1\/monitors$/, (_, body) => post(`/v1/monitors/${'target' in body ? 'pipeline' : 'pr'}`, body)],
   ['POST', /^\/v1\/pipelines\/([^/]+)\/actions$/, onPipeline],
   ['PUT', /^\/v1\/pipelines\/([^/]+)\/marks$/, (id, body) => ({ method: body.isDismissed ? 'POST' : 'DELETE', path: `/v1/pipelines/${id}/dismiss` })],
-  ['GET', /^\/v1\/logs\/status$/, (_, _body, query) => (query.get('inside') === 'true' ? { calls: [get(`/v1/logs/places${query.get('place') ? `?path=${encodeURIComponent(query.get('place') ?? '')}` : ''}`)], turn: inside => ({ inside, details: null, reach: null }) } : null)],
   ['PUT', /^\/v1\/jira$/, (_, body) => (body.store ? post('/v1/jira/keyring') : null)],
   ['PUT', /^\/v1\/tickets\/drafts\/([^/]+)\/marks$/, id => post(`/v1/tickets/drafts/${id}/seen`)],
   ['DELETE', /^\/v1\/untrusted\/([^/]+)$/, id => post(`/v1/untrusted/${id}/dismiss`, {})],

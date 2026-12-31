@@ -144,6 +144,7 @@ function guardPermissions(): void {
 
 ipcMain.on('win:minimize', e => asker(e)?.minimize())
 ipcMain.on('hub:widgetFailed', (_e, type: unknown, id: unknown, err: unknown, stack: unknown) => log.error('hub widget stopped', { id: str(id).slice(0, 40), type: str(type).slice(0, 40), err: str(err).slice(0, 500), stack: str(stack).slice(0, 4000) }))
+ipcMain.on('state:unread', (_e, status: unknown) => log.warn('whole state not read', { status: Number(status) || 0 }))
 ipcMain.on('state:differed', (_e, seq: unknown, parts: unknown) => log.error('state differed from the backend', { seq: Number(seq) || 0, parts: Array.isArray(parts) ? parts.map(str).slice(0, 20) : [] }))
 ipcMain.on('win:maximize', e => {
   const win = asker(e)
@@ -361,7 +362,7 @@ app.whenReady().then(() => {
     if (tray.sync() && !windows.list().length) app.quit()
     if (ev.type === 'connection' && (ev.data as { isUp?: boolean } | undefined)?.isUp) void checkSkew()
   }, '/v1/events?changes=true')
-  if (isDev()) checking = setInterval(() => windows.send('api:event', { type: 'check', data: null }), CHECK_STATE_MS)
+  checking = setInterval(() => windows.send('api:event', { type: 'check', data: null }), CHECK_STATE_MS)
   releases = watchReleases(app.getVersion(), notices.show)
   guardPermissions()
   tray.sync()

@@ -70,7 +70,7 @@ const LogDetails = z.object({
   eventsProblem: z.string().nullable().describe('Why the Kubernetes events could not be read'),
 }).meta({ id: 'LogDetails' })
 
-export const LogChoices = z.object({
+const LogChoices = z.object({
   path: z.string(),
   level: z.string().meta({ example: 'Namespace' }),
   problem: z.string().nullable(),
@@ -86,7 +86,7 @@ export const LogChoices = z.object({
     isReadable: z.boolean().describe('Its logs can be streamed'),
   })),
 }).meta({ id: 'LogChoices' })
-export type LogChoices = z.output<typeof LogChoices>
+type LogChoices = z.output<typeof LogChoices>
 
 const LogSearch = z.object({
   places: z.array(z.string()),
@@ -157,18 +157,26 @@ export const LOG_API = {
     replies: { 200: { says: 'What it found', schema: LogSearch } },
     refuses: [404, 409],
   },
+  'GET /v1/logs/places': {
+    id: 'listLogPlaces', scope: 'read', tag,
+    dependsOn: [],
+    summary: 'What is inside one level of the path to a log',
+    description: "The first level is where lines come from: Docker on this machine, then each kubectl context Settings allows. Only that level is asked for, also a service's pods or containers. A level that can't be read answers with its `problem` and no choices.",
+    query: z.object({ path: z.string().default('').describe(`${PLACE}. Left out, the first level`) }),
+    replies: { 200: { says: 'The level', schema: LogChoices } },
+    refuses: [422],
+  },
   'GET /v1/logs/status': {
     id: 'getLogStatus', scope: 'read', tag,
     dependsOn: [],
     summary: 'A service’s rollout, its pods by problem and its recent events, or what a place holds',
-    description: "For a place that holds several services, or an empty one, `inside` lists what it holds and `details` is null: every source for an empty one, which is Docker on this machine, then each kubectl context Settings allows. `inside=true` lists a service's pods or containers too. Only that level is asked for. A level that can't be read answers with its `problem` and no choices.",
+    description: "For a place that holds several services, or an empty one, `inside` lists what it holds and `details` is null: every source for an empty one, which is Docker on this machine, then each kubectl context Settings allows. Only that level is asked for. A level that can't be read answers with its `problem` and no choices.",
     query: z.object({
       place: z.string().optional().describe(`${PLACE}. Empty is the top. Left out, a logs chat or watcher gets the first it reads, and anyone else the top`),
       pods: flag(false).describe('Group the pods by problem, 20 of each'),
       find: z.string().default('').describe('Only pods whose name holds this'),
       events: flag(false).describe('Recent Kubernetes events'),
       reach: flag(false).describe('How far back its logs go'),
-      inside: flag(false).describe('List what the place holds whatever it is, such as the pods of a deployment, in place of its details'),
     }),
     replies: { 200: { says: 'The place', schema: z.object({ inside: LogChoices.nullable(), details: LogDetails.nullable(), reach: z.int().nullable() }) } },
     refuses: [409],

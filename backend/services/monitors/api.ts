@@ -273,9 +273,10 @@ export const MONITOR_API = {
     summary: 'Retry, cancel or run a pipeline, one of its jobs or a waiting gate',
     description: 'retry and cancel take a `jobId` for one job, or none for the whole pipeline. run takes the `gateKey` of a manual job or a waiting deployment. GitHub retries a job only once its run has ended, so until then the retry waits in Approvals › Waiting as scheduled.',
     body: z.discriminatedUnion('action', [
-      z.object({ action: z.enum(['retry', 'cancel']), jobId: z.string().min(1).optional() }),
-      z.object({ action: z.literal('run'), gateKey: z.string().min(1) }),
+      z.strictObject({ action: z.enum(['retry', 'cancel']), jobId: z.string().min(1).optional() }),
+      z.strictObject({ action: z.literal('run'), gateKey: z.string().min(1) }),
     ]),
+    isExact: true,
     replies: { 200: RESULT, 202: ACCEPTED },
     refuses: [404, 409, 502],
     failsWith: 409,

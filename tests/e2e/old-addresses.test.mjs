@@ -49,6 +49,7 @@ test('seen, viewed and reviewed marks answer in their old words', async () => {
   assert.deepEqual((await put(viewed, { path: 'login.js' })).body, { path: 'login.js', viewed: true })
   assert.equal((await get('/v1/agents/s-work/changes')).body.files[0].viewed, true)
   assert.deepEqual((await put(viewed, { paths: ['login.js', 'login.js'], viewed: false })).body, { paths: ['login.js'], viewed: false })
+  assert.equal((await get('/v1/agents/s-work/changes')).body.files[0].viewed, false)
   const refused = await Promise.all([{ path: '../api/x' }, {}, { path: null }, { path: 'login.js', base: '--output=/tmp/x' }, { paths: [] }, { path: 'login.js', paths: ['login.js'] }].map(async bad => (await put(viewed, bad)).status))
   assert.deepEqual(refused, Array(6).fill(422))
   assert.equal((await put('/v1/agents/nobody/changes/viewed', { path: 'x' })).status, 404)
@@ -56,8 +57,11 @@ test('seen, viewed and reviewed marks answer in their old words', async () => {
 
 test('a push’s viewed and reviewed marks too', async () => {
   const push = '/v1/proposals/1001-push-gizmo'
+  const pushed = async () => (await get(`${push}/diff`)).body.files.find(f => f.path === 'log.js')
   assert.deepEqual((await put(`${push}/viewed`, { path: 'log.js' })).body, { path: 'log.js', viewed: true })
+  assert.equal((await pushed()).viewed, true)
   assert.deepEqual((await put(`${push}/viewed`, { paths: ['log.js'], viewed: false })).body, { paths: ['log.js'], viewed: false })
+  assert.equal((await pushed()).viewed, false)
   const log = join(w.root, 'projects', REPO_NAME, 'log.js')
   const kept = readFileSync(log, 'utf8')
   writeFileSync(log, 'changed since\n')
@@ -71,9 +75,12 @@ test('a push’s viewed and reviewed marks too', async () => {
 
   assert.equal((await call('PATCH', '/v1/settings', { 'approvals.flags': true })).status, 200)
   w.box.write(join(w.env.XDG_STATE_HOME, 'agent-hub', 'flags', 's-mon.json'), { at: 1, files: {}, flags: [{ path: 'log.js', start: 1, end: 1, kind: 'rule', why: 'Logs a message', text: kept.trimEnd() }] })
-  const { id } = (await get(`${push}/diff`)).body.files.find(f => f.path === 'log.js').review.flags[0]
+  const flag = async () => (await pushed()).review.flags[0]
+  const { id } = await flag()
   assert.deepEqual((await put(`${push}/flags/reviewed`, { id })).body, { id, reviewed: true })
+  assert.equal((await flag()).isReviewed, true)
   assert.deepEqual((await put('/v1/agents/s-mon/flags/reviewed', { id, reviewed: false })).body, { id, reviewed: false })
+  assert.equal((await flag()).isReviewed, false)
   const reviewed = async (at, body) => (await put(`${at}/flags/reviewed`, body)).status
   const all = await Promise.all([[push, { id: 'gone' }], ['/v1/agents/s-mon', { id: 'gone' }], [push, {}], ['/v1/agents/s-mon', {}], ['/v1/proposals/nope', { id }], ['/v1/agents/nobody', { id }]].map(([at, body]) => reviewed(at, body)))
   assert.deepEqual(all, [409, 409, 422, 422, 404, 404])
@@ -83,6 +90,12 @@ test('a shell, a past transcript and one agent’s diagrams', async () => {
   const { argv } = (await get('/v1/agents/s-perm/shell')).body
   assert.match(argv[3], /^desk-shell-/)
   assert.equal((await get('/v1/history/s-past/transcript')).body.turns[0].text, 'Done: it retries twice.')
+  const last = (await get('/v1/history/s-past/transcript?limit=1')).body
+  assert.equal(last.turns.length, 1)
+  assert.ok(last.nextCursor)
+  const before = (await get(`/v1/history/s-past/transcript?limit=1&cursor=${encodeURIComponent(last.nextCursor)}`)).body
+  assert.equal(before.turns.length, 1)
+  assert.notDeepEqual(before.turns, last.turns)
   assert.equal((await get('/v1/history/s-past/transcript?limit=x')).status, 422)
   const onBoard = await get('/v1/history/s-work/transcript')
   assert.deepEqual([onBoard.status, onBoard.body.type], [409, 'on-board'])
@@ -141,13 +154,9 @@ test('dismissing a pipeline and putting it back', async () => {
   assert.equal(await isListed(), true)
 })
 
-test('the Jira token’s move, a log’s places, a draft that was seen and an untrusted repo that is dropped', async () => {
+test('the Jira token’s move, a draft that was seen and an untrusted repo that is dropped', async () => {
   const none = await post('/v1/jira/keyring')
   assert.deepEqual([none.status, none.body.type], [409, 'no-token'])
-
-  assert.ok((await get('/v1/logs/places')).body.choices.some(c => c.name === 'local'))
-  assert.equal((await get('/v1/logs/places?path=local')).body.path, 'local')
-  assert.equal((await get('/v1/logs/places?path=%2F%2F')).status, 422)
 
   const draft = (await post('/v1/tickets/drafts', { ask: 'Limit the exports' })).body
   assert.equal((await post(`/v1/tickets/drafts/${draft.id}/seen`)).status, 204)

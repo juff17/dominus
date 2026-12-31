@@ -82,8 +82,33 @@ test('null counts as left out in a body of several kinds and in what it holds, a
   assert.deepEqual(await sent({ kind: 'a', name: null }), { kind: 'a' })
   assert.deepEqual(await sent({ kind: 'b', at: { line: null } }), { kind: 'b', at: {} })
   assert.deepEqual(await sent({ kind: 'b', name: 'x' }), ['name: name is not a field here'])
-  assert.deepEqual(await sent({ kind: 'c' }), ['kind: kind is not one Dominus knows'])
+  assert.deepEqual(await sent({ kind: 'c' }), ['kind: kind must be one of a, b'])
   assert.deepEqual(await sent({}), ['kind: kind is required'])
+})
+
+const EXACT = {
+  'DELETE /v1/exact': {
+    id: 'clear', scope: 'act', tag: 'Things', summary: 'Clear one or all', isExact: true,
+    query: z.strictObject({ quick: flag(false) }), body: z.strictObject({ id: filled.optional() }), replies: { 200: { says: 'Cleared', schema: z.unknown() } },
+  },
+} as const satisfies Api
+
+test('where a lost field would widen what is hit, a null or unknown one is refused, in the body and the query', async () => {
+  const exact = serving(EXACT)('DELETE /v1/exact', ({ body, query, answer }) => answer(200, { ...body, ...query }))
+  const sent = async (body: unknown, query = '') => {
+    try {
+      const reply = await exact.handler({ params: {}, query: new URLSearchParams(query), body: async () => body } as unknown as Request)
+      return 'json' in reply && reply.json
+    } catch (err) {
+      assert.ok(err instanceof Problem)
+      return err.errors.map(e => e.message)
+    }
+  }
+  assert.deepEqual(await sent({ id: 'a' }, 'quick=true&wait=true'), { id: 'a', quick: true })
+  assert.deepEqual(await sent({}), { quick: false })
+  assert.deepEqual(await sent({ id: null }), ['id must be a string'])
+  assert.deepEqual(await sent({ ID: 'a' }), ['ID is not a field here'])
+  assert.deepEqual(await sent({ id: 'a' }, 'quik=true'), ['quik is not a field here'])
 })
 
 const ASKS = { 'POST /v1/asks': { id: 'ask', scope: 'propose', tag: 'Things', summary: 'Ask', body: z.object({ name: filled }), replies: { 204: { says: 'Asked' } } } } as const satisfies Api
