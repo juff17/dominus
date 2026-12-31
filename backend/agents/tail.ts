@@ -43,7 +43,7 @@ export type TranscriptReader = {
 
 const newTail = (path: string): Tail => ({ path, offset: 0, rest: Buffer.alloc(0), t: emptyTranscript(), file: '' })
 
-function tail(tr: Tail, chunk: number): Transcript {
+function tail(tr: Tail, buf: Buffer): Transcript {
   let size: number
   let file: string
   try {
@@ -65,7 +65,6 @@ function tail(tr: Tail, chunk: number): Transcript {
     return tr.t
   }
   try {
-    const buf = Buffer.alloc(chunk)
     while (tr.offset < size) {
       const n = readSync(fd, buf, 0, Math.min(buf.length, size - tr.offset), tr.offset)
       if (n <= 0) break
@@ -83,7 +82,7 @@ function tail(tr: Tail, chunk: number): Transcript {
   return tr.t
 }
 
-function readSubagents(tr: SessionTail, chunk: number): Subagent[] {
+function readSubagents(tr: SessionTail, buf: Buffer): Subagent[] {
   const dir = join(tr.path.replace(/\.jsonl$/, ''), 'subagents')
   let files: string[] = []
   try {
@@ -107,7 +106,7 @@ function readSubagents(tr: SessionTail, chunk: number): Subagent[] {
       sub = newTail(path)
       tr.subs.set(f, sub)
     }
-    out.push({ description: (isRecord(meta) && str(meta.description)) || '', t: tail(sub, chunk) })
+    out.push({ description: (isRecord(meta) && str(meta.description)) || '', t: tail(sub, buf) })
   }
   return out
 }
@@ -117,6 +116,7 @@ const MISS_MS = 5000
 export function transcriptReader(projects: string, chunk = 1 << 20, now: () => number = Date.now): TranscriptReader {
   const transcripts = new Map<string, SessionTail>()
   const missed = new Map<string, number>()
+  const buf = Buffer.alloc(chunk)
   const find = (s: SessionRef): string | null => {
     if (now() - (missed.get(s.sessionId) ?? Number.NEGATIVE_INFINITY) < MISS_MS) return null
     const path = findTranscript(projects, s)
@@ -140,11 +140,11 @@ export function transcriptReader(projects: string, chunk = 1 << 20, now: () => n
           tr.subs.clear()
         }
       }
-      return tail(tr, chunk)
+      return tail(tr, buf)
     },
     subagents(s) {
       const tr = transcripts.get(s.sessionId)
-      return tr && !tr.coder ? readSubagents(tr, chunk) : []
+      return tr && !tr.coder ? readSubagents(tr, buf) : []
     },
     keep(live) {
       for (const id of transcripts.keys()) if (!live.has(id)) transcripts.delete(id)

@@ -31,7 +31,7 @@ import { type Once, idempotency } from './idempotency.ts'
 import { ACTION_FAILED, Problem, type Reply, type Route, eventStream, invalid, paramsAt, problemReply, requestOf, routeAt, send } from '../server/http.ts'
 import { mcpSessions, processStart } from './mcp-sessions.ts'
 import { Wake, ownJobs } from './own-jobs.ts'
-import { type Capped, SOONEST_MS, atMostEvery, retireAgentd, watchFolder } from './watch.ts'
+import { type Refresh, refresher, retireAgentd, watchFolder } from './watch.ts'
 import { moveCheckoutEnv } from '../settings/checkout-env.ts'
 import { writeNote } from '../services/workspace/public.ts'
 import { loginId } from '../core/login-id.ts'
@@ -217,7 +217,7 @@ async function main(): Promise<void> {
   let tok: Tokens
   const requests = inflight()
   let runner: JobRunner | undefined
-  let refresh: Capped
+  let refresh: Refresh
   let server: Server
   let mcp: HttpMcp
   let agentd: Agentd | undefined
@@ -252,11 +252,8 @@ async function main(): Promise<void> {
     connected = connect({ log, tokens: tok, mcp: { sessions, port: mcp.port }, bgJobs: () => bgJobs, lastSaid: a => agentd?.lastSaid(a) ?? null })
     const { publish } = connected.hub
     heldStarts.onChange(publish)
-    refresh = atMostEvery(SOONEST_MS, () => {
-      publish()
-      runner?.wake(Wake.Changed)
-    })
-    server = createServer(handler(connected.hub, connected.module.routes, touch, tok, idempotency(), requests, refresh.ask))
+    refresh = refresher({ publish, wake: () => runner?.wake(Wake.Changed) })
+    server = createServer(handler(connected.hub, connected.module.routes, touch, tok, idempotency(), requests, refresh.written))
     await listen(server, sock)
     mcp.start()
   } finally {
@@ -278,7 +275,7 @@ async function main(): Promise<void> {
     },
   })
   agentd = watching
-  const claudeSessions = watchFolder(join(CLAUDE_DIR, 'sessions'), refresh.ask)
+  const claudeSessions = watchFolder(join(CLAUDE_DIR, 'sessions'), refresh.noticed)
   log.info('started', { pid: process.pid, path: sock, stay })
 
   const approvalsSettled = async () => {

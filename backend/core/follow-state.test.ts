@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type ChangeMessage, covers } from './changes.ts'
+import { type ChangeMessage, type State as AnyState, covers, type cut } from './changes.ts'
 import { type Stale, type Whole, followState } from './follow-state.ts'
 
 type State = { agents: { id: string }[] }
@@ -78,4 +78,10 @@ test('a read is named by its own path or by a part that stands for any value, ne
   assert.ok(covers('/v1/proposals/{proposalId}/diff', '/v1/proposals/1001-push/diff'))
   assert.ok(!covers('/v1/tickets', '/v1/tickets/drafts'))
   assert.ok(!covers('/v1/proposals/1001-push', '/v1/proposals/1002-reply'))
+})
+
+test('a state whose top-level fields may be left out can’t be cut, as a field that goes away is never sent', () => {
+  type Takes<S extends AnyState> = S extends Parameters<typeof cut<S>>[0] ? true : false
+  const takes: [Takes<{ at: number; agents: object[] }>, Takes<{ at?: number }>, Takes<{ at: number | undefined }>] = [true, false, false]
+  assert.deepEqual(takes, [true, false, false])
 })

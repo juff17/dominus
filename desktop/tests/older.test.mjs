@@ -60,6 +60,14 @@ test('beside an older backend, what the app asks goes out in that backend’s wo
   assert.ok(!older.asked.some(a => a.endsWith('/marks')))
 })
 
+test('what changes at an older backend shows from its whole states', async () => {
+  await t.nav('todo')
+  await t.page.locator('[data-todo]').first().waitFor()
+  const { status } = await older.real.post('/v1/todos', { title: 'Added at the older one', folder: join(t.w.root, 'projects', 'web') })
+  assert.equal(status, 201)
+  await t.page.locator('[data-todo]').filter({ hasText: 'Added at the older one' }).waitFor()
+})
+
 test('when a newer backend takes its place, what is on screen is read again', async () => {
   await t.nav('todo')
   await t.page.locator('[data-todo]').first().waitFor()

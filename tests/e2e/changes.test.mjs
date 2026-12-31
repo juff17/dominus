@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { applied } from '../../backend/core/changes.ts'
 import { REPO_NAME } from '../fixtures/names.ts'
-import { asker, until } from './ask.mjs'
+import { asAgentOf, asker, until } from './ask.mjs'
 import { changeJobs } from './jobs.mjs'
 import { world } from './world.mjs'
 
@@ -90,6 +90,7 @@ test('a setting, a ticket refresh, a monitor and a mark on a push make the scree
     const shows = ['/v1/agents/s-mon/changes', '/v1/proposals/{proposalId}/diff']
     const mark = body => ok(api.put(`${push}/marks`, body))
     await app.readsAfter(() => mark({ viewed: { paths: ['log.js'] } }), shows)
+    await app.readsAfter(() => ok(api.call('PUT', '/v1/flags', { flags: [] }, asAgentOf(w))), shows)
     const text = readFileSync(join(w.root, 'projects', REPO_NAME, 'log.js'), 'utf8').trimEnd()
     w.box.write(join(w.env.XDG_STATE_HOME, 'agent-hub', 'flags', 's-mon.json'), { at: 1, files: {}, flags: [{ path: 'log.js', start: 1, end: 1, kind: 'rule', why: 'Logs a message', text }] })
     const flag = async () => (await api.get(`${push}/diff`)).body.files.find(f => f.path === 'log.js').review.flags[0]
