@@ -1,6 +1,8 @@
 export const SCOPES = {
   'GET /v1/agents': 'read',
   'POST /v1/agents': 'spawn',
+  'GET /v1/agents/{agentId}/browser/stream': 'local',
+  'POST /v1/agents/{agentId}/browser/input': 'local',
   'GET /v1/agents/{agentId}/changes': 'read',
   'GET /v1/agents/{agentId}/changes/diff': 'read',
   'GET /v1/agents/{agentId}/chat': 'read',

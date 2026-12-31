@@ -11,6 +11,7 @@ import { world } from './world.mjs'
 const WATCHER_ONLY = ['PATCH /v1/watchers/{watcherId}', 'POST /v1/reports', 'POST /v1/reports/{reportId}/updates']
 const BYTES = { 'POST /v1/images': 'image/png', 'POST /v1/dictation/sessions/{dictationId}/audio': 'audio/l16' }
 const GOOD = {
+  'POST /v1/agents/{agentId}/browser/input': { events: [] },
   'POST /v1/agents/{agentId}/chat': { text: 'x' },
   'POST /v1/agents/{agentId}/chat/choose': { id: 'x', n: 1 },
   'POST /v1/agents/{agentId}/chat/answers': { id: 'x', answers: [{ picks: [0], other: '' }] },

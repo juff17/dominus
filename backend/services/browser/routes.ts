@@ -11,7 +11,7 @@ import type { Context } from '../../server/context.ts'
 import { Problem, type Route, invalid, none, notFound } from '../../server/http.ts'
 import { serving } from '../../server/serve.ts'
 
-const endpoint = serving(BROWSER_API)
+const serve = serving(BROWSER_API)
 const PATH = /^\/cdp\/([0-9a-f]{32})$/
 const SAID = { [BrowserProblem.NoChrome]: 'desktop.api.noChrome', [BrowserProblem.Failed]: 'desktop.api.browserFailed', [BrowserProblem.Step]: 'desktop.api.browserStep' } as const
 
@@ -61,7 +61,7 @@ export function sessionBrowsers(ctx: Pick<Context, 'log' | 'agent' | 'hold'>, o:
     link.listen(attached.say, attached.gone)
   }
 
-  const serve = (): Server => {
+  const socketServer = (): Server => {
     const s = createServer((_req, res) => {
       res.writeHead(404)
       res.end()
@@ -79,9 +79,9 @@ export function sessionBrowsers(ctx: Pick<Context, 'log' | 'agent' | 'hold'>, o:
 
   return {
     hub,
-    server: serve,
+    server: socketServer,
     start: listen => {
-      const s = serve()
+      const s = socketServer()
       server = s
       listen(s, BROWSER_SOCKET).catch((err: unknown) => log.error('browser socket not opened', { path: BROWSER_SOCKET, err }))
       hub.sweep()
@@ -92,7 +92,7 @@ export function sessionBrowsers(ctx: Pick<Context, 'log' | 'agent' | 'hold'>, o:
       server?.close()
     },
     routes: [
-      endpoint('GET /v1/agents/{agentId}/browser/stream', ({ params }) => {
+      serve('GET /v1/agents/{agentId}/browser/stream', ({ params }) => {
         const id = need(params.agentId)
         return {
           status: 200,
@@ -106,7 +106,7 @@ export function sessionBrowsers(ctx: Pick<Context, 'log' | 'agent' | 'hold'>, o:
           },
         }
       }),
-      endpoint('POST /v1/agents/{agentId}/browser/input', async ({ params, body }) => {
+      serve('POST /v1/agents/{agentId}/browser/input', async ({ params, body }) => {
         const id = need(params.agentId)
         const inputs = body.events.map(readInput)
         const read = inputs.filter((x): x is Input => x !== null)
