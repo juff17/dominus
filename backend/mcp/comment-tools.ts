@@ -1,8 +1,9 @@
-import { PR_URL, type Tool, apiTool, enc, obj, prop, some } from './tool-kit.ts'
+import { op, proposed } from './ops.ts'
+import { PR_URL, type Tool, apiTool, enc, obj, prop } from './tool-kit.ts'
 
 const OPS = {
-  listPostedComments: { id: 'listPostedComments', method: 'GET', path: '/v1/posted-comments' },
-  createProposal: { id: 'createProposal', method: 'POST', path: '/v1/proposals' },
+  listPostedComments: op('GET /v1/posted-comments', 'listPostedComments'),
+  createProposal: op('POST /v1/proposals', 'createProposal'),
 }
 
 const COMMENT_ID = prop("The comment's id, as list_posted_comments gives it", { pattern: '^(rc|note):[0-9]+$' })
@@ -22,13 +23,13 @@ export const COMMENT_TOOLS: readonly Tool[] = [
     `Propose deleting a comment Dominus posted on a PR, only when it was completely wrong and nobody has answered or reacted to it. When it was right once, or someone may have acted on it, use propose_resolve_comment. For a comment still waiting in Approvals, use withdraw_proposal.${ASKS}`,
     obj({ prUrl: PR_URL, commentId: COMMENT_ID, context: CONTEXT }, ['prUrl', 'commentId', 'context']),
     OPS.createProposal,
-    a => ({ body: { kind: 'delete', ...some(a, ['prUrl', 'commentId', 'context']) } }),
+    a => ({ body: proposed('delete', a, ['prUrl', 'commentId', 'context']) }),
   ),
   apiTool(
     'propose_resolve_comment',
     `Propose closing out a comment Dominus posted on a PR that no longer applies: it posts your reply in the thread, then resolves it.${ASKS}`,
     obj({ prUrl: PR_URL, commentId: COMMENT_ID, body: prop('The reply, as it will be posted: one or two sentences saying why the comment no longer applies'), context: CONTEXT }, ['prUrl', 'commentId', 'body', 'context']),
     OPS.createProposal,
-    a => ({ body: { kind: 'resolve', ...some(a, ['prUrl', 'commentId', 'body', 'context']) } }),
+    a => ({ body: proposed('resolve', a, ['prUrl', 'commentId', 'body', 'context']) }),
   ),
 ]

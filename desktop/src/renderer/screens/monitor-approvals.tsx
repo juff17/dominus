@@ -1,4 +1,5 @@
-import { type Agent, type ProposalSummary, Screen, act, currentNav, enc, go, useOnce } from '../api.ts'
+import { type Agent, type ProposalSummary, Screen, currentNav, go, useOnce } from '../api.ts'
+import { actOn } from '../endpoints.ts'
 import { GlyphBox, RowBox } from '../parts.tsx'
 import { ICON, Icon } from '../icons.tsx'
 import { VERB, forgetTyped, lookOfApproval, typedInto } from './approval-look.ts'
@@ -33,9 +34,9 @@ function ApprovalRow({ p, isAt, after }: { p: ProposalSummary; isAt: boolean; af
     forgetTyped(p.id)
     if (isShown(p.id) && after) show(after)
   }
-  const path = `/v1/proposals/${enc(p.id)}`
-  const approve = () => settle(() => act('POST', `${path}/approve`, { always: false, ...typedInto(p.id) }))
-  const reject = () => settle(() => (isFailed ? act('DELETE', path) : act('POST', `${path}/reject`)))
+  const at = { proposalId: p.id }
+  const approve = () => settle(() => actOn('POST /v1/proposals/{proposalId}/approve', at, { always: false, ...typedInto(p.id) }))
+  const reject = () => settle(() => (isFailed ? actOn('DELETE /v1/proposals/{proposalId}', at) : actOn('POST /v1/proposals/{proposalId}/reject', at)))
   return (
     <RowBox class="run-ask" isOn={isAt} data-ask={p.id}>
       <button type="button" class="link run-ask-open" aria-current={isAt ? 'page' : undefined} title={[top, sub].join('\n')} onClick={() => show(approvalKey(p.id))}>

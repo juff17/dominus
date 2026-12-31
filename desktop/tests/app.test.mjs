@@ -362,7 +362,7 @@ test('a dialog keeps Tab inside it, and New agent keeps what was chosen while th
   await dialog.getByRole('combobox', { name: 'Effort' }).selectOption('max')
   await t.settled()
   const reads = await t.heard('GET /v1/settings')
-  await d.post('/v1/prs/refresh?wait=true')
+  await d.call('PATCH', '/v1/settings', { 'newAgent.task.model': 'opus' })
   await until('the settings to be read again', async () => (await t.heard('GET /v1/settings')) > reads)
   await t.settled()
   assert.equal(await dialog.getByRole('combobox', { name: 'Model' }).inputValue(), 'haiku')
@@ -370,6 +370,7 @@ test('a dialog keeps Tab inside it, and New agent keeps what was chosen while th
   for (let i = 0; i < 30; i++) await page.keyboard.press('Tab')
   assert.equal(await inDialog(), true, 'Tab left New agent')
   await t.escape()
+  await d.resetSetting('newAgent.task.model')
 })
 
 const readEveryFile = async () => {
@@ -401,7 +402,7 @@ test('approvals: a push is read whole before it runs, a reply is edited, one is 
   await shot('approvals-push')
   await d.call('PATCH', '/v1/settings', { 'approvals.requireViewed': false })
   await until('Push to unlock with no file viewed once the setting is off', async () => !(await push.isDisabled()))
-  await d.call('DELETE', '/v1/settings/approvals.requireViewed')
+  await d.resetSetting('approvals.requireViewed')
   await until('Push to lock again once the setting is back on', () => push.isDisabled())
   await readEveryFile()
   await until('Push to unlock once every file was viewed', async () => !(await push.isDisabled()))
@@ -777,5 +778,5 @@ test('Stop on a session row stops it, and Don’t ask again stops the next witho
   await clickInRow(side.locator('[data-agent=s-done]'), page.getByRole('button', { name: 'Stop login-bug' }))
   await until('claude stop job-done again', async () => stops() === 2)
   assert.equal(await page.getByRole('alertdialog').count(), 0)
-  await d.call('DELETE', '/v1/settings/hub.askStopAgent')
+  await d.resetSetting('hub.askStopAgent')
 })

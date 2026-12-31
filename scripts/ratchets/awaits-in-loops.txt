@@ -139,7 +139,7 @@ tests/contract/desktop-ipc.test.mjs 1
 tests/contract/forge-fakes.test.mjs 2
 tests/contract/reconnect.test.mjs 1
 tests/contract/watch-stop.test.mjs 1
-tests/e2e/api-agents.test.mjs 7
+tests/e2e/api-agents.test.mjs 2
 tests/e2e/api-every-route.test.mjs 2
 tests/e2e/api-proposals.test.mjs 5
 tests/e2e/api-refusals.test.mjs 11

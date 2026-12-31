@@ -272,7 +272,7 @@ export const FEATURES = [
     id: 'settings',
     does: 'Every setting in sections, each saved as it changes, with logins, prompts, environments and dictation.',
     code: ['desktop/src/renderer/screens/settings.tsx', 'backend/settings/catalog.ts'],
-    routes: ['/v1/settings', '/v1/settings/{key}', '/v1/prompts', '/v1/logins'],
+    routes: ['/v1/settings', '/v1/prompts', '/v1/logins'],
     tests: ['desktop/tests/tasks.test.mjs', 'desktop/tests/layout.test.mjs', 'tests/e2e/api.test.mjs', 'tests/e2e/monitors-settings.test.mjs'],
     tasks: [
       { does: 'Change a setting', file: 'desktop/tests/tasks.test.mjs', test: 'change a setting: pick another model, and New agent starts with it, also after a restart' },

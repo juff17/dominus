@@ -1,6 +1,7 @@
 import { type ComponentChildren, Fragment } from 'preact'
 import { useState } from 'preact/hooks'
-import { type Note, Screen, act, ago, currentNav, enc, go, openAgent, useLive } from '../api.ts'
+import { type Note, Screen, ago, currentNav, go, openAgent, useLive } from '../api.ts'
+import { actOn } from '../endpoints.ts'
 import { plainText } from '../markdown.ts'
 import { Stepper } from '../parts.tsx'
 import { Tone } from '../states.ts'
@@ -27,7 +28,7 @@ export function NoteDetail({ note, notes, onStep }: { note: Note; notes: Note[];
   const tickets = useTicketsOf(agent?.id)
   const [busy, setBusy] = useState(false)
   const i = notes.findIndex(n => n.file === note.file)
-  const drop = () => act('DELETE', `/v1/notes/${enc(note.file)}`)
+  const drop = () => actOn('DELETE /v1/notes/{noteId}', { noteId: note.file })
   const dismiss = async () => {
     setBusy(true)
     try {

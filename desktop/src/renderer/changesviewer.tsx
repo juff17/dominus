@@ -1,11 +1,12 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { currentNav, say, useApi } from './api.ts'
+import type { Got } from './endpoints.ts'
 import { type InlineRow, type Line, type SplitRow, changeStarts, inlineRows, noteLine, parseHunks, splitRows } from './diffrows.ts'
 import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, type TreeFile, saveLayout, savedLayout, splitPath, statusOf, treeOf, useColors } from './diffview.tsx'
 import { useAdjust } from './effects.ts'
 import { type FileReview, type FlagStop, type Review, flagStops, markRows, scrollToFlag } from './flags.ts'
-import { FileFlagChips, FlagCount, FlagNote, ReviewBar, useFlagMarks } from './flagview.tsx'
+import { FileFlagChips, FlagCount, type FlagMarking, FlagNote, ReviewBar, useFlagMarks } from './flagview.tsx'
 import { Banner, Check, Ink, LineCount, Stepper, Tag } from './parts.tsx'
 import { Tone } from './states.ts'
 import { Chevron, ICON } from './icons.tsx'
@@ -15,7 +16,7 @@ import { Button, IconButton } from './button.tsx'
 export type ViewerFile = TreeFile & { rev?: string; review?: FileReview }
 export type DiffSource = { key: string; url: (f: ViewerFile, full: boolean) => string; beat?: number }
 type Row = SplitRow | InlineRow
-type Read = { diff: string; isCut: boolean; rev?: string | null }
+type Read = Pick<Got<'GET /v1/agents/{agentId}/changes/diff'>, 'diff' | 'isCut'> & { rev?: string | null }
 type Spot = { path: string; row: number }
 export type LineTools = { plus: (path: string, l: Line | null) => ComponentChildren; after: (path: string, r: Row) => ComponentChildren }
 
@@ -24,7 +25,7 @@ type Options<F extends ViewerFile> = {
   source: DiffSource
   isViewed: (f: F) => boolean
   setViewed: (paths: string[], on: boolean) => void
-  marks: { of: string; reload: () => void }
+  marks: FlagMarking
   scroller: HTMLElement | null
   review?: Review
   isActive: boolean
@@ -38,7 +39,7 @@ const without = (s: ReadonlySet<string>, drop: readonly string[]) => new Set([..
 
 export function useChangesViewer<F extends ViewerFile>(o: Options<F>) {
   const { source, scroller } = o
-  const { files, markFlag } = useFlagMarks(o.files, o.marks.of, o.marks.reload)
+  const { files, markFlag } = useFlagMarks(o.files, o.marks)
   const tree = useMemo(() => treeOf(files), [files])
   const order = useMemo(() => tree.flatMap(r => ('file' in r ? [r.file] : [])), [tree])
   const stops = useMemo(() => flagStops(order), [order])

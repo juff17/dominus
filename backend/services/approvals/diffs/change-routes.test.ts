@@ -22,7 +22,7 @@ const folder = (name: string): string => {
 const answer = async (path: string, cwd: string, query = ''): Promise<unknown> => {
   const agent = { id: 'a', title: 'draft-writer', cwd } as Agent
   const ctx = { log: logger('dominusd'), agent: () => agent } as unknown as Context
-  const found = changeRoutes(ctx).routes.find(r => r.method === 'GET' && r.path === path)
+  const found = changeRoutes(ctx, () => {}).routes.find(r => r.method === 'GET' && r.path === path)
   assert.ok(found)
   try {
     const { status, json } = (await found.handler({ params: { agentId: 'a' }, query: new URLSearchParams(query) } as unknown as Request)) as { status: number; json?: unknown }

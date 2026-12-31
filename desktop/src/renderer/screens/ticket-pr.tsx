@@ -1,10 +1,12 @@
 import { RefWord, refWord } from '../../../../backend/core/pr-label.ts'
-import { type Agent, D, Screen, State, act, ago, asking, call, currentNav, enc, go, openAgent, opened } from '../api.ts'
+import { type Agent, D, Screen, State, ago, asking, currentNav, go, openAgent, opened, whenListed } from '../api.ts'
+import { actOn } from '../endpoints.ts'
 import { Badge } from '../parts.tsx'
 import { STATE, Tone } from '../states.ts'
 import { ICON, Icon, Marked } from '../icons.tsx'
 import type { Role } from './ticket-model.ts'
-import { type Ended, type Line, MONITOR_NAME, PrState, type TicketPr, approvals, branchText, checksText, endedLine, lastEnded, prLine } from './ticket-trail.ts'
+import type { TicketPr } from '../../../../backend/services/tickets/api.ts'
+import { type Ended, type Line, MONITOR_NAME, PrState, approvals, branchText, checksText, endedLine, lastEnded, prLine } from './ticket-trail.ts'
 import { Button } from '../button.tsx'
 
 type Shown = { priority?: string; priorityIcon?: string; pr?: TicketPr | null; ended?: Partial<Record<Role, Ended>> }
@@ -26,17 +28,13 @@ export function endedText(e: Ended): string {
 }
 
 export async function reopenAgent(key: string, role: Role): Promise<void> {
-  const res = await act('POST', `/v1/tickets/${enc(key)}/agents/${role}/reopen`)
-  const jobId = res.isOk ? (res.body as { jobId?: string } | null)?.jobId : undefined
+  const res = await actOn('POST /v1/tickets/{ticketKey}/agents/{role}/reopen', { ticketKey: key, role })
+  const jobId = res.isOk ? res.body.jobId : undefined
   if (!jobId) return
   const from = currentNav().route
-  const t0 = Date.now()
-  const look = setInterval(async () => {
-    const r = await call<{ agents: Agent[] }>('GET', '/v1/agents')
-    const found = r.status === 200 ? r.body.agents.find(a => a.jobId === jobId) : undefined
-    if (found && currentNav().route === from && !asking()) void openAgent(found)
-    if (found || currentNav().route !== from || Date.now() - t0 > 20_000) clearInterval(look)
-  }, 700)
+  whenListed(a => a.jobId === jobId, () => currentNav().route === from, a => {
+    if (!asking()) void openAgent(a)
+  })
 }
 
 export const PR_STATE: Record<TicketPr['state'] | 'draft', { tone: Tone; name: string }> = {

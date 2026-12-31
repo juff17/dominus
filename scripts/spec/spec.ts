@@ -1,69 +1,92 @@
 import { parseDocument, visit } from 'yaml'
+import { BOUND_ROUTES } from '../../backend/server/auth.ts'
 import { type Api, type Endpoint, jsonSchema } from '../../backend/server/endpoint.ts'
 
 type Json = Record<string, unknown>
+type Schema = Parameters<typeof jsonSchema>[0]
+export type Head = Json & { components: Json & { schemas: Json } }
+
 const FLOW_WIDTH = 140
+const JSON_TYPE = 'application/json'
 const ref = (part: string, name: string): Json => ({ $ref: `#/components/${part}/${name}` })
 
-function operation(method: string, path: string, e: Endpoint, schemas: Json): Json {
-  const plain = (schema: Parameters<typeof jsonSchema>[0], io: 'input' | 'output'): Json => {
-    const { $defs = {}, ...rest } = JSON.parse(JSON.stringify(jsonSchema(schema, io)).replaceAll('#/$defs/', '#/components/schemas/'))
-    Object.assign(schemas, $defs)
+function shared(schemas: Json) {
+  return (schema: Schema, io: 'input' | 'output'): Json => {
+    const { $defs = {}, ...rest } = JSON.parse(JSON.stringify(jsonSchema(schema, io)).replaceAll('#/$defs/', '#/components/schemas/')) as Json
+    for (const [name, def] of Object.entries($defs as Json)) if (!Object.hasOwn(schemas, name) || io === 'output') schemas[name] = def
     return rest
   }
+}
+
+function parametersOf(name: string, path: string, e: Endpoint, plain: ReturnType<typeof shared>): Json[] {
   const { properties = {}, required = [] } = e.query ? plain(e.query, 'input') : {}
-  const query = Object.entries(properties as Record<string, Json>).map(([name, { description, ...schema }]) => ({ in: 'query', name, ...((required as string[]).includes(name) ? { required: true } : {}), description, schema }))
-  const inPath = [...path.matchAll(/\{(\w+)\}/g)].map(([, name]) => ({ in: 'path', name, required: true, description: e.params?.[name], schema: { type: 'string' } }))
-  const parameters = [...inPath, ...query, ...(e.replies[202] ? [ref('parameters', 'Wait')] : [])]
+  const query = Object.entries(properties as Record<string, Json>).map(([key, { description, ...schema }]) => ({ in: 'query', name: key, ...((required as string[]).includes(key) ? { required: true } : {}), description, schema }))
+  const inPath = [...path.matchAll(/\{(\w+)\}/g)].map(([, key]) => ({ in: 'path', name: key, required: true, description: e.params?.[key], schema: { type: 'string' } }))
+  return [...inPath, ...query, ...(e.replies[202]?.ref ? [ref('parameters', 'Wait')] : []), ...(BOUND_ROUTES.has(name) && e.scope !== 'public' ? [ref('parameters', 'Caller')] : [])]
+}
+
+function contentOf({ schema, types, events }: Endpoint['replies'][number], plain: ReturnType<typeof shared>): Json {
+  if (types) {
+    const body = types.includes('text/event-stream') ? { schema: { type: 'string' } } : { schema: { type: 'string', format: 'binary' } }
+    const told = events ? { 'x-events': Object.fromEntries(Object.entries(events).map(([event, s]) => [event, plain(s, 'output')])) } : {}
+    return { content: Object.fromEntries(types.map(t => [t, body])), ...told }
+  }
+  return schema ? { content: { [JSON_TYPE]: { schema: plain(schema, 'output') } } } : {}
+}
+
+const mayRefuse = (query: NonNullable<Endpoint['query']>): boolean => {
+  const any = Object.fromEntries(Object.entries(query.shape).map(([k, s]) => [k, s.safeParse(['?']).success ? ['?'] : '?']))
+  return [{}, any].some(given => !query.safeParse(given).success)
+}
+
+function operation(name: string, e: Endpoint, plain: ReturnType<typeof shared>): Json {
+  const [method, path] = name.split(' ')
+  const parameters = parametersOf(name, path, e, plain)
   const refused = Object.fromEntries((e.refuses ?? []).map(s => [s, ref('responses', 'Problem')]))
-  const replies = Object.entries(e.replies).map(([status, { says, schema, ref: shared }]) => [
-    status,
-    shared ? ref('responses', shared) : { description: says, ...(schema ? { content: { 'application/json': { schema: plain(schema, 'output') } } } : {}) },
-  ])
+  const replies = Object.entries(e.replies).map(([status, r]) => [status, r.ref ? ref('responses', r.ref) : { description: r.says, ...(r.location ? { headers: { Location: { description: r.location, schema: { type: 'string' } } } } : {}), ...contentOf(r, plain) }])
+  const body = e.takes ? Object.fromEntries(e.takes.map(t => [t, { schema: { type: 'string', format: 'binary' } }])) : e.body && { [JSON_TYPE]: { schema: plain(e.body, 'input') } }
+  const mayLeaveOut = !!e.body && e.body.safeParse({}).success
   return {
     operationId: e.id,
     'x-scope': e.scope,
+    ...(e.scope === 'public' ? { security: [] } : {}),
+    ...(e.useInstead ? { deprecated: true } : {}),
     summary: e.summary,
+    ...(e.useInstead ? { description: `Use \`${e.useInstead}\` instead. This address goes in the release after the next.` } : e.description ? { description: e.description } : {}),
     tags: [e.tag],
+    ...(e.dependsOn?.length ? { 'x-depends-on': e.dependsOn } : {}),
     ...(parameters.length ? { parameters } : {}),
-    ...(e.body ? { requestBody: { required: true, content: { 'application/json': { schema: plain(e.body, 'input') } } } } : {}),
+    ...(body ? { requestBody: { required: !mayLeaveOut, content: body } } : {}),
     responses: {
       ...Object.fromEntries(replies),
-      ...(method === 'GET' && !inPath.length ? {} : { 400: ref('responses', 'BadRequest') }),
-      401: ref('responses', 'Unauthorized'),
-      403: ref('responses', 'Forbidden'),
+      ...(method === 'GET' && !path.includes('{') ? {} : { 400: ref('responses', 'BadRequest') }),
+      ...(e.scope === 'public' ? {} : { 401: ref('responses', 'Unauthorized'), 403: ref('responses', 'Forbidden') }),
       ...refused,
-      ...(e.body ? { 413: ref('responses', 'TooLarge') } : {}),
-      ...(e.body || e.query ? { 422: ref('responses', 'Invalid') } : {}),
+      ...(body ? { 413: ref('responses', 'TooLarge') } : {}),
+      ...(body || (e.query && mayRefuse(e.query)) || e.replies[202]?.ref ? { 422: ref('responses', 'Invalid') } : {}),
     },
   }
 }
 
-function yamlOf(name: string, value: unknown, indent: number): string {
-  const doc = parseDocument(JSON.stringify({ [name]: value }))
+export function specOf(head: Head, apis: readonly Api[]): Json {
+  const schemas: Json = {}
+  const plain = shared(schemas)
+  const paths: Record<string, Json> = {}
+  for (const [name, e] of apis.flatMap(a => Object.entries(a))) {
+    const [method, path] = name.split(' ')
+    const key = method.toLowerCase()
+    if (paths[path]?.[key]) throw new Error(`Two api.ts files describe ${name}`)
+    paths[path] = { ...paths[path], [key]: operation(name, e, plain) }
+  }
+  const { components, ...info } = head
+  return { ...info, paths, components: { ...components, schemas: { ...components.schemas, ...schemas } } }
+}
+
+export function yamlOf(spec: Json): string {
+  const doc = parseDocument(JSON.stringify(spec))
   visit(doc, {
     Collection: (_, node) => void (node.flow = node !== doc.contents && JSON.stringify(node).length < FLOW_WIDTH),
     Scalar: (_, node) => void (node.type = undefined),
   })
-  return doc.toString({ lineWidth: 0, singleQuote: true }).trimEnd().split('\n').map(l => l && ' '.repeat(indent) + l).join('\n')
-}
-
-export function withApis(spec: string, apis: readonly Api[]): string {
-  const schemas: Json = {}
-  const paths = new Map<string, Json>()
-  for (const [name, e] of apis.flatMap(a => Object.entries(a))) {
-    const [method, path] = name.split(' ')
-    paths.set(path, { ...paths.get(path), [method.toLowerCase()]: operation(method, path, e, schemas) })
-  }
-  const put = (text: string, section: string, key: string, block: string, pad: number): string => {
-    const from = text.search(new RegExp(section, 'm'))
-    const old = new RegExp(`^ {${pad}}${key.replace(/[{}/]/g, '\\$&')}:(?: .*)?\\n(?:(?: {${pad + 1},}.*)?\\n)*`, 'm').exec(text.slice(from))
-    if (from < 0 || !old) throw new Error(`docs/api/openapi.yaml has no ${key}. Add an empty "${key}:" where it belongs, then run npm run spec`)
-    const lost = [...old[0].matchAll(/^ {4}(get|put|post|patch|delete):/gm)].map(m => m[1]).filter(m => pad === 2 && !block.includes(`\n    ${m}:`))
-    if (lost.length) throw new Error(`${key} still has ${lost.join(' and ')} written by hand. Move every method of a path to its api.ts together`)
-    const at = from + old.index
-    return `${text.slice(0, at)}${block}\n\n${text.slice(at + old[0].length)}`
-  }
-  const withPaths = [...paths].reduce((text, [path, item]) => put(text, '^paths:', path, yamlOf(path, item, 2), 2), spec)
-  return Object.entries(schemas).reduce((text, [name, s]) => put(text, '^  schemas:', name, yamlOf(name, s, 4), 4), withPaths)
+  return `# Made by npm run spec from docs/api/head.yaml and each api.ts. Change those instead.\n${doc.toString({ lineWidth: 0, singleQuote: true })}`
 }

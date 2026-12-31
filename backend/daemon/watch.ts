@@ -6,11 +6,12 @@ import { alivePid, readCmdline } from '../core/procfs.ts'
 
 const log = logger('watch')
 
-export const SOONEST_MS = 200
+const SOONEST_MS = 200
+const WRITTEN_MS = 20
 
-export type Capped = { ask: () => void; stop: () => void }
+type Capped = { ask: () => void; stop: () => void }
 
-export function atMostEvery(ms: number, run: () => void): Capped {
+function atMostEvery(ms: number, run: () => void): Capped {
   let last = Number.NEGATIVE_INFINITY
   let timer: NodeJS.Timeout | undefined
   let stopped = false
@@ -26,6 +27,27 @@ export function atMostEvery(ms: number, run: () => void): Capped {
     stop: () => {
       stopped = true
       clearTimeout(timer)
+    },
+  }
+}
+
+export type Refresh = { noticed: () => void; written: () => void; stop: () => void }
+
+export function refresher({ publish, wake }: { publish: () => void; wake: () => void }): Refresh {
+  const written = atMostEvery(WRITTEN_MS, publish)
+  const noticed = atMostEvery(SOONEST_MS, () => {
+    publish()
+    wake()
+  })
+  return {
+    noticed: noticed.ask,
+    written: () => {
+      written.ask()
+      noticed.ask()
+    },
+    stop: () => {
+      written.stop()
+      noticed.stop()
     },
   }
 }

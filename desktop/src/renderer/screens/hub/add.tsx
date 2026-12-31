@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
 import { prRef } from '../../../../../backend/core/pr-label.ts'
-import { Whose, act, say, useApi } from '../../api.ts'
+import { Whose, say } from '../../api.ts'
+import { actOn, useGot } from '../../endpoints.ts'
 import { useWhileShown } from '../../effects.ts'
 import { Banner, Check } from '../../parts.tsx'
 import { Tone } from '../../states.ts'
@@ -10,10 +11,9 @@ import { TicketForm } from '../drafts.tsx'
 import { HostBanner } from '../logins.tsx'
 import { WatchForm } from '../logs/menus.tsx'
 import { AttachForm, PipeWatch } from '../monitor-attach.tsx'
-import type { PrList } from '../monitors.tsx'
 
 export function NewMonitor({ onStarted }: { onStarted: () => void }) {
-  const { data, error } = useApi<PrList>('/v1/prs')
+  const { data, error } = useGot('GET /v1/prs')
   const [whose, setWhose] = useState<Whose>(Whose.Mine)
   const [q, setQ] = useState('')
   const [marked, setMarked] = useState<readonly string[]>([])
@@ -32,7 +32,7 @@ export function NewMonitor({ onStarted }: { onStarted: () => void }) {
             <Seg label="Whose" value={whose} options={[Whose.Mine, Whose.Reviewer] as const} names={data ? { mine: `Mine ${data.counts.mine}`, reviewer: `Reviewer ${data.counts.reviewer}` } : { mine: 'Mine', reviewer: 'Reviewer' }} onChange={setWhose} />
             <Search label="Filter PRs" value={q} onInput={setQ} width={220} />
           </div>
-          {data?.hosts.filter(h => !h.isOk || h.isPartial).map(h => <HostBanner key={h.host} h={h} after={() => void act('POST', '/v1/prs/refresh')} />)}
+          {data?.hosts.filter(h => !h.isOk || h.isPartial).map(h => <HostBanner key={h.host} h={h} after={() => void actOn('POST /v1/prs/refresh')} />)}
           {!data && error ? (
             <Banner tone={Tone.Danger} role="alert">
               {couldntRead('your PRs', error)}

@@ -16,7 +16,6 @@ import { type Result, bad, info, ok } from '../../core/result.ts'
 
 export const Where = { Same: 'same', New: 'new' } as const
 export type Where = (typeof Where)[keyof typeof Where]
-export const WHERE: readonly Where[] = [Where.Same, Where.New]
 
 export type ReopenWorld = {
   run: Runner

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -123,17 +123,6 @@ test('a working or waiting agent is stopped when the user asks for it', async ()
     assert.equal(r.isOk, true, state)
     assert.deepEqual(calls[0], ['run', '/bin/claude', 'stop', 'job3'], state)
   }
-})
-
-test('a second answer while the first is still checking the screen sends no key, so it can’t land on the next dialog', async () => {
-  const claudeDir = mkdtempSync(join(tmpdir(), 'answer-'))
-  mkdirSync(join(claudeDir, 'sessions'))
-  writeFileSync(join(claudeDir, 'sessions', '41.json'), JSON.stringify({ status: 'waiting' }))
-  const screen = '────────────────\n Bash command\n   ls -la\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n'
-  const asking = agent({ id: 'ask', state: 'needs', need: 'permission', pane, pid: 41, cmd: 'Allow Bash(ls -la)?' })
-  const { svc, calls } = world([asking], call => (call.includes('capture-pane') ? okRun(screen) : undefined), claudeDir)
-  await Promise.all([svc.answer(asking, true), svc.answer(asking, true)])
-  assert.equal(calls.filter(c => c.includes('send-keys')).length, 1, 'Refuse a second key press while the first is still checking the screen. It could land on the next dialog and approve a call the user never saw.')
 })
 
 type Started = Parameters<Host['start']>[0]

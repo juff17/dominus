@@ -1,20 +1,22 @@
 import { useRef, useState } from 'preact/hooks'
 import { prRef } from '../../../../backend/core/pr-label.ts'
-import { fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
-import { Until, act, useIdempotencyKey, useOnce } from '../api.ts'
+import { MODEL_IDS, fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
+import { Until, useIdempotencyKey, useOnce } from '../api.ts'
+import { actOnce } from '../endpoints.ts'
 import { PromptBox } from '../dictation/promptbox.tsx'
 import { useAdjust } from '../effects.ts'
 import { Check, CloseButton, Tag } from '../parts.tsx'
 import { counted } from '../states.ts'
 import { Pick } from '../ui.tsx'
 import { forgeName } from './logins.tsx'
-import type { Attach, Pr } from './monitors.tsx'
+import type { Pr, PrList } from '../../../../backend/services/monitors/api.ts'
+import { among } from './choices.ts'
 import { useChoiceNames } from './settingchoices.ts'
 import { Button } from '../button.tsx'
 
 const WATCH = ['pipeline', 'comments', 'rebase', 'ping'] as const
 
-export function AttachForm({ prs, attach, close, onStarted }: { prs: readonly Pr[]; attach?: Attach; close: () => void; onStarted: () => void }) {
+export function AttachForm({ prs, attach, close, onStarted }: { prs: readonly Pr[]; attach?: PrList['attach']; close: () => void; onStarted: () => void }) {
   const [busy, once] = useOnce()
   const keyOf = useIdempotencyKey()
   const [watch, setWatch] = useState({ pipeline: true, comments: true, rebase: true, ping: false })
@@ -29,13 +31,13 @@ export function AttachForm({ prs, attach, close, onStarted }: { prs: readonly Pr
     if (!attach || seeded.current) return
     seeded.current = true
     setWatch(attach.watch)
-    setUntil(attach.until as typeof until)
+    setUntil(attach.until)
     setModel(attach.model)
     setEffort(attach.effort)
   }, [attach], { isAtStart: true })
   const start = async () => {
-    const start = { prUrls: prs.map(p => p.url), watch, until, model, effort, brief }
-    const res = await once(() => act('POST', '/v1/monitors/pr', start, keyOf(start)))
+    const start = { prUrls: prs.map(p => p.url), watch, until, model: among(MODEL_IDS, model), effort, brief }
+    const res = await once(() => actOnce(keyOf(start), 'POST /v1/monitors', {}, start))
     if (res?.isOk) {
       setBrief('')
       onStarted()
@@ -106,7 +108,7 @@ export function PipeWatch({ onStarted }: { onStarted?: () => void }) {
   const [link, setLink] = useState('')
   const watchStart = async () => {
     const start = { target: link.trim() }
-    const res = await once(() => act('POST', '/v1/monitors/pipeline', start, keyOf(start)))
+    const res = await once(() => actOnce(keyOf(start), 'POST /v1/monitors', {}, start))
     if (res?.isOk) {
       setLink('')
       onStarted?.()

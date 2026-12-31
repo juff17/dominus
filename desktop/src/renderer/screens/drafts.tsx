@@ -1,17 +1,18 @@
 import { useState } from 'preact/hooks'
-import { Screen, act, ago, go, useApi, useOnce } from '../api.ts'
+import { Screen, ago, go, useOnce } from '../api.ts'
+import { actOn, useGot } from '../endpoints.ts'
 import { useWhileShown } from '../effects.ts'
 import { Dialog, Tag, Badge } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import type { Tone } from '../states.ts'
 import { Empty, ImageFor, Seg, Thumbs, usePasted } from '../ui.tsx'
-import { type Draft, type DraftList, DraftState, STATE, titleOf } from './draft-model.ts'
+import { type Draft, DraftState, STATE, titleOf } from './draft-model.ts'
 import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
 import { DraftCard } from './draft-card.tsx'
 import { neighboursOf } from './draft-paging.ts'
 import { Button } from '../button.tsx'
 
-export const useDrafts = () => useApi<DraftList>('/v1/tickets/drafts')
+export const useDrafts = () => useGot('GET /v1/tickets/drafts')
 
 export function useUnseenDrafts(): number {
   return useDrafts().data?.unseen ?? 0
@@ -124,28 +125,24 @@ const StateOf = ({ d }: { d: Draft }) => (
 
 const toneOf = (d: Draft): Tone | undefined => (d.state === DraftState.Refused ? STATE.refused.tone : undefined)
 
-type Choice = { value: string; label: string }
-type SettingsRows = { sections: { rows: { key?: string; value?: unknown; choices?: Choice[] }[] }[] }
-type Repo = { repo: string; root: string }
-
 export function TicketForm({ typed = '', onTyped, onWritten, close }: { typed?: string; onTyped?: (text: string) => void; onWritten: () => void; close: () => void }) {
   const [ask, setAskState] = useState(typed)
   const setAsk = (next: string) => {
     setAskState(next)
     onTyped?.(next)
   }
-  const settings = useApi<SettingsRows>('/v1/settings').data
+  const settings = useGot('GET /v1/settings').data
   const row = settings?.sections.flatMap(s => s.rows).find(r => r.key === 'tickets.write.skill')
   const [skill, setSkill] = useState('')
   const [repo, setRepo] = useState('')
-  const repos = useApi<{ repos: Repo[] }>('/v1/repos').data?.repos ?? []
+  const repos = useGot('GET /v1/repos').data?.repos ?? []
   const { images, paste, remove } = usePasted(ImageFor.Ticket)
   const [busy, once] = useOnce()
   const chosen = skill || String(row?.value ?? '')
   const submit = () =>
     void once(async () => {
       if (!ask.trim()) return
-      const r = await act('POST', '/v1/tickets/drafts', { ask, skill: chosen, repo, images: images.map(i => i.path) })
+      const r = await actOn('POST /v1/tickets/drafts', {}, { ask, skill: chosen, repo, images: images.map(i => i.path) })
       if (r.isOk) onWritten()
     })
   return (

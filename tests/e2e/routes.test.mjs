@@ -4,57 +4,30 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { CONF } from '../harness.mjs'
 import { APIS } from '../../backend/daemon/apis.ts'
-import { operations } from './openapi.mjs'
+import { nameOf, operations } from './openapi.mjs'
+import { OLD_SCOPES, SCOPES } from './scopes.mjs'
 
-const routeFiles = () =>
+const served = () =>
   ['daemon', 'services'].flatMap(top =>
     readdirSync(join(CONF, top), { recursive: true, encoding: 'utf8' })
       .filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))
-      .map(f => readFileSync(join(CONF, top, f), 'utf8')),
+      .flatMap(f => [...readFileSync(join(CONF, top, f), 'utf8').matchAll(/(?:\bserve|\bserving(?:Raw)?\(\w+\))\(\s*'((?:GET|POST|PUT|PATCH|DELETE) [^']+)'/g)].map(m => m[1])),
   )
 
-test('the spec names every route dominusd serves, and no other', () => {
-  const served = new Set()
-  for (const text of routeFiles()) {
-    for (const m of text.matchAll(/route\('(GET|POST|PUT|PATCH|DELETE)', '([^']+)'/g)) served.add(`${m[1]} ${m[2]}`)
-    for (const m of text.matchAll(/serve\('((?:GET|POST|PUT|PATCH|DELETE) [^']+)'/g)) served.add(m[1])
-  }
-  served.add('GET /v1/events')
-  const specd = new Set(operations.map(o => `${o.method} ${o.path}`))
-  assert.deepEqual([...served].filter(r => !specd.has(r)), [], 'served but not in docs/api/openapi.yaml')
-  assert.deepEqual([...specd].filter(r => !served.has(r)), [], 'in the spec but not served')
+test('every endpoint described in an api.ts is served once, and no other', () => {
+  const all = served()
+  assert.deepEqual(all.filter((name, i) => all.indexOf(name) !== i), [], 'served twice')
+  assert.deepEqual([...all, 'GET /v1/events'].sort(), Object.keys(ENDPOINTS).sort())
 })
 
-test('tokens: every operation names the scope its route declares', () => {
-  const declared = new Map()
-  for (const text of routeFiles()) {
-    for (const m of text.matchAll(/route\('(\w+)', '([^']+)', (?:'(\w+)'|RouteScope\.(\w+))/g)) declared.set(`${m[1]} ${m[2]}`, m[3] ?? m[4].toLowerCase())
-  }
-  for (const [name, e] of APIS.flatMap(Object.entries)) declared.set(name, e.scope)
-  declared.set('GET /v1/events', 'read')
-  for (const o of operations) assert.equal(o.op['x-scope'], declared.get(`${o.method} ${o.path}`), `${o.method} ${o.path}`)
-  assert.equal(declared.size, operations.length)
+test('the spec names the scope each endpoint needs', () => {
+  assert.deepEqual(Object.fromEntries(operations.map(o => [nameOf(o), o.op['x-scope']])), { ...SCOPES, ...OLD_SCOPES })
 })
 
-const SCOPES = {
-  'GET /v1/agents/{agentId}/chat': 'read',
-  'POST /v1/agents/{agentId}/chat': 'spawn',
-  'POST /v1/agents/{agentId}/chat/stop': 'act',
-  'GET /v1/agents/{agentId}/chat/ask': 'read',
-  'POST /v1/agents/{agentId}/chat/choose': 'approve',
-  'POST /v1/agents/{agentId}/chat/answers': 'spawn',
-  'GET /v1/agents/{agentId}/commands': 'read',
-  'GET /v1/todos': 'read',
-  'POST /v1/todos': 'act',
-  'PATCH /v1/todos/{todoId}': 'act',
-  'DELETE /v1/todos/{todoId}': 'act',
-  'POST /v1/todos/file': 'spawn',
-  'POST /v1/todos/{todoId}/retry': 'spawn',
-  'POST /v1/todos/handoff': 'spawn',
-}
+const ENDPOINTS = Object.fromEntries(APIS.flatMap(Object.entries))
 
-test('each endpoint described in an api.ts needs the scope written here by hand, because its spec is made from the same place the server reads', () => {
-  assert.deepEqual(Object.fromEntries(APIS.flatMap(Object.entries).map(([name, e]) => [name, e.scope])), SCOPES)
+test('each endpoint needs the scope written by hand in scopes.mjs, because its spec is made from the same place the server reads', () => {
+  assert.deepEqual(Object.fromEntries(Object.entries(ENDPOINTS).map(([name, e]) => [name, e.scope])), { ...SCOPES, ...OLD_SCOPES })
 })
 
 test('trusting a repo needs the spawn scope, which no agent’s token has, because it lets the repo’s hooks run', () => {

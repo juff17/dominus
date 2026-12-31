@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { type AgentPr, type PastAgent, type PastMonitor, Screen, act, ago, ask, call, currentNav, enc, go, home, messageOf, pin, useApi, useLive } from '../api.ts'
+import { type PastAgent, Screen, ago, ask, currentNav, go, home, messageOf, pin, useLive } from '../api.ts'
+import { type Got, actOn, send, urlOf, useGot, useGotIf } from '../endpoints.ts'
 import { useRetry } from '../effects.ts'
 import { countOf } from '../fold.ts'
 import { ShowOlder, useDebounced, usePaged } from '../paging.tsx'
@@ -13,7 +14,6 @@ import { AgentName } from './board.tsx'
 import { OpenIn, WorkTree } from './family.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { Inspector, SessionFacts, SessionHead } from './sessionhead.tsx'
-import type { TicketOf } from './worklinks.ts'
 import { Button } from '../button.tsx'
 
 const HOW: Record<PastAgent['how'], Look> = {
@@ -23,8 +23,6 @@ const HOW: Record<PastAgent['how'], Look> = {
 }
 
 const NEWEST = 5
-
-type PastPage = { agents: PastAgent[]; total: number; helpers: number }
 
 const HELPERS = 'dominus.sessions.past.helpers'
 const KIND: Record<PastAgent['kind'], string> = { agent: '', monitor: 'Monitor', drafter: 'Drafter' }
@@ -38,11 +36,11 @@ export function usePast(q: string) {
     localStorage.setItem(HELPERS, on ? 'on' : 'off')
     setHelpers(on)
   }
-  return { ql, typed: q.trim(), isHelpers, showHelpers, ...usePaged<PastPage>(isHelpers ? '/v1/history?helpers=1' : '/v1/history', useDebounced(ql), p => p.agents) }
+  return { ql, typed: q.trim(), isHelpers, showHelpers, ...usePaged<Got<'GET /v1/history'>>(page => urlOf('GET /v1/history', { ...page, helpers: isHelpers ? '1' : undefined }), useDebounced(ql), p => p.agents) }
 }
 
 export function usePastAgent(id: string | undefined, listed: readonly PastAgent[]): { past: PastAgent | undefined; isLoading: boolean } {
-  const { data, isLoading } = useApi<PastPage>(id ? `/v1/history?ids=${enc(id)}` : null)
+  const { data, isLoading } = useGotIf(id, 'GET /v1/history', { ids: id })
   if (!id) return { past: undefined, isLoading: false }
   return { past: data ? data.agents[0] : listed.find(p => p.id === id), isLoading }
 }
@@ -92,7 +90,7 @@ function ran(p: PastAgent): string {
 
 async function remove(p: PastAgent): Promise<void> {
   if (!(await ask(`Remove ${p.title} from Past? Its transcript stays on disk.`, 'Remove', true))) return
-  const r = await act('DELETE', `/v1/history/${enc(p.id)}`)
+  const r = await actOn('DELETE /v1/history/{agentId}', { agentId: p.id })
   if (r.isOk && currentNav().route.agentId === p.id) pin({ agentId: undefined })
 }
 
@@ -100,14 +98,14 @@ export const Where = { Same: 'same', New: 'new' } as const
 export type Where = (typeof Where)[keyof typeof Where]
 export function PastView({ p }: { p: PastAgent }) {
   const h = HOW[p.how]
-  const links = useApi<{ prs: AgentPr[]; tickets: TicketOf[]; monitors: PastMonitor[] }>(`/v1/history/${enc(p.id)}/links`).data
+  const links = useGot('GET /v1/history/{agentId}/links', { agentId: p.id }).data
   const [details, setDetails] = useState(false)
   const [busy, setBusy] = useState(false)
   const isNewOnly = !p.hasFolder && p.worktree !== ''
   const reopen = async (where: Where) => {
     setBusy(true)
     try {
-      await act('POST', `/v1/history/${enc(p.id)}/reopen`, { where })
+      await actOn('POST /v1/history/{agentId}/reopen', { agentId: p.id }, { where })
     } finally {
       setBusy(false)
     }
@@ -168,9 +166,7 @@ export function PastView({ p }: { p: PastAgent }) {
 }
 
 const TurnRole = { User: 'user', Assistant: 'assistant', Tool: 'tool' } as const
-type TurnRole = (typeof TurnRole)[keyof typeof TurnRole]
-type Turn = { role: TurnRole; at: number; text: string }
-type Page = { turns: Turn[]; nextCursor: string | null }
+type Turn = Got<'GET /v1/agents/{agentId}/transcript'>['turns'][number]
 
 const PAGE = 200
 
@@ -187,7 +183,7 @@ export function Transcript({ id }: { id: string }) {
     if (box.current) box.current.scrollTop = box.current.scrollHeight - below.current
   }, [turns])
   const load = (from: string | null, kept: Turn[]) => {
-    void call<Page>('GET', `/v1/history/${enc(id)}/transcript?limit=${PAGE}${from ? `&cursor=${enc(from)}` : ''}`).then(r => {
+    void send('GET /v1/agents/{agentId}/transcript', { agentId: id, limit: PAGE, cursor: from ?? undefined }).then(r => {
       setRead(true)
       if (r.status !== 200) return setWhy(messageOf(r).message)
       setWhy('')

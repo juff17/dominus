@@ -1,5 +1,6 @@
 import { useRef, useState } from 'preact/hooks'
-import { ask, call, messageOf, say, useOnce } from '../api.ts'
+import { ask, messageOf, say, useOnce } from '../api.ts'
+import { send } from '../endpoints.ts'
 import { RemoveButton, Tag } from '../parts.tsx'
 import { Chevron } from '../icons.tsx'
 import { Switch } from '../ui.tsx'
@@ -10,7 +11,7 @@ import { useFlash } from './settingrow.tsx'
 
 const HEAD: Record<Topic['pick'], string> = { fixed: '', people: 'Person', repos: 'Repo', columns: 'Column' }
 
-export function Panel({ v, app, o, saved }: { v: View; app: App; o: Topic; saved: (v: View | null) => void }) {
+export function Panel({ v, app, o, saved }: { v: View; app: App; o: Topic; saved: (v: View) => void }) {
   const [busy, once] = useOnce()
   const [shut, setShut] = useState<ReadonlySet<string>>(new Set())
   const [lit, flash] = useFlash()
@@ -19,11 +20,11 @@ export function Panel({ v, app, o, saved }: { v: View; app: App; o: Topic; saved
   latest.current = v
   const save = (rules: Rule[], which = '') =>
     void once(async () => {
-      const reply = await call<View>('PUT', `/v1/automations/${app}/${o.event}`, { rules })
+      const reply = await send('PUT /v1/automations/{app}/{event}', { app, event: o.event }, { rules })
       const said = messageOf(reply)
-      if (said.isOk) flash(which)
-      else say(said)
-      saved(said.isOk ? reply.body : null)
+      if (!said.isOk) return say(said)
+      flash(which)
+      saved(reply.body)
     })
   const change = (row: Row, c: Change) => save(changedRules(v, app, o, row, c, crypto.randomUUID()), row.which)
   const remove = async (row: Row) => {

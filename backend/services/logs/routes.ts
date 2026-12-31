@@ -1,16 +1,18 @@
 import type { Agent } from '../../agents/classify.ts'
-import { ANSWER_MOST, COMMENT_MOST, ChatError, type Comment, CommentState, readAsked, typedOf } from './chat.ts'
+import { ChatError, type Comment, CommentState, readAsked, typedOf } from './chat.ts'
 import { type Pane, TimeMode } from './context.ts'
 import { filterLines } from './search.ts'
 import type { Context } from '../../server/context.ts'
-import { Problem, type Request, atMost, conflict, flag, invalid, isObj, limitOf, none, notFound, objectBody, ok, oneOf, route, str, strings } from '../../server/http.ts'
-import { LIMIT_MOST, aroundAsk, envOf, levelsOf, nearest, placeOf, podPlace, queryOf, reading, searchAll, whenOf } from './ask.ts'
-import { SourceId } from '../../core/log-place.ts'
-import { RouteScope } from '../../server/auth.ts'
+import type { Body } from '../../server/endpoint.ts'
+import { Problem, conflict, invalid, none, notFound } from '../../server/http.ts'
+import { serving } from '../../server/serve.ts'
+import { aroundAsk, envOf, levelsOf, nearest, placeOf, podPlace, queryOf, reading, searchAll, whenOf } from './ask.ts'
+import { isReadable } from '../../core/log-place.ts'
 import type { Part } from '../../server/module.ts'
+import { LOG_API } from './api.ts'
 import type { Logs } from './open.ts'
 
-const MOST_PICKED = 2000
+const serve = serving(LOG_API)
 
 export const notYours = (): Problem => new Problem(403, 'forbidden', 'Only a logs chat or a log watcher can do this')
 
@@ -20,11 +22,10 @@ function agentPlaces(l: Logs, a: Agent): string[] | null {
   return l.watchers.ofAgent(a)?.reads ?? null
 }
 
-function placesFor(l: Logs, req: Request): string[] {
-  const asked = req.query.getAll('place').filter(Boolean)
+function placesFor(l: Logs, asked: readonly string[], caller: Agent | null): readonly string[] {
   if (asked.length) return asked
-  if (!req.caller) throw invalid('place', 'place is required')
-  const own = agentPlaces(l, req.caller)
+  if (!caller) throw invalid('place', 'place is required')
+  const own = agentPlaces(l, caller)
   if (own?.length) return own
   throw invalid('place', own ? 'Name a place: nothing is open on screen, and no reads are set' : 'Name a place: service_status with no place lists them')
 }
@@ -36,25 +37,13 @@ const chatIdOf = (text: string): string => {
 
 const commentView = (c: Comment) => ({ ...c, refs: c.lines.map(x => x.ref), typed: c.state === CommentState.Waiting ? typedOf(c) : null })
 
-function panesOf(v: unknown): Pane[] {
-  if (!Array.isArray(v) || v.length > 2) throw invalid('panes', 'panes lists what is on screen, two at most')
-  return v.map((raw, i): Pane => {
-    const at = `panes[${i}]`
-    if (!isObj(raw)) throw invalid(at, 'A pane is an object')
-    const place = str(raw, 'place', { required: true }) ?? ''
-    placeOf(place, `${at}.place`)
-    const query = str(raw, 'query', { empty: true }) ?? ''
-    queryOf(query, `${at}.query`)
-    const levels = raw.levels === null || raw.levels === undefined ? null : levelsOf(new URLSearchParams({ levels: (strings(raw, 'levels') ?? []).join(',') }))
-    if (raw.time !== undefined && raw.time !== null && !isObj(raw.time)) throw invalid(`${at}.time`, 'time is an object')
-    const time: Record<string, unknown> = isObj(raw.time) ? raw.time : { mode: 'live' }
-    for (const k of ['from', 'to'])
-      if (time[k] !== undefined && time[k] !== null && !Number.isInteger(time[k])) throw invalid(`${at}.time.${k}`, `${k} is a time in epoch milliseconds`)
-    const mode = oneOf(time, 'mode', [TimeMode.Live, TimeMode.Range, TimeMode.Previous] as const, true)
-    if (mode !== TimeMode.Range) return { place, query, levels, time: { mode: mode ?? TimeMode.Live } }
-    if (typeof time.from !== 'number') throw invalid(`${at}.time.from`, 'A range needs from')
-    return { place, query, levels, time: { mode, from: time.from, to: typeof time.to === 'number' ? time.to : null } }
-  })
+type AskedPane = Body<(typeof LOG_API)['PUT /v1/logs/chats/{chatId}/view']>['panes'][number]
+
+function paneOf({ place, query, levels = null, time }: AskedPane, i: number): Pane {
+  placeOf(place, `panes[${i}].place`)
+  queryOf(query, `panes[${i}].query`)
+  const { mode, from, to = null } = time
+  return { place, query, levels, time: mode === TimeMode.Range ? { mode, from: from ?? 0, to } : { mode } }
 }
 
 function chatting<T>(work: () => T): T {
@@ -74,13 +63,8 @@ export function logRoutes(ctx: Context, l: Logs): Part {
     return c
   }
   const routes = [
-    route('GET', '/v1/logs/places', RouteScope.Read, async req => {
-      const at = req.query.get('path')
-      return ok(await hub.choices(at ? placeOf(at, 'path') : null))
-    }),
-
-    route('GET', '/v1/logs/stream', RouteScope.Read, async req => {
-      const place = placeOf(req.query.get('place') ?? '')
+    serve('GET /v1/logs/stream', async ({ query }) => {
+      const place = placeOf(query.place)
       const early: { event: string; data: unknown }[] = []
       let send = (event: string, data: unknown): void => void early.push({ event, data })
       const opened = await reading(async () =>
@@ -108,118 +92,96 @@ export function logRoutes(ctx: Context, l: Logs): Part {
       }
     }),
 
-    route('GET', '/v1/logs/search', RouteScope.Read, async req => {
-      const q = req.query
-      const query = queryOf(q.get('q') ?? '')
-      const levels = levelsOf(q)
-      const limit = limitOf(q, 50, LIMIT_MOST)
-      const selection = q.get('selection')
+    serve('GET /v1/logs/search', async ({ query: { place = [], q, level, levels: list, from, to, before: until, around, selection, previous, limit }, caller, answer }) => {
+      const query = queryOf(q)
+      const levels = levelsOf(level, list)
+      const asked = place.filter(Boolean)
       if (selection) {
-        if (req.caller && !agentPlaces(l, req.caller)) throw notYours()
+        if (caller && !agentPlaces(l, caller)) throw notYours()
         const s = chats.selection(selection)
         if (!s) throw notFound('Those lines are no longer saved')
         const hits = await reading(async () => filterLines(s.lines, query, levels))
         const isCut = hits.length > limit
-        return ok({ places: [...new Set(s.lines.map(x => x.place))], problems: [], total: hits.length, groups: [], lines: hits.slice(0, limit), reach: null, searched: { n: 0, of: 0 }, isCut, why: isCut ? `These are the first ${limit} of ${hits.length} picked lines. Give text or level to see others` : null })
+        return answer(200, { places: [...new Set(s.lines.map(x => x.place))], problems: [], total: hits.length, groups: [], lines: hits.slice(0, limit), reach: null, searched: { n: 0, of: 0 }, isCut, why: isCut ? `These are the first ${limit} of ${hits.length} picked lines. Give text or level to see others` : null })
       }
-      const around = q.get('around')
       if (around) {
         const line = hub.find(around) ?? chats.selection(around.replace(/^#/, ''))?.lines[0]
         if (!line) throw notFound(`${around} is no longer in memory: search for its text instead`)
-        const asked = q.getAll('place').filter(Boolean)
         const places = asked.length ? asked.map(p => placeOf(p)) : [podPlace(line)]
         const got = await reading(() => searchAll(places, p => hub.search(p, aroundAsk(line, query, levels)), Number.POSITIVE_INFINITY))
-        return ok(nearest(got, line, limit))
+        return answer(200, nearest(got, line, limit))
       }
-      const places = placesFor(l, req).map(p => placeOf(p))
-      const before = whenOf(q, 'before')
-      if (before !== null) return ok(await reading(() => searchAll(places, p => hub.earlier(p, before, limit, { query, levels }), limit)))
-      const ask = { query, levels, from: whenOf(q, 'from'), to: whenOf(q, 'to'), previous: flag(q, 'previous'), limit }
-      return ok(await reading(() => searchAll(places, p => hub.search(p, ask), limit)))
+      const places = placesFor(l, asked, caller).map(p => placeOf(p))
+      const before = whenOf(until, 'before')
+      if (before !== null) return answer(200, await reading(() => searchAll(places, p => hub.earlier(p, before, limit, { query, levels }), limit)))
+      const ask = { query, levels, from: whenOf(from, 'from'), to: whenOf(to, 'to'), previous, limit }
+      return answer(200, await reading(() => searchAll(places, p => hub.search(p, ask), limit)))
     }),
 
-    route('GET', '/v1/logs/status', RouteScope.Read, async req => {
-      const asked = req.query.get('place')
-      const own = (req.caller && agentPlaces(l, req.caller)) ?? []
-      const o = { pods: flag(req.query, 'pods'), events: flag(req.query, 'events'), find: (req.query.get('find') ?? '').slice(0, 200) }
-      const isReach = flag(req.query, 'reach')
-      const text = asked ?? own[0]
-      if (asked === '' || text === undefined) return ok({ inside: await hub.choices(null), details: null, reach: null })
-      const place = placeOf(text)
-      const inside = place.path.length < (place.source === SourceId.Docker ? 2 : 3)
-      if (inside) return ok({ inside: await hub.choices(place), details: null, reach: null })
-      const details = await reading(() => hub.details(place, o))
-      return ok({ inside: null, details, reach: isReach ? await hub.reach(place) : null })
+    serve('GET /v1/logs/places', async ({ query: { path }, answer }) => answer(200, await hub.choices(path === '' ? null : placeOf(path, 'path')))),
+
+    serve('GET /v1/logs/status', async ({ query, caller, answer }) => {
+      const text = query.place ?? (caller && agentPlaces(l, caller)?.[0]) ?? ''
+      const place = text === '' ? null : placeOf(text)
+      if (!place || !isReadable(place)) return answer(200, { inside: await hub.choices(place), details: null, reach: null })
+      const { pods, events } = query
+      const details = await reading(() => hub.details(place, { pods, events, find: query.find.slice(0, 200) }))
+      return answer(200, { inside: null, details, reach: query.reach ? await hub.reach(place) : null })
     }),
 
-    route('GET', '/v1/logs/chats', RouteScope.Read, () => ok({ chats: chats.list() })),
+    serve('GET /v1/logs/chats', ({ answer }) => answer(200, { chats: chats.list() })),
 
-    route('POST', '/v1/logs/chats', RouteScope.Spawn, async req => {
-      const id = chatIdOf(str(objectBody(await req.body()), 'chatId', { required: true }) ?? '')
-      return ctx.act(req, 'open logs chat', { id }, async () => {
+    serve('POST /v1/logs/chats', ({ body, isWaiting }) => {
+      const id = chatIdOf(body.chatId)
+      return ctx.act({ isWaiting }, 'open logs chat', { id }, async () => {
         const r = await chats.open(id)
         return { isOk: r.isOk, message: r.isOk ? '' : r.message, ...(r.jobId ? { jobId: r.jobId } : {}) }
       })
     }),
 
-    route('PUT', '/v1/logs/chats/{chatId}/view', RouteScope.Act, async req => {
-      chats.setView(chatIdOf(req.params.chatId), panesOf(objectBody(await req.body()).panes))
+    serve('PUT /v1/logs/chats/{chatId}/view', ({ params, body }) => {
+      chats.setView(chatIdOf(params.chatId), body.panes.map(paneOf))
       return none()
     }),
 
-    route('POST', '/v1/logs/selections', RouteScope.Act, async req => {
-      const refs = [...new Set(strings(objectBody(await req.body()), 'refs') ?? [])]
-      if (!refs.length || refs.length > MOST_PICKED) throw invalid('refs', `Pick 1 to ${MOST_PICKED} lines`)
-      const { selection, label } = chatting(() => chats.select(refs))
-      return ok({ id: selection.id, label, refs: selection.lines.map(x => x.ref) }, 201)
+    serve('POST /v1/logs/selections', ({ body, answer }) => {
+      const { selection, label } = chatting(() => chats.select(body.refs))
+      return answer(201, { id: selection.id, label, refs: selection.lines.map(x => x.ref) })
     }),
 
-    route('GET', '/v1/logs/context', RouteScope.Read, async req => {
-      const id = req.caller ? chats.chatOfAgent(req.caller) : chatIdOf(req.query.get('chatId') ?? '')
+    serve('GET /v1/logs/context', async ({ query: { chatId = '', refs, whole, since = 0 }, caller, answer }) => {
+      const id = caller ? chats.chatOfAgent(caller) : chatIdOf(chatId)
       if (!id) throw notYours()
-      const refs = (req.query.get('refs') ?? '').split(',').filter(r => /^k\d+$/.test(r))
-      const asked = req.query.get('since') ?? '0'
-      if (!/^\d{1,15}$/.test(asked)) throw invalid('since', 'since is a time in epoch milliseconds')
-      const since = Number(asked)
-      return ok({ block: await chats.context(id, refs, flag(req.query, 'whole'), since > 0 && since <= Date.now() ? since : undefined) })
+      const named = refs.split(',').filter(r => /^k\d+$/.test(r))
+      return answer(200, { block: await chats.context(id, named, whole, since > 0 && since <= Date.now() ? since : undefined) })
     }),
 
-    route('GET', '/v1/logs/comments', RouteScope.Read, req => {
-      const id = req.query.get('chatId')
-      return ok({ comments: chats.commentsIn(id ? chatIdOf(id) : null).map(commentView) })
-    }),
+    serve('GET /v1/logs/comments', ({ query: { chatId }, answer }) => answer(200, { comments: chats.commentsIn(chatId ? chatIdOf(chatId) : null).map(commentView) })),
 
-    route('POST', '/v1/logs/comments', RouteScope.Act, async req => {
-      const o = objectBody(await req.body())
-      const text = atMost(o, 'text', COMMENT_MOST, true) ?? ''
-      const r = chatting(() => chats.comment(chatIdOf(str(o, 'chatId', { required: true }) ?? ''), str(o, 'selection', { required: true }) ?? '', text))
+    serve('POST /v1/logs/comments', ({ body: { chatId, selection, text }, answer }) => {
+      const r = chatting(() => chats.comment(chatIdOf(chatId), selection, text))
       ctx.publish()
-      return ok({ comment: commentView(r.comment), typed: r.typed }, 201)
+      return answer(201, { comment: commentView(r.comment), typed: r.typed })
     }),
 
-    route('PATCH', '/v1/logs/comments/{commentId}', RouteScope.Act, async req => {
-      const o = objectBody(await req.body())
-      const c = needComment(req.params.commentId)
-      if (req.caller) {
-        if (chats.chatOfAgent(req.caller) !== c.chatId) throw notFound('That comment is gone')
-        for (const k of Object.keys(o)) if (k !== 'answer') throw invalid(k, 'An agent only answers a comment')
-        const answer = atMost(o, 'answer', ANSWER_MOST, true) ?? ''
-        const done = chats.answer(req.params.commentId, answer)
+    serve('PATCH /v1/logs/comments/{commentId}', ({ params: { commentId }, body, caller, answer }) => {
+      const c = needComment(commentId)
+      const saved = (comment: Comment, typed: string | null = null) => {
         ctx.publish()
-        return ok({ comment: commentView(done), typed: null })
+        return answer(200, { comment: commentView(comment), typed })
       }
-      const reply = atMost(o, 'reply', COMMENT_MOST)
-      if (reply) {
-        const r = chats.reply(c.id, reply)
-        ctx.publish()
-        return ok({ comment: commentView(r.comment), typed: r.typed })
+      if (caller) {
+        if (chats.chatOfAgent(caller) !== c.chatId) throw notFound('That comment is gone')
+        for (const k of Object.keys(body)) if (k !== 'answer') throw invalid(k, 'An agent only answers a comment')
+        if (!body.answer) throw invalid('answer', 'answer is required')
+        return saved(chats.answer(commentId, body.answer))
       }
-      if (oneOf(o, 'state', ['resolved'] as const, true)) {
-        const done = chats.resolve(c.id)
-        ctx.publish()
-        return ok({ comment: commentView(done), typed: null })
+      if (body.reply) {
+        const r = chats.reply(c.id, body.reply)
+        return saved(r.comment, r.typed)
       }
-      throw invalid('reply', 'Give a reply, or state resolved')
+      if (!body.state) throw invalid('state', 'Give a reply, or state resolved')
+      return saved(chats.resolve(c.id))
     }),
   ]
   return { routes }

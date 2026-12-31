@@ -1,22 +1,22 @@
 import { useState } from 'preact/hooks'
-import { home, messageOf, useApi } from '../api.ts'
-import { type Got, send } from '../endpoints.ts'
+import { home, messageOf } from '../api.ts'
+import { type Got, send, useGot } from '../endpoints.ts'
 import { Banner, Dialog } from '../parts.tsx'
 import { Tone } from '../states.ts'
 import { type Pasted, Pick, Thumbs, autoFocus } from '../ui.tsx'
 import { Button } from '../button.tsx'
 
 export type Editable = { id: string; title: string; category: string; type: string | null; note: string; root: string; repo: string }
-type Repo = { repo: string; root: string }
+type Repo = Got<'GET /v1/repos'>['repos'][number]
 
 export const typeName = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
 const namesOf = (all: readonly string[]): Record<string, string> => Object.fromEntries(all.map(x => [x, typeName(x)]))
 
 type AddFrom = { title: string; root: string; folder: string; images: readonly Pasted[]; paste: (e: ClipboardEvent) => Promise<unknown>; remove: (n: number) => void; added: () => void }
 
-type Props = Pick<Got<'GET /v1/todos'>, 'categories' | 'types'> & { close: () => void; saved: () => void } & ({ todo: Editable; add?: undefined } | { add: AddFrom; todo?: undefined })
+type Props = Pick<Got<'GET /v1/todos'>, 'categories' | 'types'> & { close: () => void } & ({ todo: Editable; add?: undefined } | { add: AddFrom; todo?: undefined })
 
-export function TodoForm({ categories, types, close, saved, todo, add }: Props) {
+export function TodoForm({ categories, types, close, todo, add }: Props) {
   const [title, setTitle] = useState(todo?.title ?? add?.title ?? '')
   const [cat, setCat] = useState(todo?.category ?? 'follow-up')
   const [type, setType] = useState<string>(todo?.type ?? 'none')
@@ -24,7 +24,7 @@ export function TodoForm({ categories, types, close, saved, todo, add }: Props) 
   const [root, setRoot] = useState(todo?.root ?? add?.root ?? '')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const known = useApi<{ repos: Repo[] }>('/v1/repos').data?.repos ?? []
+  const known = useGot('GET /v1/repos').data?.repos ?? []
   const start: Repo = todo ? { repo: todo.repo, root: todo.root } : { repo: add.root ? (add.root.split('/').pop() ?? add.root) : 'Default folder', root: add.root }
   const repos = known.some(r => r.root === start.root) ? known : [start, ...known]
   const target = repos.find(r => r.root === root) ?? start
@@ -38,7 +38,6 @@ export function TodoForm({ categories, types, close, saved, todo, add }: Props) 
       ? await send('PATCH /v1/todos/{todoId}', { todoId: todo.id }, { ...fields, ...(moves ? { repo: target.repo, root: target.root } : {}) })
       : await send('POST /v1/todos', {}, { ...fields, folder: root === add.root ? add.folder : root, ...(add.images.length ? { images: add.images.map(({ path }, i) => ({ n: i + 1, path })) } : {}) })
     setBusy(false)
-    saved()
     const res = messageOf(r)
     if (!res.isOk) return setError(res.message)
     add?.added()

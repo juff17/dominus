@@ -26,24 +26,28 @@ after(async () => {
 })
 
 test('moving the token to the keyring: nothing to move, a keyring that refuses it, then moved out of the file', async () => {
-  const none = await api.post('/v1/jira/keyring')
+  assert.equal((await api.put('/v1/jira', { store: 'keyring', email: 'me@example.com' })).status, 422)
+  const none = await api.put('/v1/jira', { store: 'keyring' })
   assert.deepEqual([none.status, none.body.type], [409, 'no-token'])
   const fields = await api.get('/v1/tickets/fields?fresh=true')
   assert.deepEqual([fields.status, fields.body.type], [422, 'not-set-up'])
 
   inFile(TOKEN)
   writeFileSync(ring.locked, '')
-  const refused = await api.post('/v1/jira/keyring')
+  const refused = await api.put('/v1/jira', { store: 'keyring' })
   assert.deepEqual([refused.status, refused.body.type], [409, 'keyring-refused'])
   assert.match(envText(), new RegExp(`^JIRA_API_TOKEN=${TOKEN}$`, 'm'), 'the only copy of the token was lost')
 
   w.box.write(ring.locked, '')
   writeFileSync(join(w.bin, 'secret-tool'), readFileSync(join(w.bin, 'secret-tool'), 'utf8').replace(/^\[ -e .*\n/m, ''))
-  const moved = await api.post('/v1/jira/keyring')
+  const moved = await api.put('/v1/jira', { store: 'keyring' })
   assert.equal(moved.status, 200, JSON.stringify(moved.body))
   assert.deepEqual([moved.body.isTokenSet, moved.body.store], [true, 'keyring'])
   assert.equal(readFileSync(ring.file, 'utf8'), TOKEN)
   assert.doesNotMatch(envText() + JSON.stringify(moved.body), new RegExp(TOKEN))
+  inFile(TOKEN)
+  const old = await api.post('/v1/jira/keyring')
+  assert.deepEqual([old.status, old.body.store, 'name' in old.body], [200, 'keyring', false], 'the old address still moves it')
 })
 
 test('a login Jira turns down is refused, and the one saved before stays', async () => {

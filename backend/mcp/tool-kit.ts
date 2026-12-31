@@ -53,7 +53,7 @@ export function apiTool(name: string, description: string, inputSchema: Schema, 
   }
 }
 
-export const some = (a: Args, keys: string[]): Args => Object.fromEntries(keys.filter(k => a[k] !== undefined).map(k => [k, a[k]]))
+export const some = (a: Args, keys: readonly string[]): Args => Object.fromEntries(keys.filter(k => a[k] !== undefined).map(k => [k, a[k]]))
 
 export const WAIT_MOST_S = 600
 export const POLL_MS = 2000

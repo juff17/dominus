@@ -1,7 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Agent } from '../agents/classify.ts'
 import type { RouteScope, Scope } from './auth.ts'
-import { type Image, imageList } from '../core/images.ts'
 import { logger } from '../core/log.ts'
 
 const log = logger('dominusd')
@@ -17,6 +16,7 @@ export type Request = {
   raw: () => Promise<Buffer>
   scopes: ReadonlySet<Scope>
   caller: Agent | null
+  isOldAddress?: boolean
 }
 export type Reply =
   | { status: number; json: unknown; headers?: Record<string, string>; outcome?: Promise<{ isOk: boolean }> }
@@ -40,6 +40,7 @@ export class Problem extends Error {
   }
 }
 
+export const ACTION_FAILED = 'action-failed'
 export const notFound = (what: string): Problem => new Problem(404, 'not-found', what)
 export const invalid = (field: string, message: string): Problem => new Problem(422, 'invalid', message, '', [{ field, message }])
 export const conflict = (type: string, title: string): Problem => new Problem(409, type, title)
@@ -103,7 +104,7 @@ function readAll(req: IncomingMessage, limit: number): Promise<Buffer> {
 }
 
 export function requestOf(req: IncomingMessage, params: Params, url: URL, scopes: ReadonlySet<Scope>, caller: Agent | null = null): Request {
-  flag(url.searchParams, 'wait')
+  checkWait(url.searchParams)
   let raw: Promise<Buffer> | null = null
   const bytes = (limit: number) => (raw ??= readAll(req, limit))
   return {
@@ -164,82 +165,9 @@ export function objectBody(v: unknown): Obj {
   return v
 }
 
-export function str(o: Obj, key: string, { required = false, empty = false } = {}): string | undefined {
-  const v = o[key]
-  if (v === undefined || v === null) {
-    if (required) throw invalid(key, `${key} is required`)
-    return undefined
-  }
-  if (typeof v !== 'string') throw invalid(key, `${key} must be a string`)
-  if (!empty && required && !v.trim()) throw invalid(key, `${key} must not be empty`)
-  return v
-}
-
-export function atMost(o: Obj, key: string, most: number, required = false): string | undefined {
-  const v = str(o, key, { required })
-  if (v !== undefined && v.length > most) throw invalid(key, `${key} is at most ${most} characters, and this is ${v.length}: make it shorter`)
-  return v?.trim()
-}
-
-export function bool(o: Obj, key: string): boolean | undefined {
-  const v = o[key]
-  if (v === undefined || v === null) return undefined
-  if (typeof v !== 'boolean') throw invalid(key, `${key} must be true or false`)
-  return v
-}
-
-export function oneOf<T extends string>(o: Obj, key: string, values: readonly T[], required = false): T | undefined {
-  const v = str(o, key, { required })
-  if (v === undefined) return undefined
-  if (!values.includes(v as T)) throw invalid(key, `${key} must be one of ${values.join(', ')}`)
-  return v as T
-}
-
-export function num(o: Obj, key: string): number | undefined {
-  const v = o[key]
-  if (v === undefined || v === null) return undefined
-  if (typeof v !== 'number') throw invalid(key, `${key} must be a number`)
-  return v
-}
-
-export function flag(q: URLSearchParams, key: string, or = false): boolean {
-  const v = q.get(key)
-  if (v === null) return or
-  if (v !== 'true' && v !== 'false') throw invalid(key, `${key} must be true or false`)
-  return v === 'true'
-}
-
-export function limitOf(q: URLSearchParams, or: number, most: number): number {
-  const v = q.get('limit')
-  if (v === null) return or
-  const n = /^\d{1,9}$/.test(v) ? Number(v) : 0
-  if (n < 1 || n > most) throw invalid('limit', `limit must be a whole number from 1 to ${most}`)
-  return n
-}
-
-export function strings(o: Obj, key: string, most = Number.POSITIVE_INFINITY): string[] | undefined {
-  const v = o[key]
-  if (v === undefined || v === null) return undefined
-  if (!Array.isArray(v) || !v.every(x => typeof x === 'string')) throw invalid(key, `${key} must be a list of strings`)
-  if (v.length > most) throw invalid(key, `${key} holds ${most} at most`)
-  return v
-}
-
-export function imagesOf(o: Obj): Image[] | undefined {
-  const v = o.images
-  if (v === undefined || v === null) return undefined
-  const images = imageList(v)
-  if (!Array.isArray(v) || images.length !== v.length) throw invalid('images', 'images is a list of objects with n, a number from 1, and path')
-  return images
-}
-
-export function pathsOf(o: Obj): { paths: string[]; isList: boolean } {
-  const list = strings(o, 'paths')
-  if (list === undefined) return { paths: [str(o, 'path', { required: true }) ?? ''], isList: false }
-  if (o.path !== undefined && o.path !== null) throw invalid('paths', 'Give path or paths, not both')
-  if (!list.length) throw invalid('paths', 'paths must not be empty')
-  if (list.some(p => !p.trim())) throw invalid('paths', 'paths must not hold an empty path')
-  return { paths: [...new Set(list)], isList: true }
+function checkWait(q: URLSearchParams): void {
+  const v = q.get('wait')
+  if (v !== null && v !== 'true' && v !== 'false') throw invalid('wait', 'wait must be true or false')
 }
 
 export type Stream = { send: (event: string, data: unknown) => void; close: () => void }

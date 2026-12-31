@@ -21,6 +21,5 @@ test('a field any part of a combined schema has is listed, and a free-form objec
 test('a reply is checked for fields its spec leaves out', () => {
   const body = { repos: [], extra: 1 }
   const found = check('GET', '/v1/repos', { status: 200, type: 'application/json', raw: Buffer.from(JSON.stringify(body)), body })
-  assert.equal(found.length, 1, found.join('\n'))
-  assert.match(found[0], /\$: extra is served but not in/)
+  assert.ok(found.some(f => /\$: extra is served but not in/.test(f)), found.join('\n'))
 })

@@ -24,7 +24,7 @@ const get = async <T>(path: string, caller?: Agent): Promise<T> => (await d.ask(
 before(async () => {
   d = await daemonBox({ rules: { 'github-opened-me-monitor': { isOn: true } } })
   agents = await d.look()
-  await d.ask('GET', '/v1/prs?refresh=true')
+  await d.ask('POST', '/v1/prs/refresh?wait=true')
 })
 after(async () => {
   await d?.w.close()
@@ -43,7 +43,7 @@ test('PRs: each says which monitor watches it, and the reader’s own bookkeepin
 })
 
 test('PRs: a monitor starts only for a listed PR that has none, with options it knows', async () => {
-  const start = (body: object, expected: [number, string]) => refused('POST', '/v1/monitors/pr', { body }, expected)
+  const start = (body: object, expected: [number, string]) => refused('POST', '/v1/monitors', { body }, expected)
   await start({}, [422, 'prUrls'])
   await start({ prUrls: [pullUrl(999)] }, [404, 'not-found'])
   await start({ prUrls: [pullUrl(77)] }, [409, 'watched'])
@@ -56,24 +56,20 @@ test('monitors: one that is gone can’t be stopped, and a target that is no pip
   const { monitors } = await get<{ monitors: { agentId: string; kind: string }[] }>('/v1/monitors')
   assert.deepEqual(monitors.map(m => [m.agentId, m.kind]), [['s-mon', 'pr']])
   await refused('POST', '/v1/monitors/gone/stop', {}, [404, 'not-found'])
-  await refused('POST', '/v1/monitors/pipeline', { body: { target: 'a\nb' } }, [422, 'target'])
+  await refused('POST', '/v1/monitors', { body: { target: 'a\nb' } }, [422, 'target'])
 })
 
-test('pipelines: a skipped gate no longer waits, and a dismissed pipeline comes back when asked', async () => {
+test('pipelines: a dismissed pipeline comes back when asked', async () => {
   const at = async () => get<Pipes>('/v1/pipelines')
   const gated = (await at()).pipelines.find(p => p.gates.length)
   assert.ok(gated)
-  const { waiting } = await at()
   const key = encodeURIComponent(gated.key)
-  assert.equal((await d.ask('POST', `/v1/pipelines/${key}/gates/${encodeURIComponent(gated.gates[0].key)}/skip`)).status, 204)
-  const now = await at()
-  assert.equal(now.waiting, waiting - 1)
-  assert.equal(now.pipelines.find(p => p.key === gated.key)?.gates[0].isSkipped, true)
-  assert.equal((await d.ask('POST', `/v1/pipelines/${key}/dismiss`)).status, 204)
+  const mark = (isDismissed: boolean) => d.ask('PUT', `/v1/pipelines/${key}/marks`, { body: { isDismissed } })
+  assert.equal((await mark(true)).status, 204)
   assert.ok(!(await at()).pipelines.some(p => p.key === gated.key))
-  assert.equal((await d.ask('DELETE', `/v1/pipelines/${key}/dismiss`)).status, 204)
+  assert.equal((await mark(false)).status, 204)
   assert.ok((await at()).pipelines.some(p => p.key === gated.key))
-  await refused('POST', `/v1/pipelines/${key}/gates/none/skip`, {}, [404, 'not-found'])
+  await refused('POST', `/v1/pipelines/${key}/actions`, { body: { action: 'run', gateKey: 'none' } }, [404, 'not-found'])
   await refused('GET', '/v1/pipelines/none/jobs', {}, [404, 'not-found'])
 })
 
@@ -158,14 +154,14 @@ test('logs: a search names a place it can read, levels it knows and a time, and 
   await refused('GET', '/v1/logs/context', { caller: agent('s-work') }, [403, 'forbidden'])
   await refused('POST', '/v1/logs/selections', { body: { refs: [] } }, [422, 'refs'])
   await refused('PUT', '/v1/logs/chats/docker/view', { body: { panes: [{ place: 'docker/x', time: { mode: 'range' } }] } }, [422, 'panes[0].time.from'])
-  await refused('PUT', '/v1/logs/chats/docker/view', { body: { panes: [{ place: 'docker/x', time: { mode: 'later' } }] } }, [422, 'mode'])
+  await refused('PUT', '/v1/logs/chats/docker/view', { body: { panes: [{ place: 'docker/x', time: { mode: 'later' } }] } }, [422, 'panes[0].time.mode'])
   assert.equal((await d.ask('PUT', '/v1/logs/chats/docker/view', { body: { panes: [{ place: 'docker/x' }] } })).status, 204)
 })
 
 test('log watchers and reports: a watcher ends in the future, and only its own agent reports', async () => {
   await refused('POST', '/v1/watchers', { body: { prompt: 'watch it', until: 1 } }, [422, 'until'])
   await refused('POST', '/v1/watchers', { body: { prompt: 'watch it', selection: 'gone' } }, [409, 'gone'])
-  await refused('POST', '/v1/reports', { caller: agent('s-work'), body: {} }, [403, 'forbidden'])
+  await refused('POST', '/v1/reports', { caller: agent('s-work'), body: { kind: 'worth_knowing', title: 'x', why: 'y' } }, [403, 'forbidden'])
   await refused('PATCH', '/v1/watchers/none', { body: { name: 'x' } }, [404, 'not-found'])
   await refused('PATCH', '/v1/reports/none', { body: { state: 'done' } }, [404, 'not-found'])
   assert.deepEqual(await get('/v1/reports'), { reports: [] })

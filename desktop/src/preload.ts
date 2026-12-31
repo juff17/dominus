@@ -41,6 +41,10 @@ const dominus = {
       return () => ipcRenderer.off('logs:event', fn)
     },
   },
+  state: {
+    unread: (status: number) => ipcRenderer.send('state:unread', status),
+    differed: (seq: number, parts: readonly string[]) => ipcRenderer.send('state:differed', seq, parts),
+  },
   hub: {
     widgetFailed: (type: string, id: string, err: string, stack: string) => ipcRenderer.send('hub:widgetFailed', type, id, err, stack),
   },

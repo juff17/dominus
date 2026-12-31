@@ -1,25 +1,25 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { ForgeId, D, act, ago, call, enc, messageOf, opened, useApi, useOnce } from '../api.ts'
+import { ForgeId, D, ago, messageOf, opened, useOnce } from '../api.ts'
+import { send, useGot } from '../endpoints.ts'
 import { useAdjust, useSync } from '../effects.ts'
 import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
 import { stageOf } from '../stage-look.ts'
 import { Ink, RowBox } from '../parts.tsx'
 import { Glyph, ICON, Icon } from '../icons.tsx'
-import type { Pipeline } from './monitors.tsx'
-import { ACTIONS, type Ask, type Job, JobCan, type JobList, JobState, firstOf, groupsOf, idOf, isInList, mustAsk, noLogText, questionOf, refOf, repoOf, timeOf, wordOf } from './pipeline-jobs-model.ts'
-import { AskProduction } from './pipe-status.tsx'
+import type { JobLog, Pipeline } from '../../../../backend/services/monitors/api.ts'
+import { ACTIONS, type Ask, type Job, JobCan, JobState, firstOf, groupsOf, idOf, isInList, mustAsk, noLogText, questionOf, refOf, repoOf, timeOf, wordOf } from './pipeline-jobs-model.ts'
+import type { PipeCall } from './pipe-act-model.ts'
+import { AskProduction, pipeCall } from './pipe-status.tsx'
 import { Button } from '../button.tsx'
 
 const LIVE_MS = 5000
 const STILL_MS = 30_000
 const SOON_MS = 30_000
 
-type Log = { lines: { text: string; isBad?: boolean }[]; isCut: boolean }
-type Shown = { of: string; log: Log | null; error: string }
+type Shown = { of: string; log: JobLog | null; error: string }
 
 const openUrl = (url: string) => void D().open.url(url).then(opened)
-const at = (p: Pipeline) => `/v1/pipelines/${enc(p.key)}`
 
 function useBeat(ms: number, beat: () => void): void {
   const latest = useRef(beat)
@@ -39,7 +39,7 @@ function useLog(p: Pipeline, job: Job | undefined): Shown {
   useEffect(() => {
     if (!job) return
     let gone = false
-    void call<Log>('GET', `${at(p)}/jobs/${enc(job.id)}/log`)
+    void send('GET /v1/pipelines/{pipelineKey}/jobs/{jobId}/log', { pipelineKey: p.key, jobId: job.id })
       .then(r => ({ log: r.status === 200 ? r.body : null, error: r.status === 200 ? '' : messageOf(r).message }))
       .catch((err: unknown) => ({ log: null, error: err instanceof Error ? err.message : String(err) }))
       .then(next => gone || setShown(was => ({ of, log: next.log ?? (was.of === of ? was.log : null), error: next.error })))
@@ -184,7 +184,7 @@ function JobPane({ p, job, acting, now }: { p: Pipeline; job: Job; acting: Actin
 }
 
 export function PipelineJobs({ p, ask, acted = 0 }: { p: Pipeline; ask?: Ask; acted?: number }) {
-  const { data, error, reload } = useApi<JobList>(`${at(p)}/jobs`)
+  const { data, error, reload } = useGot('GET /v1/pipelines/{pipelineKey}/jobs', { pipelineKey: p.key })
   const [picked, setPicked] = useState('')
   const [asking, setAsking] = useState('')
   const [soonUntil, setSoon] = useState(0)
@@ -216,16 +216,16 @@ export function PipelineJobs({ p, ask, acted = 0 }: { p: Pipeline; ask?: Ask; ac
   useAdjust(() => {
     if (acted) soon()
   }, [acted], { isAtStart: true })
-  const send = async (path: string) => {
-    await once(() => act('POST', path))
+  const run = async (c: PipeCall) => {
+    await once(() => pipeCall(c))
     soon()
   }
   const sure = (j: Job) => {
     setAsking('')
     setPicked(idOf(j))
-    if (j.scheduled) return void send(`/v1/proposals/${enc(j.scheduled)}/reject`)
-    if (j.can === JobCan.Run) return void send(`${at(p)}/gates/${enc(j.gateKey)}/run`)
-    void send(`${at(p)}/jobs/${enc(j.id)}/${j.can === JobCan.Cancel ? 'cancel' : 'retry'}`)
+    if (j.scheduled) return void run({ proposalId: j.scheduled })
+    if (j.can === JobCan.Run) return void run({ pipelineKey: p.key, body: { action: 'run', gateKey: j.gateKey } })
+    void run({ pipelineKey: p.key, body: { action: j.can === JobCan.Cancel ? 'cancel' : 'retry', jobId: j.id } })
   }
   const acting: Acting = {
     busy,

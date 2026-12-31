@@ -1,4 +1,5 @@
-import { type Agent, MonitorState, State, act, ask, enc } from './api.ts'
+import { type Agent, MonitorState, State, ask } from './api.ts'
+import { actOn } from './endpoints.ts'
 import { ICON } from './icons.tsx'
 import { nameOf } from './screens/board.tsx'
 
@@ -21,7 +22,7 @@ export async function stopAgent(a: Agent, askFirst: boolean): Promise<boolean> {
       const text = a.jobId ? `${stopWord(a).replace(' agent', ' background agent')} ${nameOf(a)}${also}${mid}? Its conversation is kept.` : `Close the tab of ${nameOf(a)}${also}${mid}?`
       if (!(await ask(text, stopWord(a), true, how === 'job' && !working ? 'hub.askStopAgent' : undefined))) return false
     }
-    return (await act('POST', `/v1/agents/${enc(a.id)}/close`, { how })).isOk
+    return (await actOn('POST /v1/agents/{agentId}/close', { agentId: a.id }, { how })).isOk
   } finally {
     stopping.delete(a.id)
   }

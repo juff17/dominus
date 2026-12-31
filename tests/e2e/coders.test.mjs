@@ -115,7 +115,7 @@ exec sleep 60
   assert.equal(found.title, 'Check agy launch')
   assert.match(readFileSync(join(w.root, 'agy-args'), 'utf8'), /^new\t--model gemini-4-carbon-high --mode auto -i Check agy launch/)
 
-  const mon = await d.call('POST', '/v1/monitors/pipeline?wait=true', { target: 'github.com/jd/dot-demo@main' })
+  const mon = await d.call('POST', '/v1/monitors?wait=true', { target: 'github.com/jd/dot-demo@main' })
   assert.equal(mon.body.isOk, true, mon.body.message)
   let monAgent
   for (let i = 0; i < 100 && !monAgent; i++) {

@@ -2,8 +2,9 @@ import { useEffect, useState } from 'preact/hooks'
 import type { Holder } from '../main/holds.ts'
 import { type PopAddress, PopKind, PopTab } from '../main/popaddress.ts'
 import type { OpenWindow } from '../main/windows.ts'
-import { type Agent, D, State, call, enc, opened, popped } from './api.ts'
+import { type Agent, D, State, opened, popped } from './api.ts'
 import { changes } from './effects.ts'
+import { send } from './request.ts'
 import type { Typer } from './screens/terminal.tsx'
 
 type Desk = { me: number; open: OpenWindow[]; holders: Holder[] }
@@ -122,7 +123,7 @@ export const typerElsewhere =
 
 export const popOut = (address: PopAddress): void => void D().win.popOut(address).then(opened)
 export function popAgent(a: Pick<Agent, 'id' | 'state'>, tab?: PopTab): void {
-  if (a.state === State.Done) void call('POST', `/v1/agents/${enc(a.id)}/seen`)
+  if (a.state === State.Done) void send('PUT /v1/agents/{agentId}/marks', { agentId: a.id }, { isSeen: true })
   popOut({ kind: PopKind.Agent, id: a.id, ...(tab ? { tab } : {}) })
 }
 

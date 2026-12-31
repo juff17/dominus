@@ -347,8 +347,7 @@ def repair_settings():
     requests.delete("http://dominusd/v1/settings", timeout=READ_SECONDS).raise_for_status()
     answer = requests.patch("http://dominusd/v1/settings", json=PLAN["settings"], timeout=READ_SECONDS)
     assert answer.status_code == 200, f"The fake world's settings were not put back: {answer.status_code} {answer.text}"
-    for path in ("prs", "pipelines"):
-        requests.get(f"http://dominusd/v1/{path}?refresh=true", timeout=READ_SECONDS)
+    requests.post("http://dominusd/v1/prs/refresh?wait=true", timeout=READ_SECONDS)
     requests.post("http://dominusd/v1/tickets/refresh?wait=true", timeout=READ_SECONDS)
 
 

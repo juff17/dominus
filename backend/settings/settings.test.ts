@@ -5,7 +5,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { defaultFolder, defaultFolderSetting, load, parseHosts, parseList, reset, resetAll, set, setMany, valid } from './settings.ts'
+import { defaultFolder, defaultFolderSetting, load, parseHosts, parseList, resetAll, set, setMany, valid } from './settings.ts'
 import { ROWS, SECTIONS, type SettingKey, row } from './catalog.ts'
 import { isSetting } from './rows.ts'
 import { PROD, TEAM_PROJECT } from '../../tests/fixtures/names.ts'
@@ -83,7 +83,7 @@ test('set saves only changed values, and keeps keys it does not know', () => {
   set('prBabysit.interval', 120, file)
   assert.equal(load(file)['prBabysit.interval'], 120)
   set('newAgent.task.model', 'sonnet', file)
-  reset('prBabysit.interval', file)
+  set('prBabysit.interval', row('prBabysit.interval').default, file)
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { 'some.future.key': 1, 'newAgent.task.model': 'sonnet' })
   assert.throws(() => set('prBabysit.interval', 5, file))
   assert.throws(() => set('no.such.key' as SettingKey, 1, file))
@@ -331,7 +331,7 @@ test('Default folder is General’s, first; Todo’s old Default repo carries ov
   set('general.folder', '~/work', file)
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { 'general.folder': '~/work' }, 'the old key goes')
   writeFileSync(file, JSON.stringify({ 'todo.handoff.defaultRepo': '~/a' }))
-  reset('general.folder', file)
+  set('general.folder', row('general.folder').default, file)
   assert.equal(load(file)['general.folder'], '', 'reset stays reset')
 })
 

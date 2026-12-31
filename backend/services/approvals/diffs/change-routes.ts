@@ -5,15 +5,20 @@ import { type Base, ChangesError, changesOf, fileDiffOf, isCommit, reviewFiles }
 import { gitAsync } from './diff.ts'
 import { markAllViewed, sigOf, viewedOf } from './viewed.ts'
 import type { Context } from '../../../server/context.ts'
-import { Problem, bool, flag, invalid, notFound, objectBody, ok, pathsOf, route, str } from '../../../server/http.ts'
+import { Problem, invalid, none, notFound } from '../../../server/http.ts'
+import { serving } from '../../../server/serve.ts'
 import { Level } from '../../../core/log.ts'
-import { RouteScope } from '../../../server/auth.ts'
 import type { Part } from '../../../server/module.ts'
+import { DIFF_API } from './api.ts'
 import { worktreeReview } from './flag-review.ts'
+import { reviewFlag } from './flag-routes.ts'
 
-function baseOf(q: URLSearchParams): Base | undefined {
-  const b = q.get('base')
-  if (b === null || b === '') return undefined
+type Viewed = { paths: readonly string[]; isOn: boolean; base?: string }
+
+const serve = serving(DIFF_API)
+
+function baseOf(b = ''): Base | undefined {
+  if (b === '') return undefined
   if (b === 'work' || b === 'branch' || isCommit(b)) return b
   throw invalid('base', t('desktop.api.badBase'))
 }
@@ -27,49 +32,55 @@ async function read<T>(f: () => Promise<T>): Promise<T> {
   }
 }
 
-export function changeRoutes(ctx: Context): Part {
-  const agent = (id: string): Agent => {
+export function changeRoutes(ctx: Context, seen: (a: Agent) => void): Part {
+  const onBoard = (id: string): Agent => {
     const a = ctx.agent(id)
     if (!a) throw notFound(t('desktop.api.agentGone'))
+    return a
+  }
+  const agent = (id: string): Agent => {
+    const a = onBoard(id)
     if (!a.cwd) throw new Problem(422, 'not-a-repo', t('desktop.api.noFolderOf', { title: a.title }))
     return a
   }
+  const view = async (a: Agent, { paths, isOn, base: asked }: Viewed) => {
+    const given = [...new Set(paths)]
+    const base = baseOf(asked)
+    const { root, paths: changed } = await read(async () => {
+      if (base === undefined) return reviewFiles(gitAsync, a.cwd)
+      const c = await changesOf(gitAsync, a.cwd, { base })
+      return { root: c.root, paths: c.files.map(f => f.path) }
+    })
+    const stray = given.find(p => !changed.includes(p))
+    if (stray !== undefined) throw new Problem(422, 'not-changed', t('desktop.api.notChanged', { path: stray }))
+    markAllViewed(VIEWED, a.id, new Map(await Promise.all(given.map(async p => [p, isOn ? await sigOf(root, p) : null] as const))))
+    ctx.changed('marks', a.id)
+    ctx.log.info('file viewed', { id: a.id, paths: given, viewed: isOn })
+  }
   const routes = [
-    route('GET', '/v1/agents/{agentId}/changes', RouteScope.Read, async req => {
-      const a = agent(req.params.agentId)
-      const base = baseOf(req.query)
-      const c = await read(() => ctx.log.span('changes read', { id: a.id, base: base ?? '' }, () => changesOf(gitAsync, a.cwd, { base, space: flag(req.query, 'space') }), { level: Level.Debug, failLevel: Level.Debug }))
+    serve('GET /v1/agents/{agentId}/changes', async ({ params, query, answer }) => {
+      const a = agent(params.agentId)
+      const base = baseOf(query.base)
+      const c = await read(() => ctx.log.span('changes read', { id: a.id, base: base ?? '' }, () => changesOf(gitAsync, a.cwd, { base, space: query.space }), { level: Level.Debug, failLevel: Level.Debug }))
       const marks = viewedOf(VIEWED, a.id)
       const files = await Promise.all(c.files.map(async f => ({ ...f, viewed: f.path in marks && marks[f.path] === (await sigOf(c.root, f.path)) })))
-      if (isCommit(c.base)) return ok({ ...c, files, review: null })
-      return ok({ ...c, ...(await worktreeReview(a.id, c.root, files)) })
+      if (isCommit(c.base)) return answer(200, { ...c, files, review: null })
+      return answer(200, { ...c, ...(await worktreeReview(a.id, c.root, files)) })
     }),
 
-    route('PUT', '/v1/agents/{agentId}/changes/viewed', RouteScope.Act, async req => {
-      const a = agent(req.params.agentId)
-      const o = objectBody(await req.body())
-      const { paths: asked, isList } = pathsOf(o)
-      const viewed = bool(o, 'viewed') ?? true
-      const base = baseOf(new URLSearchParams({ base: str(o, 'base') ?? '' }))
-      const { root, paths } = await read(async () => {
-        if (base === undefined) return reviewFiles(gitAsync, a.cwd)
-        const c = await changesOf(gitAsync, a.cwd, { base })
-        return { root: c.root, paths: c.files.map(f => f.path) }
-      })
-      const stray = asked.find(p => !paths.includes(p))
-      if (stray !== undefined) throw new Problem(422, 'not-changed', t('desktop.api.notChanged', { path: stray }))
-      const sigs = new Map(await Promise.all(asked.map(async p => [p, viewed ? await sigOf(root, p) : null] as const)))
-      markAllViewed(VIEWED, a.id, sigs)
-      ctx.log.info('file viewed', { id: a.id, ...(isList ? { paths: asked } : { path: asked[0] }), viewed })
-      return ok(isList ? { paths: asked, viewed } : { path: asked[0], viewed })
+    serve('PUT /v1/agents/{agentId}/marks', async ({ params: { agentId }, body: { isSeen, viewed, reviewed } }) => {
+      if (viewed) await view(agent(agentId), viewed)
+      const a = onBoard(agentId)
+      if (reviewed) reviewFlag(ctx, a.id, reviewed)
+      if (isSeen) seen(a)
+      return none()
     }),
 
-    route('GET', '/v1/agents/{agentId}/changes/diff', RouteScope.Read, async req => {
-      const a = agent(req.params.agentId)
-      const base = baseOf(req.query)
-      const path = req.query.get('path') ?? ''
-      if (!path) throw invalid('path', t('desktop.api.noPath'))
-      return ok(await read(() => fileDiffOf(gitAsync, a.cwd, path, { base, space: flag(req.query, 'space'), full: flag(req.query, 'full'), rev: req.query.get('rev') ?? '' })))
+    serve('GET /v1/agents/{agentId}/changes/diff', async ({ params, query, answer }) => {
+      const a = agent(params.agentId)
+      const base = baseOf(query.base)
+      if (!query.path) throw invalid('path', t('desktop.api.noPath'))
+      return answer(200, await read(() => fileDiffOf(gitAsync, a.cwd, query.path, { base, space: query.space, full: query.full, rev: query.rev ?? '' })))
     }),
   ]
   return { routes }

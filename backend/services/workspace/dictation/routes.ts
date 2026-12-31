@@ -4,13 +4,15 @@ import { engineProcess } from './engine-process.ts'
 import { speechModel } from './model.ts'
 import { type Heard, dictation } from './session.ts'
 import { load } from '../../../settings/settings.ts'
-import { RouteScope } from '../../../server/auth.ts'
 import type { Context } from '../../../server/context.ts'
-import { Problem, conflict, invalid, none, notFound, ok, route } from '../../../server/http.ts'
+import { Problem, conflict, invalid, none, notFound } from '../../../server/http.ts'
+import { serving } from '../../../server/serve.ts'
+import { DICTATION_API } from './api.ts'
 import { type Part, resource } from '../../../server/module.ts'
 import type { Job } from '../../../core/jobs.ts'
 
 const SWEEP_MS = 2000
+const serve = serving(DICTATION_API)
 
 export function dictationRoutes(ctx: Context): Part {
   const model = speechModel({ log: ctx.log, onChange: ctx.publish })
@@ -26,58 +28,55 @@ export function dictationRoutes(ctx: Context): Part {
   ]
   const view = () => ({ isOn: isOn(), model: model.view() })
   const resources = [
-    resource('/v1/dictation', view),
+    resource('dictation', view),
   ]
   const needsOn = () => {
     if (!isOn()) throw conflict('dictation-off', t('desktop.api.dictationOff'))
   }
   const failed = (err: unknown) => new Problem(502, 'engine-failed', t('desktop.api.dictationFailed'), errorMessage(err))
-  const reply = (heard: Heard | null) => {
+  const need = (heard: Heard | null): Heard => {
     if (!heard) throw notFound(t('desktop.api.dictationGone'))
-    return ok(heard)
+    return heard
   }
 
   const routes = [
-    route('GET', '/v1/dictation', RouteScope.Read, () => ok(view())),
+    serve('GET /v1/dictation', ({ answer }) => answer(200, view())),
 
-    route('POST', '/v1/dictation/model', RouteScope.Admin, () => {
+    serve('POST /v1/dictation/model', ({ answer }) => {
       needsOn()
       void model.install()
-      return ok(view(), 202)
+      return answer(202, view())
     }),
 
-    route('POST', '/v1/dictation/sessions', RouteScope.Act, () => {
+    serve('POST /v1/dictation/sessions', ({ answer }) => {
       needsOn()
       if (!model.isReady()) throw conflict('no-model', t('desktop.api.dictationNoModel'))
-      return ok({ id: live.start() }, 201)
+      return answer(201, { id: live.start() })
     }),
 
-    route('POST', '/v1/dictation/sessions/{dictationId}/audio', RouteScope.Act, async req => {
-      const type = String(req.headers['content-type'] ?? '').split(';')[0].trim()
+    serve('POST /v1/dictation/sessions/{dictationId}/audio', ({ params, bytes: pcm, type, answer }) => {
       if (type !== 'audio/l16') throw new Problem(415, 'not-audio', t('desktop.api.dictationNotAudio'))
-      const pcm = await req.raw()
       if (pcm.length % 2) throw invalid('body', t('desktop.api.dictationNotAudio'))
       needsOn()
       let heard: Heard | null
       try {
-        heard = live.add(req.params.dictationId, pcm)
+        heard = live.add(params.dictationId, pcm)
       } catch (err) {
         throw failed(err)
       }
-      return reply(heard)
+      return answer(200, need(heard))
     }),
 
-    route('POST', '/v1/dictation/sessions/{dictationId}/finish', RouteScope.Act, async req => {
+    serve('POST /v1/dictation/sessions/{dictationId}/finish', async ({ params, answer }) => {
       needsOn()
-      return reply(
-        await live.finish(req.params.dictationId).catch((err: unknown) => {
-          throw failed(err)
-        }),
-      )
+      const heard = await live.finish(params.dictationId).catch((err: unknown) => {
+        throw failed(err)
+      })
+      return answer(200, need(heard))
     }),
 
-    route('DELETE', '/v1/dictation/sessions/{dictationId}', RouteScope.Act, req => {
-      live.cancel(req.params.dictationId)
+    serve('DELETE /v1/dictation/sessions/{dictationId}', ({ params }) => {
+      live.cancel(params.dictationId)
       return none()
     }),
   ]

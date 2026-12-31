@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import type { PrFamily } from '../../../../backend/services/monitors/families.ts'
-import type { Agent, AgentPr, Monitor } from '../api.ts'
+import type { Agent, AgentPr, Monitor, PrFamily } from '../api.ts'
 import { type Tree, factsOf, memberLabel, memberState, placeWaits, rowKey, treeOf, troubleOf, watchOf } from './family-model.ts'
 import { APP_PROJECT } from '../../../../tests/fixtures/names.ts'
 
@@ -108,7 +107,7 @@ test('the monitor a watcher is stopped by is its live PR one', () => {
 })
 
 test('a PR’s facts, and the one that matters most', () => {
-  const facts = (o: object) => factsOf({ pipeline: { state: 'running', done: 11, total: 14 }, reviews: { approvedBy: ['a'], required: 2 }, branch: { state: 'ok', behind: null }, ...o })
+  const facts = (o: object) => factsOf({ pipeline: { state: 'running', done: 11, total: 14 }, reviews: { approvedBy: ['a'], required: 2, changes: false, waiting: true, threads: 0, reviewers: ['a'] }, branch: { state: 'ok', behind: null }, ...o })
   const f = facts({})
   assert.deepEqual([f.checks.text, f.reviews.text, f.branch?.text], ['✻ running · 11 of 14', '1 of 2 approved', 'up to date'])
   assert.equal(troubleOf(f), null)

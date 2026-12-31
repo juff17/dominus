@@ -4,11 +4,14 @@ import type { History } from '../agents/history.ts'
 import { readProposals } from '../agents/proposals.ts'
 import type { Logger } from '../core/log.ts'
 import { type Module, joined } from '../server/module.ts'
+import { APIS } from './apis.ts'
+import { load } from '../settings/settings.ts'
 import { type SnapshotLinks, buildSnapshot } from './snapshot.ts'
 import type { Tokens } from '../server/auth.ts'
 import { openAutomationsModule } from '../services/automations/module.ts'
 import { type Hub, createHub } from './context.ts'
 import type { McpAccess } from './mcp-sessions.ts'
+import { oldRoutes } from './old/routes.ts'
 import { ownRoutes } from './own-routes.ts'
 import { openSettingsModule } from '../services/settings/module.ts'
 import { openLogsModule } from '../services/logs/module.ts'
@@ -48,7 +51,7 @@ export function connect({ log, tokens, mcp, bgJobs, lastSaid }: Outside): Connec
     linksOf: id => agents.linksOf(id),
     closesOf: a => monitors.closesWhenMerged(a),
   }
-  const hub = createHub({ log, modules: () => modules, snapshot: seen => buildSnapshot({ ...seen, proposals: readProposals() }, links) })
+  const hub = createHub({ log, apis: APIS, sendsChanges: () => load()['api.sendChanges'], modules: () => modules, snapshot: seen => buildSnapshot({ ...seen, proposals: readProposals() }, links) })
   const openedBy: ApprovalsModule['history']['openedBy'] = session => approvals.history.openedBy(session)
 
   const agents: AgentsModule = openAgentsModule(hub, {
@@ -60,7 +63,7 @@ export function connect({ log, tokens, mcp, bgJobs, lastSaid }: Outside): Connec
     prsOf: a => monitors.prs.prsOf(a),
     links: () => tickets.links(),
     ticketUrl: key => tickets.url(key),
-    snapshot: () => hub.snapshot({ revs: false }),
+    snapshot: () => hub.snapshot(),
   })
   const monitors: MonitorsModule = openMonitorsModule(hub, {
     openedBy,
@@ -69,6 +72,7 @@ export function connect({ log, tokens, mcp, bgJobs, lastSaid }: Outside): Connec
     close: (a, o) => agents.control.close(a, '', o),
   })
   const approvals: ApprovalsModule = openApprovalsModule(hub, {
+    seen: a => agents.control.seen(a),
     prsOf: monitors.prs.prsOf,
     usersOf: path => (hub.state()?.isListed ? agentsIn(path, hub.agents()) : null),
   })
@@ -89,5 +93,6 @@ export function connect({ log, tokens, mcp, bgJobs, lastSaid }: Outside): Connec
 
   const modules: readonly Module[] = [joined(ownRoutes(hub, tokens, mcp)), agents, chat, approvals, monitors, tickets, logs, workspace, settings, automations]
   approvals.engine.settleCutOff()
-  return { hub, module: joined(...modules), engine: approvals.engine, carryOn: agents.carryOn, past: agents.past, syncDiagrams: workspace.syncDiagrams, sweepImages: workspace.sweepImages }
+  const all = joined(...modules)
+  return { hub, module: { ...all, routes: [...all.routes, ...oldRoutes(hub, all.routes)] }, engine: approvals.engine, carryOn: agents.carryOn, past: agents.past, syncDiagrams: workspace.syncDiagrams, sweepImages: workspace.sweepImages }
 }

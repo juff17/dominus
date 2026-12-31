@@ -1,10 +1,10 @@
 import type { AgentRole } from '../../../../backend/agents/roles.ts'
 import { sameUrl } from '../../../../backend/core/pr-label.ts'
-import type { PrFamily } from '../../../../backend/services/monitors/families.ts'
-import type { Agent, AgentPr, Monitor } from '../api.ts'
-import type { Pr } from './monitors.tsx'
+import type { Agent, AgentPr, Monitor, PrFamily } from '../api.ts'
+import type { Pr } from '../../../../backend/services/monitors/api.ts'
 import { ROLE_LABEL } from './role-model.ts'
-import { type Line, type TicketPr, approvals, branchText, checksText } from './ticket-trail.ts'
+import type { TicketPr } from '../../../../backend/services/tickets/api.ts'
+import { type Line, approvals, branchText, checksText } from './ticket-trail.ts'
 import { STATE, Tone } from '../states.ts'
 
 export type Member = Omit<PrFamily['agents'][number], 'part'> & { part: PrFamily['agents'][number]['part'] | null }

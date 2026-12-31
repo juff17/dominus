@@ -24,5 +24,5 @@ For launching on the shared host, also provide:
 1. Add the ID to `CoderId` in `backend/agents/coders/coder.ts`.
 2. Register the adapter in `backend/agents/coders/hooked.ts`.
 3. Add a script branch in `writeJobScript` inside `backend/agents/coders/jobs.ts`.
-4. Add the choice to `general.coder` in `backend/settings/catalog.ts` and `docs/api/openapi.yaml`.
+4. Add the choice to `general.coder` in `backend/settings/catalog.ts` and to `NewAgent` in `backend/services/agents/api.ts`, then run `npm run spec`.
 5. Add unit tests alongside the adapter (`<id>.test.ts`).

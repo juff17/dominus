@@ -1,19 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { ask, call, enc, guardLeaving, messageOf, say, useApi, useOnce } from '../api.ts'
+import { ask, guardLeaving, messageOf, say, useOnce } from '../api.ts'
+import type { Environment } from '../../../../backend/services/settings/api.ts'
+import { send, useGot } from '../endpoints.ts'
 import { useAdjust } from '../effects.ts'
 import { Banner, CloseButton, RemoveButton, Row } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
 import { ICON } from '../icons.tsx'
 import { Empty, Search, Switch, autoFocus } from '../ui.tsx'
-import { type Draft, type DraftVariable, type Environment, type Environments, type Quick, addressOf, afterSave, blankVariable, bodyOf, draftOf, flipped, isChanged, keptIn, matching, quickBody, renamed, secretsOf } from './environment-model.ts'
+import { type Draft, type DraftVariable, type Quick, addressOf, afterSave, blankVariable, bodyOf, draftOf, flipped, isChanged, keptIn, matching, quickBody, renamed, secretsOf } from './environment-model.ts'
 import { Button } from '../button.tsx'
 
-const PATH = '/v1/environments'
 const text = (e: Event): string => (e.target as HTMLInputElement | HTMLTextAreaElement).value
 
 export function EnvironmentsPanel() {
-  const { data, error, reload } = useApi<Environments>(PATH)
+  const { data, error } = useGot('GET /v1/environments')
   const [draft, setDraft] = useState<Draft | null>(null)
   const [q, setQ] = useState('')
   const [busy, setBusy] = useState(false)
@@ -37,7 +38,7 @@ export function EnvironmentsPanel() {
   const save = async () => {
     if (!draft || busy) return
     setBusy(true)
-    const r = await call<Environment>(draft.id ? 'PUT' : 'POST', draft.id ? `${PATH}/${enc(draft.id)}` : PATH, bodyOf(draft))
+    const r = await (draft.id ? send('PUT /v1/environments/{environmentId}', { environmentId: draft.id }, bodyOf(draft)) : send('POST /v1/environments', {}, bodyOf(draft)))
     setBusy(false)
     const res = messageOf(r)
     if (!res.isOk) {
@@ -46,20 +47,18 @@ export function EnvironmentsPanel() {
     }
     say({ isOk: true, message: `Saved ${r.body.name}` })
     setDraft(now => afterSave(now, draft, r.body))
-    reload()
   }
   const remove = async () => {
     if (!draft) return
     if (draft.id) {
       if (!(await ask(`Remove ${saved?.name ?? 'this environment'} and its secrets? Agents already using them keep them until they end.`, 'Remove', true))) return
       setBusy(true)
-      const res = messageOf(await call('DELETE', `${PATH}/${enc(draft.id)}`))
+      const res = messageOf(await send('DELETE /v1/environments/{environmentId}', { environmentId: draft.id }))
       setBusy(false)
       if (!res.isOk) {
         say(res)
         return
       }
-      reload()
     }
     const next = list.find(e => e.id !== draft.id)
     setDraft(next ? draftOf(next) : null)
@@ -190,16 +189,12 @@ function VariableRow({ v, set, remove }: { v: DraftVariable; set: (v: DraftVaria
 }
 
 export function useEnvironments(): { list: Environment[]; isLoaded: boolean; add: (e: Environment) => void } {
-  const { data, reload } = useApi<Environments>(PATH)
+  const { data } = useGot('GET /v1/environments')
   const [made, setMade] = useState<Environment | null>(null)
   useAdjust(() => setMade(null), [data])
   const saved = data?.environments ?? []
   const list = made && !saved.some(e => e.id === made.id) ? [...saved, made] : saved
-  const add = (e: Environment) => {
-    setMade(e)
-    reload()
-  }
-  return { list, isLoaded: !!data, add }
+  return { list, isLoaded: !!data, add: setMade }
 }
 
 const View = { Shut: 'shut', List: 'list', New: 'new' } as const
@@ -301,7 +296,7 @@ function NewEnvironment({ saved, shut }: { saved: (e: Environment) => void; shut
   const [busy, once] = useOnce()
   const save = () =>
     void once(async () => {
-      const r = await call<Environment>('POST', PATH, quickBody(quick))
+      const r = await send('POST /v1/environments', {}, quickBody(quick))
       const res = messageOf(r)
       if (!res.isOk) return say(res)
       say({ isOk: true, message: `Saved ${r.body.name}` })

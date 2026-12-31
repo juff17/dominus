@@ -74,9 +74,7 @@ test('a list that failed is asked for again at once, and the last good one stays
   const replies = [() => Promise.reject(new Error('slow')), async () => [one('good')], () => Promise.reject(new Error('slow'))]
   const lists = commandLists({ ask: () => (replies.shift() ?? (async () => [one('good')]))(), now: () => now, skills: () => [] })
   assert.deepEqual(await lists('/a'), { commands: [], isPartial: true })
-  await lists('/a')
-  await setImmediate()
-  assert.deepEqual(await lists('/a'), { commands: [one('good')], isPartial: false })
+  assert.deepEqual(await lists('/a'), { commands: [one('good')], isPartial: false }, 'a partial list isn’t handed out again while a whole one is on its way')
   now = 61_000
   await lists('/a')
   await setImmediate()

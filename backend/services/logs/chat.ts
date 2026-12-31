@@ -10,8 +10,6 @@ import { parsePlace } from '../../core/log-place.ts'
 import { cut, pickedLabel } from './say.ts'
 import { type Collection, DAY, centerDir, collection, linesOf } from './store.ts'
 
-export const ANSWER_MOST = 600
-export const COMMENT_MOST = 4000
 const FALLBACK_MOST = 2000
 const KEPT_MS = 7 * DAY
 const ASK_MS = 700

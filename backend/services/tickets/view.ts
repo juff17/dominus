@@ -1,4 +1,4 @@
-import { ROLES } from '../../agents/launch.ts'
+import { Role } from '../../agents/launch.ts'
 import { load as settings } from '../../settings/settings.ts'
 import { agentsOf, missing, ticketsOfAgents } from './board.ts'
 import { type TrailWorld, endedOf, prView } from './trail.ts'
@@ -20,6 +20,7 @@ export function openedTickets(k: Pick<Tickets, 'm' | 'svc'>, agents: readonly { 
 export function ticketsView(k: Tickets, opened: Record<string, SessionTicket[]>, trail: { world: Pick<TrailWorld, 'live' | 'pasts' | 'hosts'>; monitors: (url: string) => PrMonitor[] }) {
   k.svc.agents()
   const { m } = k
+  const agentIdOf = (key: string, role: Role): string | null => agentsOf(m, key).find(a => a.role === role)?.agent.id ?? null
   const tickets = m.board ? [...m.board.unassigned.map(x => ({ ...x, lane: 'unassigned' as const })), ...m.board.mine.map(x => ({ ...x, lane: 'mine' as const }))] : []
   return {
     missing: missing(m.setup),
@@ -36,7 +37,7 @@ export function ticketsView(k: Tickets, opened: Record<string, SessionTicket[]>,
       ...x,
       isMoving: !!m.moving[x.key],
       startFailed: m.failed[x.key] ?? null,
-      agents: Object.fromEntries(ROLES.map(r => [r, null as string | null]).concat(agentsOf(m, x.key).map(({ role, agent }) => [role, agent.id]))),
+      agents: { work: agentIdOf(x.key, Role.Work), review: agentIdOf(x.key, Role.Review) },
       pr: prView(m.links[x.key], trail.world.hosts, trail.monitors),
       ended: endedOf(m.links[x.key], trail.world),
     })),

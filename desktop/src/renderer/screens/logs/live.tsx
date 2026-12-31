@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { type Status, Tone } from '../../../../../backend/services/logs/types.ts'
-import { D, Screen, call, go, messageOf, say, useApi, useLive } from '../../api.ts'
+import { D, Screen, go, messageOf, say, useLive } from '../../api.ts'
+import { send as request, useGot } from '../../endpoints.ts'
 import { useAdjust } from '../../effects.ts'
 import { Banner, CloseButton } from '../../parts.tsx'
 import { Tone as Look } from '../../states.ts'
@@ -64,7 +65,7 @@ export function Live() {
   const b = useStream(second, s.time, !isFollowing, keep)
   const env = first[0] ?? 'local'
   const chat = useChat(env)
-  const comments = useApi<{ comments: Comment[] }>('/v1/logs/comments').data?.comments ?? []
+  const comments = useGot('GET /v1/logs/comments').data?.comments ?? []
   const watchers = useWatchers().data
   const found = useMemo(() => {
     const out = new Map<string, { id: string; watcher: string; watcherId: string }>()
@@ -122,7 +123,7 @@ export function Live() {
     let isGone = false
     let t: ReturnType<typeof setTimeout>
     const send = async () => {
-      const r = await call('PUT', `/v1/logs/chats/${encodeURIComponent(env)}/view`, body)
+      const r = await request('PUT /v1/logs/chats/{chatId}/view', { chatId: env }, body)
       if (!isGone && r.status >= 400) sendIn(VIEW_RETRY_MS)
     }
     const sendIn = (ms: number) => {
@@ -138,7 +139,7 @@ export function Live() {
       window.removeEventListener('focus', onFocus)
     }
   }, [viewKey, env, isUp])
-  useEffect(() => () => void call('PUT', `/v1/logs/chats/${encodeURIComponent(env)}/view`, { panes: [] }), [env])
+  useEffect(() => () => void request('PUT /v1/logs/chats/{chatId}/view', { chatId: env }, { panes: [] }), [env])
 
   const all = s.isSplit ? [...a.lines, ...b.lines] : a.lines
   const rowLines = (s.isSplit ? pairs.flatMap(p => [p.left, p.right]) : aRows).flatMap(r => (r?.kind === RowKind.Line ? [r.line] : []))
@@ -164,7 +165,7 @@ export function Live() {
     const refs = pickedLines.map(l => l.ref).slice(0, MOST_PICKED)
     if (pickedLines.length > MOST_PICKED) say({ isOk: true, message: `Only the first ${MOST_PICKED.toLocaleString('en-US')} of these ${pickedLines.length.toLocaleString('en-US')} lines are used` })
     setBusy(true)
-    const r = await call<{ id: string; label: string }>('POST', '/v1/logs/selections', { refs })
+    const r = await request('POST /v1/logs/selections', {}, { refs })
     setBusy(false)
     if (r.status === 201) return r.body
     say({ isOk: false, message: messageOf(r).message })
@@ -204,16 +205,18 @@ export function Live() {
     if (!draft) return false
     const at = all.find(l => l.ref === draft.at)
     const home = at ? envOfLine(at) : env
-    const r = await call<{ typed: string }>('POST', '/v1/logs/comments', { chatId: home, selection: draft.selection, text })
+    const r = await request('POST /v1/logs/comments', {}, { chatId: home, selection: draft.selection, text })
     if (r.status !== 201) {
       say({ isOk: false, message: messageOf(r).message })
       return false
     }
     setDraft(null)
     setPicked(new Set())
-    if (home === env) void tell(r.body.typed, true)
+    const { typed } = r.body
+    if (!typed) return true
+    if (home === env) void tell(typed, true)
     else {
-      sendTo(home, r.body.typed, true)
+      sendTo(home, typed, true)
       say({ isOk: true, message: `Saved. It goes to the ${home} chat when you next open a ${home} service` })
     }
     return true

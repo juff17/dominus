@@ -6,6 +6,7 @@ import { isRecord, num, readJsonFile, records, str } from '../../core/json.ts'
 import { errCode, errorMessage, logger } from '../../core/log.ts'
 import { writeStateFile } from '../../core/state-file.ts'
 import type { Link } from './board.ts'
+import { NOTE_MOST } from './words.ts'
 
 const log = logger('drafts')
 
@@ -55,7 +56,6 @@ export type Draft = {
 
 const TITLE_MOST = 255
 const BODY_MOST = 32_000
-export const NOTE_MOST = 4000
 const ASK_MOST = 4000
 const LABEL = /^[^\s,]{1,255}$/
 

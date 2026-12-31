@@ -1,20 +1,28 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { HOME, PageId } from '../../../backend/settings/pages.ts'
 import { PopKind, popOfHash } from '../main/popaddress.ts'
-import type { Dominus } from '../preload.ts'
-import { changes } from './effects.ts'
+import { type ChangeMessage, covers } from '../../../backend/core/changes.ts'
+import { type Stale, type Whole, followState } from '../../../backend/core/follow-state.ts'
+import { changes, useSync } from './effects.ts'
+import { followOlder, isFromOlder } from '../older/state.ts'
 import { backTo, sessionLeft } from './lastsession.ts'
 import { CallOutcome, outcomeOf } from './outcome.ts'
 import { type Toast, toasts } from './toasts.ts'
-import type { Work } from './worknames.ts'
+import { wholeState } from './wholestate.ts'
 import { watchesWithSession } from '../../../backend/agents/coders/coder.ts'
-import type { AgentRole } from '../../../backend/agents/roles.ts'
-import type { PrFamily } from '../../../backend/services/monitors/families.ts'
+import type { Snapshot } from '../../../backend/daemon/api.ts'
+import type { Agent, Monitor } from '../../../backend/services/agents/api.ts'
+import { D, type Got, type Reply, call, send, split, urlOf, waiting } from './request.ts'
+
+export type { Agent, AgentPr, Brings, Monitor, PastMonitor, UntrustedRepo } from '../../../backend/services/agents/api.ts'
+export type { PastAgent } from '../../../backend/services/agents/history-api.ts'
+export type { ProposalSummary } from '../../../backend/services/approvals/api.ts'
+export type { PrFamily } from '../../../backend/services/monitors/api.ts'
+export type { Note } from '../../../backend/services/workspace/api.ts'
+export { D, type Reply, call } from './request.ts'
 
 export const ContextLineKind = { Add: 'add', Del: 'del', None: '' } as const
 export type ContextLineKind = (typeof ContextLineKind)[keyof typeof ContextLineKind]
-export const StandIn = { Left: 'left', Gone: 'gone', Handed: 'handed' } as const
-export type StandIn = (typeof StandIn)[keyof typeof StandIn]
 export const RunGroup = { Needs: 'needs', Watching: 'watching', Ended: 'ended' } as const
 export type RunGroup = (typeof RunGroup)[keyof typeof RunGroup]
 export const ReviewAgentState = { Started: 'started', NoClone: 'no-clone', Failed: 'failed' } as const
@@ -24,144 +32,81 @@ export type Until = (typeof Until)[keyof typeof Until]
 export const Whose = { Mine: 'mine', Reviewer: 'reviewer' } as const
 export type Whose = (typeof Whose)[keyof typeof Whose]
 
-declare global {
-  interface Window {
-    dominus: Dominus
-  }
-}
-export const D = (): Dominus => window.dominus
-
 export const State = { Needs: 'needs', Working: 'working', Done: 'done', Idle: 'idle' } as const
 export type State = (typeof State)[keyof typeof State]
-export type MonitorEvent = { line: string; tag: string; at: number }
 export const MonitorState = { Watching: 'watching', Action: 'action', Stale: 'stale', Ended: 'ended' } as const
 export type MonitorState = (typeof MonitorState)[keyof typeof MonitorState]
-export type MonitorRun = { task: string; startedAt: number; ended: { reason: string; at: number } | null; events: MonitorEvent[] }
-export type Monitor = { key: string; task?: string; description: string; kind: string; command?: string; state: MonitorState; busy?: boolean; event?: MonitorEvent | null; startedAt: number; ended?: { reason: string; at: number } | null; history?: MonitorRun[] }
 export const ForgeId = { Gh: 'gh', Gl: 'gl' } as const
 export type ForgeId = (typeof ForgeId)[keyof typeof ForgeId]
-export type AgentPr = { forge: ForgeId; host: string; repo: string; number: number; url: string; title: string; ref: string; state?: PrFamily['state'] }
-export type PastMonitor = { description: string; kind: string; url: string; startedAt: number }
 export const Need = { Question: 'question', Permission: 'permission', Input: 'input' } as const
 export type Need = (typeof Need)[keyof typeof Need]
-export type Agent = {
-  id: string
-  pid?: number
-  kind: string
-  title: string
-  repo: string
-  worktree?: string
-  cwd: string
-  branch?: string
-  state: State
-  need: Need | null
-  via?: string
-  cmd: string
-  since: number
-  stateSince: number
-  prompt: string
-  ctx?: number
-  model?: string
-  jobId: string | null
-  pane: { pane: string; session: string; win: number; window: string } | null
-  monitors: Monitor[]
-  isWatcher: boolean
-  isStopped: boolean
-  failed?: boolean
-  lane: State | null
-  where: string
-  toReview?: number
-  last?: { who: 'you' | 'agent'; text: string }
-  recap?: string
-  prs?: AgentPr[]
-  tickets?: string[]
-  pastMonitors?: PastMonitor[]
-  closesWhenMerged?: boolean | null
-  role?: AgentRole
-}
-export type ProposalSummary = {
-  id: string
-  kind: string
-  status: string
-  at: number
-  title: string
-  headline: { subject: string; action: string; detail: string; ref: string } | null
-  about?: { ref: string; title: string }
-  preview?: string
-  agentId: string | null
-  isRunning: boolean
-  isEditable: boolean
-  isOnApprovals: boolean
-  canAlways: boolean
-  result: { isOk: boolean; message: string; at: number } | null
-  work: Work
-}
-export type Note = { file: string; title: string; message: string; detail?: string; url?: string; session: string; at: number; agentId: string | null }
-export type Brings = { what: string; file: string }
-export type UntrustedRepo = { id: string; folder: string; brings: Brings[]; starts: { title: string; isAuto: boolean; at: number }[] }
-type Snapshot = {
-  at: number
-  agents: Agent[]
-  families?: PrFamily[]
-  counts: { needs: number; working: number; done: number; idle: number; watching: number; monitors: number; proposals: number; notes: number }
-  proposals: ProposalSummary[]
-  handed?: ProposalSummary[]
-  scheduled?: ProposalSummary[]
-  notes: Note[]
-  untrusted?: UntrustedRepo[]
-  stale: string
-  revs?: Record<string, string>
-}
+export type MonitorRun = NonNullable<Monitor['history']>[number]
+export type MonitorEvent = MonitorRun['events'][number]
 export type Result = { isOk: boolean; message: string }
-const PastKind = { Agent: 'agent', Monitor: 'monitor', Drafter: 'drafter' } as const
-type PastKind = (typeof PastKind)[keyof typeof PastKind]
-const How = { Finished: 'finished', Closed: 'closed', Failed: 'failed' } as const
-type How = (typeof How)[keyof typeof How]
-export type PastAgent = { id: string; jobId: string; title: string; repo: string; worktree: string; branch: string; ticket: string; cwd: string; prompt: string; startedAt: number; endedAt: number; how: How; kind: PastKind; role: AgentRole | null; hasFolder: boolean }
-export type Reply<T = unknown> = { status: number; type: string; body: T }
-
-type Live = { snapshot: Snapshot | null; isUp: boolean; isDown: boolean; result: (Result & { actionId: string }) | null; tick: number }
-let live: Live = { snapshot: null, isUp: false, isDown: false, result: null, tick: 0 }
+type Live = { snapshot: Snapshot | null; isUp: boolean; isDown: boolean; tick: number }
+let live: Live = { snapshot: null, isUp: false, isDown: false, tick: 0 }
 const liveChanges = changes()
 const emit = (next: Partial<Live>) => {
   live = { ...live, ...next, tick: live.tick + 1 }
   liveChanges.tell()
 }
 
+function shownFrom(snap: Snapshot): Snapshot {
+  const was = live.snapshot
+  if (snap.at !== 0 || !was) return snap
+  const { needs, working, done, idle, watching, monitors, proposals } = was.counts
+  return { ...snap, agents: was.agents, proposals: was.proposals, handed: was.handed, scheduled: was.scheduled, counts: { ...snap.counts, needs, working, done, idle, watching, monitors, proposals } }
+}
+const show = (snap: Snapshot): void => emit({ snapshot: shownFrom(snap), isUp: true, isDown: false })
+
+const WHOLE_AGAIN_MS = 1000
+const askWhole = (): Promise<Whole<Snapshot> | null> =>
+  wholeState<Whole<Snapshot>>({ ask: () => send('GET /v1/snapshot'), againMs: WHOLE_AGAIN_MS, gaveUp: status => D().state.unread(status) })
+
+let isOlderShown = false
+const following = followState<Snapshot>({
+  askWhole: async () => {
+    const whole = await askWhole()
+    if (whole && isFromOlder(whole) && !live.snapshot) older.snapshot(whole)
+    return whole
+  },
+  onState: (snap, stale) => {
+    readAgain(isOlderShown ? 'all' : stale)
+    isOlderShown = false
+    show(snap)
+  },
+  onMismatch: ({ seq, parts }) => D().state.differed(seq, parts),
+})
+const older = followOlder<Snapshot>({
+  show: snap => {
+    isOlderShown = true
+    show(snap)
+  },
+  readAgain: isStale => again(r => isStale(r.path)),
+})
+const isNumbered = (): boolean => following.held() !== null && !isOlderShown
+
 export function startLive(): void {
   D().onEvent(e => {
     if (e.type === 'snapshot') {
-      const snap = e.data as Snapshot
-      const was = live.snapshot
-      const { needs, working, done, idle, watching, monitors } = was?.counts ?? snap.counts
-      const merged =
-        snap.at === 0 && was
-          ? { ...snap, agents: was.agents, proposals: was.proposals, handed: was.handed, scheduled: was.scheduled, revs: was.revs, counts: { ...snap.counts, needs, working, done, idle, watching, monitors, proposals: was.counts.proposals } }
-          : snap
-      emit({ snapshot: merged, isUp: true, isDown: false })
-    }
-    else if (e.type === 'actionResult') {
-      const { actionId, result } = e.data as { actionId: string; result: Result }
-      emit({ result: { ...result, actionId } })
-    }
+      const snap = e.data as Whole<Snapshot>
+      if (isFromOlder(snap)) older.snapshot(snap)
+      else following.whole(snap)
+    } else if (e.type === 'changes') following.changes(e.data as ChangeMessage)
+    else if (e.type === 'check') void following.check()
+    else if (e.type === 'actionResult' && !isNumbered()) readAgain('all')
     else if (e.type === 'connection') {
       const { isUp } = e.data as { isUp: boolean }
       emit({ isUp, isDown: !isUp })
     }
   })
-  void D()
-    .call('GET', '/v1/snapshot')
-    .then(r => {
-      if (r.status === 200 && !live.snapshot) emit({ snapshot: r.body as Snapshot, isUp: true, isDown: false })
-    })
+  void following.ask()
 }
 
 export function useLive(): Live {
   liveChanges.useChanges()
   return live
 }
-
-export const call = <T = unknown>(method: string, path: string, body?: unknown, key?: string): Promise<Reply<T>> => D().call(method, path, body, key) as Promise<Reply<T>>
 
 export type IdempotencyKey = { key: string; heard: (status: number) => void }
 export function useIdempotencyKey(): (body: unknown) => IdempotencyKey {
@@ -206,23 +151,14 @@ export function useToast(): Toast | null {
   return toastLife.current()
 }
 
-let acts = 0
-const actChanges = changes()
-function useActs(): number {
-  actChanges.useChanges()
-  return acts
-}
-
-export async function act(method: string, path: string, body?: unknown, once?: IdempotencyKey): Promise<Result & { body: unknown }> {
-  const sep = path.includes('?') ? '&' : '?'
-  const waits = method !== 'GET' && !path.includes('wait=')
-  const r = await call(method, waits ? `${path}${sep}wait=true` : path, body, once?.key)
+export type Acted<T = unknown> = { isOk: true; message: string; body: T } | { isOk: false; message: string; body: unknown }
+export async function act<T>(method: string, path: string, body?: unknown, once?: IdempotencyKey): Promise<Acted<T>> {
+  const r = await call<T>(method, waiting(path), body, once?.key)
   once?.heard(r.status)
-  const res = messageOf(r)
-  say(res)
-  acts++
-  actChanges.tell()
-  return { ...res, body: r.body }
+  const { isOk, message } = messageOf(r)
+  say({ isOk, message })
+  if (!isNumbered() || !live.isUp) readAgain('all')
+  return isOk ? { isOk, message, body: r.body } : { isOk, message, body: r.body }
 }
 
 export type Question = { text: string; yes: string; isDanger: boolean; skip?: string; answer: (yes: boolean, remember?: boolean) => void }
@@ -249,7 +185,7 @@ export function ask(text: string, yes: string, isDanger = false, skip?: string):
   })
 }
 async function dontAsk(key: string): Promise<void> {
-  const r = messageOf(await call('PATCH', '/v1/settings', { [key]: false }))
+  const r = messageOf(await send('PATCH /v1/settings', {}, { [key]: false }))
   if (!r.isOk) say({ isOk: false, message: `Couldn’t save “Don’t ask again”: ${r.message}` })
 }
 export function useQuestion(): Question | null {
@@ -259,10 +195,10 @@ export function useQuestion(): Question | null {
 
 export function stopMonitor(m: Pick<Monitor, 'key' | 'description'>, owner: string): Promise<Result | null> {
   return onlyOne(`stop:${m.key}`, async () => {
-    const s = await call<SettingsRows>('GET', '/v1/settings')
+    const s = await send('GET /v1/settings')
     const askFirst = s.status !== 200 || s.body.sections.flatMap(x => x.rows).find(r => r.key === 'hub.askStopMonitor')?.value !== false
     if (askFirst && !(await ask(`Stop monitor ${m.description}? ${watchesWithSession(m.key) ? `This also closes its session, ${owner}.` : `${owner} and its other monitors keep running.`}`, 'Stop monitor', true, 'hub.askStopMonitor'))) return null
-    return act('POST', `/v1/monitors/${enc(m.key)}/stop`)
+    return act(...split('POST /v1/monitors/{monitorKey}/stop', { monitorKey: m.key }))
   })
 }
 
@@ -294,20 +230,12 @@ export function useOnce(): [boolean, <T>(f: () => Promise<T>) => Promise<T | und
   return [busy, once]
 }
 
-function covers(key: string, path: string): boolean {
-  const k = key.split('/')
-  const p = path.split('/')
-  return p.length >= k.length && k.every((seg, i) => (seg === '*' ? p[i] !== '' : seg === p[i]))
+type OnScreen = { path: string; again: () => void }
+const onScreen = new Set<OnScreen>()
+function again(isStale: (r: OnScreen) => boolean): void {
+  for (const r of [...onScreen]) if (isStale(r)) r.again()
 }
-
-function revOf(path: string | null, revs: Record<string, string> | undefined): string {
-  if (!path || !revs) return ''
-  const bare = path.split('?')[0]
-  return Object.entries(revs)
-    .filter(([key]) => covers(key, bare))
-    .map(([, v]) => v)
-    .join(',')
-}
+const readAgain = (stale: Stale): void => again(r => stale === 'all' || stale.some(read => covers(read, r.path)))
 
 export type Failure = { path: string; message: string }
 const failures = new Map<symbol, Failure>()
@@ -341,18 +269,14 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): Read<T> & 
   const owner = useRef(Symbol('useApi')).current
   const [state, setState] = useState<Read<T> & { path: string | null }>({ path: null, data: null, error: null, notApplicable: null, isLoading: true })
   const [n, setN] = useState(0)
-  const { result, snapshot, isUp } = useLive()
-  const rev = revOf(path, snapshot?.revs)
-  const acted = useActs()
-  useEffect(() => {
-    if (!path) {
-      setFailure(owner, null)
-      return
-    }
-    let gone = false
+  const latest = useRef(0)
+  const { isUp } = useLive()
+  const read = () => {
+    if (!path) return
+    const mine = ++latest.current
     setState(s => ({ ...s, isLoading: true }))
     void sharedGet<T>(path).then(r => {
-      if (gone) return
+      if (mine !== latest.current) return
       const outcome = outcomeOf(r)
       if (outcome !== CallOutcome.Failed) {
         setState({ path, data: outcome === CallOutcome.Ok ? r.body : null, error: null, notApplicable: outcome === CallOutcome.Ok ? null : messageOf(r).message, isLoading: false })
@@ -363,18 +287,27 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): Read<T> & 
       setState(s => ({ path, data: s.path === path ? s.data : null, error: message, notApplicable: null, isLoading: false }))
       setFailure(owner, { path: path.split('?')[0] ?? path, message })
     })
+  }
+  useSync(() => {
+    if (!path) return null
+    const mine: OnScreen = { path, again: read }
+    onScreen.add(mine)
+    return () => void onScreen.delete(mine)
+  }, [path])
+  useEffect(() => {
+    if (path) read()
+    else setFailure(owner, null)
     return () => {
-      gone = true
+      latest.current++
     }
-  }, [path, n, result, acted, rev, isUp && state.error !== null, ...deps])
+  }, [path, n, isUp && state.error !== null, ...deps])
   useEffect(() => () => setFailure(owner, null), [])
   const isThis = state.path === path
   return { data: isThis ? state.data : null, error: isThis ? state.error : null, notApplicable: isThis ? state.notApplicable : null, isLoading: !isThis || state.isLoading, reload: () => setN(x => x + 1) }
 }
 
-type SettingsRows = { sections: { rows: { key?: string; value?: unknown }[] }[] }
 export function useSetting(key: string): unknown {
-  const { data } = useApi<SettingsRows>('/v1/settings')
+  const { data } = useApi<Got<'GET /v1/settings'>>(urlOf('GET /v1/settings'))
   return data?.sections.flatMap(x => x.rows).find(r => r.key === key)?.value
 }
 
@@ -441,24 +374,36 @@ export function useNav(): Nav {
 export function openAgent(a: Agent, tab?: string): Promise<boolean> {
   return go({ screen: Screen.Session, agentId: a.id, tab }).then(opened => {
     if (!opened) return false
-    if (a.state === State.Done) void call('POST', `/v1/agents/${encodeURIComponent(a.id)}/seen`)
+    if (a.state === State.Done) void send('PUT /v1/agents/{agentId}/marks', { agentId: a.id }, { isSeen: true })
     setNav({ lastAgent: a.id })
     return true
   })
 }
 
-export function openWhenListed(before: ReadonlySet<string>, started: unknown): void {
-  const { name, jobId } = (started as { name?: string; jobId?: string } | null) ?? {}
+const LISTED_WITHIN_MS = 20_000
+export function openWhenListed(before: ReadonlySet<string>, { name, jobId }: { name?: string; jobId?: string }): void {
   if (!name && !jobId) return
-  const isIt = (a: Agent) => (jobId ? a.jobId === jobId : a.title === name)
   const from = currentNav().route
-  const t0 = Date.now()
-  const look = setInterval(async () => {
-    const r = await call<{ agents: Agent[] }>('GET', '/v1/agents')
-    const found = r.status === 200 ? r.body.agents.find(a => !before.has(a.id) && isIt(a)) : undefined
-    if (found && currentNav().route === from && !asking()) void openAgent(found)
-    if (found || currentNav().route !== from || Date.now() - t0 > 20_000) clearInterval(look)
-  }, 700)
+  whenListed(a => !before.has(a.id) && (jobId ? a.jobId === jobId : a.title === name), () => currentNav().route === from, a => {
+    if (!asking()) void openAgent(a)
+  })
+}
+
+export function whenListed(isIt: (a: Agent) => boolean, isStillWanted: () => boolean, found: (a: Agent) => void): void {
+  const look = () => {
+    const a = live.snapshot?.agents.find(isIt)
+    if (!isStillWanted()) return stop()
+    if (!a) return
+    stop()
+    found(a)
+  }
+  const unlisten = liveChanges.listen(look)
+  const timer = setTimeout(() => stop(), LISTED_WITHIN_MS)
+  const stop = () => {
+    clearTimeout(timer)
+    unlisten()
+  }
+  look()
 }
 
 export function ago(ms: number | undefined | null, now = Date.now()): string {
@@ -473,4 +418,3 @@ export function ago(ms: number | undefined | null, now = Date.now()): string {
 }
 
 export const home = (p: string): string => p.replace(/^\/home\/[^/]+/, '~')
-export const enc = encodeURIComponent

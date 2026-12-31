@@ -1,3 +1,6 @@
+import { SCOPES } from '../../../../backend/core/scope.ts'
+import type { AutomationRule, AutomationTopic, Automations } from '../../../../backend/services/automations/api.ts'
+
 export const App = { Jira: 'jira', Github: 'github', Gitlab: 'gitlab', Sessions: 'sessions' } as const
 export type App = (typeof App)[keyof typeof App]
 export const ForgeApp = { Github: 'github', Gitlab: 'gitlab' } as const
@@ -6,37 +9,14 @@ const Gate = { Ask: 'ask', Agent: 'agent', Auto: 'auto' } as const
 type Gate = (typeof Gate)[keyof typeof Gate]
 export const Answer = { Off: 'off', On: 'on', ...Gate } as const
 export type Answer = (typeof Answer)[keyof typeof Answer]
-export type Rule = { id: string; app: App; event: string; which: string; act: string; opt?: string; scope?: string; env?: string; gate?: Gate; isOn: boolean; board?: string }
-type Choice = { value: string; label: string }
+export type Rule = AutomationRule
 const FieldOf = { Act: 'act', Opt: 'opt', Scope: 'scope', Env: 'env' } as const
-type FieldOf = (typeof FieldOf)[keyof typeof FieldOf]
-export type Field = { id: string; name: string; of: FieldOf; start: string; options: Choice[] }
+export type Topic = AutomationTopic
+export type Field = Topic['fields'][number]
 export const Picks = { Fixed: 'fixed', People: 'people', Repos: 'repos', Columns: 'columns' } as const
 export type Picks = (typeof Picks)[keyof typeof Picks]
-export type Topic = {
-  id: string
-  event: string
-  name: string
-  about: string
-  pick: Picks
-  which: string
-  act: string
-  off: string | null
-  first: Choice | null
-  last: { value: string; alone: string; others: string } | null
-  fields: Field[]
-  answers: { value: Exclude<Answer, 'on'>; label: string; about: string }[]
-}
-type Person = { name: string; isBot: boolean }
-export type AppView = { id: App; name: string; where: string[]; groups: { name: string; topics: Topic[] }[] }
-export type View = {
-  apps: AppView[]
-  rules: Rule[]
-  savedAt: number
-  board: { id: string; name: string; columns: { id: string; name: string }[] } | null
-  people: Record<ForgeApp, Person[]>
-  repos: Record<ForgeApp, string[]>
-}
+export type View = Automations
+export type AppView = View['apps'][number]
 export type Row = { which: string; name: string; rule: Rule | null; answer: Answer; values: string[]; isAdded: boolean }
 export type Change = { answer: Answer } | { field: Field; value: string }
 type Summary = { answer: Answer; label: string; more: number }
@@ -101,8 +81,9 @@ function edited(o: Topic, r: Rule, change: Change): Rule {
 
 function blank(v: View, app: App, o: Topic, which: string, id: string): Rule {
   const opt = o.fields.find(f => f.of === FieldOf.Opt)?.start
-  const scope = o.fields.find(f => f.of === FieldOf.Scope)?.start
-  const gate = o.answers.find(a => a.value !== Answer.Off)?.value as Gate | undefined
+  const start = o.fields.find(f => f.of === FieldOf.Scope)?.start
+  const scope = SCOPES.find(x => x === start)
+  const gate = o.answers.map(a => a.value).find(a => a !== Answer.Off)
   return { id, app, event: o.event, which, act: o.act, ...(opt ? { opt } : {}), ...(scope ? { scope } : {}), ...(gate ? { gate } : {}), isOn: true, ...(o.pick === Picks.Columns && v.board ? { board: v.board.id } : {}) }
 }
 

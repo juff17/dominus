@@ -9,10 +9,11 @@ import { REPO, failure } from '../harness.mjs'
 
 const MAIN_MAY = ['core', 'settings', 'release']
 const NEVER = ['daemon', 'mcp', 'bin']
+const SHAPES = 'backend/daemon/api.ts'
 const RENDERER = 'desktop/src/renderer/'
 const PRELOAD = 'desktop/src/preload.ts'
 
-const FIX_BACKEND = `The app talks to dominusd over its API (desktop/src/main/api.ts). Electron's side may share ${MAIN_MAY.join(', ')}, and pages may also share types and small pure modules of agents and services. Move what both need down there.`
+const FIX_BACKEND = `The app talks to dominusd over its API (desktop/src/main/api.ts). Electron's side may share ${MAIN_MAY.join(', ')}, and pages may also share types and small pure modules of agents and services. Move what both need down there. The types of dominusd’s own endpoints, in ${SHAPES}, are fine in a page with import type.`
 const FIX_PAGE = "A page runs in the browser, where Node and Electron don't exist. For a type, write import type { … }, because import { type … } still loads the module. For a value, split the pure part into its own file and import that, as backend/clients/forge/tally.ts does. For work only the main process can do, call it through desktop/src/preload.ts."
 const FIX_MAIN = "The main process and the preload import nothing from the renderer, not even types. Move what both need to desktop/src/main, in a file that needs no Node or Electron, as desktop/src/main/popaddress.ts is, and import it from there on both sides."
 
@@ -80,6 +81,7 @@ test('the app is found', () => {
 test('the desktop app uses no module of dominusd, the MCP server or the commands', () => {
   const bad = appFiles(REPO).flatMap(f =>
     importsOf(join(REPO, f))
+      .filter(i => !(i.isType && isPage(f) && targetOf(REPO, f, i.to) === SHAPES))
       .map(i => targetOf(REPO, f, i.to))
       .filter(to => to.startsWith('backend/') && (NEVER.includes(to.split('/')[1]) || (!isPage(f) && !MAIN_MAY.includes(to.split('/')[1]))))
       .map(to => `${f} imports ${to}`),

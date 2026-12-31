@@ -1,54 +1,20 @@
-import { useApi } from '../../api.ts'
+import type { LogReport, LogWatcher } from '../../../../../backend/services/logs/watchers-api.ts'
+import { type Got, useGot } from '../../endpoints.ts'
 import { fenced, lineText, unfenced } from '../../../../../backend/services/logs/say.ts'
-import { type LogLine, clock, nameOf, pathOf } from './model.ts'
+import { clock, nameOf, pathOf } from './model.ts'
 
 export const ReportState = { Open: 'open', Done: 'done', Replaced: 'replaced' } as const
 export type ReportState = (typeof ReportState)[keyof typeof ReportState]
 export const ReportKind = { NeedsYou: 'needs_you', WorthKnowing: 'worth_knowing', AllFine: 'all_fine' } as const
 export type ReportKind = (typeof ReportKind)[keyof typeof ReportKind]
-export type Report = {
-  id: string
-  watcherId: string
-  watcher: string
-  kind: ReportKind
-  title: string
-  why: string
-  next: string
-  services: string[]
-  lines: LogLine[]
-  sameAs: string | null
-  updates: { at: number; text: string }[]
-  state: ReportState
-  isSeen: boolean
-  at: number
-}
+export type Report = LogReport
 export const changedAt = (r: Pick<Report, 'at' | 'updates'>): number => r.updates.at(-1)?.at ?? r.at
 export const Mood = { Needs: 'needs', Know: 'know', Busy: 'busy', Calm: 'calm', Off: 'off', Failed: 'failed' } as const
 export type Mood = (typeof Mood)[keyof typeof Mood]
 export const WatcherState = { Running: 'running', Stopped: 'stopped', Failed: 'failed' } as const
 export type WatcherState = (typeof WatcherState)[keyof typeof WatcherState]
-export type Watcher = {
-  id: string
-  jobId: string
-  agentId: string | null
-  prompt: string
-  place: string
-  name: string
-  reads: string[]
-  wakeSays: string[]
-  quietAbout: string
-  doing: string
-  until: number | null
-  startedAt: number
-  endedAt: number | null
-  state: WatcherState
-  why: string
-  mood: Mood
-  say: string
-  problems: { place: string; problem: string }[]
-  newest: string | null
-}
-export type WatcherList = { watchers: Watcher[]; reports: Report[]; limit: number }
+export type Watcher = LogWatcher
+export type WatcherList = Got<'GET /v1/watchers'>
 export type Card = { first: Report; others: Report[] }
 
 const RANK = { needs_you: 0, worth_knowing: 1, all_fine: 2 } as const
@@ -146,7 +112,7 @@ export function handoff(r: Report, others: readonly Report[]): string {
   ].join('\n')
 }
 
-export const useWatchers = () => useApi<WatcherList>('/v1/watchers')
+export const useWatchers = () => useGot('GET /v1/watchers')
 export function useWatching(): { needs: number; running: number } {
   const { data } = useWatchers()
   if (!data) return { needs: 0, running: 0 }

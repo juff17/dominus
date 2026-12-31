@@ -1,12 +1,13 @@
 import { useRef, useState } from 'preact/hooks'
-import { type Brings, type UntrustedRepo, act, ago, home } from '../api.ts'
+import { type Brings, type UntrustedRepo, ago, home } from '../api.ts'
+import { actOn } from '../endpoints.ts'
 import { Tone } from '../states.ts'
 import { ICON, Icon } from '../icons.tsx'
 import { Button } from '../button.tsx'
 
 const ONLY_IF = 'Trust it only if you know the code.'
 
-function BringsList({ brings }: { brings: Brings[] }) {
+function BringsList({ brings }: { brings: Brings }) {
   if (!brings.length) return null
   return (
     <div class="panel trust-brings">
@@ -20,9 +21,9 @@ function BringsList({ brings }: { brings: Brings[] }) {
   )
 }
 
-const whatRuns = (brings: Brings[]): string => (brings.length ? `${ONLY_IF} Agents there will use what the repo sets up:` : `${ONLY_IF} Agents there can read, edit and run its files.`)
+const whatRuns = (brings: Brings): string => (brings.length ? `${ONLY_IF} Agents there will use what the repo sets up:` : `${ONLY_IF} Agents there can read, edit and run its files.`)
 
-export function TrustNotice({ folder, brings }: { folder: string; brings: Brings[] }) {
+export function TrustNotice({ folder, brings }: { folder: string; brings: Brings }) {
   return (
     <div role="status" class="card trust-notice" data-tone={Tone.Warn} title={folder}>
       <strong>
@@ -44,7 +45,7 @@ export function TrustCard({ r }: { r: UntrustedRepo }) {
     if (sending.current) return
     sending.current = true
     setBusy(what)
-    await act('POST', `/v1/untrusted/${r.id}/${what}`, {})
+    await (what === TrustAct.Trust ? actOn('POST /v1/untrusted/{repoId}/trust', { repoId: r.id }) : actOn('DELETE /v1/untrusted/{repoId}', { repoId: r.id }))
     sending.current = false
     setBusy(null)
   }

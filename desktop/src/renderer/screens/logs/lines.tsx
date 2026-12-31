@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { act, ago, messageOf, call, say, useOnce } from '../../api.ts'
+import { ago, messageOf, say, useOnce } from '../../api.ts'
+import type { LogComment } from '../../../../../backend/services/logs/api.ts'
+import { actOn, send as sendTo } from '../../endpoints.ts'
 import { PromptBox, SubmitOn } from '../../dictation/promptbox.tsx'
 import { CloseButton, Dot, Ink } from '../../parts.tsx'
 import { Tone, colorOf } from '../../states.ts'
@@ -117,13 +119,9 @@ export function Toolbar({ n, onAsk, onComment, canWatch, onWatch, onCopy, onClea
 }
 
 const SaidVia = { Tool: 'tool', Chat: 'chat' } as const
-type SaidVia = (typeof SaidVia)[keyof typeof SaidVia]
 const SaidBy = { User: 'user', Agent: 'agent' } as const
-type SaidBy = (typeof SaidBy)[keyof typeof SaidBy]
-type Said = { by: SaidBy; text: string; at: number; via: SaidVia | null }
 export const CommentState = { Waiting: 'waiting', Answered: 'answered', Resolved: 'resolved' } as const
-export type CommentState = (typeof CommentState)[keyof typeof CommentState]
-export type Comment = { id: string; chatId: string; refs: string[]; lines: LogLine[]; thread: Said[]; state: CommentState; typed: string | null; at: number }
+export type Comment = LogComment
 
 export function CommentDraft({ text, setText, onSend, onCancel }: { text: string; setText: (text: string) => void; onSend: (text: string) => Promise<boolean>; onCancel: () => void }) {
   const [busy, setBusy] = useState(false)
@@ -172,7 +170,7 @@ export function CommentCard({ c, reply, setReply, hasQuote, chatState, isQueued,
     once(async () => {
       const text = reply?.trim()
       if (!text) return
-      const r = await call<{ typed: string | null }>('PATCH', `/v1/logs/comments/${c.id}`, { reply: text })
+      const r = await sendTo('PATCH /v1/logs/comments/{commentId}', { commentId: c.id }, { reply: text })
       if (r.status !== 200) return say({ isOk: false, message: messageOf(r).message })
       setReply(null)
       if (r.body.typed) onTyped(r.body.typed)
@@ -261,7 +259,7 @@ export function CommentCard({ c, reply, setReply, hasQuote, chatState, isQueued,
           >
             Reply
           </button>
-          <button type="button" class="quiet-link link" onClick={() => void act('PATCH', `/v1/logs/comments/${c.id}`, { state: 'resolved' })}>
+          <button type="button" class="quiet-link link" onClick={() => void actOn('PATCH /v1/logs/comments/{commentId}', { commentId: c.id }, { state: 'resolved' })}>
             Resolve
           </button>
         </div>

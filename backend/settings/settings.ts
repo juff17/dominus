@@ -12,7 +12,7 @@ import { SKILL_ID } from '../core/skills.ts'
 import { PIPE_FROM_DEFAULT, PipeFrom } from './pipe-from.ts'
 import { type ListRow, RowType, type Setting } from './rows.ts'
 import { withoutInstaller } from './terminal.ts'
-import { BY_KEY, ROWS, type RowOf, type SettingKey, type SettingRow, type Settings, row } from './catalog.ts'
+import { BY_KEY, ROWS, type RowOf, type SettingKey, type SettingRow, type Settings } from './catalog.ts'
 
 const log = logger('settings')
 
@@ -124,6 +124,7 @@ const raw = (file: string): Record<string, unknown> => {
 
 function readData(r: Extract<SettingRow, { type: 'data' }>, v: unknown): SettingValue {
   const kept = r.read(v)
+  if (!Array.isArray(kept)) return kept
   if (v !== undefined && (!Array.isArray(v) || kept.length < v.length)) warnOnce(log, 'saved entries skipped', 'not ones this version knows', { id: r.key, saved: Array.isArray(v) ? v.length : 0, kept: kept.length })
   return kept
 }
@@ -208,7 +209,6 @@ export function defaultFolder(v: Settings = load(), isDir = (d: string): boolean
   return isDir(folder) ? folder : homedir()
 }
 
-export const reset = (key: SettingKey, file = settingsFile()): Settings => set(key, row(key).default, file)
 
 export function resetAll(file = settingsFile()): Settings {
   withLockSync(`${file}.lock`, { staleMs: STALE_LOCK_MS, log }, () => {

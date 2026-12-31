@@ -7,6 +7,8 @@ import { str } from '../../../backend/core/json.ts'
 import { ICON_COLORS, P } from '../palette.ts'
 import { errCode, errorMessage, logger } from '../../../backend/core/log.ts'
 import { type Backend, type Target, backendOf, defaultApp, editorTarget, folderTarget, openOrFocus, pageTarget, startFailure } from '../../../backend/core/windows.ts'
+import { callOlder } from '../older/calls.ts'
+import { isFromOlder } from '../older/state.ts'
 import { type Place, editorPlan, launch } from '../../../backend/settings/editor.ts'
 import { load } from '../../../backend/settings/settings.ts'
 import { iconPixels } from '../gear.ts'
@@ -27,6 +29,9 @@ const HERE = import.meta.dirname
 let stop: (() => void) | null = null
 let releases: ReturnType<typeof watchReleases> | null = null
 let restartedDaemon = false
+let isBackendOlder = false
+let checking: NodeJS.Timeout | undefined
+const CHECK_STATE_MS = 5 * 60_000
 
 const PID_FILE = file('desktopPid')
 
@@ -139,6 +144,8 @@ function guardPermissions(): void {
 
 ipcMain.on('win:minimize', e => asker(e)?.minimize())
 ipcMain.on('hub:widgetFailed', (_e, type: unknown, id: unknown, err: unknown, stack: unknown) => log.error('hub widget stopped', { id: str(id).slice(0, 40), type: str(type).slice(0, 40), err: str(err).slice(0, 500), stack: str(stack).slice(0, 4000) }))
+ipcMain.on('state:unread', (_e, status: unknown) => log.warn('whole state not read', { status: Number(status) || 0 }))
+ipcMain.on('state:differed', (_e, seq: unknown, parts: unknown) => log.error('state differed from the backend', { seq: Number(seq) || 0, parts: Array.isArray(parts) ? parts.map(str).slice(0, 20) : [] }))
 ipcMain.on('win:maximize', e => {
   const win = asker(e)
   if (!win) return
@@ -181,7 +188,8 @@ ipcMain.handle('api:call', async (_e, method: unknown, path: unknown, body?: unk
   if (typeof method !== 'string' || typeof path !== 'string') return NOT_A_REQUEST
   const t0 = Date.now()
   try {
-    const r = await call(method, path, body, undefined, typeof key === 'string' ? key : undefined)
+    const ask = (a: { method: string; path: string; body?: unknown }) => call(a.method, a.path, a.body, undefined, typeof key === 'string' ? key : undefined)
+    const r = await (isBackendOlder ? callOlder({ method, path, body }, ask) : ask({ method, path, body }))
     log.debug('api called', { cmd: [method, path], status: r.status, ms: Date.now() - t0 })
     return r
   } catch (e) {
@@ -349,10 +357,12 @@ app.whenReady().then(() => {
   log.info('desktop started', { pid: process.pid, id: app.getVersion() })
   writePid()
   stop = follow(ev => {
+    if (ev.type === 'snapshot') isBackendOlder = isFromOlder(ev.data as object)
     windows.send('api:event', ev)
     if (tray.sync() && !windows.list().length) app.quit()
     if (ev.type === 'connection' && (ev.data as { isUp?: boolean } | undefined)?.isUp) void checkSkew()
-  })
+  }, '/v1/events?changes=true')
+  checking = setInterval(() => windows.send('api:event', { type: 'check', data: null }), CHECK_STATE_MS)
   releases = watchReleases(app.getVersion(), notices.show)
   guardPermissions()
   tray.sync()
@@ -375,6 +385,7 @@ app.on('window-all-closed', async () => {
 app.on('will-quit', () => {
   if (!first) return
   stop?.()
+  clearInterval(checking)
   releases?.stop()
   pty.closeAll()
   logs.closeAll()

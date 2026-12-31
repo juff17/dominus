@@ -42,6 +42,5 @@ desktop/src/renderer/screens/settings.tsx 1
 desktop/src/renderer/screens/shots.tsx 2
 desktop/src/renderer/screens/terminal.tsx 3
 desktop/src/renderer/screens/termpanel.tsx 2
-desktop/src/renderer/screens/tickets.tsx 1
 desktop/src/renderer/ui.tsx 4
 desktop/src/renderer/windows.ts 2

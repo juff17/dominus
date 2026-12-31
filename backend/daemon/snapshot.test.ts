@@ -20,7 +20,7 @@ const { NO_LINKS } = await import('../services/agents/session-links.ts')
 const { onApprovals } = await import('../agents/proposals.ts')
 
 const NONE: SnapshotLinks = { prsOf: () => [], listedPrsOf: () => [], ticketsOf: () => ({}), openersOf: () => [], prOf: () => null, linksOf: () => NO_LINKS, closesOf: () => null }
-const shown = (state: AgentdState | null, proposals: Proposal[], links: Partial<SnapshotLinks> = {}) => buildSnapshot({ state, proposals, steppedAt: 0, revs: () => ({}) }, { ...NONE, ...links })
+const shown = (state: AgentdState | null, proposals: Proposal[], links: Partial<SnapshotLinks> = {}) => buildSnapshot({ state, proposals, steppedAt: 0 }, { ...NONE, ...links })
 const proposal = (id: string, kind: string, status: Proposal['status'] = 'pending'): Proposal => ({ id, kind, status, title: id, at: 1 })
 
 test('manual jobs and deployments wait on Monitors only; retries, pushes and notices stay in Approvals', () => {

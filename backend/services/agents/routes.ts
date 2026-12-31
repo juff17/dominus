@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import { type Agent, type Last, Need } from '../../agents/classify.ts'
+import type { Agent, Last } from '../../agents/classify.ts'
 import { heldStarts } from '../../agents/holds.ts'
 import { untrustedOf } from '../../agents/trust.ts'
 import { launch } from '../../agents/launch.ts'
@@ -8,16 +8,19 @@ import { TABS_SOCKET, bin, expandHome } from '../../core/paths.ts'
 import { isDir } from '../../core/repos.ts'
 import { t } from '../../core/text.ts'
 import { recents, remember, repoRoot, storePaths } from '../../settings/prefs.ts'
-import { type AgentServices, CloseHow, closeQuestion, termAgent } from '../../agents/control.ts'
+import { type AgentServices, closeQuestion, termAgent } from '../../agents/control.ts'
 import { go } from './navigate.ts'
 import { type Context, actionBody as body } from '../../server/context.ts'
-import { bool, conflict, invalid, limitOf, none, notFound, num, objectBody, ok, oneOf, route, str, strings } from '../../server/http.ts'
+import { conflict, none, notFound } from '../../server/http.ts'
+import { serving } from '../../server/serve.ts'
 import { transcriptPage } from '../../agents/turns.ts'
-import { RouteScope } from '../../server/auth.ts'
-import type { Part } from '../../server/module.ts'
+import type { History } from '../../agents/history.ts'
+import { fileVersion } from '../../core/versions.ts'
+import { type Part, resource } from '../../server/module.ts'
+import { AGENT_API } from './api.ts'
 import { sessionSpec, taskSpec } from './new-agent.ts'
 
-const trusts = (o: Record<string, unknown>): boolean => bool(o, 'trustFolder') ?? false
+const serve = serving(AGENT_API)
 
 function need(ctx: Context, id: string): Agent {
   const a = ctx.agent(id)
@@ -39,17 +42,16 @@ function shellArgv(a: Agent, name: string): string[] | null {
   return [bin('dominus-term'), key, a.cwd || homedir(), name]
 }
 
-export function agentRoutes(ctx: Context, svc: AgentServices, lastSaid: (a: Agent) => Last | null): Part {
+export function agentRoutes(ctx: Context, svc: AgentServices, past: Pick<History, 'find'>, lastSaid: (a: Agent) => Last | null): Part {
   const store = storePaths()
 
   const routes = [
-    route('POST', '/v1/agents', RouteScope.Spawn, async req => {
-      const asked = await req.body()
-      const spec = taskSpec(asked)
-      const isTrusting = trusts(objectBody(asked))
+    serve('POST /v1/agents', ({ body: asked, isWaiting }) => {
+      const spec = asked.isBlank ? sessionSpec() : taskSpec(asked)
+      const isTrusting = !asked.isBlank && asked.trustFolder === true
       const plan = launch(spec)
       remember(store.recents, spec.cwd, ctx.agents(), homedir())
-      return ctx.act(req, 'start agent', { name: plan.name, cwd: spec.cwd, ...(isTrusting ? { trusted: true } : {}) }, async () => {
+      return ctx.act({ isWaiting }, asked.isBlank ? 'start session' : 'start agent', { name: plan.name, cwd: spec.cwd, ...(isTrusting ? { trusted: true } : {}) }, async () => {
         if (isTrusting) heldStarts.trustFolder(spec.cwd)
         const r = await svc.start(spec)
         if (isTrusting) await heldStarts.startRest(spec.cwd)
@@ -57,118 +59,74 @@ export function agentRoutes(ctx: Context, svc: AgentServices, lastSaid: (a: Agen
       })
     }),
 
-    route('POST', '/v1/sessions', RouteScope.Spawn, req => {
-      const spec = sessionSpec()
-      const plan = launch(spec)
-      remember(store.recents, spec.cwd, ctx.agents(), homedir())
-      return ctx.act(req, 'start session', { name: plan.name, cwd: spec.cwd }, async () => {
-        const r = await svc.start(spec)
-        return { ...body(r), name: plan.name, ...(r.data?.jobId ? { jobId: r.data.jobId } : {}) }
-      })
-    }),
-
-    route('POST', '/v1/agents/{agentId}/answer', RouteScope.Approve, async req => {
-      const a = need(ctx, req.params.agentId)
-      const o = objectBody(await req.body())
-      const decision = oneOf(o, 'decision', ['allow', 'deny'] as const, true)
-      const cmd = str(o, 'cmd', { empty: true })
-      const since = num(o, 'since')
-      if (a.need !== Need.Permission) throw conflict('not-waiting', t('hub.notes.answerKeys'))
-      if ((cmd !== undefined && cmd !== a.cmd) || (since !== undefined && since !== a.since)) throw conflict('changed', t('desktop.api.promptChanged'))
-      return ok(body(await svc.answer(a, decision === 'allow')))
-    }),
-
-    route('POST', '/v1/agents/{agentId}/go', RouteScope.Local, async req => {
-      const a = need(ctx, req.params.agentId)
+    serve('POST /v1/agents/{agentId}/go', async ({ params, answer }) => {
+      const a = need(ctx, params.agentId)
       const r = await go(a, { argv: terminalArgv(a, `show-${process.pid}-${Date.now().toString(36)}`), cwd: a.cwd || homedir() })
-      return ok({ isOk: r.ok, message: r.message })
+      return answer(200, { isOk: r.ok, message: r.message })
     }),
 
-    route('POST', '/v1/agents/{agentId}/seen', RouteScope.Act, req => {
-      svc.seen(need(ctx, req.params.agentId))
-      return none()
-    }),
-
-    route('POST', '/v1/agents/{agentId}/close', RouteScope.Act, async req => {
-      const a = need(ctx, req.params.agentId)
-      const o = objectBody(await req.body())
-      const place = str(o, 'place') ?? ''
-      if (place.length > 80) throw invalid('place', 'place is at most 80 characters')
-      const how = oneOf(o, 'how', [CloseHow.TabJob, CloseHow.Tab, CloseHow.Job] as const)
+    serve('POST /v1/agents/{agentId}/close', async ({ params, body: { place = '', how }, answer }) => {
+      const a = need(ctx, params.agentId)
       const q = closeQuestion(a, place, true)
       if (q.refuse !== undefined) throw conflict('cannot-close', q.refuse)
       if (how && q.how !== how) throw conflict('changed', t('desktop.api.closeChanged'))
       const r = await svc.close(a, place, { whileBusy: true, isAsked: true })
       if (r.code === 'cannot-close') throw conflict('cannot-close', r.message || t('desktop.api.cannotClose'))
       if (r.isOk) ctx.tell('agent closed', a)
-      return ok(body(r))
+      return answer(200, body(r))
     }),
 
-    route('POST', '/v1/agents/{agentId}/restart', RouteScope.Spawn, async req => {
-      const a = need(ctx, req.params.agentId)
+    serve('POST /v1/agents/{agentId}/restart', ({ params, isWaiting }) => {
+      const a = need(ctx, params.agentId)
       if (!a.stopped || !a.jobId) throw conflict('not-stopped', t('hub.notes.notStopped', { title: a.title }))
-      return ctx.act(req, 'restart agent', { id: a.id }, async () => body(await svc.restart(a)))
+      return ctx.act({ isWaiting }, 'restart agent', { id: a.id }, async () => body(await svc.restart(a)))
     }),
 
-    route('POST', '/v1/agents/restart-stopped', RouteScope.Spawn, async req => {
-      const asked = strings(objectBody(await req.body()), 'agentIds')
+    serve('POST /v1/agents/restart-stopped', ({ body: { agentIds: asked }, isWaiting, answer }) => {
       const c = svc.restartAllCheck()
-      if (c.refuse !== undefined) return ok({ isOk: false, tone: 'info', message: c.refuse })
+      if (c.refuse !== undefined) return answer(200, { isOk: false, tone: 'info', message: c.refuse })
       const ids = asked ? c.ids.filter(id => asked.includes(id)) : c.ids
-      return ctx.act(req, 'restart stopped', { n: ids.length }, async () => body(await svc.restartAll(ids)))
+      return ctx.act({ isWaiting }, 'restart stopped', { n: ids.length }, async () => body(await svc.restartAll(ids)))
     }),
 
-    route('GET', '/v1/agents/{agentId}/terminal', RouteScope.Local, req => {
-      const a = need(ctx, req.params.agentId)
-      const argv = terminalArgv(a, `desk-${process.pid}-${Date.now().toString(36)}`)
+    serve('GET /v1/agents/{agentId}/terminal', ({ params, query: { kind }, answer }) => {
+      const a = need(ctx, params.agentId)
+      const own = `${process.pid}-${Date.now().toString(36)}`
+      const argv = kind === 'shell' ? shellArgv(a, `desk-shell-${own}`) : terminalArgv(a, `desk-${own}`)
       if (!argv) throw conflict('no-terminal', t('tray.go.outside', { title: a.title }))
-      return ok({ argv, cwd: a.cwd || homedir() })
+      return answer(200, { argv, cwd: a.cwd || homedir() })
     }),
 
-    route('GET', '/v1/agents/{agentId}/shell', RouteScope.Local, req => {
-      const a = need(ctx, req.params.agentId)
-      const argv = shellArgv(a, `desk-shell-${process.pid}-${Date.now().toString(36)}`)
-      if (!argv) throw conflict('no-terminal', t('tray.go.outside', { title: a.title }))
-      return ok({ argv, cwd: a.cwd || homedir() })
+    serve('GET /v1/agents/{agentId}/transcript', ({ params: { agentId }, query: { cursor = null, limit }, answer }) => {
+      const found = ctx.agent(agentId) ?? past.find(agentId, new Set(ctx.agents().map(a => a.id)))
+      if (!found) throw notFound(t('desktop.api.agentGone'))
+      return answer(200, transcriptPage(found, cursor, limit))
     }),
 
-    route('GET', '/v1/agents/{agentId}/transcript', RouteScope.Read, req => {
-      const a = need(ctx, req.params.agentId)
-      const limit = limitOf(req.query, 50, 200)
-      return ok(transcriptPage(a, req.query.get('cursor'), limit))
-    }),
+    serve('GET /v1/agents/{agentId}/last-message', ({ params, answer }) => answer(200, { message: lastSaid(need(ctx, params.agentId)) })),
 
-    route('GET', '/v1/agents/{agentId}/last-message', RouteScope.Read, req => ok({ message: lastSaid(need(ctx, req.params.agentId)) })),
-
-    route('GET', '/v1/folders', RouteScope.Read, req => {
-      const q = (req.query.get('q') ?? '').toLowerCase()
-      const limit = limitOf(req.query, 12, 200)
+    serve('GET /v1/folders', ({ query: { q = '', limit }, answer }) => {
       const list = recents(store.recents, ctx.agents(), homedir())
-      const hits = q ? list.filter(d => d.toLowerCase().includes(q)) : list
-      return ok({ folders: hits.slice(0, limit).map(path => ({ path, isGitRepo: repoRoot(path) !== null, branch: null })) })
+      const hits = q ? list.filter(d => d.toLowerCase().includes(q.toLowerCase())) : list
+      return answer(200, { folders: hits.slice(0, limit).map(path => ({ path, isGitRepo: repoRoot(path) !== null, branch: null })) })
     }),
 
-    route('GET', '/v1/folders/check', RouteScope.Read, req => {
-      const path = str({ path: req.query.get('path') }, 'path', { required: true, empty: true }) ?? ''
+    serve('GET /v1/folders/check', ({ query: { path }, answer }) => {
       const dir = expandHome(path)
       const exists = path !== '' && isDir(dir)
-      return ok({ path, exists, isGitRepo: exists && repoRoot(dir) !== null, untrusted: exists ? untrustedOf(dir) : null })
+      return answer(200, { path, exists, isGitRepo: exists && repoRoot(dir) !== null, untrusted: exists ? untrustedOf(dir) : null })
     }),
 
-    route('POST', '/v1/untrusted/{repoId}/trust', RouteScope.Spawn, req =>
-      ctx.act(req, 'trust repo', { id: req.params.repoId }, async () => (await heldStarts.trust(req.params.repoId)) ?? { isOk: false, message: t('agents.trust.gone') }),
+    serve('GET /v1/folders/inside', ({ query: { path, files }, answer }) => answer(200, { path, ...foldersIn(expandHome(path), files) })),
+
+    serve('POST /v1/untrusted/{repoId}/trust', ({ params: { repoId }, isWaiting }) =>
+      ctx.act({ isWaiting }, 'trust repo', { id: repoId }, async () => (await heldStarts.trust(repoId)) ?? { isOk: false, message: t('agents.trust.gone') }),
     ),
 
-    route('POST', '/v1/untrusted/{repoId}/dismiss', RouteScope.Spawn, req => {
-      if (!heldStarts.dismiss(req.params.repoId)) throw notFound(t('agents.trust.gone'))
+    serve('DELETE /v1/untrusted/{repoId}', ({ params: { repoId } }) => {
+      if (!heldStarts.dismiss(repoId)) throw notFound(t('agents.trust.gone'))
       return none()
     }),
-
-    route('GET', '/v1/folders/inside', RouteScope.Read, req => {
-      const path = str({ path: req.query.get('path') }, 'path', { required: true, empty: true }) ?? ''
-      const files = oneOf({ files: req.query.get('files') }, 'files', ['any', 'exec'] as const)
-      return ok({ path, ...foldersIn(expandHome(path), files) })
-    }),
   ]
-  return { routes }
+  return { routes, resources: [resource('recent folders', () => fileVersion(store.recents))] }
 }

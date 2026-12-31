@@ -1,6 +1,6 @@
 import { type Proposal, ProposalStatus, readApprovals, readProposalFile, readProposals } from '../../agents/proposals.ts'
 import { file } from '../../core/contract.ts'
-import { filesVersion } from '../../core/versions.ts'
+import { versionsIn } from '../../core/versions.ts'
 import { t } from '../../core/text.ts'
 import { canAlways, openProposals } from './decisions.ts'
 import { gitAsync } from './diffs/diff.ts'
@@ -16,18 +16,21 @@ import { headSigs, markAllViewed, viewedOf } from './diffs/viewed.ts'
 import { ownsProposal } from '../../server/caller.ts'
 import { reviewFlag } from './diffs/flag-routes.ts'
 import { type Context, actionBody as body } from '../../server/context.ts'
-import { Problem, bool, conflict, flag, invalid, none, notFound, objectBody, ok, pathsOf, route, str, strings } from '../../server/http.ts'
-import { RouteScope } from '../../server/auth.ts'
+import { Problem, conflict, invalid, none, notFound } from '../../server/http.ts'
+import { serving } from '../../server/serve.ts'
+import { APPROVAL_API } from './api.ts'
 import { type Part, resource } from '../../server/module.ts'
 import type { Job } from '../../core/jobs.ts'
 import type { PrsOf } from '../../clients/forge/agent-prs.ts'
-import { fullProposal, proposalRecord } from './view.ts'
+import { fullProposal } from './view.ts'
 import { git, isLive, markerOf, pushDiff, pushReview, wholeDiff } from './proposal-diff.ts'
 import { isFlagsOn, uncheckedOf } from './diffs/flag-review.ts'
 import type { Approvals } from './open-engine.ts'
 import { proposalLists } from './summary.ts'
 
-const MOST_PASTED = 20
+const JSON_END = '.json'
+const serve = serving(APPROVAL_API)
+const placeOf = (n: string): number => (/^\d{1,4}$/.test(n) ? Number(n) : -1)
 
 const readOne = (id: string): Proposal | null => readProposalFile(id, file('approvals'))
 
@@ -40,49 +43,32 @@ function waiting(id: string, orScheduled = false): Proposal {
 }
 
 const SCHEDULE_TICK_MS = 30_000
-const MOST_IMAGES = 20
-
-const HUB_ONLY: ReadonlySet<string> = new Set(['worktree', 'follow'])
 
 const asProblem = (err: unknown): unknown => (err instanceof ProposeError ? new Problem(err.status, err.type, err.message, '', err.field ? [{ field: err.field, message: err.message }] : []) : err)
 
 const whoOf = (a: Agent): Who => ({ session: a.id, pane: a.pane?.pane ?? '', tmux: '' })
 
-const needCaller = (req: { caller: Agent | null }): Agent => {
-  if (!req.caller) throw new Problem(403, 'unknown-caller', 'Only an agent proposes', 'Only the MCP server’s token names an agent')
-  return req.caller
-}
-
-const JOB_FIELDS = ['prUrl', 'pipelineUrl', 'job', 'reason']
-const FIELDS: Record<string, ReadonlySet<string>> = Object.fromEntries(
-  Object.entries({
-    reply: ['prUrl', 'threadId', 'body', 'commit', 'briefing', 'images', 'files'],
-    push: ['prUrl', 'worktree', 'body', 'checks', 'commitNotes', 'reason', 'comments', 'handoff', 'images', 'noShots'],
-    open: ['worktree', 'title', 'body', 'images', 'noShots', 'handoff', 'remote', 'forge', 'checks'],
-    retry: JOB_FIELDS,
-    manual: JOB_FIELDS,
-    deploy: JOB_FIELDS,
-    move: ['prUrl', 'onto'],
-    comment: ['prUrl', 'path', 'line', 'side', 'body', 'context', 'images', 'files'],
-    general: ['prUrl', 'body', 'context', 'images', 'files'],
-    delete: ['prUrl', 'commentId', 'context'],
-    resolve: ['prUrl', 'commentId', 'body', 'context'],
-    jira: ['ticket', 'body', 'images'],
-    notice: ['prUrl', 'pipelineUrl', 'category', 'job', 'cause', 'fix'],
-  }).map(([kind, fields]) => [kind, new Set(['kind', ...fields])]),
-)
-
 export function proposalRoutes(ctx: Context, { engine: eng, history }: Approvals, prsOf: PrsOf): Part {
   const svc = openProposals(eng)
-  const own = (req: { caller: Agent | null; params: Record<string, string> }) => {
-    const a = needCaller(req)
-    const p = readProposalFile(req.params.proposalId, file('approvals'))
+  const own = (a: Agent, id: string) => {
+    const p = readProposalFile(id, file('approvals'))
     if (!p || !ownsProposal(a, p, ctx.agents())) throw notFound(t('tray.act.approvalGone'))
     return p
   }
-  const isProposalFile = (name: string) => name.endsWith('.json')
+  const isProposalFile = (name: string) => name.endsWith(JSON_END)
+  const anyOf = (id: string): Proposal => {
+    const p = readProposals().find(x => x.id === id) ?? readOne(id)
+    if (!p) throw notFound(t('tray.act.approvalGone'))
+    return p
+  }
+  const pushOf = (id: string): Proposal => {
+    const p = readProposals().find(x => x.id === id)
+    if (!p) throw notFound(t('tray.act.approvalGone'))
+    if (p.kind !== 'push' && p.kind !== 'open') throw new Problem(422, 'no-diff', t('desktop.api.noDiff'))
+    return p
+  }
   const resources = [
-    resource('/v1/proposals', () => filesVersion(file('approvals'), isProposalFile)),
+    resource('approvals', () => new Map([...versionsIn(file('approvals'), isProposalFile)].map(([name, version]) => [name.slice(0, -JSON_END.length), version]))),
   ]
   const jobs: Job[] = [
     {
@@ -98,48 +84,62 @@ export function proposalRoutes(ctx: Context, { engine: eng, history }: Approvals
       },
     },
   ]
+  const view = async (p: Proposal, paths: readonly string[], isOn: boolean) => {
+    const pushed = (await wholeDiff(p)).files
+    const files = paths.map(path => {
+      const f = pushed.find(x => x.path === path)
+      if (!f) throw new Problem(422, 'not-changed', t('desktop.api.notInPush', { path }))
+      return f
+    })
+    const id = markerOf(p, ctx)
+    if (!id) throw notFound(t('tray.act.approvalGone'))
+    let sigs = new Map<string, string | null>(paths.map(path => [path, null]))
+    if (isOn) {
+      sigs = await headSigs(gitAsync, String(p.worktree ?? ''), p.head ?? '', files).catch((err: unknown) => {
+        throw new Problem(422, 'git-failed', errorMessage(err))
+      })
+      const moved = paths.find(path => !sigs.has(path))
+      if (moved !== undefined) throw conflict('changed-since', t('desktop.api.changedSince', { path: moved }))
+    }
+    markAllViewed(VIEWED, id, sigs)
+    ctx.changed('marks', id)
+    ctx.log.info('file viewed', { id, proposal: p.id, paths, viewed: isOn })
+  }
   const routes = [
-    route('GET', '/v1/proposals', RouteScope.Read, req => {
+    serve('GET /v1/proposals', ({ caller, answer }) => {
       const { proposals, handed, scheduled } = proposalLists(readProposals(), ctx.agents(), prsOf)
-      const mine = (list: typeof proposals) => (req.caller ? list.filter(p => p.agentId === req.caller?.id) : list)
-      return ok({ proposals: mine(proposals), handed: mine(handed), scheduled: mine(scheduled) })
+      const mine = (list: typeof proposals) => (caller ? list.filter(p => p.agentId === caller.id) : list)
+      return answer(200, { proposals: mine(proposals), handed: mine(handed), scheduled: mine(scheduled) })
     }),
 
-    route('GET', '/v1/proposal-records', RouteScope.Read, () => ok({ proposals: readProposals().map(proposalRecord) })),
-
-    route('GET', '/v1/posted-comments', RouteScope.Read, async req => {
+    serve('GET /v1/posted-comments', async ({ query: { prUrl }, answer }) => {
       try {
-        return ok({ comments: await postedComments({ exec: runExec }, req.query.get('prUrl') ?? '', history.postedOn) })
+        return answer(200, { comments: await postedComments({ exec: runExec }, prUrl, history.postedOn) })
       } catch (err) {
         throw asProblem(err)
       }
     }),
 
-    route('GET', '/v1/proposals/{proposalId}', RouteScope.Read, async req => {
-      const p = readProposals().find(x => x.id === req.params.proposalId) ?? readOne(req.params.proposalId)
-      if (!p || (req.caller && !ownsProposal(req.caller, p, ctx.agents()))) throw notFound(t('tray.act.approvalGone'))
+    serve('GET /v1/proposals/{proposalId}', async ({ params, caller, answer }) => {
+      const p = anyOf(params.proposalId)
+      if (caller && !ownsProposal(caller, p, ctx.agents())) throw notFound(t('tray.act.approvalGone'))
       const full = fullProposal(p, ctx, prsOf)
-      if (!isLive(p) || !full.push) return ok(full)
+      if (!isLive(p) || !full.push) return answer(200, full)
       try {
         const { commits } = await openReview(git, p)
-        return ok({ ...full, push: { ...full.push, commits } })
+        return answer(200, { ...full, push: { ...full.push, commits } })
       } catch (err) {
         ctx.log.warn('open review unread', { id: p.id, err: errorMessage(err) })
-        return ok(full)
+        return answer(200, full)
       }
     }),
 
-    route('GET', '/v1/proposals/{proposalId}/diff', RouteScope.Read, async req => {
-      const p = readProposals().find(x => x.id === req.params.proposalId)
-      if (!p) throw notFound(t('tray.act.approvalGone'))
-      if (p.kind !== 'push' && p.kind !== 'open') throw new Problem(422, 'no-diff', t('desktop.api.noDiff'))
-      const sha = req.query.get('commit')
-      if (sha !== null && !/^[0-9a-f]{4,64}$/i.test(sha)) throw invalid('commit', t('desktop.api.notCommit'))
-      const path = req.query.get('path') ?? ''
-      const full = flag(req.query, 'full')
-      if (sha) return ok(await pushDiff(p, `${sha}^`, sha, path, full))
+    serve('GET /v1/proposals/{proposalId}/diff', async ({ params, query: { commit: sha, path = '', full }, answer }) => {
+      const p = pushOf(params.proposalId)
+      if (sha !== undefined && !/^[0-9a-f]{4,64}$/i.test(sha)) throw invalid('commit', t('desktop.api.notCommit'))
+      if (sha) return answer(200, await pushDiff(p, `${sha}^`, sha, path, full))
       const d = await wholeDiff(p, path, full)
-      if (path) return ok(d)
+      if (path) return answer(200, d)
       const id = markerOf(p, ctx)
       const marks = id ? viewedOf(VIEWED, id) : {}
       const sigs = await headSigs(gitAsync, String(p.worktree ?? ''), p.head ?? '', d.files).catch((err: unknown) => {
@@ -147,96 +147,56 @@ export function proposalRoutes(ctx: Context, { engine: eng, history }: Approvals
         return new Map<string, string>()
       })
       const files = d.files.map(f => ({ ...f, viewed: sigs.has(f.path) && marks[f.path] === sigs.get(f.path) }))
-      return ok({ ...d, ...(await pushReview(p, id, files, sigs)) })
+      return answer(200, { ...d, ...(await pushReview(p, id, files, sigs)) })
     }),
 
-    route('GET', '/v1/proposals/{proposalId}/images/{n}', RouteScope.Read, req => {
-      const p = readProposals().find(x => x.id === req.params.proposalId) ?? readOne(req.params.proposalId)
-      if (!p) throw notFound(t('tray.act.approvalGone'))
-      const n = /^\d{1,4}$/.test(req.params.n) ? Number(req.params.n) : -1
-      const shot = shotOf(p, n)
+    serve('GET /v1/proposals/{proposalId}/images/{n}', ({ params: { proposalId, n } }) => {
+      const p = anyOf(proposalId)
+      const shot = shotOf(p, placeOf(n))
       if (!shot) {
-        ctx.log.warn('screenshot refused', { id: p.id, n: req.params.n })
+        ctx.log.warn('screenshot refused', { id: p.id, n })
         throw notFound(t('desktop.api.shotGone'))
       }
       return { status: 200, bytes: shot.bytes, type: shot.type }
     }),
 
-    route('GET', '/v1/proposals/{proposalId}/files/{n}', RouteScope.Read, req => {
-      const p = readProposals().find(x => x.id === req.params.proposalId) ?? readOne(req.params.proposalId)
-      if (!p) throw notFound(t('tray.act.approvalGone'))
-      const kept = fileOf(p, /^\d{1,4}$/.test(req.params.n) ? Number(req.params.n) : -1)
+    serve('GET /v1/proposals/{proposalId}/files/{n}', ({ params: { proposalId, n }, answer }) => {
+      const p = anyOf(proposalId)
+      const kept = fileOf(p, placeOf(n))
       if (!kept) {
-        ctx.log.warn('file refused', { id: p.id, n: req.params.n })
+        ctx.log.warn('file refused', { id: p.id, n })
         throw notFound(t('desktop.api.fileGone'))
       }
-      return ok(kept)
+      return answer(200, kept)
     }),
 
-    route('PUT', '/v1/proposals/{proposalId}/viewed', RouteScope.Act, async req => {
-      const p = readProposals().find(x => x.id === req.params.proposalId)
-      if (!p) throw notFound(t('tray.act.approvalGone'))
-      if (p.kind !== 'push' && p.kind !== 'open') throw new Problem(422, 'no-diff', t('desktop.api.noDiff'))
-      const o = objectBody(await req.body())
-      const { paths, isList } = pathsOf(o)
-      const viewed = bool(o, 'viewed') ?? true
-      const pushed = (await wholeDiff(p)).files
-      const files = paths.map(path => {
-        const f = pushed.find(x => x.path === path)
-        if (!f) throw new Problem(422, 'not-changed', t('desktop.api.notInPush', { path }))
-        return f
-      })
-      const id = markerOf(p, ctx)
-      if (!id) throw notFound(t('tray.act.approvalGone'))
-      let sigs = new Map<string, string | null>(paths.map(path => [path, null]))
-      if (viewed) {
-        sigs = await headSigs(gitAsync, String(p.worktree ?? ''), p.head ?? '', files).catch((err: unknown) => {
-          throw new Problem(422, 'git-failed', errorMessage(err))
-        })
-        const moved = paths.find(path => !sigs.has(path))
-        if (moved !== undefined) throw conflict('changed-since', t('desktop.api.changedSince', { path: moved }))
+    serve('PUT /v1/proposals/{proposalId}/marks', async ({ params: { proposalId }, body: { viewed, reviewed } }) => {
+      if (viewed) await view(pushOf(proposalId), [...new Set(viewed.paths)], viewed.isOn)
+      if (reviewed) {
+        const p = readProposals().find(x => x.id === proposalId)
+        const id = p && markerOf(p, ctx)
+        if (!id) throw notFound(t('tray.act.approvalGone'))
+        reviewFlag(ctx, id, reviewed, { proposal: p.id })
       }
-      markAllViewed(VIEWED, id, sigs)
-      ctx.log.info('file viewed', { id, proposal: p.id, ...(isList ? { paths } : { path: paths[0] }), viewed })
-      return ok(isList ? { paths, viewed } : { path: paths[0], viewed })
+      return none()
     }),
 
-    route('PUT', '/v1/proposals/{proposalId}/flags/reviewed', RouteScope.Act, req => {
-      const p = readProposals().find(x => x.id === req.params.proposalId)
-      const id = p && markerOf(p, ctx)
-      if (!id) throw notFound(t('tray.act.approvalGone'))
-      return reviewFlag(ctx, req, id, { proposal: p.id })
-    }),
-
-    route('POST', '/v1/proposals/{proposalId}/approve', RouteScope.Approve, async req => {
-      const p = waiting(req.params.proposalId)
-      const o = objectBody(await req.body())
-      const reply = str(o, 'body', { empty: true })
-      const always = bool(o, 'always') ?? false
+    serve('POST /v1/proposals/{proposalId}/approve', ({ params, body: { body: reply, always, drop, images, dropImages, skipImages }, isWaiting }) => {
+      const p = waiting(params.proposalId)
       if (always && !canAlways(p)) throw new Problem(422, 'invalid', t('desktop.api.noAlways'), '', [{ field: 'always', message: t('desktop.api.noAlways') }])
-      const drop = strings(o, 'drop')
-      const images = strings(o, 'images', MOST_PASTED)
-      const dropImages = strings(o, 'dropImages', MOST_PASTED)
-      const skipImages = bool(o, 'skipImages')
-      if (images && images.length > MOST_IMAGES) throw invalid('images', `images has at most ${MOST_IMAGES} pictures`)
-      return ctx.act(req, 'approve proposal', { id: p.id, kind: p.kind }, () =>
+      return ctx.act({ isWaiting }, 'approve proposal', { id: p.id, kind: p.kind }, () =>
         svc.approve(p, { always, ...(reply !== undefined ? { body: reply } : {}), ...(images?.length ? { images } : {}), ...(dropImages?.length ? { dropImages } : {}), ...(drop?.length ? { drop } : {}), ...(skipImages !== undefined ? { skipImages } : {}) }).then(body),
       )
     }),
 
-    route('POST', '/v1/proposals', RouteScope.Propose, async req => {
-      const a = needCaller(req)
-      const o = objectBody(await req.body())
-      if (HUB_ONLY.has(String(o.kind))) throw invalid('kind', t('desktop.api.hubOnlyKind', { kind: String(o.kind) }))
-      if ((o.kind === 'open' || o.kind === 'push') && isFlagsOn() && typeof o.worktree === 'string' && o.worktree) {
+    serve('POST /v1/proposals', async ({ caller: a, body: o, answer }) => {
+      if ((o.kind === 'open' || o.kind === 'push') && isFlagsOn() && o.worktree) {
         const left = await uncheckedOf(gitAsync, a.id, o.worktree).catch((err: unknown) => {
           if (err instanceof Problem) return []
           throw err
         })
         if (left.length) throw conflict('flags-needed', t('desktop.api.flagsNeeded', { paths: left.slice(0, 10).join(', ') + (left.length > 10 ? ` and ${left.length - 10} more` : '') }))
       }
-      const known = Object.hasOwn(FIELDS, String(o.kind)) ? FIELDS[String(o.kind)] : null
-      for (const k of Object.keys(o)) if (known && !known.has(k)) throw invalid(k, `${k} is not a field of this kind of proposal`)
       let made: Awaited<ReturnType<typeof eng.propose>>
       try {
         made = await eng.propose(o, whoOf(a))
@@ -246,11 +206,11 @@ export function proposalRoutes(ctx: Context, { engine: eng, history }: Approvals
       if (made.started) void made.started.then(() => ctx.publish())
       ctx.publish()
       const { p, policy, replaced } = made
-      return { ...ok({ id: p.id, kind: p.kind, status: 'pending', policy, title: p.title, replaced }, 201), headers: { location: `/v1/proposals/${encodeURIComponent(p.id)}` } }
+      return answer(201, { id: p.id, kind: p.kind, status: 'pending', policy, title: p.title, replaced }, { location: `/v1/proposals/${encodeURIComponent(p.id)}` })
     }),
 
-    route('POST', '/v1/proposals/{proposalId}/withdraw', RouteScope.Propose, req => {
-      const p = own(req)
+    serve('POST /v1/proposals/{proposalId}/withdraw', ({ caller, params }) => {
+      const p = own(caller, params.proposalId)
       try {
         eng.withdraw(p.id)
       } catch (err) {
@@ -260,21 +220,21 @@ export function proposalRoutes(ctx: Context, { engine: eng, history }: Approvals
       return none()
     }),
 
-    route('POST', '/v1/proposals/{proposalId}/self-approve', RouteScope.Propose, async req => {
-      const p = own(req)
+    serve('POST /v1/proposals/{proposalId}/self-approve', ({ caller, params, isWaiting }) => {
+      const p = own(caller, params.proposalId)
       if (p.status !== ProposalStatus.Pending && p.status !== ProposalStatus.Failed) throw conflict('already-settled', t('desktop.api.alreadySettled', { status: p.status }))
       if (!eng.mayAgentApprove(p as never)) throw new Problem(403, 'policy', t('automations.notes.noAgent'), `Only you can approve a ${p.kind} unless you set it to agent`)
-      return ctx.act(req, 'self-approve proposal', { id: p.id, kind: p.kind, agent: req.caller?.id }, () => eng.approve(p.id, { by: By.Agent }).then(r => ({ isOk: r.ok, message: r.message })))
+      return ctx.act({ isWaiting }, 'self-approve proposal', { id: p.id, kind: p.kind, agent: caller.id }, () => eng.approve(p.id, { by: By.Agent }).then(r => ({ isOk: r.ok, message: r.message })))
     }),
 
-    route('POST', '/v1/proposals/{proposalId}/reject', RouteScope.Approve, async req => {
-      const p = waiting(req.params.proposalId, true)
+    serve('POST /v1/proposals/{proposalId}/reject', async ({ params, answer }) => {
+      const p = waiting(params.proposalId, true)
       if (p.status !== ProposalStatus.Pending && p.status !== ProposalStatus.Scheduled) throw conflict('already-settled', t('desktop.api.alreadySettled', { status: p.status }))
-      return ok(body(await svc.reject(p)))
+      return answer(200, body(await svc.reject(p)))
     }),
 
-    route('DELETE', '/v1/proposals/{proposalId}', RouteScope.Approve, async req => {
-      const p = readProposals().find(x => x.id === req.params.proposalId) ?? waiting(req.params.proposalId)
+    serve('DELETE /v1/proposals/{proposalId}', async ({ params: { proposalId } }) => {
+      const p = readProposals().find(x => x.id === proposalId) ?? waiting(proposalId)
       const r = await svc.dismiss(p)
       if (!r.isOk) throw conflict('running', r.message)
       return none()

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Status } from '../../../../../backend/services/logs/types.ts'
-import { D, call, messageOf, say } from '../../api.ts'
+import { D, messageOf, say } from '../../api.ts'
+import { send } from '../../endpoints.ts'
 import { type LogLine, isReadable, merged, placeOf } from './model.ts'
 
 const KEPT = 5000
@@ -13,7 +14,6 @@ export const TimeMode = { Live: 'live', Range: 'range', Previous: 'previous' } a
 export type TimeMode = (typeof TimeMode)[keyof typeof TimeMode]
 export type PaneTime = { mode: typeof TimeMode.Live } | { mode: typeof TimeMode.Range; from: number; to: number | null } | { mode: typeof TimeMode.Previous }
 type Loaded = { lines: LogLine[]; status: Status | null; problem: string | null; isLoading: boolean; isCut: string | null; hasAll: boolean; isRefused: boolean; version: number }
-type Found = { lines: LogLine[]; total: number; isCut: boolean; why: string | null; reach: number | null }
 export const RECONNECTING = 'Reconnecting to dominusd…'
 const EMPTY: Loaded = { lines: [], status: null, problem: null, isLoading: false, isCut: null, hasAll: false, isRefused: false, version: 0 }
 
@@ -82,8 +82,8 @@ export function useStream(path: readonly string[], time: PaneTime, isPaused: boo
     let isGone = false
     fixed.current = { ...EMPTY, isLoading: true }
     bump()
-    const q = new URLSearchParams({ place, limit: String(KEPT), ...(time.mode === TimeMode.Previous ? { previous: 'true' } : { from: String(time.from), ...(time.to ? { to: String(time.to) } : {}) }) })
-    void call<Found>('GET', `/v1/logs/search?${q}`).then(r => {
+    const q = { place: [place], limit: KEPT, ...(time.mode === TimeMode.Previous ? { previous: true } : { from: String(time.from), to: time.to ? String(time.to) : undefined }) }
+    void send('GET /v1/logs/search', q).then(r => {
       if (isGone) return
       fixed.current = r.status === 200 ? { ...EMPTY, lines: r.body.lines, isCut: r.body.isCut ? r.body.why : r.body.total > r.body.lines.length ? `The newest ${r.body.lines.length.toLocaleString('en-US')} of ${r.body.total.toLocaleString('en-US')} lines` : null, hasAll: true, version: 1 } : { ...EMPTY, problem: messageOf(r).message, version: 1 }
       bump()
@@ -98,7 +98,7 @@ export function useStream(path: readonly string[], time: PaneTime, isPaused: boo
     if (isEarlier || !first || time.mode !== TimeMode.Live) return
     setEarlier(true)
     const mine = turn.current
-    const r = await call<Found>('GET', `/v1/logs/search?${new URLSearchParams({ place, before: String(first.at), limit: String(EARLIER) })}`)
+    const r = await send('GET /v1/logs/search', { place: [place], before: String(first.at), limit: EARLIER })
     if (mine !== turn.current) return
     setEarlier(false)
     if (r.status !== 200) return say({ isOk: false, message: messageOf(r).message })

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks'
-import { call } from '../api.ts'
+import { send } from '../endpoints.ts'
 import { useSync } from '../effects.ts'
 import { isBoardDue } from './board-due.ts'
 
@@ -11,7 +11,7 @@ export function useBoardRefresh(isShown: boolean, fetchedAt: number): void {
     const now = Date.now()
     if (!isShown || !isBoardDue(now, fetchedAt, askedAt)) return
     askedAt = now
-    void call('POST', '/v1/tickets/refresh?fresh=false')
+    void send('POST /v1/tickets/refresh', { fresh: false })
   }
   useEffect(() => refresh.current(), [isShown])
   useSync(() => {

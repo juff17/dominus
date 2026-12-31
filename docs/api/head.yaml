@@ -1,0 +1,213 @@
+openapi: 3.1.0
+info:
+  title: dominusd
+  version: 1.0.0
+  summary: The API every Dominus client shares, the desktop app first.
+  description: |
+    dominusd (`backend/daemon/dominusd.ts`) serves this over HTTP on a Unix
+    socket, `$XDG_RUNTIME_DIR/agent-hub/api.sock` (mode 0600), never on a TCP
+    port. It watches the agents itself, once a second, and what it does to
+    them runs the same code whichever client asks.
+
+    - Times are epoch milliseconds.
+    - Every error is a problem details object (RFC 9457) with
+      `application/problem+json`.
+    - An action that can take seconds (starting an agent, approving a
+      proposal, refreshing a forge) answers `202` with an `actionId` at once,
+      and its result arrives later as an `actionResult` event on
+      `GET /v1/events`. Add `?wait=true` to get the result in the response
+      instead.
+    - Every call but `GET /v1/health` sends `Authorization: Bearer` and a
+      token. Yours is in `$XDG_RUNTIME_DIR/agent-hub/api.token` (mode 0600),
+      which dominusd writes anew each time it starts, and holds every scope.
+      Each operation names the one scope it needs in `x-scope`: `read`,
+      `act`, `spawn` (starting an agent, a monitor or a todo filer, each of
+      which runs Claude), `approve` (what goes out under your name), `admin`
+      (settings, prompt files and tokens), `local` (what acts on this
+      desktop), `terminal` or `propose` (what an agent asks of you: a
+      note, a proposal, withdrawing its own). No token, or one dominusd
+      doesn't know, is `401`; one without the scope is `403`.
+      `POST /v1/tokens` gives another client a token with less, kept across
+      restarts until it's revoked.
+    - **Caller-bound tokens.** The Dominus MCP server's token, in
+      `$XDG_RUNTIME_DIR/agent-hub/mcp.token` (mode 0600, new each start),
+      holds `read`, `act` and `propose`, and is bound to a caller: every
+      request it makes sends `Dominus-Caller`, the pid of the Claude Code
+      process the MCP server serves. dominusd resolves that pid to one of
+      the agents it watches; without the header, or with a pid that isn't
+      one running agent's, the request is `403 unknown-caller`. It reaches
+      only the routes the MCP server's tools call, a logs chat's hook and a
+      log watcher's waiting command (`server/auth.ts` `BOUND_ROUTES`): any other is `403 forbidden`, whatever its scope. It
+      sees and changes only its own agent's proposals and notes: another's
+      is left out of a list, and asked for by id it's `404`. Your token is
+      not caller-bound, so the desktop app sees everything.
+    - **The MCP server** is dominusd's one TCP port, `127.0.0.1:17377`
+      (`DOMINUS_MCP_PORT`), and serves only `POST /mcp`. Each Claude Code
+      session gets its own token from `POST /v1/mcp/sessions`. No token of
+      this API works there, and a session's token doesn't work here.
+    - Any `POST`, `PATCH` or `DELETE` may send an `Idempotency-Key` (1 to 200
+      printable characters, such as a UUID). Sent again within an hour with
+      the same key and body, by the same token (and agent, for a
+      caller-bound one), it gets the first reply
+      rather than doing it twice; with another body it's refused (`422`,
+      `idempotency-mismatch`). A call that failed (a problem, a crash, an
+      action whose result is `isOk: false`, a `202`'s included once its
+      result comes) isn't kept, so sending it again tries again.
+    - A field sent as `null` that isn't required counts as left out.
+    - An action that fails answers `200` with `isOk: false`. The newer
+      `POST /v1/monitors` and `POST /v1/pipelines/{pipelineKey}/actions`
+      answer `409` `action-failed` instead, with the reason as the title.
+    - An operation marked deprecated is an old address. It works as it did
+      for one more release, and says what to use instead.
+    - `x-depends-on` names the data a read is made of. When it changes,
+      `GET /v1/events` names the read as out of date.
+    - A path that isn't in this file answers `401` with no token, and `403`
+      with a caller-bound one, before `404` or `405`.
+    - `tests/e2e/api.test.mjs` checks every response dominusd gives against
+      this file, and fails when a route is missing from it. `npm run
+      fuzz -- api` has Schemathesis send every operation generated requests,
+      good and bad.
+servers:
+  - url: http://localhost
+    description: Over the Unix socket; the host name is ignored.
+security:
+  - token: []
+tags:
+  - name: State
+  - name: Agents
+  - name: Chat
+    description: An agent's session as a conversation, and what you type or answer in it
+  - name: Proposals
+  - name: Monitors
+  - name: Forge
+  - name: Tickets
+  - name: Todos
+  - name: Repos
+  - name: Settings
+  - name: Hub
+    description: The home screen's widgets, where they sit and how big they are
+  - name: Dictation
+    description: Speech to text, on this computer
+  - name: Automations
+  - name: Media
+  - name: Notes
+  - name: History
+  - name: Logs
+    description: Logs on screen, the chat about them, and the watchers that read them alone
+
+
+components:
+  parameters:
+    Caller:
+      in: header
+      name: Dominus-Caller
+      required: false
+      description: |
+        The pid of the agent process the MCP server serves. Required
+        with a caller-bound token, ignored with any other.
+      schema: { type: integer, minimum: 1, example: 48211 }
+    Wait:
+      in: query
+      name: wait
+      description: Answer with the action's result rather than 202
+      schema: { type: boolean, default: false }
+
+
+  responses:
+    Accepted:
+      description: Started; the result comes as an actionResult event
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [actionId]
+            properties:
+              actionId: { type: string }
+    Result:
+      description: How it went, in words the user can read
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ActionResult' }
+    Problem:
+      description: Why it was refused
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    BadRequest:
+      description: |
+        The body isn't JSON (`bad-json`) or not an object (`bad-body`), the
+        path has a broken % escape (`bad-path`), or the `Idempotency-Key`
+        isn't 1 to 200 printable characters (`invalid`)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    TooLarge:
+      description: The body is over the size limit (`too-large`)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Invalid:
+      description: A parameter or a field has a value it can't have; `errors` names it
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Unauthorized:
+      description: No token, or one dominusd doesn't know
+      headers:
+        WWW-Authenticate:
+          schema: { type: string, enum: [Bearer] }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: |
+        The token lacks the scope this needs, or is caller-bound and this
+        isn't a route it may call (`forbidden`); or it's caller-bound and
+        named no agent dominusd watches (`unknown-caller`)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  securitySchemes:
+    token:
+      type: http
+      scheme: bearer
+      description: The token in `$XDG_RUNTIME_DIR/agent-hub/api.token`, the MCP server's in `mcp.token` beside it, or one from `POST /v1/tokens`.
+
+  schemas:
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string, description: 'A short slug: not-found, invalid, already-settled, cannot-close, has-agent, forbidden, unknown-caller…' }
+        title: { type: string, description: 'Readable, ready to show' }
+        status: { type: integer }
+        detail: { type: string }
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string }
+              message: { type: string }
+
+    ActionResult:
+      type: object
+      required: [isOk, message]
+      properties:
+        isOk: { type: boolean }
+        message: { type: string }
+        tone:
+          type: string
+          enum: [ok, warn, bad, info]
+          description: How it reads. ok went as asked, warn went but not as hoped, bad failed, info did nothing and says why
+        name: { type: string, description: "Starting an agent: the name it was started under. A task's title is Claude Code's own, so look for it by jobId" }
+        jobId: { type: string, description: "Starting an agent: its background job, as the agent's jobId says once it's listed, so the caller can find it" }
+
+    ActionResultEvent:
+      type: object
+      required: [actionId, result]
+      properties:
+        actionId: { type: string }
+        result: { $ref: '#/components/schemas/ActionResult' }

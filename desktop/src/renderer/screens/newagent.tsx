@@ -1,20 +1,22 @@
 import { useRef, useState } from 'preact/hooks'
-import { type Brings, Dialog, act, currentNav, home, openDialog, openWhenListed, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
+import { Dialog, currentNav, home, openDialog, openWhenListed, useIdempotencyKey, useLive, useNav } from '../api.ts'
+import { type Got, actOnce, useGot, useGotIf } from '../endpoints.ts'
 import { FolderField } from './folderfield.tsx'
 import { useAdjust, useSync } from '../effects.ts'
 import { Check, Dialog as Frame } from '../parts.tsx'
 import { ImageFor, Pick, Thumbs, usePasted } from '../ui.tsx'
 import { PromptBox } from '../dictation/promptbox.tsx'
+import { among } from './choices.ts'
 import { TrustNotice } from './trust.tsx'
 import { CoderId } from '../../../../backend/agents/coders/coder.ts'
-import { EFFORTS, fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
+import { EFFORTS, MODEL_IDS, fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
 import { Button } from '../button.tsx'
 
-type Choice = { value: string; label: string }
-type Row = { key: string; value: unknown; choices?: Choice[] }
-type SettingsView = { sections: { id: string; rows: Row[] }[] }
-const FALLBACK = { model: ['default'], mode: ['default', 'auto', 'acceptEdits', 'plan'], effort: ['default', ...EFFORTS] }
-const choicesOf = (view: SettingsView | null, key: string, fallback: string[]): Choice[] =>
+type SettingsView = Got<'GET /v1/settings'>
+type Choice = NonNullable<SettingsView['sections'][number]['rows'][number]['choices']>[number]
+const MODES = ['default', 'auto', 'acceptEdits', 'plan'] as const
+const FALLBACK = { model: ['default'], mode: MODES, effort: ['default', ...EFFORTS] }
+const choicesOf = (view: SettingsView | null, key: string, fallback: readonly string[]): Choice[] =>
   view?.sections.flatMap(s => s.rows).find(r => r.key === key)?.choices ?? fallback.map(value => ({ value, label: value }))
 
 const NO_SKILL: Choice = { value: '', label: 'None' }
@@ -26,8 +28,8 @@ type Branch = (typeof Branch)[keyof typeof Branch]
 export function NewAgent() {
   const { newAgent } = useNav()
   const { snapshot } = useLive()
-  const settings = useApi<SettingsView>('/v1/settings')
-  const folders = useApi<{ folders: { path: string; isGitRepo: boolean; branch: string | null }[] }>('/v1/folders?limit=8')
+  const settings = useGot('GET /v1/settings')
+  const folders = useGot('GET /v1/folders', { limit: 8 })
   const [prompt, setPrompt] = useState(newAgent?.prompt ?? '')
   const { images, paste, remove } = usePasted(ImageFor.Agent)
   const [folder, setFolder] = useState(home(newAgent?.folder ?? ''))
@@ -72,7 +74,7 @@ export function NewAgent() {
     const t = setTimeout(() => setChecked(folder.trim()), 250)
     return () => clearTimeout(t)
   }, [folder])
-  const check = useApi<{ path: string; exists: boolean; isGitRepo: boolean; untrusted?: { folder: string; brings: Brings[] } | null }>(checked ? `/v1/folders/check?path=${encodeURIComponent(checked)}` : null)
+  const check = useGotIf(checked, 'GET /v1/folders/check', { path: checked })
   const isMissing = check.data?.path === folder.trim() && !check.data.exists
   const untrusted = check.data?.path === folder.trim() ? check.data.untrusted : null
   const start = async () => {
@@ -82,9 +84,9 @@ export function NewAgent() {
     const body = {
       folder,
       prompt,
-      model,
-      permissionMode: mode,
-      effort,
+      model: among(['default', ...MODEL_IDS], model),
+      permissionMode: among(MODES, mode),
+      effort: among(['default', ...EFFORTS], effort),
       ...(hasSkills && skill !== null ? { skill } : {}),
       inWorktree: branch === Branch.Worktree,
       ...(untrusted ? { trustFolder: true } : {}),
@@ -92,10 +94,10 @@ export function NewAgent() {
     }
     const before = new Set(snapshot?.agents.map(a => a.id))
     const mine = currentNav().opened
-    const res = await act('POST', '/v1/agents', body, keyOf(body))
+    const res = await actOnce(keyOf(body), 'POST /v1/agents', {}, body)
     sending.current = false
     setBusy(false)
-    if (!res.isOk) return
+    if (!res.isOk) return check.reload()
     if (currentNav().dialog === Dialog.NewAgent && currentNav().opened === mine) close()
     if (jump) openWhenListed(before, res.body)
   }

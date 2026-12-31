@@ -1,10 +1,10 @@
 import { useState } from 'preact/hooks'
-import { act, enc } from '../api.ts'
+import { actOn } from '../endpoints.ts'
 
 type Movable<L extends string> = { key: string; lane: L; column: string; isMoving: boolean }
 type Drag<L extends string> = { key: string; lane: L; column: string }
 
-export function useTicketMoves<L extends string>(reload: () => void) {
+export function useTicketMoves<L extends string>() {
   const [drag, setDrag] = useState<Drag<L> | null>(null)
   const [over, setOver] = useState('')
   const [placed, setPlaced] = useState<Record<string, string>>({})
@@ -18,13 +18,12 @@ export function useTicketMoves<L extends string>(reload: () => void) {
   }
   const drop = (d: Drag<L>, column: string) => {
     setPlaced(p => ({ ...p, [d.key]: column }))
-    void act('POST', `/v1/tickets/${enc(d.key)}/move`, { columnId: column }).finally(() => {
+    void actOn('POST /v1/tickets/{ticketKey}/move', { ticketKey: d.key }, { columnId: column }).finally(() => {
       setPlaced(p => {
         const rest = { ...p }
         delete rest[d.key]
         return rest
       })
-      reload()
     })
   }
   return {

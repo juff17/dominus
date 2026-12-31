@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact'
-import { type ProposalSummary, act, enc } from '../api.ts'
+import type { ProposalSummary } from '../api.ts'
+import { actOn } from '../endpoints.ts'
 import { Tone } from '../states.ts'
 import { ICON } from '../icons.tsx'
 import { aboutOf, actionLine } from './approval-look.ts'
@@ -24,7 +25,7 @@ export function Scheduled({ list }: { list: ProposalSummary[] }) {
         Scheduled
       </span>
       {list.map(p => (
-        <UnderWay key={p.id} box={<IconBox icon={ICON.clock} tone={Tone.Info} />} title={aboutOf(p)} message={[actionLine(p), p.result?.message || 'runs once what it waits on is done'].join(' · ')} action="Reject" onClick={() => void act('POST', `/v1/proposals/${enc(p.id)}/reject`)} />
+        <UnderWay key={p.id} box={<IconBox icon={ICON.clock} tone={Tone.Info} />} title={aboutOf(p)} message={[actionLine(p), p.result?.message || 'runs once what it waits on is done'].join(' · ')} action="Reject" onClick={() => void actOn('POST /v1/proposals/{proposalId}/reject', { proposalId: p.id })} />
       ))}
     </div>
   )

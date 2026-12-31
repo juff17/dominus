@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { CHOICES, QUESTIONS, chatIn, parserTalk, reply, said, uses } from '../../tests/e2e/chat-world.mjs'
 import { launch, until } from './harness.mjs'
@@ -16,6 +18,7 @@ before(async () => {
   t = await launch({
     prepare: w => {
       w.box.settings({ 'general.agentView': 'chat' })
+      w.box.write(join(w.root, 'no-commands'), '')
       chatIn(w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: [...parserTalk, reply('Checking the callers.'), uses('p5', 'Read', { file_path: 'src/import.js' })] })
       chatIn(w, { id: 's-perm', job: 'job-perm', folder: 'api', status: 'waiting', entries: [said('Find the flaky test'), uses('b1', 'Bash', { command: 'npm test -- checkout' })], permission: { id: 'b1', command: 'npm test -- checkout', choices: CHOICES } })
       chatIn(w, { id: 's-done', job: 'job-done', folder: 'api', status: 'waiting', entries: [said('Fix it'), uses('ask', 'AskUserQuestion', { questions: QUESTIONS })], asked: 'ask', questions: QUESTIONS })
@@ -34,6 +37,19 @@ test('chat: the talk with its tool calls folded, the last ones open, and a patch
   await chat().getByRole('button', { name: /^Edit src\/parse\.js/ }).click()
   await chat().getByText('+ if (line) push(line)').waitFor()
   await chat().getByText('src/import.js', { exact: true }).waitFor()
+})
+
+test('chat: a / list Claude Code couldn’t give is asked for again the next time / opens it', async () => {
+  await open('s-work')
+  const options = () => chat().getByRole('option')
+  await t.settled()
+  await box().fill('/')
+  assert.equal(await options().count(), 0, 'no skill is installed here, so the short list is empty')
+  rmSync(join(t.w.root, 'no-commands'))
+  await box().fill('')
+  await box().fill('/')
+  await options().filter({ hasText: '/resume' }).first().waitFor()
+  await box().fill('')
 })
 
 test('the ring turns while an agent works, and holds still on a count and with reduced motion', async () => {

@@ -1,7 +1,8 @@
 import { type Agent, AgentState } from '../../agents/classify.ts'
 import { parsePlace, sayPath } from '../../core/log-place.ts'
-import { type Report, ReportKind } from './reports.ts'
+import type { Report } from './reports.ts'
 import { type Watcher, WatcherState } from './watchers.ts'
+import { ReportKind } from './words.ts'
 
 export const Mood = { Needs: 'needs', Know: 'know', Busy: 'busy', Calm: 'calm', Off: 'off', Failed: 'failed' } as const
 export type Mood = (typeof Mood)[keyof typeof Mood]

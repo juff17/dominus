@@ -12,10 +12,12 @@ import { type DiagramStore, diagramStore } from './store.ts'
 import { type Diagram, type DiagramSource, type PaneState, askClose, closing, idOf, isEndedFile, jobFile, paneFile, paneState, panesDir, pictureId, sourceOf, takesCloses, withoutClosing, withoutDiagram } from './diagrams.ts'
 import { load as settings } from '../../../settings/settings.ts'
 import type { Context } from '../../../server/context.ts'
-import { none, notFound, ok, route } from '../../../server/http.ts'
-import { RouteScope } from '../../../server/auth.ts'
+import { none, notFound } from '../../../server/http.ts'
+import { serving } from '../../../server/serve.ts'
+import { DIAGRAM_API } from './api.ts'
 import { type Part, resource } from '../../../server/module.ts'
 
+const serve = serving(DIAGRAM_API)
 export const CLOSED_FOR_MS = 10 * 60_000
 
 export type Diagrams = { store: DiagramStore; past: Pick<History, 'find' | 'version'>; removesOnClose: () => boolean; sync: () => void }
@@ -166,8 +168,7 @@ export function diagramRoutes(ctx: Context, d: Diagrams): Part {
   const onBoard = () => ctx.agents().map(a => a.id)
   const versions = () => [paneVersions(ctx.log), store.version(), removesOnClose()]
   const resources = [
-    resource('/v1/agents/*/diagrams', versions),
-    resource('/v1/diagrams', () => [versions(), onBoard(), past.version()]),
+    resource('diagrams', () => [versions(), onBoard()]),
   ]
   const keptIn = (session: string): Shown[] =>
     (store.session(session)?.diagrams ?? []).map(k => ({ id: k.id, title: k.title, width: k.width, height: k.height, source: k.kind && k.source ? { kind: k.kind, source: k.source } : undefined, path: store.picture(session, k) ?? '' }))
@@ -185,8 +186,7 @@ export function diagramRoutes(ctx: Context, d: Diagrams): Part {
 
   const listed = (x: Shown) => ({ id: x.id, title: x.title, width: x.width, height: x.height, kind: x.source?.kind, path: x.path })
 
-  const need = (params: Record<string, string>): Shown => {
-    const { agentId = '', diagramId } = params
+  const need = ({ agentId, diagramId }: { agentId: string; diagramId: string }): Shown => {
     const shown = shownIn(agentId)
     if (!shown.length && !ctx.agent(agentId)) throw notFound(t('desktop.api.agentGone'))
     const x = shown.find(s => s.id === diagramId)
@@ -195,34 +195,28 @@ export function diagramRoutes(ctx: Context, d: Diagrams): Part {
   }
 
   const routes = [
-    route('GET', '/v1/diagrams', RouteScope.Read, () => {
-      const open = [...new Set(onBoard())].map(id => ({ id, title: ctx.agent(id)?.title ?? '', isOpen: true, isInHistory: false, diagrams: shownIn(id) }))
+    serve('GET /v1/diagrams', ({ query: { agentId }, answer }) => {
+      const isAsked = (id: string) => agentId === undefined || id === agentId
+      const open = [...new Set(onBoard())].filter(isAsked).map(id => ({ id, title: ctx.agent(id)?.title ?? '', isOpen: true, isInHistory: false, diagrams: shownIn(id) }))
       const board = new Set(onBoard())
       const closed = (removesOnClose() ? [] : store.sessions())
-        .filter(s => !board.has(s.id))
+        .filter(s => !board.has(s.id) && isAsked(s.id))
         .sort((a, b) => Math.max(...b.diagrams.map(x => x.at)) - Math.max(...a.diagrams.map(x => x.at)))
         .map(s => {
           const p = past.find(s.id, board)
           return { id: s.id, title: p?.title || s.title || t('desktop.api.closedSession'), isOpen: false, isInHistory: !!p, diagrams: shownIn(s.id) }
         })
-      return ok({ sessions: [...open, ...closed].filter(s => s.diagrams.length).map(s => ({ ...s, diagrams: s.diagrams.map(listed) })) })
+      return answer(200, { sessions: [...open, ...closed].filter(s => s.diagrams.length).map(s => ({ ...s, diagrams: s.diagrams.map(listed) })) })
     }),
 
-    route('GET', '/v1/agents/{agentId}/diagrams', RouteScope.Read, req => {
-      const id = req.params.agentId
-      const shown = shownIn(id)
-      if (!shown.length && !ctx.agent(id)) throw notFound(t('desktop.api.agentGone'))
-      return ok({ diagrams: shown.map(listed) })
-    }),
-
-    route('GET', '/v1/agents/{agentId}/diagrams/{diagramId}/source', RouteScope.Read, req => {
-      const { source } = need(req.params)
+    serve('GET /v1/agents/{agentId}/diagrams/{diagramId}/source', ({ params, answer }) => {
+      const { source } = need(params)
       if (!source) throw notFound(t('desktop.api.diagramGone'))
-      return ok(source)
+      return answer(200, source)
     }),
 
-    route('GET', '/v1/agents/{agentId}/diagrams/{diagramId}/image', RouteScope.Read, req => {
-      const x = need(req.params)
+    serve('GET /v1/agents/{agentId}/diagrams/{diagramId}/image', ({ params }) => {
+      const x = need(params)
       if (!x.path) {
         ctx.log.warn('diagram image refused', { id: x.id })
         throw notFound(t('desktop.api.diagramGone'))
@@ -237,9 +231,9 @@ export function diagramRoutes(ctx: Context, d: Diagrams): Part {
       return { status: 200, bytes, type: extname(x.path) === '.svg' ? 'image/svg+xml' : 'image/png' }
     }),
 
-    route('DELETE', '/v1/agents/{agentId}/diagrams/{diagramId}', RouteScope.Act, req => {
-      const { id } = need(req.params)
-      const session = req.params.agentId
+    serve('DELETE /v1/agents/{agentId}/diagrams/{diagramId}', ({ params }) => {
+      const { id } = need(params)
+      const session = params.agentId
       store.remove(session, [id])
       const a = ctx.agent(session)
       const pane = a && paneOf(a, ctx.log)

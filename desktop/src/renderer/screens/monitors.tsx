@@ -1,31 +1,25 @@
 import { useState } from 'preact/hooks'
-import { type ForgeId, MonitorState, ReviewAgentState, Screen, Whose, act, ago, go, useApi, useLive, useNav } from '../api.ts'
+import { MonitorState, ReviewAgentState, Screen, Whose, ago, go, useLive, useNav } from '../api.ts'
+import { actOn, useGot } from '../endpoints.ts'
+import type { Pipeline, Pr, PrList } from '../../../../backend/services/monitors/api.ts'
 import { Badge, Check, Ink, Tabs, Tag } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { counted, STATE, Tone } from '../states.ts'
 import { ICON, Icon, Marked } from '../icons.tsx'
 import { Empty, Search, Seg, useEscape } from '../ui.tsx'
-import { HostBanner, type ReadHost, forgeName } from './logins.tsx'
+import { HostBanner, forgeName } from './logins.tsx'
 import { prRef } from '../../../../backend/core/pr-label.ts'
-import type { Tally } from '../../../../backend/clients/forge/tally.ts'
 import { AttachForm } from './monitor-attach.tsx'
 import { pipesOfPr } from './pipe-act-model.ts'
 import { PipeAct, PipeText } from './pipe-status.tsx'
 import { PipelinesTab } from './pipelines-tab.tsx'
 import { PopPageButton } from './popout.tsx'
 import { RunningView } from './running.tsx'
-import { type Running, runningOf } from './running-model.ts'
+import { runningOf } from './running-model.ts'
 import { tallyOfPr } from './wheel-model.ts'
 import { OpenIcon, Wheel } from './wheel.tsx'
 import { Button, IconButton } from '../button.tsx'
 import { PageTools } from '../pagetools.tsx'
-
-export type Pr = { forge: ForgeId; host: string; repo: string; number: number; url: string; title: string; draft: boolean; head: string; base: string; pipeline: { state: string; job?: string; done?: number; total?: number; tally?: Tally }; reviews: { approvedBy?: string[]; required?: number; changes?: boolean; threads?: number }; branch: { state: string; behind: number | null }; mine: boolean; review: boolean; monitorKey: string | null; autoStartWaits?: string | null; reviewAgent: { state: ReviewAgentState; note: string } | null }
-export type PrList = { hosts: ReadHost[]; counts: { mine: number; reviewer: number }; isRefreshing: boolean; attach?: Attach; prs: Pr[] }
-export type Attach = { model: string; effort: string; watch: { pipeline: boolean; comments: boolean; rebase: boolean; ping: boolean }; until: string; models: string[]; efforts: string[] }
-type Gate = { key: string; id: string; kind: string; name: string; stage?: string; env?: string; sha?: string; url?: string; isSkipped?: boolean; isProduction?: boolean }
-export type Pipeline = { key: string; forge: string; project: string; name?: string; number?: number; url: string; ref: string; sha?: string; trigger?: string; state: string; stages: { name: string; state: string; done?: number; total?: number }[]; gates: Gate[]; tally?: Tally; broken: { id: string; name: string; stage: string; isProduction: boolean; scheduled: string | null }[]; failed?: string; at?: number; isAged?: boolean; pr?: string; prRef?: string; from: string[] }
-export type PipeList = { hosts: { at: number }[]; isRefreshing: boolean; waiting: number; dismissed: string[]; pipelines: Pipeline[] }
 
 const TABS = [
   ['running', 'Running'],
@@ -36,9 +30,9 @@ const TABS = [
 export function Monitors() {
   const { route } = useNav()
   const tab = (route.tab as (typeof TABS)[number][0]) ?? 'running'
-  const running = useApi<{ monitors: Running[] }>('/v1/monitors')
-  const prs = useApi<PrList>('/v1/prs')
-  const pipes = useApi<PipeList>('/v1/pipelines')
+  const running = useGot('GET /v1/monitors')
+  const prs = useGot('GET /v1/prs')
+  const pipes = useGot('GET /v1/pipelines')
   const { snapshot } = useLive()
   const live = runningOf(running.data?.monitors ?? [])
   const gates = pipes.data?.waiting ?? 0
@@ -46,10 +40,7 @@ export function Monitors() {
   const toApprove = snapshot?.proposals.length ?? 0
   const fetched = Math.max(0, ...(prs.data?.hosts ?? []).map(h => h.at), ...(pipes.data?.hosts ?? []).map(h => h.at))
   const isRefreshing = prs.data?.isRefreshing || pipes.data?.isRefreshing
-  const refresh = async () => {
-    await act('POST', '/v1/prs/refresh')
-    for (const read of [prs, pipes, running]) read.reload()
-  }
+  const refresh = () => actOn('POST /v1/prs/refresh')
   return (
     <main class="main" aria-label="Monitors">
       <PageTools>
@@ -122,7 +113,7 @@ function PrsView({ data, error, pipes }: { data: PrList | null; error: string | 
           <span class="grow" />
           {unread.length > 0 && <span class="sub">This list may be incomplete.</span>}
           {unread.map(h => (
-            <HostBanner key={h.host} h={h} after={() => void act('POST', '/v1/prs/refresh')} />
+            <HostBanner key={h.host} h={h} after={() => void actOn('POST /v1/prs/refresh')} />
           ))}
         </div>
         <div class="prs-table">

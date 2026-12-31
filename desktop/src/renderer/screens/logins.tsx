@@ -1,4 +1,7 @@
-import { D, act, enc, opened, useApi } from '../api.ts'
+import { D, opened } from '../api.ts'
+import type { ForgeHost } from '../../../../backend/services/monitors/api.ts'
+import type { Login } from '../../../../backend/services/settings/api.ts'
+import { actOn, useGot } from '../endpoints.ts'
 import { timeOf } from '../clock.ts'
 import { Banner, Ink } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
@@ -11,31 +14,13 @@ import { Button } from '../button.tsx'
 export const Cli = { Gh: 'gh', Glab: 'glab' } as const
 export type Cli = (typeof Cli)[keyof typeof Cli]
 const TokenSource = { Keyring: 'keyring', File: 'file', Env: 'env' } as const
-type TokenSource = (typeof TokenSource)[keyof typeof TokenSource]
 const LoginState = { Checking: 'checking', In: 'in', Out: 'out', Missing: 'missing', Failed: 'failed' } as const
-type LoginState = (typeof LoginState)[keyof typeof LoginState]
-export type Login = {
-  cli: Cli
-  host: string
-  state: LoginState
-  account: string
-  source: TokenSource | null
-  envVar: string
-  missingScopes: string[]
-  err: string
-  at: number
-  argv: string[]
-  command: string
-  scopesArgv: string[]
-  install: string
-  isEnterprise: boolean
-}
 
 const FORGE: Record<Cli, string> = { gh: 'GitHub', glab: 'GitLab' }
 
-const useLogins = () => useApi<{ logins: Login[] }>('/v1/logins')
+const useLogins = () => useGot('GET /v1/logins')
 
-const recheck = (l: Pick<Login, 'cli' | 'host'>) => act('POST', `/v1/logins/check?cli=${enc(l.cli)}&host=${enc(l.host)}`)
+const recheck = (l: Pick<Login, 'cli' | 'host'>) => actOn('POST /v1/logins/check', { cli: l.cli, host: l.host })
 
 const logIn = (l: Pick<Login, 'cli' | 'host' | 'argv'>, argv = l.argv, after?: () => void): void =>
   runInTermPanel(`Log in to ${l.host}`, argv, () => {
@@ -46,9 +31,7 @@ const CLI_OF: Record<string, Cli> = { gh: Cli.Gh, gl: Cli.Glab }
 export const forgeName = (forge: string): string => FORGE[CLI_OF[forge] ?? Cli.Gh]
 const loginArgv = (cli: Cli, host: string): string[] => (cli === Cli.Gh ? ['gh', 'auth', 'login', '--hostname', host] : ['glab', 'auth', 'login', '--use-keyring', '--hostname', host])
 
-export type ReadHost = { forge: string; host: string; at: number; isOk: boolean; isPartial?: boolean; why?: string; err?: string }
-
-function hostProblem(h: ReadHost, l?: Login): { text: string; action: 'login' | 'install' | null; cli: Cli } {
+function hostProblem(h: ForgeHost, l?: Login): { text: string; action: 'login' | 'install' | null; cli: Cli } {
   const cli = CLI_OF[h.forge] ?? Cli.Gh
   if (h.isOk && h.isPartial) return { cli, action: null, text: `Some PRs on ${h.host} weren’t read` }
   if (h.why === 'auth') {
@@ -63,7 +46,7 @@ function hostProblem(h: ReadHost, l?: Login): { text: string; action: 'login' | 
 
 const WARNS: ReadonlySet<string> = new Set(['auth', 'missing', 'limited', 'partial'])
 
-export function HostBanner({ h, after }: { h: ReadHost; after?: () => void }) {
+export function HostBanner({ h, after }: { h: ForgeHost; after?: () => void }) {
   const { data } = useLogins()
   const cli = CLI_OF[h.forge] ?? Cli.Gh
   const l = data?.logins.find(x => x.cli === cli && x.host.toLowerCase() === h.host.toLowerCase())

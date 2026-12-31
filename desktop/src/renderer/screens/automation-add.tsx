@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { call, messageOf } from '../api.ts'
+import { messageOf } from '../api.ts'
+import { send } from '../endpoints.ts'
 import { Tone } from '../states.ts'
 import { ICON } from '../icons.tsx'
 import { Empty, Search } from '../ui.tsx'
@@ -78,7 +79,7 @@ function AddMenu({ v, app, o, rows, add }: Props) {
     if (!isPeople) return found.length === 1 ? take(found[0].which) : setSaid({ message: found.length ? 'More than one repo matches. Pick one.' : `No repo named ${name.trim()} in your PRs or clones.` })
     setAsking(true)
     setSaid(null)
-    const reply = await call<Reply>('POST', '/v1/automations/people', { app, name })
+    const reply = await send('POST /v1/automations/people', {}, { app, name })
     if (!alive.current) return
     setAsking(false)
     if (latest.current !== typed) return

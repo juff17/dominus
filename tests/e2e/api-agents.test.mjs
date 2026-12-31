@@ -38,26 +38,6 @@ function openSession(id, pid, entries = [], status = 'idle') {
   w.box.write(join(w.box.claude, 'sessions', `${id}.json`), { sessionId: id, pid, cwd, kind: 'interactive', status, startedAt: now - 60_000, statusUpdatedAt: now - 30_000 })
 }
 
-test('answer: allow and deny each press their own key in the agent’s session, once', async () => {
-  const folder = join(w.root, 'projects', 'api')
-  for (const [decision, key] of [['allow', '1'], ['deny', '\x1b']]) {
-    const command = `npm run ${decision}-me`
-    const { jobId } = (await api.post('/v1/agents?wait=true', { folder, prompt: `Ask to run ${command}`, inWorktree: false })).body
-    const a = await until('the permission prompt', async () => (await api.snapshot()).agents.find(x => x.jobId === jobId && x.need === 'permission'))
-    const keys = () => w.calls('keys').filter(([id]) => id === a.id).map(([, k]) => k)
-    assert.match(a.cmd, new RegExp(command))
-    assert.equal((await api.post(`/v1/agents/${a.id}/answer`, { decision, since: a.since - 1 })).status, 409)
-    assert.deepEqual(keys(), [], 'an answer to an older prompt pressed a key')
-    const r = await until('the prompt on screen', async () => {
-      const { body } = await api.post(`/v1/agents/${a.id}/answer`, { decision, cmd: a.cmd, since: a.since })
-      return body.message.includes(command) && body
-    })
-    assert.equal(r.isOk, true, r.message)
-    await until('the key', () => keys().length)
-    assert.deepEqual(keys(), [key])
-  }
-})
-
 test('restart the stopped ones you name: each is respawned', async () => {
   const r = (await api.post('/v1/agents/restart-stopped?wait=true', { agentIds: ['s-stopped'] })).body
   assert.equal(r.isOk, true, r.message)
@@ -118,12 +98,12 @@ test('stop a monitor: all it runs ends, and another agent’s with the same comm
 })
 
 test('history: an agent still on the board isn’t in it, and can’t be read, removed or reopened there', async () => {
-  for (const [method, path, body] of [['GET', 'transcript'], ['GET', 'links'], ['POST', 'reopen', {}], ['DELETE', '']]) {
+  for (const [method, path, body] of [['GET', 'links'], ['POST', 'reopen', {}], ['DELETE', '']]) {
     const r = await api.call(method, `/v1/history/s-work${path && `/${path}`}`, body)
     assert.deepEqual([r.status, r.body.type], [409, 'on-board'], `${method} ${path}`)
   }
   assert.ok(await agentOf('s-work'))
-  assert.equal((await api.get('/v1/history/s-past/transcript?limit=x')).status, 422)
+  assert.equal((await api.get('/v1/agents/s-past/transcript?limit=x')).status, 422)
   assert.equal((await api.post('/v1/history/s-past/reopen', { where: 'moon' })).status, 422)
   assert.ok(!w.calls('claude-calls').some(c => c.args.includes('--resume')))
 })

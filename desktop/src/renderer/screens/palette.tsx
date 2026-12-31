@@ -1,8 +1,8 @@
 import type { ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { isGitLab, prRef } from '../../../../backend/core/pr-label.ts'
-import { Dialog, MonitorState, Screen, act, ask, go, openAgent, openDialog, say, useApi, useLive } from '../api.ts'
-import { useGot } from '../endpoints.ts'
+import { Dialog, MonitorState, Screen, ask, go, openAgent, openDialog, say, useLive } from '../api.ts'
+import { actOn, useGot } from '../endpoints.ts'
 import { STATE, Tone } from '../states.ts'
 import { Ink } from '../parts.tsx'
 import { Glyph, ICON, Icon } from '../icons.tsx'
@@ -10,18 +10,15 @@ import { autoFocus, Hit, Scrim } from '../ui.tsx'
 import { popAgent } from '../windows.ts'
 import { NAV_PAGES } from '../navpages.ts'
 import { nameOf, whereOf } from './board.tsx'
-import { type Searched, assigneeOf, inPalette, statusOf } from './ticket-search.ts'
+import { assigneeOf, inPalette, statusOf } from './ticket-search.ts'
 
 type Row = { id: string; glyph: ComponentChildren; tone: Tone; text: string; sub: string; run: () => void; pop?: () => void; isStaying?: boolean }
-type Prs = { prs: { forge: string; repo: string; number: number; title: string; url: string }[] }
-type Tickets = { tickets: Searched[]; board: { columns: { id: string; name: string }[] } | null }
-type SettingsView = { sections: { id: string; name: string; rows: { key?: string; label?: string; head?: string }[] }[] }
 
 async function restartStopped(agents: readonly { id: string; isStopped: boolean; jobId: string | null; isWatcher: boolean }[]): Promise<void> {
   const ids = agents.filter(a => a.isStopped && a.jobId && !a.isWatcher).map(a => a.id)
   if (!ids.length) return say({ isOk: false, message: 'No background agent is stopped' })
   const text = ids.length === 1 ? 'Restart the stopped background agent?' : `Restart all ${ids.length} stopped background agents?`
-  if (await ask(text, 'Restart')) await act('POST', '/v1/agents/restart-stopped', { agentIds: ids })
+  if (await ask(text, 'Restart')) await actOn('POST /v1/agents/restart-stopped', {}, { agentIds: ids })
 }
 
 const CAP = 6
@@ -38,10 +35,10 @@ export function Palette() {
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => autoFocus(input.current), [])
-  const prs = useApi<Prs>('/v1/prs')
+  const prs = useGot('GET /v1/prs')
   const todos = useGot('GET /v1/todos', { done: false })
-  const tickets = useApi<Tickets>('/v1/tickets')
-  const settings = useApi<SettingsView>('/v1/settings')
+  const tickets = useGot('GET /v1/tickets')
+  const settings = useGot('GET /v1/settings')
   const ql = q.trim().toLowerCase()
   const has = (...s: string[]) => !ql || s.some(x => x.toLowerCase().includes(ql))
   const close = () => openDialog(null)

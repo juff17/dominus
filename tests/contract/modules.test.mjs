@@ -21,7 +21,7 @@ export function wrongUse(from, to) {
   if (!theirs || moduleOf(from) === theirs || OWN_PROCESS.includes(from.split('/')[0])) return false
   if (to === `services/${theirs}/public.ts`) return false
   if (to === `services/${theirs}/module.ts`) return from !== CONNECT
-  return !(from.startsWith('daemon/') && to.endsWith('/api.ts'))
+  return !(from.startsWith('daemon/') && /[/-]api\.ts$/.test(to))
 }
 
 export function loopIn(graph) {
@@ -55,6 +55,8 @@ test('the check knows a wrong use from a right one, and finds a loop', () => {
   assert.equal(wrongUse('services/tickets/open.ts', 'core/json.ts'), false)
   assert.equal(wrongUse(CONNECT, 'services/monitors/module.ts'), false)
   assert.equal(wrongUse('daemon/apis.ts', 'services/workspace/todos/api.ts'), false)
+  assert.equal(wrongUse('daemon/apis.ts', 'services/tickets/drafts-api.ts'), false)
+  assert.equal(wrongUse('services/tickets/open.ts', 'services/logs/api.ts'), true)
   assert.equal(wrongUse('mcp/tools.ts', 'services/workspace/notes.ts'), false)
   assert.deepEqual(loopIn(new Map([['a', ['b']], ['b', ['c']], ['c', ['b']]])), ['b', 'c', 'b'])
   assert.equal(loopIn(new Map([['a', ['b', 'c']], ['b', ['c']], ['c', []]])), null)

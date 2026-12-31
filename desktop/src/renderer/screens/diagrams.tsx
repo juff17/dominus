@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Agent, D, Screen, act, ask, call, enc, go, messageOf, openAgent, opened, say, useApi, useLive, useNav, useOnce } from '../api.ts'
-import { type Kind, drawSource, pngOf } from '../drawing.ts'
+import { type Agent, D, Screen, ask, go, messageOf, openAgent, opened, say, useLive, useNav, useOnce } from '../api.ts'
+import type { Diagram, DiagramSession } from '../../../../backend/services/workspace/diagrams/api.ts'
+import { actOn, send, useGot } from '../endpoints.ts'
+import { drawSource, pngOf } from '../drawing.ts'
 import { useRetry } from '../effects.ts'
 import { withFont } from '../fonts.ts'
 import { Banner, Row, Stepper } from '../parts.tsx'
@@ -13,22 +15,20 @@ import { PopPageButton } from './popout.tsx'
 import { Button, IconButton } from '../button.tsx'
 import { PageTools } from '../pagetools.tsx'
 
-export type Diagram = { id: string; title: string; width?: number; height?: number; kind?: Kind; path?: string }
-export type DrawnIn = { id: string; title: string; isOpen: boolean; isInHistory: boolean; diagrams: Diagram[] }
-type Group = DrawnIn & { name: string; agent?: Agent }
+type Group = DiagramSession & { name: string; agent?: Agent }
 type Item = { group: Group; d: Diagram }
 
-const pathOf = (session: string, d: Diagram): string => `/v1/agents/${enc(session)}/diagrams/${enc(d.id)}`
+const placeOf = (session: string, d: Diagram) => ({ agentId: session, diagramId: d.id })
 const show = (x: Item) => go({ screen: Screen.Diagrams, agentId: x.group.id, id: x.d.id })
 
 async function remove(session: string, d: Diagram): Promise<void> {
-  if (await ask(`Remove “${d.title}” for good?`, 'Remove', true)) await act('DELETE', pathOf(session, d))
+  if (await ask(`Remove “${d.title}” for good?`, 'Remove', true)) await actOn('DELETE /v1/agents/{agentId}/diagrams/{diagramId}', placeOf(session, d))
 }
 
 export function Diagrams() {
   const { snapshot } = useLive()
   const { route } = useNav()
-  const { data, error } = useApi<{ sessions: DrawnIn[] }>('/v1/diagrams')
+  const { data, error } = useGot('GET /v1/diagrams')
   if (!data) return error ? <ReadError what="the diagrams" why={error} /> : <Empty>Reading the diagrams…</Empty>
   const all = data.sessions.map((s): Group => {
     const agent = snapshot?.agents.find(a => a.id === s.id)
@@ -175,10 +175,10 @@ function ZoomControls({ zoom, setZoom }: { zoom: Zoom; setZoom: (z: Zoom | ((z: 
 }
 
 async function pictureOf(session: string, d: Diagram): Promise<{ blob: Blob; width?: number }> {
-  const base = pathOf(session, d)
+  const at = placeOf(session, d)
   let drawErr = ''
   if (d.kind) {
-    const src = await call<{ kind: Kind; source: string }>('GET', `${base}/source`)
+    const src = await send('GET /v1/agents/{agentId}/diagrams/{diagramId}/source', at)
     if (src.status === 200) {
       try {
         const picture = await drawSource(src.body.kind, src.body.source)
@@ -188,7 +188,7 @@ async function pictureOf(session: string, d: Diagram): Promise<{ blob: Blob; wid
       }
     }
   }
-  const r = await call<Uint8Array>('GET', `${base}/image`)
+  const r = await send('GET /v1/agents/{agentId}/diagrams/{diagramId}/image', at)
   if (r.status === 200 && r.body instanceof Uint8Array) return { blob: new Blob([r.body as Uint8Array<ArrayBuffer>], { type: r.type || 'image/png' }) }
   throw new Error(drawErr || (r.status === 404 ? 'The image is gone.' : messageOf(r).message || 'The image couldn’t be read.'))
 }

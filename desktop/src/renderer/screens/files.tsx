@@ -1,11 +1,12 @@
 import { createPortal } from 'preact/compat'
 import { useState } from 'preact/hooks'
 import { useApi } from '../api.ts'
+import type { Got } from '../endpoints.ts'
 import { Dialog, Pill } from '../parts.tsx'
 import { Empty } from '../ui.tsx'
 import { Button } from '../button.tsx'
 
-type Kept = { name: string; bytes: number; text: string | null; isCut: boolean }
+type Kept = Got<'GET /v1/proposals/{proposalId}/files/{n}'>
 
 export function Files({ paths, src }: { paths: string[]; src: (n: number) => string }) {
   const [open, setOpen] = useState<number | null>(null)

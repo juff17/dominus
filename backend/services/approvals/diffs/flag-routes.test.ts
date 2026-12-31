@@ -45,7 +45,7 @@ function repo() {
 }
 
 const agentIn = (cwd: string, id = 's-flags'): Agent => ({ id, title: 'refunds', cwd }) as Agent
-const ctxOf = (a: Agent) => ({ log: logger('dominusd'), agent: () => a, publish: () => {} }) as unknown as Context
+const ctxOf = (a: Agent) => ({ log: logger('dominusd'), agent: () => a, publish: () => {}, changed: () => {} }) as unknown as Context
 
 async function call(a: Agent | null, body: unknown): Promise<{ status: number; json?: unknown } | [number, string]> {
   const r = flagRoutes(ctxOf(a ?? agentIn(''))).routes[0]
@@ -59,7 +59,7 @@ async function call(a: Agent | null, body: unknown): Promise<{ status: number; j
 }
 
 async function changes(a: Agent) {
-  const r = changeRoutes(ctxOf(a)).routes.find(x => x.method === 'GET' && x.path === '/v1/agents/{agentId}/changes')
+  const r = changeRoutes(ctxOf(a), () => {}).routes.find(x => x.method === 'GET' && x.path === '/v1/agents/{agentId}/changes')
   assert.ok(r)
   const out = (await r.handler({ params: { agentId: a.id }, query: new URLSearchParams() } as unknown as Request)) as { json: { review: unknown; files: { path: string; review?: unknown }[] } }
   return out.json
@@ -125,11 +125,11 @@ test('a weaker test is flagged by Dominus, whatever the agent says, and its kind
   assert.deepEqual(review?.flags.map(f => [f.kind, f.start, f.isStale]), [['check', null, false], ['check', 21, false]])
 })
 
-async function mark(a: Agent, body: unknown): Promise<unknown> {
-  const r = flagRoutes(ctxOf(a)).routes.find(x => x.path === '/v1/agents/{agentId}/flags/reviewed')
+async function mark(a: Agent, reviewed: unknown): Promise<unknown> {
+  const r = changeRoutes(ctxOf(a), () => {}).routes.find(x => x.path === '/v1/agents/{agentId}/marks')
   assert.ok(r)
   try {
-    return ((await r.handler({ caller: null, params: { agentId: a.id }, query: new URLSearchParams(), body: async () => body } as unknown as Request)) as { json: unknown }).json
+    return ((await r.handler({ caller: null, params: { agentId: a.id }, query: new URLSearchParams(), body: async () => ({ reviewed }) } as unknown as Request)) as { status: number }).status
   } catch (err) {
     assert.ok(err instanceof Problem)
     return [err.status, err.type]
@@ -147,8 +147,8 @@ test('a flag marked reviewed stays so while its code and reason hold, and never 
   const ids = Object.fromEntries((await shown()).review.flags.map(f => [f.kind, f.id]))
   assert.deepEqual(await reviewed(), { auth: false, rule: false })
 
-  assert.deepEqual(await mark(a, { id: ids.auth }), { id: ids.auth, reviewed: true })
-  assert.deepEqual(await mark(a, { id: ids.rule, reviewed: true }), { id: ids.rule, reviewed: true })
+  assert.deepEqual(await mark(a, { flagId: ids.auth }), 204)
+  assert.deepEqual(await mark(a, { flagId: ids.rule, isOn: true }), 204)
   assert.deepEqual(await reviewed(), { auth: true, rule: true })
   assert.equal((await shown()).viewed, false)
 
@@ -161,7 +161,7 @@ test('a flag marked reviewed stays so while its code and reason hold, and never 
   await call(a, { flags: [{ ...flags[0], start: 3 }] })
   assert.deepEqual(await reviewed(), { auth: false })
 
-  assert.deepEqual(await mark(a, { id: ids.auth }), [409, 'flag-gone'])
+  assert.deepEqual(await mark(a, { flagId: ids.auth }), [409, 'flag-gone'])
   assert.deepEqual(await mark(a, {}), [422, 'invalid'])
 })
 
@@ -173,8 +173,8 @@ test('a reviewed flag can be unmarked, and two alike are marked apart', async ()
   await call(a, { flags: [2, 3].map(start => ({ path: 'can.ts', start, kind: 'auth', why: 'Refunds' })) })
   const shown = async () => ((await changes(a)).files.filter(f => f.path === 'can.ts')[0].review as { flags: { id: string; isReviewed: boolean }[] }).flags
   const second = (await shown())[1].id
-  await mark(a, { id: second })
+  await mark(a, { flagId: second })
   assert.deepEqual((await shown()).map(f => f.isReviewed), [false, true])
-  await mark(a, { id: second, reviewed: false })
+  await mark(a, { flagId: second, isOn: false })
   assert.deepEqual((await shown()).map(f => f.isReviewed), [false, false])
 })

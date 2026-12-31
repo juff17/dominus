@@ -1,6 +1,6 @@
 import type { Tally } from '../../../../backend/clients/forge/tally.ts'
 import { Tone } from '../states.ts'
-import type { Pipeline } from './monitors.tsx'
+import type { Pipeline } from '../../../../backend/services/monitors/api.ts'
 import { type Said, statusOf } from './wheel-model.ts'
 
 type Broken = Pipeline['broken'][number]
@@ -11,7 +11,6 @@ export type Act =
   | { kind: 'run'; pipe: Pipeline; gate: Gate; isProduction: boolean }
 
 const GITHUB = 'gh'
-const enc = encodeURIComponent
 const LIVE: ReadonlySet<string> = new Set(['running', 'pending', 'manual'])
 export const isLive = (p: Pick<Pipeline, 'state' | 'forge'>): boolean => LIVE.has(p.state) && (p.state !== 'manual' || p.forge === GITHUB)
 const gateOf = (pipes: readonly Pipeline[]): { pipe: Pipeline; gate: Gate } | undefined => pipes.flatMap(pipe => pipe.gates.filter(g => !g.isSkipped).map(gate => ({ pipe, gate })))[0]
@@ -35,15 +34,15 @@ export function saidOf(tally: Tally, pipes: readonly Pipeline[]): Said {
   return { ...said, text: `${tally.job} ${tally.failed > 1 ? `and ${tally.failed - 1} more retry` : 'retries'} when the run ends`, tone: Tone.Warn }
 }
 
-export function callsOf(act: Act): string[] {
-  if (act.kind === 'undo') return act.ids.map(id => `/v1/proposals/${enc(id)}/reject`)
-  if (act.kind === 'run') return [`/v1/pipelines/${enc(act.pipe.key)}/gates/${enc(act.gate.key)}/run`]
+export type PipeCall = { proposalId: string } | { pipelineKey: string; body: { action: 'retry' | 'cancel'; jobId?: string } | { action: 'run'; gateKey: string } }
+export function callsOf(act: Act): PipeCall[] {
+  if (act.kind === 'undo') return act.ids.map(proposalId => ({ proposalId }))
+  if (act.kind === 'run') return [{ pipelineKey: act.pipe.key, body: { action: 'run', gateKey: act.gate.key } }]
   const pipes = [...new Set(act.jobs.map(x => x.pipe))]
-  return pipes.flatMap(pipe => {
+  return pipes.flatMap((pipe): PipeCall[] => {
     const jobs = act.jobs.filter(x => x.pipe === pipe).map(x => x.job)
-    const at = `/v1/pipelines/${enc(pipe.key)}`
     const isAtOnce = jobs.length > 1 && jobs.length === pipe.broken.length && !jobs.some(j => j.isProduction) && !(pipe.forge === GITHUB && isLive(pipe))
-    return isAtOnce ? [`${at}/retry`] : jobs.map(j => `${at}/jobs/${enc(j.id)}/retry`)
+    return isAtOnce ? [{ pipelineKey: pipe.key, body: { action: 'retry' } }] : jobs.map(j => ({ pipelineKey: pipe.key, body: { action: 'retry', jobId: j.id } }))
   })
 }
 

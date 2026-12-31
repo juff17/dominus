@@ -114,7 +114,7 @@ async function open() {
     const d = await w.dominusd()
     const token = name => readFileSync(join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', name), 'utf8').trim()
     addData(w)
-    await Promise.all(['prs', 'pipelines'].map(list => d.get(`/v1/${list}?refresh=true`)))
+    await d.call('POST', '/v1/prs/refresh?wait=true')
     const settings = JSON.parse(readFileSync(w.box.env.AGENT_HUB_SETTINGS, 'utf8'))
     return { w, d, settings, secrets: { user: token('api.token'), mcp: token('mcp.token') } }
   } catch (err) {

@@ -1,54 +1,41 @@
-import type { Agent } from '../../../agents/classify.ts'
 import { errorMessage } from '../../../core/log.ts'
 import { FLAGS, VIEWED } from '../../../core/paths.ts'
 import { t } from '../../../core/text.ts'
 import { type Git, gitAsync } from './diff.ts'
 import { checkOf, findWeakened, markFlag, saveCheck, sigsOf, takeCheck, worktreeLines } from './flags.ts'
 import type { Context } from '../../../server/context.ts'
-import { Problem, type Request, bool, conflict, notFound, objectBody, ok, route, str } from '../../../server/http.ts'
-import { RouteScope } from '../../../server/auth.ts'
+import { Problem, conflict } from '../../../server/http.ts'
+import { serving } from '../../../server/serve.ts'
+import { DIFF_API } from './api.ts'
 import type { Part } from '../../../server/module.ts'
 import { isFlagsOn, ownFiles } from './flag-review.ts'
 
-const needCaller = (req: { caller: Agent | null }): Agent => {
-  if (!req.caller) throw new Problem(403, 'unknown-caller', 'Only an agent flags its diff', 'Only the MCP server’s token names an agent')
-  return req.caller
-}
+const serve = serving(DIFF_API)
 
-export async function reviewFlag(ctx: Context, req: Request, id: string, more: { proposal?: string } = {}) {
-  const o = objectBody(await req.body())
-  const flag = str(o, 'id', { required: true }) ?? ''
-  const reviewed = bool(o, 'reviewed') ?? true
-  if (!markFlag(VIEWED, id, checkOf(FLAGS, id), flag, reviewed)) throw conflict('flag-gone', t('desktop.api.flagGone'))
-  ctx.log.info('flag reviewed', { id, ...more, flag, reviewed })
-  return ok({ id: flag, reviewed })
+export function reviewFlag(ctx: Context, id: string, { flagId, isOn }: { flagId: string; isOn: boolean }, more: { proposal?: string } = {}): void {
+  if (!markFlag(VIEWED, id, checkOf(FLAGS, id), flagId, isOn)) throw conflict('flag-gone', t('desktop.api.flagGone'))
+  ctx.changed('flags', id)
+  ctx.log.info('flag reviewed', { id, ...more, flag: flagId, reviewed: isOn })
 }
 
 export function flagRoutes(ctx: Context, git: Git = gitAsync): Part {
   const routes = [
-    route('PUT', '/v1/flags', RouteScope.Propose, async req => {
-      const a = needCaller(req)
+    serve('PUT /v1/flags', async ({ caller: a, body, answer }) => {
       if (!isFlagsOn()) throw conflict('flags-off', t('desktop.api.flagsOff'))
       if (!a.cwd) throw new Problem(422, 'not-a-repo', t('desktop.api.noFolderOf', { title: a.title }))
-      const o = objectBody(await req.body())
-      const cwd = str(o, 'worktree') || a.cwd
+      const cwd = body.worktree || a.cwd
       const own = await ownFiles(git, cwd)
       const { root, paths } = own
       const files = await sigsOf(root, paths)
-      const taken = await takeCheck(o, new Set(paths), worktreeLines(root))
+      const taken = await takeCheck(body, new Set(paths), worktreeLines(root))
       const found = await findWeakened(git, own, worktreeLines(root)).catch((err: unknown) => {
         throw new Problem(422, 'git-failed', errorMessage(err))
       })
       saveCheck(FLAGS, a.id, { at: Date.now(), files, flags: [...taken.flags, ...found] })
       ctx.log.info('review flagged', { id: a.id, files: paths.length, flags: taken.flags.length, found: found.length, ignored: taken.ignored.length })
+      ctx.changed('flags', a.id)
       ctx.publish()
-      return ok({ files: paths.length, flags: taken.flags.length, ignored: taken.ignored, added: found.map(f => `${f.path}${f.start ? `:${f.start}` : ''}: ${f.why}`) })
-    }),
-
-    route('PUT', '/v1/agents/{agentId}/flags/reviewed', RouteScope.Act, req => {
-      const a = ctx.agent(req.params.agentId)
-      if (!a) throw notFound(t('desktop.api.agentGone'))
-      return reviewFlag(ctx, req, a.id)
+      return answer(200, { files: paths.length, flags: taken.flags.length, ignored: taken.ignored, added: found.map(f => `${f.path}${f.start ? `:${f.start}` : ''}: ${f.why}`) })
     }),
   ]
   return { routes }

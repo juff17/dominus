@@ -1,6 +1,7 @@
 import { type ComponentChildren, createContext } from 'preact'
 import { useContext, useEffect, useMemo, useState } from 'preact/hooks'
-import { call, enc } from '../api.ts'
+import { call } from '../api.ts'
+import { urlOf } from '../endpoints.ts'
 import { forgeMarkdown } from '../forgehtml.ts'
 import { type Inline, type Tree, listTree } from '../markdown.ts'
 import { type Mark, type MarkedBlock, type MarkedItem, type MarkedRow, diffMarkdown } from '../markdowndiff.ts'
@@ -30,7 +31,7 @@ function useImage(src: string | null): string | null {
 
 function DraftImage({ d, at, alt }: { d: Draft; at: string; alt: string }) {
   const n = at.startsWith('#') ? Number(at.slice(1)) - 1 : d.images.findIndex(p => p === at || p.split('/').pop() === at.split('/').pop())
-  const url = useImage(n >= 0 && n < d.images.length ? `/v1/tickets/drafts/${enc(d.id)}/images/${n}` : null)
+  const url = useImage(n >= 0 && n < d.images.length ? urlOf('GET /v1/tickets/drafts/{draftId}/images/{n}', { draftId: d.id, n: String(n) }) : null)
   if (!url) return <Tag>{alt || at}</Tag>
   return <img src={url} alt={alt} class="draft-image" />
 }

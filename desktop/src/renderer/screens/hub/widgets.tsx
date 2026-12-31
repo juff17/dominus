@@ -1,7 +1,7 @@
 import type { ComponentChildren, FunctionComponent } from 'preact'
 import { BoardIdle, MonitorsShow, PipelinesShow, PrsShow, SessionsShow, TerminalSession, TicketsShow, type WidgetType } from '../../../../../backend/services/workspace/hub/layout.ts'
-import { type Agent, type Note, type ProposalSummary, RunGroup, Screen, State, enc, go, openAgent, useLive, useOnce } from '../../api.ts'
-import { type Got, actOn, urlOf } from '../../endpoints.ts'
+import { type Agent, type Note, type ProposalSummary, RunGroup, Screen, State, go, openAgent, useLive, useOnce } from '../../api.ts'
+import { type Got, actOn, useGot, useGotOn } from '../../endpoints.ts'
 import { plainText } from '../../markdown.ts'
 import { Badge, Check, Ink, Pill, Tag } from '../../parts.tsx'
 import { type Look, STATE, Tone, needsYou } from '../../states.ts'
@@ -9,16 +9,17 @@ import { prRef, sameUrl } from '../../../../../backend/core/pr-label.ts'
 import { aboutOf, actionOf, lookOfApproval } from '../approval-look.ts'
 import { useBoardRefresh } from '../board-refresh.ts'
 import { nameOf } from '../board.tsx'
-import { Canvas, type DrawnIn } from '../diagrams.tsx'
-import { STATE as DRAFT, type DraftList, DraftState } from '../draft-model.ts'
-import type { PipeList, Pipeline, Pr, PrList } from '../monitors.tsx'
+import { Canvas } from '../diagrams.tsx'
+import { STATE as DRAFT, type Draft, DraftState } from '../draft-model.ts'
+import type { Pipeline, Pr } from '../../../../../backend/services/monitors/api.ts'
 import { numberOf, refOf, repoOf } from '../pipeline-jobs-model.ts'
 import { PipeAct, PipeText } from '../pipe-status.tsx'
 import { tallyOfPr } from '../wheel-model.ts'
 import { OpenIcon, Wheel } from '../wheel.tsx'
 import { KIND, RUN_LOOK, type Running } from '../running-model.ts'
 import { LogsTab } from '../logs/tabs.tsx'
-import { Lane, type Ticket, type View as TicketView } from '../tickets.tsx'
+import type { Ticket } from '../../../../../backend/services/tickets/api.ts'
+import { Lane } from '../tickets.tsx'
 import { type Col, Frame, type Hot, List, type MenuAct, type Shown, ShownKind, empty, readShown, short, staleHot, useRead } from './frame.tsx'
 import { LogTail } from './logtail.tsx'
 import { LogWatchers } from './logwatchers.tsx'
@@ -177,7 +178,7 @@ const reviewOf = (p: Pr): [string, Tone] => {
 const WHEEL = 'minmax(64px, max-content)'
 
 function Prs({ chrome }: WidgetProps) {
-  const r = useRead<PrList>('/v1/prs')
+  const r = useRead(useGot('GET /v1/prs'))
   const show = optionOf(chrome)
   const list = (r.data?.prs ?? []).filter(p => show === PrsShow.All || (show === PrsShow.Mine ? p.mine : p.review))
   const toReview = (r.data?.prs ?? []).filter(p => p.review).length
@@ -199,7 +200,7 @@ function Prs({ chrome }: WidgetProps) {
 }
 
 function Pipelines({ chrome }: WidgetProps) {
-  const r = useRead<PipeList>('/v1/pipelines')
+  const r = useRead(useGot('GET /v1/pipelines'))
   const show = optionOf(chrome)
   const live = (r.data?.pipelines ?? []).filter(p => !p.isAged)
   const waits = (p: Pipeline) => p.gates.some(g => !g.isSkipped)
@@ -228,14 +229,14 @@ function Pipelines({ chrome }: WidgetProps) {
 }
 
 function Monitors({ chrome, peek, peeked }: WidgetProps) {
-  const r = useRead<{ monitors: Running[] }>('/v1/monitors')
+  const r = useRead(useGot('GET /v1/monitors'))
   const show = optionOf(chrome)
   const running = (r.data?.monitors ?? []).filter(m => m.group !== RunGroup.Ended)
   const list = running.filter(m => show === MonitorsShow.All || m.group === RunGroup.Needs)
   const needs = running.filter(m => m.group === RunGroup.Needs).length
   const on = isOn(peeked, PeekKind.Monitor)
-  const prs = useRead<PrList>('/v1/prs').data?.prs ?? []
-  const pipes = useRead<PipeList>('/v1/pipelines').data?.pipelines ?? []
+  const prs = useRead(useGot('GET /v1/prs')).data?.prs ?? []
+  const pipes = useRead(useGot('GET /v1/pipelines')).data?.pipelines ?? []
   const tallyFor = (m: Running) => {
     const pr = prs.find(p => sameUrl(p.url) === sameUrl(m.url ?? ''))
     return pr ? tallyOfPr(pr.pipeline) : (pipes.find(p => p.url === m.url)?.tally ?? null)
@@ -265,7 +266,7 @@ const agentsOn = (t: Ticket) => Object.values(t.agents).filter((x): x is string 
 function Tickets({ chrome, peek, peeked }: WidgetProps) {
   const create = useCreateTicket({ chrome, peek, peeked })
   const { snapshot } = useLive()
-  const r = useRead<TicketView>('/v1/tickets')
+  const r = useRead(useGot('GET /v1/tickets'))
   useBoardRefresh(!!r.data?.board, r.data?.fetchedAt ?? 0)
   const show = optionOf(chrome)
   const list = (r.data?.tickets ?? []).filter(t => show === TicketsShow.All || (show === TicketsShow.Mine ? t.lane === Lane.Mine : !agentsOn(t).length))
@@ -296,11 +297,11 @@ function Tickets({ chrome, peek, peeked }: WidgetProps) {
   )
 }
 
-type DraftRow = DraftList['drafts'][number]
+type DraftRow = Draft
 
 function Drafts({ chrome, peek, peeked }: WidgetProps) {
   const create = useCreateTicket({ chrome, peek, peeked })
-  const r = useRead<DraftList>('/v1/tickets/drafts')
+  const r = useRead(useGot('GET /v1/tickets/drafts'))
   const list = (r.data?.drafts ?? []).filter(d => d.state !== DraftState.Filed)
   const ready = list.filter(d => d.state === DraftState.Ready).length
   const said = (d: DraftRow, word: string) => {
@@ -323,8 +324,7 @@ function Drafts({ chrome, peek, peeked }: WidgetProps) {
   )
 }
 
-type Todos = Got<'GET /v1/todos'>
-type Todo = Todos['todos'][number]
+type Todo = Got<'GET /v1/todos'>['todos'][number]
 
 function TodoBox({ t }: { t: Todo }) {
   const [busy, once] = useOnce()
@@ -332,7 +332,7 @@ function TodoBox({ t }: { t: Todo }) {
 }
 
 function TodoList({ chrome }: WidgetProps) {
-  const r = useRead<Todos>(urlOf('GET /v1/todos', { done: false }))
+  const r = useRead(useGot('GET /v1/todos', { done: false }))
   const list = (r.data?.todos ?? []).filter(t => !t.doneAt)
   const cols: Col<Todo>[] = [
     { key: 'box', width: '14px', cell: t => <TodoBox t={t} /> },
@@ -350,7 +350,6 @@ function TodoList({ chrome }: WidgetProps) {
 const waitingLongest = (agents: readonly Agent[]): Agent | undefined => agents.filter(a => a.lane === State.Needs).sort((a, b) => a.stateSince - b.stateSince)[0]
 const sessionFor = (option: string, agents: readonly Agent[]): Agent | undefined => (option === TerminalSession.Waiting ? waitingLongest(agents) : agents.find(a => a.id === option))
 
-type Turn = { role: 'user' | 'assistant' | 'tool'; at: number; text: string }
 const TURNS = 30
 const LINES_PER_TURN = 6
 
@@ -358,7 +357,7 @@ function TerminalWidget({ chrome, peek }: WidgetProps) {
   const { snapshot } = useLive()
   const option = optionOf(chrome)
   const a = snapshot ? sessionFor(option, snapshot.agents) : undefined
-  const r = useRead<{ turns: Turn[] }>(a ? `/v1/agents/${enc(a.id)}/transcript?limit=${TURNS}` : null, [a?.stateSince, a?.last?.text])
+  const r = useRead(useGotOn([a?.stateSince, a?.last?.text], a, 'GET /v1/agents/{agentId}/transcript', { agentId: a?.id ?? '', limit: TURNS }))
   const turns = [...(r.data?.turns ?? [])].reverse()
   const shown: Shown | null = !snapshot
     ? { kind: ShownKind.Loading }
@@ -400,7 +399,7 @@ function TerminalWidget({ chrome, peek }: WidgetProps) {
 }
 
 function DiagramsWidget({ chrome }: WidgetProps) {
-  const r = useRead<{ sessions: DrawnIn[] }>('/v1/diagrams')
+  const r = useRead(useGot('GET /v1/diagrams'))
   const session = r.data?.sessions.find(s => s.diagrams.length)
   const d = session?.diagrams[session.diagrams.length - 1]
   const shown = readShown(r, 'the diagrams') ?? (d ? null : empty('No diagrams yet.'))
@@ -464,7 +463,7 @@ export const OPENS: Record<WidgetType, { name: string; screen: Screen; tab?: str
 type Count = number | '–'
 export function useNeedsCount(): { needs: Count; working: Count; failed: Count; watching: Count } {
   const { snapshot } = useLive()
-  const pipes = useRead<PipeList>('/v1/pipelines')
+  const pipes = useRead(useGot('GET /v1/pipelines'))
   const live = pipes.data ? pipes.data.pipelines.filter(p => !p.isAged) : null
   const c = snapshot?.counts
   const gates = live ? live.filter(p => p.gates.some(g => !g.isSkipped)).length : 0

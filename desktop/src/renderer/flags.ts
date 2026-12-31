@@ -1,10 +1,10 @@
+import type { FileReview, Review } from '../../../backend/services/approvals/diffs/api.ts'
 import { type InlineRow, LineKind, RowKind, type SplitRow } from './diffrows.ts'
 
+export type { FileReview, Review }
 export const FlagKind = { Auth: 'auth', Data: 'data', Contract: 'contract', Concurrency: 'concurrency', Errors: 'errors', Rule: 'rule', Unsure: 'unsure', Conflict: 'conflict', Check: 'check', Other: 'other' } as const
 export type FlagKind = (typeof FlagKind)[keyof typeof FlagKind]
-export type ShownFlag = { id: string; start: number | null; end: number | null; kind: FlagKind; why: string; isStale: boolean; isReviewed: boolean }
-export type FileReview = { isChecked: boolean; flags: ShownFlag[] }
-export type Review = { checkedAt: number | null } | null
+export type ShownFlag = FileReview['flags'][number]
 
 export const KIND_NAME: Record<FlagKind, string> = {
   auth: 'Auth',

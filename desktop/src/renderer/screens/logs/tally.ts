@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { LogSpan } from '../../../../../backend/services/workspace/hub/layout.ts'
-import { call, messageOf } from '../../api.ts'
-import type { LogLine } from './model.ts'
+import { messageOf } from '../../api.ts'
+import { send } from '../../endpoints.ts'
 import type { Stream } from './stream.ts'
 import { type Count, SPAN_MS, Tally } from './tally-model.ts'
 
@@ -23,7 +23,6 @@ function tallyOf(place: string): Tally {
   return t
 }
 
-type Found = { lines: LogLine[]; total: number; isCut: boolean; why: string | null }
 export type Tallied = Count & { isCounting: boolean; failed: string }
 
 export function useTally(place: string, s: Stream, span: LogSpan): Tallied {
@@ -72,7 +71,7 @@ export function useTally(place: string, s: Stream, span: LogSpan): Tallied {
     if (!isReady || !isBegun.current || isReading.current || now < retryAt.current || !t.needs(now - ms)) return
     isReading.current = true
     const from = now - ms
-    void call<Found>('GET', `/v1/logs/search?${new URLSearchParams({ place, levels: 'error,warn', from: String(from), limit: String(ASKED) })}`).then(r => {
+    void send('GET /v1/logs/search', { place: [place], levels: 'error,warn', from: String(from), limit: ASKED }).then(r => {
       isReading.current = false
       const isOk = r.status === 200
       if (isOk) t.read(from, now, r.body.lines, r.body.isCut ? (r.body.why ?? 'Not every line could be read') : r.body.total > r.body.lines.length ? `Only the newest ${ASKED.toLocaleString('en-US')} lines are counted` : null)

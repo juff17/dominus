@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { APPS, EVENTS, REST, type Rule, SEEDS, byPerson, byRepo, eventOf, groupsOf, isRules, placeOf, putEvent, ruleName, ruleOf, rulesOf } from './automations.ts'
 import { aRule, rulesWith } from './rule-fixtures.test.ts'
-import { load, reset, resetAll, set } from './settings.ts'
+import { row } from './catalog.ts'
+import { load, resetAll, set } from './settings.ts'
 
 let n = 0
 const dir = mkdtempSync(join(tmpdir(), 'automations-'))
@@ -194,7 +195,7 @@ test('rules save, read back and reset; nothing is written while they are the sta
   const mine = rulesWith({ 'github-flaky-pr-retry': { gate: 'auto' } }, [aRule('github', 'comment', '@alice', 'ignore')])
   set('automations', mine, file)
   assert.deepEqual(load(file).automations, mine)
-  reset('automations', file)
+  set('automations', row('automations').default, file)
   assert.deepEqual([load(file).automations, JSON.parse(readFileSync(file, 'utf8'))], [SEEDS, {}])
   assert.throws(() => set('automations', [{ ...mine[0], act: 'merge' }] as unknown as Rule[], file), /Not a value/)
 })

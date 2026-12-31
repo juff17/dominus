@@ -1,4 +1,4 @@
-import { type Agent, AgentState, MonitorState, Need } from './classify.ts'
+import { type Agent, AgentState, MonitorState } from './classify.ts'
 import { watches } from './board.ts'
 import { markReviewed } from './client.ts'
 import { respawnOnce } from './respawn.ts'
@@ -7,15 +7,14 @@ import { type Again, holdRestart } from './holds.ts'
 import { type LaunchPlan, type LaunchSpec, SpecKind, type TaskSpec, launch, slug, worktreeRepo } from './launch.ts'
 import { newWorktree } from './worktree.ts'
 import { MADE_WORKTREE } from '../core/prompts/shared.ts'
-import { NotShown, answerKey, permissionTool, promptShown, sessionWaiting } from './permission.ts'
-import type { Fields, Logger } from '../core/log.ts'
+import type { Logger } from '../core/log.ts'
 import { brief, clean } from '../core/plain.ts'
 import type { RunResult, Runner } from '../core/proc.ts'
 import { t } from '../core/text.ts'
 import type { Tmux } from '../core/tmux.ts'
 import { homedir } from 'node:os'
 import { BgWhatKind, type Start } from './start.ts'
-import { type Check, type Result, bad, info, ok, warn } from '../core/result.ts'
+import { type Check, type Result, bad, info, ok } from '../core/result.ts'
 
 export type AgentWorld = {
   run: Runner
@@ -49,8 +48,8 @@ async function closeTab(w: Pick<AgentWorld, 'tabs' | 'log'>, window: string): Pr
   return w.tabs('kill-window', '-t', window)
 }
 
-export const CloseHow = { TabJob: 'tab+job', Tab: 'tab', Job: 'job' } as const
-export type CloseHow = (typeof CloseHow)[keyof typeof CloseHow]
+const CloseHow = { TabJob: 'tab+job', Tab: 'tab', Job: 'job' } as const
+type CloseHow = (typeof CloseHow)[keyof typeof CloseHow]
 export type CloseQuestion = { refuse: string; how?: undefined; text?: undefined } | { how: CloseHow; text: string; refuse?: undefined }
 
 type CloseOptions = { before?: () => unknown; whileBusy?: boolean; isAsked?: boolean }
@@ -85,12 +84,6 @@ function closeHolds(a: Agent, now: Agent | undefined, place: string, whileBusy =
   return { how: q.how }
 }
 
-function answerRefused(a: Pick<Agent, 'need' | 'pane' | 'jobId'>, hosted = false): Result | null {
-  if (a.need !== Need.Permission) return info(t('hub.notes.answerKeys'), 'not-waiting')
-  if (!a.pane && !hosted) return warn(t('hub.notes.openToAnswer'))
-  return null
-}
-
 const stoppedOf = (agents: readonly Agent[]): Agent[] => agents.filter(a => a.stopped && a.jobId && !watches(a))
 
 function restartAllCheck(agents: readonly Agent[]): Check & { ids: string[] } {
@@ -100,7 +93,6 @@ function restartAllCheck(agents: readonly Agent[]): Check & { ids: string[] } {
 }
 
 export type AgentServices = {
-  answer(a: Agent, allow: boolean): Promise<Result>
   close(a: Agent, place: string, o?: CloseOptions): Promise<Result>
   restart(a: Agent): Promise<Result>
   restartAllCheck(): Check & { ids: string[] }
@@ -109,58 +101,9 @@ export type AgentServices = {
   seen(a: Pick<Agent, 'id'>): void
 }
 
-const ANSWER_SETTLE_MS = 2000
 const RESPAWN_MS = 60_000
 
 export function agentServices(w: AgentWorld): AgentServices {
-  const answering = new Set<string>()
-  const answered = new Map<string, { screen: string; at: number }>()
-
-  async function answer(a: Agent, allow: boolean): Promise<Result> {
-    const said = (fields: Fields) => w.log.info('permission answered', { id: a.id, allow, ...fields })
-    const hosted = Boolean(w.host && a.jobId && w.host.has(a.jobId))
-    const refused = answerRefused(a, hosted)
-    if (refused || (!a.pane && !hosted)) {
-      said({ ok: false, reason: a.need !== Need.Permission ? 'not a permission prompt' : 'background agent' })
-      return refused ?? info('')
-    }
-    if (answering.has(a.id)) {
-      said({ ok: false, reason: 'already answering' })
-      return info('')
-    }
-    answering.add(a.id)
-    try {
-      if (a.pane) return await press(a, w.tabs, a.pane.pane, allow, said)
-      const host = w.host!
-      const hostTabs: Tmux = (...args) => (args[0] === 'capture-pane' ? host.capture(a.jobId!) : args[0] === 'send-keys' ? host.answer(a.jobId!, args.at(-1) ?? '') : Promise.resolve({ ok: false, out: '', err: 'unsupported', exit: 1 }))
-      return await press(a, hostTabs, `${a.jobId}:`, allow, said)
-    } finally {
-      answering.delete(a.id)
-    }
-  }
-
-  async function press(a: Agent, tabs: Tmux, pane: string, allow: boolean, said: (fields: Fields) => void): Promise<Result> {
-    const { screen, why } = await promptShown(tabs, pane, a.cmd, sessionWaiting(w.claudeDir, a, w.log), allow, a.coder)
-    if (why) {
-      said({ ok: false, reason: why })
-      return warn(t(why === NotShown.SeveralLines ? 'hub.notes.severalLines' : why === NotShown.Cut ? 'hub.notes.tooLong' : 'hub.notes.noPrompt', { title: a.title }))
-    }
-    const last = answered.get(a.id)
-    if (last && last.screen === screen && w.now() - last.at < ANSWER_SETTLE_MS) {
-      said({ ok: false, reason: 'already answered' })
-      return info('')
-    }
-    const sent = await tabs('send-keys', '-t', pane, answerKey(allow))
-    if (sent.ok) {
-      for (const [id, x] of answered) if (w.now() - x.at >= ANSWER_SETTLE_MS) answered.delete(id)
-      answered.set(a.id, { screen, at: w.now() })
-    }
-    said({ ok: sent.ok, ...(sent.ok ? {} : { err: sent.err }) })
-    const what = permissionTool(a.cmd)
-    if (!sent.ok) return bad(t(allow ? 'hub.notes.allowFailed' : 'hub.notes.denyFailed', { what, err: brief(sent.err) }))
-    return allow ? ok(t('hub.notes.allowed', { what })) : warn(t('hub.notes.denied', { what }), true)
-  }
-
   async function close(a: Agent, place: string, o: CloseOptions = {}): Promise<Result> {
     const q = closeHolds(a, w.agents().find(x => x.id === a.id), place, o.whileBusy)
     if ('refuse' in q) {
@@ -254,7 +197,6 @@ export function agentServices(w: AgentWorld): AgentServices {
   }
 
   return {
-    answer,
     close,
     restart,
     restartAllCheck: () => restartAllCheck(w.agents()),

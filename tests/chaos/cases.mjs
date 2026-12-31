@@ -306,12 +306,12 @@ const ANSWERS = [
     gaps: [{ file: '/clients/forge/prs.ts', from: 'const prs = keepsData(why) ? (before?.prs ?? []) : []', to: 'const prs = []', says: /the PRs read before are gone/ }],
     run: async h => {
       const api = await h.start()
-      await api.get('/v1/prs?refresh=true')
+      await api.post('/v1/prs/refresh?wait=true')
       const had = await prsAt(api, 'github.com')
       assert.ok(had.length)
       for (const [name, answer] of [[HANGS_GH, '<html>502 Bad Gateway</html>'], [`${HANGS_GH}.err`, 'panic: runtime error\n']]) {
         h.w.forgeSays(name, answer)
-        await api.get('/v1/prs?refresh=true')
+        await api.post('/v1/prs/refresh?wait=true')
         const hosts = await hostsOf(api)
         assert.equal(hosts['github.com'].isOk, false, 'its rubbish was taken as an answer')
         assert.ok(hosts['github.com'].err)

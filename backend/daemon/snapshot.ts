@@ -29,7 +29,7 @@ export type SnapshotLinks = Pick<FamilySources, 'openersOf' | 'prOf'> & {
   linksOf: (id: string) => SessionLinks
   closesOf: (a: Agent) => boolean | null
 }
-type Seen = { state: AgentdState | null; proposals: readonly Proposal[]; steppedAt: number; revs: () => Record<string, string> }
+type Seen = { state: AgentdState | null; proposals: readonly Proposal[]; steppedAt: number }
 
 type ApiNote = Note & { agentId: string | null }
 
@@ -41,12 +41,11 @@ export type Snapshot = ProposalLists & {
   notes: ApiNote[]
   untrusted: UntrustedRepo[]
   stale: string
-  revs: Record<string, string>
 }
 
 export const apiAgent = (a: Agent, prsOf: PrsOf = noPrs, tickets: readonly string[] = [], kept: SessionLinks = NO_LINKS, closesWhenMerged: boolean | null = null): ApiAgent => ({ ...a, isWatcher: watches(a), isStopped: Boolean(a.stopped), lane: laneOf(a), where: where(a, 0), prs: prsOf(a), tickets: [...tickets], pastMonitors: pastMonitors(kept, a), closesWhenMerged })
 
-export function buildSnapshot({ state, proposals, steppedAt, revs }: Seen, w: SnapshotLinks): Snapshot {
+export function buildSnapshot({ state, proposals, steppedAt }: Seen, w: SnapshotLinks): Snapshot {
   const list = state?.agents ?? []
   const kept = new Map(list.map(a => [a.id, w.linksOf(a.id)]))
   const linked = w.ticketsOf()
@@ -65,11 +64,10 @@ export function buildSnapshot({ state, proposals, steppedAt, revs }: Seen, w: Sn
     notes,
     untrusted: heldStarts.list(),
     stale: staleness(steppedAt),
-    revs: revs(),
   }
 }
 
-export function callerSnapshot(s: Snapshot, caller: Pick<Agent, 'id'>, agents: readonly Agent[]): Snapshot {
+export function callerSnapshot<S extends Snapshot>(s: S, caller: Pick<Agent, 'id'>, agents: readonly Agent[]): S {
   return {
     ...s,
     proposals: s.proposals.filter(p => p.agentId === caller.id),

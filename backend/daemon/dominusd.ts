@@ -28,10 +28,10 @@ import { forbidden } from './own-routes.ts'
 import { BOUND_ROUTES, RouteScope, type Tokens, UNWATCHED_ROUTE, tokens } from '../server/auth.ts'
 import { CALLER_HEADER, callerOf } from '../server/caller.ts'
 import { type Once, idempotency } from './idempotency.ts'
-import { Problem, type Reply, type Route, eventStream, paramsAt, problemReply, requestOf, routeAt, send } from '../server/http.ts'
+import { ACTION_FAILED, Problem, type Reply, type Route, eventStream, invalid, paramsAt, problemReply, requestOf, routeAt, send } from '../server/http.ts'
 import { mcpSessions, processStart } from './mcp-sessions.ts'
 import { Wake, ownJobs } from './own-jobs.ts'
-import { type Capped, SOONEST_MS, atMostEvery, retireAgentd, watchFolder } from './watch.ts'
+import { type Refresh, refresher, retireAgentd, watchFolder } from './watch.ts'
 import { moveCheckoutEnv } from '../settings/checkout-env.ts'
 import { writeNote } from '../services/workspace/public.ts'
 import { loginId } from '../core/login-id.ts'
@@ -92,16 +92,16 @@ export function handler(ctx: Pick<Hub, 'agents' | 'subscribe' | 'streams'>, tabl
       return
     }
     if (url.pathname === '/v1/events' && method === 'GET') {
+      const changes = url.searchParams.get('changes') ?? 'false'
+      if (changes !== 'true' && changes !== 'false') return send(res, problemReply(invalid('changes', 'changes must be true or false')))
       const stream = eventStream(res, () => {
         drop()
         touch()
         log.debug('stream closed', { streams: ctx.streams() })
       })
       const header = req.headers.authorization
-      const drop = ctx.subscribe({
-        send: (event, data) => (tok.scopesOf(header)?.has('read') ? stream.send(event, data) : stream.close()),
-        close: stream.close,
-      })
+      const reader = { send: (event: string, data: unknown) => (tok.scopesOf(header)?.has('read') ? stream.send(event, data) : stream.close()), close: stream.close }
+      const drop = ctx.subscribe(reader, { takesChanges: changes === 'true' })
       log.debug('stream opened', { streams: ctx.streams() })
       return
     }
@@ -136,6 +136,7 @@ export function handler(ctx: Pick<Hub, 'agents' | 'subscribe' | 'streams'>, tabl
       if ('outcome' in reply) void reply.outcome?.then(changed)
     } catch (err) {
       const p = err instanceof Problem ? err : null
+      if (p?.type === ACTION_FAILED) changed()
       if (!p) log.error('request failed', { method, path: url.pathname, err })
       const reply = problemReply(p ?? new Problem(500, 'internal', 'Something went wrong', err instanceof Error ? err.message : String(err)))
       status = reply.status
@@ -216,7 +217,7 @@ async function main(): Promise<void> {
   let tok: Tokens
   const requests = inflight()
   let runner: JobRunner | undefined
-  let refresh: Capped
+  let refresh: Refresh
   let server: Server
   let mcp: HttpMcp
   let agentd: Agentd | undefined
@@ -251,11 +252,8 @@ async function main(): Promise<void> {
     connected = connect({ log, tokens: tok, mcp: { sessions, port: mcp.port }, bgJobs: () => bgJobs, lastSaid: a => agentd?.lastSaid(a) ?? null })
     const { publish } = connected.hub
     heldStarts.onChange(publish)
-    refresh = atMostEvery(SOONEST_MS, () => {
-      publish()
-      runner?.wake(Wake.Changed)
-    })
-    server = createServer(handler(connected.hub, connected.module.routes, touch, tok, idempotency(), requests, refresh.ask))
+    refresh = refresher({ publish, wake: () => runner?.wake(Wake.Changed) })
+    server = createServer(handler(connected.hub, connected.module.routes, touch, tok, idempotency(), requests, refresh.written))
     await listen(server, sock)
     mcp.start()
   } finally {
@@ -277,7 +275,7 @@ async function main(): Promise<void> {
     },
   })
   agentd = watching
-  const claudeSessions = watchFolder(join(CLAUDE_DIR, 'sessions'), refresh.ask)
+  const claudeSessions = watchFolder(join(CLAUDE_DIR, 'sessions'), refresh.noticed)
   log.info('started', { pid: process.pid, path: sock, stay })
 
   const approvalsSettled = async () => {

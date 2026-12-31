@@ -1,4 +1,5 @@
-import { type Note, type ProposalSummary, Screen, act, ago, enc, go, openAgent, useLive, useNav, usePinned, useSetting } from '../api.ts'
+import { type Note, type ProposalSummary, Screen, ago, go, openAgent, useLive, useNav, usePinned, useSetting } from '../api.ts'
+import { actOn } from '../endpoints.ts'
 import { plainText } from '../markdown.ts'
 import { GlyphBox, Row } from '../parts.tsx'
 import { Tone } from '../states.ts'
@@ -78,7 +79,7 @@ function Waiting() {
                   title={aboutOf(p)}
                   message={[actionLine(p), p.result?.message].filter(Boolean).join(' · ')}
                   action={agent ? 'Go to session' : 'Dismiss'}
-                  onClick={() => void (agent ? openAgent(agent) : act('DELETE', `/v1/proposals/${enc(p.id)}`))}
+                  onClick={() => void (agent ? openAgent(agent) : actOn('DELETE /v1/proposals/{proposalId}', { proposalId: p.id }))}
                 />
               )
             })}

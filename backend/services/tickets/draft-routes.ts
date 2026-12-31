@@ -1,20 +1,25 @@
 
+import type { Agent } from '../../agents/classify.ts'
 import { mainCheckoutOf } from '../../agents/main-checkout.ts'
 import { Kind, imagesDir } from '../../core/images.ts'
 import { errorMessage } from '../../core/log.ts'
 import { t } from '../../core/text.ts'
 import { expandHome } from '../../core/paths.ts'
 import type { DraftsService, Written } from './draft-service.ts'
-import { DRAFT_ID, type DraftFields, DraftRefused, DraftState, NOTE_MOST, current } from './drafts.ts'
+import { DRAFT_ID, DraftRefused, DraftState, current } from './drafts.ts'
 import { isCustomId } from '../../clients/jira/field-values.ts'
 import type { Context } from '../../server/context.ts'
 import { Why } from '../../clients/jira/tracker.ts'
-import { Problem, conflict, flag, invalid, none, notFound, objectBody, ok, route, str, strings } from '../../server/http.ts'
+import type { Body } from '../../server/endpoint.ts'
+import { Problem, conflict, invalid, none, notFound } from '../../server/http.ts'
+import { serving } from '../../server/serve.ts'
 import { Tone } from '../../core/result.ts'
-import { RouteScope } from '../../server/auth.ts'
 import { picture, typeOf } from '../../core/pictures.ts'
 import { type Part, resource } from '../../server/module.ts'
 import { noteReady } from './open-drafts.ts'
+import { DRAFT_API, type TicketDraftFields } from './drafts-api.ts'
+
+const serve = serving(DRAFT_API)
 
 const REFUSED: Record<string, number> = { 'not-found': 404, 'not-yours': 403, stale: 409, filed: 409, filing: 409, writing: 409, invalid: 422, 'not-set-up': 422 }
 
@@ -28,55 +33,26 @@ const draftId = (id: string): string => {
   return id
 }
 
-const customOf = (v: unknown): Record<string, string> => {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw invalid('fields.custom', 'custom is { field id: value }')
-  const out: Record<string, string> = {}
-  for (const [id, value] of Object.entries(v)) {
-    if (!isCustomId(id) || typeof value !== 'string' || value.length > 5000) throw invalid('fields.custom', 'custom is { field id: value }')
-    out[id] = value
-  }
-  return out
+const known = (fields: TicketDraftFields): TicketDraftFields => {
+  if (!Object.keys(fields.custom ?? {}).every(isCustomId)) throw invalid('fields.custom', 'custom is { field id: value }')
+  return fields
 }
 
-const fieldsOf = (o: Record<string, unknown>): DraftFields | undefined => {
-  if (o.fields === undefined) return undefined
-  const f = o.fields
-  if (typeof f !== 'object' || f === null || Array.isArray(f)) throw invalid('fields', 'fields is { type, priority, components, labels, sprint, custom }')
-  const r = f as Record<string, unknown>
-  for (const key of Object.keys(r)) if (!['type', 'priority', 'components', 'labels', 'sprint', 'custom'].includes(key)) throw invalid(`fields.${key}`, `${key} is not a draft field`)
-  return {
-    ...(str(r, 'type', { empty: true }) !== undefined ? { type: str(r, 'type', { empty: true }) } : {}),
-    ...(str(r, 'priority', { empty: true }) !== undefined ? { priority: str(r, 'priority', { empty: true }) } : {}),
-    ...(strings(r, 'components') ? { components: strings(r, 'components') } : {}),
-    ...(strings(r, 'labels') ? { labels: strings(r, 'labels') } : {}),
-    ...(str(r, 'sprint', { empty: true }) !== undefined ? { sprint: str(r, 'sprint', { empty: true }) } : {}),
-    ...(r.custom !== undefined ? { custom: customOf(r.custom) } : {}),
-  }
+const notAgent = (caller: Agent | null): void => {
+  if (caller) throw new Problem(403, 'forbidden', 'Only the user changes a draft this way: the writer saves with save_ticket_draft')
 }
 
-const versionOf = (o: Record<string, unknown>): number => {
-  if (!Number.isSafeInteger(o.version) || (o.version as number) < 0) throw invalid('version', 'version is the draft version you read')
-  return o.version as number
-}
-
-const notAgent = (req: { caller: unknown }): void => {
-  if (req.caller) throw new Problem(403, 'forbidden', 'Only the user changes a draft this way: the writer saves with save_ticket_draft')
-}
-
-const writtenOf = (o: Record<string, unknown>): Omit<Written, 'repo'> => {
-  const fields = fieldsOf(o)
-  const why = str(o, 'why')
-  return { title: str(o, 'title', { required: true }) ?? '', body: str(o, 'body', { required: true, empty: true }) ?? '', ...(fields ? { fields } : {}), ...(why ? { why } : {}) }
-}
+type Saving = Body<(typeof DRAFT_API)['POST /v1/tickets/session-drafts']>
+const writtenOf = ({ title, body, fields, why }: Omit<Saving, 'repo'>): Omit<Written, 'repo'> => ({ title, body, ...(fields ? { fields: known(fields) } : {}), ...(why ? { why } : {}) })
 
 export function draftRoutes(ctx: Context, d: DraftsService): Part {
   const resources = [
-    resource('/v1/tickets/drafts', () => [d.list().map(x => [x.id, x.state, x.version, x.updatedAt, x.writer.state, x.isUnseen])]),
+    resource('drafts', () => new Map(d.list().map(x => [x.id, [x.state, x.version, x.updatedAt, x.writer.state, x.writer.agentId, x.isUnseen].join(' ')]))),
   ]
   const ticketImages = imagesDir(Kind.Ticket)
-  const act = async (fn: () => unknown) => {
+  const act = async <T>(fn: () => T): Promise<T> => {
     try {
-      const r = await fn()
+      const r = fn()
       ctx.publish()
       return r
     } catch (err) {
@@ -85,61 +61,54 @@ export function draftRoutes(ctx: Context, d: DraftsService): Part {
   }
 
   const routes = [
-    route('GET', '/v1/tickets/drafts', RouteScope.Read, req => {
-      if (req.caller) throw new Problem(403, 'forbidden', 'A writer reads its own draft with get_ticket_draft')
-      return ok({ drafts: d.list(), unseen: d.unseen() })
+    serve('GET /v1/tickets/drafts', ({ caller, answer }) => {
+      if (caller) throw new Problem(403, 'forbidden', 'A writer reads its own draft with get_ticket_draft')
+      return answer(200, { drafts: d.list(), unseen: d.unseen() })
     }),
 
-    route('GET', '/v1/tickets/fields', RouteScope.Read, async req => {
-      const asked = req.query.get('draftId')
-      if (asked !== null && req.caller && !d.owns(draftId(asked), req.caller)) throw notFound(`no draft ${asked} of yours`)
-      const id = asked === null ? req.caller && d.writtenBy(req.caller) : draftId(asked)
-      const r = await d.fields(flag(req.query, 'fresh'), id || '').catch(problemOf)
+    serve('GET /v1/tickets/fields', async ({ query: { fresh, all, draftId: asked }, caller, answer }) => {
+      if (asked !== undefined && caller && !d.owns(draftId(asked), caller)) throw notFound(`no draft ${asked} of yours`)
+      const id = asked === undefined ? caller && d.writtenBy(caller) : draftId(asked)
+      const r = await d.fields(fresh, id || '').catch(problemOf)
       if (!r.ok) throw r.why === Why.Missing ? new Problem(422, 'not-set-up', r.err) : conflict('tracker-failed', r.err)
-      if (flag(req.query, 'all')) return ok(r.value)
-      return ok({ ...r.value, types: r.value.types.map(t => ({ ...t, fields: t.fields.filter(f => !f.isExtra) })) })
+      if (all) return answer(200, r.value)
+      return answer(200, { ...r.value, types: r.value.types.map(t => ({ ...t, fields: t.fields.filter(f => !f.isExtra) })) })
     }),
 
-    route('POST', '/v1/tickets/drafts', RouteScope.Spawn, async req => {
-      notAgent(req)
-      const o = objectBody(await req.body())
-      const ask = str(o, 'ask', { required: true }) ?? ''
-      const images = strings(o, 'images') ?? []
+    serve('POST /v1/tickets/drafts', async ({ body: { ask, skill, repo, images, sprint }, caller, answer }) => {
+      notAgent(caller)
       const bad = images.find(p => !p.startsWith(`${ticketImages}/`))
       if (bad) throw invalid('images', `${bad} wasn’t pasted for a ticket`)
-      const r = await d.create({ ask, skill: str(o, 'skill') || undefined, repo: str(o, 'repo') ? expandHome(str(o, 'repo') ?? '') : '', images, sprint: str(o, 'sprint') || undefined })
+      const r = await d.create({ ask, skill: skill || undefined, repo: repo ? expandHome(repo) : '', images, sprint: sprint || undefined })
       ctx.publish()
       if (!r.ok) throw conflict('not-started', r.err)
-      return ok(d.view(r.value), 201)
+      return answer(201, d.view(r.value))
     }),
 
-    route('POST', '/v1/tickets/session-drafts', RouteScope.Propose, async req => {
-      if (!req.caller) throw new Problem(403, 'unknown-caller', 'Only a session writes a draft this way', 'Only the MCP server’s token names an agent')
-      const caller = req.caller
-      const o = objectBody(await req.body())
-      const asked = str(o, 'repo')
+    serve('POST /v1/tickets/session-drafts', ({ body: { repo: asked, ...written }, caller, answer }) => {
+      if (!caller) throw new Problem(403, 'unknown-caller', 'Only a session writes a draft this way', 'Only the MCP server’s token names an agent')
       const repo = asked ? expandHome(asked) : (mainCheckoutOf(caller.cwd) ?? '')
       return act(() => {
-        const made = d.createFromSession(caller, { ...writtenOf(o), repo })
+        const made = d.createFromSession(caller, { ...writtenOf(written), repo })
         noteReady(ctx, made, caller)
-        return ok({ id: made.id, version: current(made)?.n ?? 0, state: made.state }, 201)
-      }) as Promise<ReturnType<typeof ok>>
+        return answer(201, { id: made.id, version: current(made)?.n ?? 0, state: made.state })
+      })
     }),
 
-    route('GET', '/v1/tickets/drafts/{draftId}', RouteScope.Read, req => {
-      const id = draftId(req.params.draftId)
+    serve('GET /v1/tickets/drafts/{draftId}', ({ params, caller, answer }) => {
+      const id = draftId(params.draftId)
       try {
-        if (req.caller && !d.owns(id, req.caller)) throw notFound(`no draft ${id} of yours`)
-        return ok(d.view(d.get(id)))
+        if (caller && !d.owns(id, caller)) throw notFound(`no draft ${id} of yours`)
+        return answer(200, d.view(d.get(id)))
       } catch (err) {
         return problemOf(err)
       }
     }),
 
-    route('GET', '/v1/tickets/drafts/{draftId}/images/{n}', RouteScope.Read, req => {
-      notAgent(req)
-      const id = draftId(req.params.draftId)
-      const n = /^\d{1,3}$/.test(req.params.n) ? Number(req.params.n) : -1
+    serve('GET /v1/tickets/drafts/{draftId}/images/{n}', ({ params, caller }) => {
+      notAgent(caller)
+      const id = draftId(params.draftId)
+      const n = /^\d{1,3}$/.test(params.n) ? Number(params.n) : -1
       const path = (() => {
         try {
           return d.get(id).images[n]
@@ -147,68 +116,54 @@ export function draftRoutes(ctx: Context, d: DraftsService): Part {
           return problemOf(err)
         }
       })()
-      if (!path) throw notFound(`no image ${req.params.n} on draft ${id}`)
+      if (!path) throw notFound(`no image ${params.n} on draft ${id}`)
       try {
         const bytes = picture(path, process.env)
         return { status: 200, bytes, type: typeOf(bytes) }
       } catch (err) {
         ctx.log.warn('draft image refused', { id, path, err: errorMessage(err) })
-        throw notFound(`couldn’t read image ${req.params.n} of draft ${id}: ${errorMessage(err)}`)
+        throw notFound(`couldn’t read image ${params.n} of draft ${id}: ${errorMessage(err)}`)
       }
     }),
 
-    route('GET', '/v1/tickets/drafts/{draftId}/versions/{n}', RouteScope.Read, req => {
-      notAgent(req)
-      const id = draftId(req.params.draftId)
-      const n = /^\d{1,4}$/.test(req.params.n) ? Number(req.params.n) : -1
+    serve('GET /v1/tickets/drafts/{draftId}/versions/{n}', ({ params, caller, answer }) => {
+      notAgent(caller)
+      const id = draftId(params.draftId)
+      const n = /^\d{1,4}$/.test(params.n) ? Number(params.n) : -1
       try {
         const v = d.get(id).versions.find(x => x.n === n)
-        if (!v) throw notFound(`no v${req.params.n} of draft ${id}`)
-        return ok({ n: v.n, by: v.by, at: v.at, why: v.why ?? '', title: v.title, body: v.body })
+        if (!v) throw notFound(`no v${params.n} of draft ${id}`)
+        return answer(200, { n: v.n, by: v.by, at: v.at, why: v.why ?? '', title: v.title, body: v.body })
       } catch (err) {
         return problemOf(err)
       }
     }),
 
-    route('PUT', '/v1/tickets/drafts/{draftId}', RouteScope.Act, async req => {
-      notAgent(req)
-      const id = draftId(req.params.draftId)
-      const o = objectBody(await req.body())
-      const fields = fieldsOf(o)
-      return act(() => ok(d.view(d.edit(id, { version: versionOf(o), ...(str(o, 'title', { empty: true }) !== undefined ? { title: str(o, 'title', { empty: true }) } : {}), ...(str(o, 'body', { empty: true }) !== undefined ? { body: str(o, 'body', { empty: true }) } : {}), ...(fields ? { fields } : {}) })))) as Promise<ReturnType<typeof ok>>
+    serve('PUT /v1/tickets/drafts/{draftId}', ({ params, body, caller, answer }) => {
+      notAgent(caller)
+      const id = draftId(params.draftId)
+      if (body.fields) known(body.fields)
+      return act(() => answer(200, d.view(d.edit(id, body))))
     }),
 
-    route('POST', '/v1/tickets/drafts/{draftId}/versions', RouteScope.Propose, async req => {
-      const id = draftId(req.params.draftId)
-      if (!req.caller) throw new Problem(403, 'unknown-caller', 'Only the draft writer saves a version', 'Only the MCP server’s token names an agent')
-      const caller = req.caller
-      const o = objectBody(await req.body())
+    serve('POST /v1/tickets/drafts/{draftId}/versions', ({ params, body: { version, answering, reply, ...written }, caller, answer }) => {
+      const id = draftId(params.draftId)
+      if (!caller) throw new Problem(403, 'unknown-caller', 'Only the draft writer saves a version', 'Only the MCP server’s token names an agent')
       return act(() => {
         const was = d.get(id).state
-        const saved = d.saveFromAgent(id, caller, {
-          ...writtenOf(o),
-          version: versionOf(o),
-          ...(strings(o, 'answering') ? { answering: strings(o, 'answering') } : {}),
-          ...(str(o, 'reply') ? { reply: str(o, 'reply') } : {}),
-        })
+        const saved = d.saveFromAgent(id, caller, { ...writtenOf(written), version, ...(answering ? { answering } : {}), ...(reply ? { reply } : {}) })
         if (saved.state === DraftState.Ready && was !== DraftState.Ready) noteReady(ctx, saved, caller)
         const v = d.view(saved)
-        return ok({ id: v.id, version: v.version, state: v.state, openNotes: v.notes.filter(n => !n.answered).length }, 201)
-      }) as Promise<ReturnType<typeof ok>>
+        return answer(201, { id: v.id, version: v.version, state: v.state, openNotes: v.notes.filter(n => !n.answered).length })
+      })
     }),
 
-    route('POST', '/v1/tickets/drafts/{draftId}/notes', RouteScope.Act, async req => {
-      notAgent(req)
-      const id = draftId(req.params.draftId)
-      const o = objectBody(await req.body())
-      const text = str(o, 'text', { required: true }) ?? ''
-      if (text.length > NOTE_MOST) throw invalid('text', `a note is at most ${NOTE_MOST} characters`)
-      const version = o.version === undefined ? undefined : versionOf(o)
-      const quote = str(o, 'quote') || undefined
-      const replyTo = str(o, 'replyTo') || undefined
-      return ctx.act(req, 'draft note', { id }, async () => {
+    serve('POST /v1/tickets/drafts/{draftId}/notes', ({ params, body: { text, quote, replyTo, version }, caller, isWaiting }) => {
+      notAgent(caller)
+      const id = draftId(params.draftId)
+      return ctx.act({ isWaiting }, 'draft note', { id }, async () => {
         try {
-          const r = await d.note(id, { text, quote, replyTo, version })
+          const r = await d.note(id, { text, quote: quote || undefined, replyTo: replyTo || undefined, version })
           return r.ok ? { isOk: true, message: 'Sent to the writer' } : { isOk: true, tone: Tone.Warn, message: t('tickets.notes.noteKept', { err: r.err }) }
         } catch (err) {
           if (err instanceof DraftRefused) return { isOk: false, message: err.message }
@@ -217,12 +172,10 @@ export function draftRoutes(ctx: Context, d: DraftsService): Part {
       })
     }),
 
-    route('POST', '/v1/tickets/drafts/{draftId}/file', RouteScope.Approve, async req => {
-      notAgent(req)
-      const id = draftId(req.params.draftId)
-      const o = objectBody(await req.body())
-      const version = versionOf(o)
-      return ctx.act(req, 'file draft', { id, version }, async () => {
+    serve('POST /v1/tickets/drafts/{draftId}/file', ({ params, body: { version }, caller, isWaiting }) => {
+      notAgent(caller)
+      const id = draftId(params.draftId)
+      return ctx.act({ isWaiting }, 'file draft', { id, version }, async () => {
         try {
           const r = await d.file(id, version)
           if (!r.ok) return { isOk: false, tone: Tone.Bad, message: r.err }
@@ -235,22 +188,22 @@ export function draftRoutes(ctx: Context, d: DraftsService): Part {
       })
     }),
 
-    route('POST', '/v1/tickets/drafts/{draftId}/seen', RouteScope.Act, req => {
-      notAgent(req)
-      const id = draftId(req.params.draftId)
+    serve('PUT /v1/tickets/drafts/{draftId}/marks', ({ params, caller }) => {
+      notAgent(caller)
+      const id = draftId(params.draftId)
       return act(() => {
         d.markSeen(id)
         return none()
-      }) as Promise<ReturnType<typeof none>>
+      })
     }),
 
-    route('DELETE', '/v1/tickets/drafts/{draftId}', RouteScope.Act, req => {
-      notAgent(req)
-      const id = draftId(req.params.draftId)
+    serve('DELETE /v1/tickets/drafts/{draftId}', ({ params, caller }) => {
+      notAgent(caller)
+      const id = draftId(params.draftId)
       return act(() => {
         d.discard(id)
         return none()
-      }) as Promise<ReturnType<typeof none>>
+      })
     }),
   ]
   return { routes, resources }

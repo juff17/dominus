@@ -1,7 +1,7 @@
 import type { PageId } from '../../../../backend/settings/pages.ts'
 import { GEAR, artPath } from '../../gear.ts'
-import { Dialog, type Screen, act, go, openDialog, openWhenListed, useIdempotencyKey, useLive, useNav } from '../api.ts'
-import { useGot } from '../endpoints.ts'
+import { Dialog, type Screen, go, openDialog, openWhenListed, useIdempotencyKey, useLive, useNav } from '../api.ts'
+import { actOnce, useGot } from '../endpoints.ts'
 import { useRef, useState } from 'preact/hooks'
 import { Tone } from '../states.ts'
 import { PopKind, popAddress } from '../../main/popaddress.ts'
@@ -210,7 +210,7 @@ function NewSession() {
     sending.current = true
     setBusy(true)
     const before = new Set(snapshot?.agents.map(a => a.id))
-    const res = await act('POST', '/v1/sessions', {}, keyOf({}))
+    const res = await actOnce(keyOf({}), 'POST /v1/agents', {}, { isBlank: true })
     sending.current = false
     setBusy(false)
     if (res.isOk) openWhenListed(before, res.body)

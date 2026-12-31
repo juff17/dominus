@@ -78,6 +78,7 @@ if (args[0] === 'agents') {
   session(j.sessionId, j.id, j.cwd, j.name, 'again')
   process.stdout.write('Respawned ' + j.id + '\\n')
 } else if (args.includes('stream-json')) {
+  if (existsSync(join(W, 'no-commands'))) process.exit(1)
   process.stdin.once('data', () => process.stdout.write(JSON.stringify({ type: 'control_response', response: { subtype: 'success', response: { commands: ${JSON.stringify(COMMANDS)} } } }) + '\\n'))
   setInterval(() => {}, 1000)
 } else if (args[0] === 'attach' && existsSync(join(W, 'chat-' + args[1] + '.json'))) {
@@ -657,6 +658,10 @@ export function client(socketPath) {
     })
   return {
     call,
+    resetSetting: async key => {
+      const row = (await call('GET', '/v1/settings')).body.sections.flatMap(x => x.rows).find(r => r.key === key)
+      return call('PATCH', '/v1/settings', { [key]: row.default })
+    },
     get: path => call('GET', path),
     post: (path, body = {}, headers) => call('POST', path, body, headers),
     /** @param {string} path */

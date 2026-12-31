@@ -137,7 +137,7 @@ test('an agent you close is no longer kept as at work, or an outage would bring 
 
 test('once the PRs are read, the next five seconds save them for the merge clean-up', async () => {
   assert.deepEqual(monitorsFile('open-prs.json')?.hosts ?? [], [])
-  assert.equal((await d.ask('GET', '/v1/prs?refresh=true')).status, 200)
+  assert.equal((await d.ask('POST', '/v1/prs/refresh?wait=true')).status, 200)
   await clock.pass(5000)
   await until(() => JSON.stringify(monitorsFile('open-prs.json')).includes(pullUrl(77)), 'the open PRs saved')
 })

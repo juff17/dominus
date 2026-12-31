@@ -1,4 +1,4 @@
-import { type Proposal, runningNow } from '../../agents/proposals.ts'
+import type { Proposal } from '../../agents/proposals.ts'
 import { alwaysPlaces } from './decisions.ts'
 import { commentLink } from './review.ts'
 import type { Context } from '../../server/context.ts'
@@ -13,7 +13,7 @@ export function fullProposal(p: Proposal, ctx: Context, prsOf: PrsOf) {
     bodyWas: p.body_was ?? null,
     briefing: p.briefing ?? null,
     thread: p.thread ?? null,
-    comment: p.comment ? { ...(p.comment as object), url: commentLink(p) } : null,
+    comment: p.comment ? { ...p.comment, url: commentLink(p) } : null,
     context: p.context ?? null,
     alwaysPlaces: alwaysPlaces(p),
     push:
@@ -42,5 +42,3 @@ export function fullProposal(p: Proposal, ctx: Context, prsOf: PrsOf) {
     noShots: p.no_shots ?? null,
   }
 }
-
-export const proposalRecord = (p: Proposal & { running?: unknown }) => ({ ...p, isRunning: runningNow(p.running) })

@@ -1,7 +1,6 @@
 import type { Agent } from '../../agents/classify.ts'
 import { Role } from '../../agents/launch.ts'
 
-export const CONTEXT_MAX = 2000
 const CONTEXT_LABEL = 'Context from the user:'
 
 export type ContextChip = { id: string; label: string; text: string }

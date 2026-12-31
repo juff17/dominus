@@ -500,7 +500,7 @@ everything else agents run.
 | [`scripts/`](scripts) | the checks behind `npm run check`, `release.sh`, which makes a release, and `release-test.sh`, which installs, upgrades and rolls one back | |
 | `changelog.d/` | one file per change since the last release, which `release.sh` gathers into `CHANGELOG.md` | |
 | [`tests/`](tests) | contract tests, end-to-end API tests, the fixtures they share, and `tests/evals`, which tries the logs agents' prompts on real Claude by hand (`node tests/evals/logs.mjs`) | |
-| [`docs/`](docs) | `dominusd`'s API ([`docs/api/openapi.yaml`](docs/api/openapi.yaml)), which the API tests check every response against, and what CI does after a clean rebase ([`docs/rebase-ci.md`](docs/rebase-ci.md)) | |
+| [`docs/`](docs) | `dominusd`'s API ([`docs/api/openapi.yaml`](docs/api/openapi.yaml), made by `npm run spec` from the endpoints' `api.ts` files), which the API tests check every response against, and what CI does after a clean rebase ([`docs/rebase-ci.md`](docs/rebase-ci.md)) | |
 
 ### Running from a checkout (dev mode)
 

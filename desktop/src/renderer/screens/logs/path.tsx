@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { type Choice, type Choices, type Status, Tone } from '../../../../../backend/services/logs/types.ts'
-import { enc, useApi } from '../../api.ts'
+import { type Choice, type Status, Tone } from '../../../../../backend/services/logs/types.ts'
+import { useGot } from '../../endpoints.ts'
 import { Banner, Dot, Ink } from '../../parts.tsx'
 import { Tone as Look } from '../../states.ts'
 import { ICON, Icon } from '../../icons.tsx'
@@ -127,7 +127,7 @@ function Level({ level, path, index, onPick, onOpen }: { level: Level; path: rea
 export function ChoiceList({ parent, current, pick, any, title }: { parent: readonly string[]; current?: string; pick: (path: string[], isOpenable: boolean) => void; any?: { name: string; isOn: boolean; pick: () => void }; title: string }) {
   const [find, setFind] = useState('')
   const [isEntered, setEntered] = useState(false)
-  const { data, isLoading, error } = useApi<Choices>(`/v1/logs/places${parent.length ? `?path=${enc(placeOf(parent))}` : ''}`)
+  const { data, isLoading, error } = useGot('GET /v1/logs/places', { path: placeOf(parent) || undefined })
   const q = find.trim().toLowerCase()
   const many = manyOf(title)
   const problem = data?.problem ?? error

@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks'
-import { type PastAgent, Screen, enc, go, openAgent, useApi, useLive, useNav, useSetting } from '../api.ts'
+import { Screen, go, openAgent, useLive, useNav, useSetting } from '../api.ts'
+import { type Got, urlOf, useGot, useGotIf } from '../endpoints.ts'
 import { countOf } from '../fold.ts'
 import { GlyphBox, Row, Tabs } from '../parts.tsx'
 import { ShowOlder, useDebounced, usePaged } from '../paging.tsx'
@@ -8,7 +9,7 @@ import { type Look, STATE, Tone, lookOf } from '../states.ts'
 import { Chevron, ICON } from '../icons.tsx'
 import { Empty, Search } from '../ui.tsx'
 import { orderOf } from '../worknames.ts'
-import { type ApprovalPage, By, Outcome, type SettledApproval, type Timeline, eventKey, resultOf, timelines, verdictOf, whenOf } from './approval-history-model.ts'
+import { By, Outcome, type SettledApproval, type Timeline, eventKey, resultOf, timelines, verdictOf, whenOf } from './approval-history-model.ts'
 import { HANDED } from './approval-look.ts'
 import { CommitRow, DetailHead, IconBox, Thread } from './approval-parts.tsx'
 import { ForgeText, TicketMarkdown } from './draft-markdown.tsx'
@@ -26,7 +27,7 @@ export const ApprovalsTab = { Waiting: 'waiting', History: 'history' } as const
 export type ApprovalsTab = (typeof ApprovalsTab)[keyof typeof ApprovalsTab]
 export function ApprovalsHead({ tab, children }: { tab: ApprovalsTab; children?: string }) {
   const { snapshot } = useLive()
-  const { data } = useApi<ApprovalPage>('/v1/approval-history?limit=1')
+  const { data } = useGot('GET /v1/approval-history', { limit: 1 })
   const waiting = snapshot?.counts.proposals ?? 0
   return (
     <>
@@ -53,7 +54,7 @@ export function ApprovalHistory() {
   const { route } = useNav()
   const [q, setQ] = useState('')
   const needle = useDebounced(q.trim())
-  const { page, error, older } = usePaged<ApprovalPage>('/v1/approval-history?whole=true', needle, p => p.approvals)
+  const { page, error, older } = usePaged<Got<'GET /v1/approval-history'>>(page => urlOf('GET /v1/approval-history', { ...page, whole: true }), needle, p => p.approvals)
   const order = orderOf(useSetting('approvals.groupBy'))
   const list = timelines(page?.approvals ?? [], order)
   const chosen = list.find(t => t.key === route.id) ?? list[0]
@@ -110,7 +111,7 @@ function WorkTimeline({ t, isSearch }: { t: Timeline; isSearch: boolean }) {
   const ids = t.events.map(e => e.agentId)
   const agent = snapshot?.agents.find(a => ids.includes(a.id))
   const sessions = [...new Set(ids.filter(id => id !== null))].slice(0, MOST_SESSIONS)
-  const ended = useApi<{ agents: PastAgent[] }>(!agent && sessions.length ? `/v1/history?limit=1&ids=${sessions.map(enc).join(',')}` : null).data?.agents[0]
+  const ended = useGotIf(!agent && sessions.length, 'GET /v1/history', { limit: 1, ids: sessions.join(',') }).data?.agents[0]
   const ticketOf = useTicketOf()
   const { mr, ticket } = t.work
   const links: MoreAction[] = [

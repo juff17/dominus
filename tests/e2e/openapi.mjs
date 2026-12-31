@@ -89,7 +89,7 @@ export function unlisted(schema, value, at = '$') {
   return Object.entries(value).flatMap(([k, v]) => {
     const under = all.flatMap(s => (s.properties && Object.hasOwn(s.properties, k) ? [s.properties[k]] : typeof s.additionalProperties === 'object' ? [s.additionalProperties] : []))
     if (under.length) return unlisted(under, v, `${at}.${k}`)
-    return isOpen ? [] : [`${at}: ${k} is served but not in docs/api/openapi.yaml: add it there`]
+    return isOpen ? [] : [`${at}: ${k} is served but not in docs/api/openapi.yaml: add it to its api.ts and run npm run spec`]
   })
 }
 

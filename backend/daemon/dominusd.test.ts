@@ -9,7 +9,7 @@ import type { Scope, Tokens } from '../server/auth.ts'
 import { type Hub, createHub } from './context.ts'
 import type { Snapshot } from './snapshot.ts'
 import { handler, inflight } from './dominusd.ts'
-import { Problem, ok, route } from '../server/http.ts'
+import { ACTION_FAILED, Problem, ok, route } from '../server/http.ts'
 
 const { listening, socketsBlocked }: { listening(server: Server, path: string): Promise<void>; socketsBlocked(): Promise<string | false> } = await import(new URL('../../tests/harness.mjs', import.meta.url).href)
 
@@ -63,7 +63,7 @@ const reader: Tokens = {
 
 test('a streaming reply leaves the in-flight count once it starts but still counts as an open stream, so a restart for new code needn’t wait for it and a waiting watcher keeps dominusd up', { skip: await socketsBlocked() }, async () => {
   const requests = inflight()
-  const ctx = createHub({ log: logger('dominusd'), modules: () => [], snapshot: () => ({}) as Snapshot })
+  const ctx = createHub({ log: logger('dominusd'), apis: [], sendsChanges: () => true, modules: () => [], snapshot: () => ({}) as Snapshot })
   let opened = (): void => {}
   const streaming = new Promise<void>(r => (opened = r))
   const feed = route('GET', '/v1/feed', 'read', () => ({
@@ -95,7 +95,7 @@ test('a streaming reply leaves the in-flight count once it starts but still coun
   }
 })
 
-test('a change is told once it is answered, and again once its work ends; a read, a refusal or dictated audio is not', { skip: await socketsBlocked() }, async () => {
+test('a change is told once it is answered, also one that failed, and again once its work ends; a read, a refusal or dictated audio is not', { skip: await socketsBlocked() }, async () => {
   let told = 0
   const work = Promise.withResolvers<{ isOk: boolean }>()
   const table = [
@@ -105,6 +105,9 @@ test('a change is told once it is answered, and again once its work ends; a read
       throw new Problem(409, 'no', 'No')
     }),
     route('POST', '/v1/dictation/sessions/{dictationId}/audio', 'act', () => ok({})),
+    route('POST', '/v1/failed', 'act', () => {
+      throw new Problem(409, ACTION_FAILED, 'It moved')
+    }),
     route('POST', '/v1/slow', 'act', () => ({ status: 202, json: {}, outcome: work.promise })),
   ]
   const tok: Tokens = { ...reader, grantOf: () => ({ scopes: new Set<Scope>(['act']), isCallerBound: false }) }
@@ -122,9 +125,10 @@ test('a change is told once it is answered, and again once its work ends; a read
     assert.equal(await send('POST', '/v1/refused'), 0)
     assert.equal(await send('POST', '/v1/dictation/sessions/d1/audio'), 0)
     assert.equal(await send('POST', '/v1/things'), 1)
-    assert.equal(await send('POST', '/v1/slow'), 2)
+    assert.equal(await send('POST', '/v1/failed'), 2, 'a failed action may have changed something')
+    assert.equal(await send('POST', '/v1/slow'), 3)
     work.resolve({ isOk: true })
-    await until(() => told === 3, 'told again once the work ended')
+    await until(() => told === 4, 'told again once the work ended')
   } finally {
     await new Promise(r => server.close(r))
   }

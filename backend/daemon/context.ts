@@ -1,68 +1,94 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import type { AgentdState } from '../agents/tick.ts'
+import { type ChangeMessage, type Cut, type Stamp, changeBetween, cut } from '../core/changes.ts'
 import { type Logger, errorMessage, warnOnce } from '../core/log.ts'
 import type { ActionResult, Context } from '../server/context.ts'
-import { type Stream, flag, ok } from '../server/http.ts'
+import type { Api } from '../server/endpoint.ts'
+import { type Stream, ok } from '../server/http.ts'
 import type { Events, Listeners, Module } from '../server/module.ts'
+import { oldRevs } from './old/revs.ts'
 import type { Snapshot } from './snapshot.ts'
+import { staleReads } from './stale-reads.ts'
 
-type Shown = { state: AgentdState | null; steppedAt: number; revs: () => Record<string, string> }
+type Shown = { state: AgentdState | null; steppedAt: number }
 
 type HubWorld = {
   log: Logger
+  apis: readonly Api[]
   modules: () => readonly Module[]
   snapshot: (shown: Shown) => Snapshot
+  sendsChanges: () => boolean
 }
+
+type WholeState = Snapshot & Stamp & { revs: Record<string, string> }
 
 export type Hub = Context & {
   setState: (s: AgentdState | null) => void
   stepped: (at: number) => void
-  snapshot: (o?: { revs?: boolean }) => Snapshot
-  subscribe: (s: Stream) => () => void
+  snapshot: () => Snapshot
+  whole: () => WholeState
+  subscribe: (s: Stream, o?: { takesChanges: boolean }) => () => void
   streams: () => number
   closeStreams: () => void
   settled: () => Promise<void>
 }
 
-const hash = (text: string): string => createHash('sha1').update(text).digest('hex').slice(0, 12)
+type Shot = Stamp & { state: Snapshot; parts: Cut }
 
-export function createHub({ log, modules, snapshot: build }: HubWorld): Hub {
+const EMPTY = cut({})
+
+export function createHub({ log, apis, modules, snapshot: build, sendsChanges }: HubWorld): Hub {
   let state: AgentdState | null = null
   let steppedAt = Date.now()
-  let last = ''
+  let last: Shot | null = null
+  const old = new Set<Stream>()
   const streams = new Set<Stream>()
   const held = new Set<Stream>()
   const running = new Set<Promise<unknown>>()
-  const run = randomBytes(3).toString('hex')
+  const run = randomBytes(6).toString('hex')
+  const stale = staleReads({ apis, resources: () => modules().flatMap(m => m.resources), log })
 
   const agents = () => state?.agents ?? []
-  const revOf = (path: string, version: () => unknown): string => {
-    try {
-      return `${run}.${hash(JSON.stringify(version()) ?? '')}`
-    } catch (err) {
-      warnOnce(log, 'resource version unreadable', err, { path })
-      return `${run}.x${hash(errorMessage(err))}`
+  const snapshot = (): Snapshot => build({ state, steppedAt })
+  const revs = () => oldRevs(run, stale.versionOf)
+
+  const step = (): { shot: Shot; message: ChangeMessage | null } => {
+    const now = snapshot()
+    const parts = cut(now)
+    const change = changeBetween(last?.parts ?? EMPTY, parts)
+    const reads = stale.look()
+    if (last && !change && !reads.length) return { shot: last, message: null }
+    last = { run, seq: (last?.seq ?? 0) + 1, state: now, parts }
+    return { shot: last, message: { run, seq: last.seq, lists: change?.lists ?? {}, rest: change?.rest ?? {}, reads } }
+  }
+
+  const tell = (shot: Shot, message: ChangeMessage) => {
+    if (streams.size) {
+      const [event, data] = sendsChanges() ? ['changes', message] : ['snapshot', { ...shot.state, run, seq: shot.seq, reads: message.reads }]
+      for (const s of streams) s.send(event as string, data)
+    }
+    if (old.size) {
+      const data = { ...shot.state, revs: revs() }
+      for (const s of old) s.send('snapshot', data)
     }
   }
-  const revs = (): Record<string, string> => Object.fromEntries(modules().flatMap(m => m.resources.map(r => [r.path, revOf(r.path, r.version)])))
-  const snapshot = ({ revs: withRevs = true } = {}): Snapshot => build({ state, steppedAt, revs: withRevs ? revs : () => ({}) })
+
+  const current = (): Shot => {
+    const { shot, message } = step()
+    if (message) tell(shot, message)
+    return shot
+  }
 
   const publish = () => {
-    if (!streams.size) return
-    let snap: Snapshot
+    if (!streams.size && !old.size) return
     try {
-      snap = snapshot()
+      current()
     } catch (err) {
       warnOnce(log, 'snapshot failed', err)
-      return
     }
-    const key = JSON.stringify(snap)
-    if (key === last) return
-    last = key
-    for (const s of streams) s.send('snapshot', snap)
   }
   const broadcast = (event: string, data: unknown) => {
-    for (const s of streams) s.send(event, data)
+    for (const s of [...streams, ...old]) s.send(event, data)
   }
 
   function hear<E extends keyof Events>(l: Listeners, event: E, what: Events[E]): void {
@@ -73,7 +99,7 @@ export function createHub({ log, modules, snapshot: build }: HubWorld): Hub {
     }
   }
 
-  const act: Context['act'] = async (req, name, fields, work) => {
+  const act: Context['act'] = async (asked, name, fields, work) => {
     const actionId = `${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`
     const started = performance.now()
     log.debug('action started', { actionId, action: name, ...fields })
@@ -90,7 +116,7 @@ export function createHub({ log, modules, snapshot: build }: HubWorld): Hub {
       })
     running.add(done)
     void done.finally(() => running.delete(done))
-    if (flag(req.query, 'wait')) return ok(await done)
+    if (asked.isWaiting) return ok(await done)
     return { ...ok({ actionId }, 202), outcome: done }
   }
 
@@ -107,20 +133,26 @@ export function createHub({ log, modules, snapshot: build }: HubWorld): Hub {
       steppedAt = at
     },
     snapshot,
+    whole: () => {
+      const { state: now, seq } = current()
+      return { ...now, run, seq, revs: revs() }
+    },
     publish,
-    subscribe: s => {
-      streams.add(s)
-      last = ''
+    changed: stale.touch,
+    subscribe: (s, { takesChanges } = { takesChanges: false }) => {
+      const group = takesChanges ? streams : old
       try {
-        s.send('snapshot', snapshot())
+        const { state: now, seq } = current()
+        s.send('snapshot', takesChanges ? { ...now, run, seq } : { ...now, revs: revs() })
       } catch (err) {
         warnOnce(log, 'snapshot failed', err)
       }
-      return () => streams.delete(s)
+      group.add(s)
+      return () => group.delete(s)
     },
-    streams: () => streams.size + held.size,
+    streams: () => streams.size + old.size + held.size,
     closeStreams: () => {
-      for (const s of [...streams, ...held]) s.close()
+      for (const s of [...streams, ...old, ...held]) s.close()
     },
     hold: s => {
       held.add(s)

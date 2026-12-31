@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
-import { type Agent, enc, useApi } from '../api.ts'
+import type { Agent } from '../api.ts'
+import { useGotOn } from '../endpoints.ts'
 import { useAdjust } from '../effects.ts'
 import { type Pane, SplitPanes, WholeRows } from '../split.tsx'
 import { Fold } from '../split-model.ts'
@@ -45,7 +46,7 @@ export function MonitorPanes({ id, history, event, agent, children }: { id: stri
 }
 
 function WholeMessage({ agent, text }: { agent: Agent; text: string }) {
-  const { data, error } = useApi<{ message: Agent['last'] | null }>(agent.last ? `/v1/agents/${enc(agent.id)}/last-message` : null, [agent.last?.text, agent.stateSince])
+  const { data, error } = useGotOn([agent.last?.text, agent.stateSince], agent.last, 'GET /v1/agents/{agentId}/last-message', { agentId: agent.id })
   return (
     <div class="split-text">
       <Prose body={(!error && data?.message?.text) || text} label="Last message" />
