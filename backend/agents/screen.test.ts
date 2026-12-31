@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { choicesOn, dialogOn, promptBox, questionOn, tickedOn } from './screen.ts'
+import { choicesOn, dialogOn, promptBox, questionOn, showsWords, tickedOn } from './screen.ts'
 
 const RULE = '─'.repeat(80)
 const DASHES = '╌'.repeat(80)
@@ -59,6 +59,25 @@ test('one of several questions, with ticks', () => {
   const s = screen(RULE, '  Ask  Fruits ✔   Color   Submit', '', '  Pick fruits?', '', '  ❯ 1. [✔] Apple', '    2. [ ] Pear', '    3. [ ] Type something else', '       Next', '', '  space to toggle')
   assert.deepEqual(questionOn(s), { question: 'Pick fruits?', isMany: true, isOneOfMany: true, options: [{ label: 'Apple', description: '' }, { label: 'Pear', description: '' }] })
   assert.deepEqual([...tickedOn(s)], [1])
+})
+
+const TABS = '  Ask  Fruits ✔   Color ✔   Submit'
+const REVIEW = [RULE, TABS, '', '  Fruits:  Apple', '  Color:   Red', '', '  ❯ 1. Submit answers', '    2. Cancel', '', '  enter to select · esc to cancel']
+const GAP = Array.from({ length: 12 }, () => '')
+
+test('the session’s title on the last line hides no choices, wide or narrow', () => {
+  for (const title of [`${'─'.repeat(40)} Pick the fruits ─`, '──── Pick the fruits ─', ' Pick the fru… ─'])
+    assert.deepEqual(choicesOn([...REVIEW, ...GAP, title, ''].join('\n')), [{ n: 1, label: 'Submit answers' }, { n: 2, label: 'Cancel' }], title)
+})
+
+test('choices far above other text are still no choices', () => {
+  assert.deepEqual(choicesOn(screen(...REVIEW, ...GAP, '● Done.')), [])
+})
+
+test('a question on several lines reads without the bar beside it', () => {
+  const s = screen(RULE, '  Ask  Fruits   Color   Submit', '', '  │ Pick the fruits', '  │ for the bowl?', '  ❯ 1. Apple', '    2. Pear', '    3. Type something else', '', '  esc to cancel')
+  assert.equal(questionOn(s)?.question, 'Pick the fruits for the bowl?')
+  assert.ok(showsWords(s, 'Pick the fruits for the bowl?'))
 })
 
 test('a permission prompt is no question', () => {
