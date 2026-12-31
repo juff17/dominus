@@ -23,13 +23,13 @@ if (fits(MIN) !== 'y') {
   }
   const other = process.env.DOMINUS_TODO_AGAIN
     ? undefined
-    : versions.map(v => join(dir, v, 'installation/bin/node')).find(n => spawnSync(n, ['-p', probe], { encoding: 'utf8' }).stdout?.trim() === 'y')
+    : versions.map(v => join(dir, v, 'installation/bin/node')).find(n => spawnSync(n, ['-p', probe], { encoding: 'utf8', timeout: 10_000 }).stdout?.trim() === 'y')
   if (!other) {
     const why = ['strip', 'transform'].includes(String(process.features.typescript)) ? `is ${process.version}` : `(${process.version}) was built without TypeScript support, as Ubuntu's nodejs package is`
     process.stderr.write(`dominus-todo needs Node.js ${MIN} or later, built with TypeScript support; ${process.execPath} ${why}. Install one with fnm (fnm install 24) or from nodejs.org.\n`)
     process.exit(1)
   }
-  const r = spawnSync(other, [process.argv[1], ...process.argv.slice(2)], { stdio: 'inherit', env: { ...process.env, DOMINUS_TODO_AGAIN: '1' } })
+  const r = spawnSync(other, [process.argv[1], ...process.argv.slice(2)], { stdio: 'inherit', timeout: 10 * 60_000, env: { ...process.env, DOMINUS_TODO_AGAIN: '1' } })
   process.exit(r.status ?? 1)
 }
 delete process.env.DOMINUS_TODO_AGAIN

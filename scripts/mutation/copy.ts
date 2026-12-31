@@ -30,7 +30,7 @@ export function makeCopy(dir: string): Copy {
   const repo = join(dir, 'repo')
   for (const path of trackedPaths().filter(p => !MODULES.includes(p) && isThere(p))) cpSync(join(ROOT, path), join(repo, path), { recursive: true, verbatimSymlinks: true, force: true })
   for (const modules of MODULES) symlinkSync(join(ROOT, modules), join(repo, modules))
-  execFileSync('git', ['init', '-q'], { cwd: repo })
+  execFileSync('git', ['init', '-q'], { cwd: repo, timeout: 60_000 })
   const world = join(dir, 'world')
   const folder = (name: string): string => {
     const path = join(world, name)

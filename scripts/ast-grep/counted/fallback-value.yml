@@ -8,8 +8,41 @@ utils:
     all:
       - has: { kind: return_statement, has: { matches: empty-value }, stopBy: { matches: a-function } }
       - not: { has: { matches: a-throw, stopBy: { matches: a-function } } }
+  read-ok:
+    kind: member_expression
+    has: { field: property, regex: ^ok$ }
+    not: { has: { kind: optional_chain } }
+  not-ok:
+    any:
+      - kind: unary_expression
+        all: [{ has: { field: operator, regex: ^!$ } }, { has: { field: argument, matches: read-ok } }]
+      - kind: binary_expression
+        all: [{ has: { field: left, matches: read-ok } }, { has: { field: operator, regex: ^===?$ } }, { has: { field: right, regex: ^false$ } }]
+      - kind: binary_expression
+        all: [{ has: { field: operator, regex: '^\|\|$' } }, { has: { matches: not-ok } }]
+  gives-empty:
+    any:
+      - kind: return_statement
+        has: { matches: empty-value }
+      - all:
+          - matches: returns-empty
+          - not:
+              has:
+                kind: return_statement
+                has: { not: { any: [{ matches: empty-value }, { regex: ^(return|;)$ }] } }
+                stopBy: { matches: a-function }
 rule:
   any:
+    - kind: if_statement
+      has: { field: condition, has: { matches: not-ok } }
+      all: [{ has: { field: consequence, matches: gives-empty } }]
+    - kind: if_statement
+      has: { field: condition, has: { matches: read-ok } }
+      all: [{ has: { field: alternative, has: { matches: gives-empty } } }]
+    - kind: ternary_expression
+      any:
+        - all: [{ has: { field: condition, matches: read-ok } }, { has: { field: alternative, matches: empty-value } }]
+        - all: [{ has: { field: condition, matches: not-ok } }, { has: { field: consequence, matches: empty-value } }]
     - kind: catch_clause
       has: { field: body, matches: returns-empty }
     - kind: call_expression

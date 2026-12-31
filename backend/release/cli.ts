@@ -48,6 +48,7 @@ const fail = (s: string): number => {
 
 const CHECK_MS = 30_000
 const DOWNLOAD_MS = 10 * 60_000
+const UNPACK_MS = 5 * 60_000
 
 const root = installRoot()
 const inUseNow = (): string | null => currentDir(root)
@@ -89,7 +90,7 @@ async function sha256Of(path: string): Promise<string> {
 export function unpack(tarball: string, at = root): string {
   mkdirSync(versionsDir(at), { recursive: true })
   const into = mkdtempSync(join(versionsDir(at), '.unpack-'))
-  const r = spawnSync('tar', ['-xzf', tarball, '-C', into, '--strip-components=1'], { encoding: 'utf8' })
+  const r = spawnSync('tar', ['-xzf', tarball, '-C', into, '--strip-components=1'], { encoding: 'utf8', timeout: UNPACK_MS })
   if (r.status !== 0) {
     rmSync(into, { recursive: true, force: true })
     throw new Error(`tar couldn’t unpack ${tarball}: ${(r.stderr || r.error?.message || `exit ${r.status}`).trim()}`)

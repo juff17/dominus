@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { brokenLinks } from './links.ts'
 
 const root = join(import.meta.dirname, '..', '..')
-const tracked = execFileSync('git', ['ls-files', '-z', '*.md'], { cwd: root, encoding: 'utf8' }).split('\0').filter(Boolean)
+const tracked = execFileSync('git', ['ls-files', '-z', '*.md'], { cwd: root, encoding: 'utf8', timeout: 60_000 }).split('\0').filter(Boolean)
 const files = new Map(tracked.filter(f => existsSync(join(root, f))).map(f => [f, readFileSync(join(root, f), 'utf8')]))
 const broken = brokenLinks(files, path => path === '' || existsSync(join(root, path)))
 const annotate = process.env.GITHUB_ACTIONS === 'true'

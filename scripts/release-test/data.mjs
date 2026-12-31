@@ -34,7 +34,7 @@ function api(method, path, body) {
 }
 
 const settings = async () => Object.fromEntries((await api('GET', '/v1/settings')).sections.flatMap(s => s.rows.filter(r => 'value' in r).map(r => [r.key, r.value])))
-const todoCli = (...args) => execFileSync(process.execPath, [join(current, 'backend/bin/dominus-todo'), ...args], { encoding: 'utf8' })
+const todoCli = (...args) => execFileSync(process.execPath, [join(current, 'backend/bin/dominus-todo'), ...args], { encoding: 'utf8', timeout: 60_000 })
 const todos = () => JSON.parse(todoCli('list', '--all', '--done', '--json'))
 const now = async () => ({ settings: await settings(), todos: todos(), env: existsSync(envFile) ? `mode ${(statSync(envFile).mode & 0o777).toString(8)}\n${readFileSync(envFile, 'utf8')}` : null })
 
