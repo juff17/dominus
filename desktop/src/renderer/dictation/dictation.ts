@@ -1,7 +1,7 @@
 import type { RefObject } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Heard } from '../../../../backend/services/dictation/session.ts'
-import { D, type Reply, call, messageOf, useSetting } from '../api.ts'
+import { D, type Reply, call, messageOf, useApi } from '../api.ts'
 import { type Mic, openMic } from './mic.ts'
 import { type Spot, caretAfter, movedSpot, revealed, writeAt } from './spot.ts'
 
@@ -42,7 +42,8 @@ const heardFrom = (r: Reply): Heard => {
 }
 
 export function useDictation(box: RefObject<HTMLTextAreaElement | null>, onChange: (text: string) => void, isDisabled: boolean): Dictation {
-  const isOn = useSetting('dictation.on') === true
+  const { data } = useApi<{ isOn: boolean; model: { state: string } }>('/v1/dictation')
+  const isOn = data?.isOn === true && data.model.state === 'ready'
   const [shown, setShown] = useState({ phase: Phase.Off as Phase, problem: '', isLoud: false })
   const mine = useRef<Run | null>(null)
   const change = useRef(onChange)

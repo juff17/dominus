@@ -204,7 +204,7 @@
     "rows": {
       "dictation.on": {
         "label": "Dictation",
-        "sub": "**On**: a mic shows in those boxes, and Ctrl+Shift+Space starts and stops it. Audio never leaves this computer.\n**Off**: no mic, and nothing listens"
+        "sub": "**On**: a mic shows in those boxes once the speech model is installed, and Ctrl+Shift+Space starts and stops it. Audio never leaves this computer.\n**Off**: no mic, and nothing listens"
       },
       "dictation.replaceWords": {
         "label": "Replace misheard words",

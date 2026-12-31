@@ -412,8 +412,8 @@ session, so you can switch at any time, and Terminal stays a tab beside Chat.
 ### Dictation
 
 Off until you turn it on in Settings › Dictation and download the speech model there (490 MB, 670 MB on
-disk). Then a mic shows in the boxes where you start or message an agent. Click it or press
-Ctrl+Shift+Space to start, and again to stop. Nothing is sent until you send it.
+disk). Once it's installed, a mic shows in the boxes where you start or message an agent, the chat's
+included. Click it or press Ctrl+Shift+Space to start, and again to stop. Nothing is sent until you send it.
 
 - Speech is recognized on your computer by NVIDIA's Parakeet TDT 0.6B v3 (CC BY 4.0), through
   sherpa-onnx (Apache 2.0). Audio is never saved or sent anywhere, and works with no network.
