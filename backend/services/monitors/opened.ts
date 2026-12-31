@@ -1,6 +1,6 @@
 import { rec, str } from '../../core/json.ts'
 import type { Stored } from '../proposals/types.ts'
-import type { Pr } from './forge.ts'
+import type { Pr } from '../../clients/forge/prs.ts'
 import { type PrRef, parsePrUrl, sameUrl } from './rows.ts'
 
 export type OpenedPr = PrRef & { url: string; openedBy?: string }

@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import type { ForgeId } from '../../core/forge.ts'
 import { monitorsDir } from '../monitors/attach.ts'
 import { readCache } from '../monitors/cache.ts'
-import type { HostResult } from '../monitors/forge.ts'
+import type { HostResult } from '../../clients/forge/prs.ts'
 import type { Settings } from '../../settings/catalog.ts'
 
 const NoMark = { Off: 'off', Stale: 'stale', Absent: 'absent', Unread: 'unread' } as const

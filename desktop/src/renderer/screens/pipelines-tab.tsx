@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { noTally } from '../../../../backend/services/monitors/tally.ts'
+import { noTally } from '../../../../backend/clients/forge/tally.ts'
 import { act, enc, useOnce } from '../api.ts'
 import { useAdjust } from '../effects.ts'
 import { Check } from '../parts.tsx'

@@ -2,8 +2,8 @@ import { readFileSync, statSync } from 'node:fs'
 import type { ForgeId } from '../../core/forge.ts'
 import { logger, warnOnce } from '../../core/log.ts'
 import { prRef } from '../../core/pr-label.ts'
-import { gitConfigOf, remoteKey, remotesIn, repoKey, repoRootOf } from './checkout.ts'
-import type { HostResult, Pr } from './forge.ts'
+import { gitConfigOf, remoteKey, remotesIn, repoKey, repoRootOf } from '../../clients/forge/checkout.ts'
+import type { HostResult, Pr } from '../../clients/forge/prs.ts'
 import { sameUrl } from './rows.ts'
 
 export type AgentPr = { forge: ForgeId; host: string; repo: string; number: number; url: string; title: string; ref: string }

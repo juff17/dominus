@@ -11,7 +11,7 @@ import { WARNED, babysits, loadNotes, notesPath, outcomes, prBase, setNotes } fr
 import { type Box, GH_SHA, GH_URL, GL_PROJ, GL_SHA, GL_URL, box, capture, fixture } from './fixtures/box.ts'
 import { ApiError, AuthError, loginHint } from '../../core/forge.ts'
 import type { Job } from './forge.ts'
-import type { HostResult, Pr } from '../monitors/forge.ts'
+import type { HostResult, Pr } from '../../clients/forge/prs.ts'
 import { recordHandoff } from '../monitors/handoff.ts'
 import { type PrForge, type Snap, LOG, PrGitHub, PrGitLab } from './pr-forge.ts'
 import { type PrDeps, type PrState, TOLD, UPGRADED, approvalOutcomes, loadPrState, main, report, savePrState } from './pr.ts'

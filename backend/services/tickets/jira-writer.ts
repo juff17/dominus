@@ -4,12 +4,12 @@ import { errorMessage, type Logger } from '../../core/log.ts'
 import { t as say } from '../../core/text.ts'
 import { attachment, wiki } from '../proposals/jira.ts'
 import { names, picture } from '../proposals/pictures.ts'
-import { type FetchLike, type JiraConfig, JiraFailed, browseUrl, fail, isSprintless, jiraCall, mayHaveWorked, trimSite } from './jira.ts'
-import { OWN_INPUT, SET_BY_US, fieldKind, isSprint, optionsOf } from './field-values.ts'
-import { readTeams } from './jira-teams.ts'
-import { fieldDefaults } from './options.ts'
-import { type FieldSpec, type FiledTicket, type IssueType, type NewTicket, type Result, type SprintChoice, type TeamChoice, type TicketFields, type TicketWriter, Why } from './tracker.ts'
-import { FieldKind } from './field-kind.ts'
+import { type FetchLike, type JiraConfig, JiraFailed, browseUrl, fail, isSprintless, jiraCall, mayHaveWorked, trimSite } from '../../clients/jira/jira.ts'
+import { OWN_INPUT, SET_BY_US, fieldKind, isSprint, optionsOf } from '../../clients/jira/field-values.ts'
+import { readTeams } from '../../clients/jira/jira-teams.ts'
+import { fieldDefaults } from '../../clients/jira/options.ts'
+import { type FieldSpec, type FiledTicket, type IssueType, type NewTicket, type Result, type SprintChoice, type TeamChoice, type TicketFields, type TicketWriter, Why } from '../../clients/jira/tracker.ts'
+import { FieldKind } from '../../clients/jira/field-kind.ts'
 
 export type JiraWriterOptions = {
   config: JiraConfig

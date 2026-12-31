@@ -9,9 +9,9 @@ import type { Settings } from '../../settings/catalog.ts'
 import { savedRecents } from '../../settings/prefs.ts'
 import { load as loadSettings } from '../../settings/settings.ts'
 import { attachedFile, monitorsDir } from './attach.ts'
-import { type ForgeClient, forgeClient } from './forge.ts'
-import { type JobsClient, jobsClient } from './jobs.ts'
-import { type PipelinesClient, pipelinesClient } from './pipelines.ts'
+import { type ForgeClient, forgeClient } from '../../clients/forge/prs.ts'
+import { type JobsClient, jobsClient } from '../../clients/forge/pipe-jobs.ts'
+import { type PipelinesClient, pipelinesClient } from '../../clients/forge/pipelines.ts'
 import { reviewAgentsFile } from './review-agents.ts'
 
 const log = logger('monitors')

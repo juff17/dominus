@@ -8,8 +8,8 @@ import { appOf, find } from '../../settings/automations.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { projectsOf } from './autowatch.ts'
 import { configuredHosts } from './cache.ts'
-import type { HostResult } from './forge.ts'
-import { JobState, githubJobState, gitlabJobState } from './pipelines.ts'
+import type { HostResult } from '../../clients/forge/prs.ts'
+import { JobState, githubJobState, gitlabJobState } from '../../clients/forge/pipelines.ts'
 
 const SINCE_MS = 24 * 3600_000
 const KEEP_MS = 7 * SINCE_MS

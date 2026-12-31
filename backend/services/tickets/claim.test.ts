@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import type { Settings } from '../../settings/catalog.ts'
 import { startModel as start } from './board.ts'
 import { BOARD, SETTINGS, fakeWorld, prefsAt, setup } from './fixtures.test.ts'
-import type { JiraConfig } from './jira.ts'
+import type { JiraConfig } from '../../clients/jira/jira.ts'
 import { ticketsService } from './service.ts'
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'

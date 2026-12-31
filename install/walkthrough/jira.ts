@@ -1,6 +1,6 @@
 import { JIRA_CLASSIC, JIRA_TOKEN_PAGE, jiraScopeLines } from '../../backend/settings/scopes.ts'
-import type { JiraLogin, LoginCheck } from '../../backend/services/tickets/jira.ts'
-import { siteUrl } from '../../backend/services/tickets/jira.ts'
+import type { JiraLogin, LoginCheck } from '../../backend/clients/jira/jira.ts'
+import { siteUrl } from '../../backend/clients/jira/jira.ts'
 import { TokenKind } from '../../backend/settings/env.ts'
 
 export type JiraNow = {

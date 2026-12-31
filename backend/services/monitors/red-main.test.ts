@@ -8,7 +8,7 @@ import { ForgeId } from '../../core/forge.ts'
 import { SEEDS } from '../../settings/automations.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { load } from '../../settings/settings.ts'
-import type { HostResult } from './forge.ts'
+import type { HostResult } from '../../clients/forge/prs.ts'
 import { newestSettled, redMain, runsPath } from './red-main.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'red-main-'))

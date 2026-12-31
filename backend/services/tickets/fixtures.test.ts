@@ -8,7 +8,7 @@ import { logger } from '../../core/log.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import type { Prefs } from './board.ts'
 import type { JiraTracker, World } from './ticket-world.ts'
-import type { Board, Ticket } from './tracker.ts'
+import type { Board, Ticket } from '../../clients/jira/tracker.ts'
 import { ACCOUNT_EMAIL, SITE_URL } from '../../../tests/fixtures/names.ts'
 
 const run = { model: 'opus', effort: 'medium' }

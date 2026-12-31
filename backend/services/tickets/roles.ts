@@ -1,7 +1,7 @@
 import { Role } from '../../agents/launch.ts'
 import { t } from '../../core/text.ts'
 import { type Settings, row } from '../../settings/catalog.ts'
-import { type Failure, Refusal, type Ticket, Why } from './tracker.ts'
+import { type Failure, Refusal, type Ticket, Why } from '../../clients/jira/tracker.ts'
 
 const rowsOf = (role: Role) => (role === Role.Review ? 'tickets.review' : 'tickets.handoff')
 const skillRow = (role: Role) => (role === Role.Review ? 'tickets.review.skill' : 'agents.skill')

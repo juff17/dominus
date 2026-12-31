@@ -2,7 +2,7 @@ import { isRecord } from '../../core/json.ts'
 import { logger } from '../../core/log.ts'
 import { readStateFile } from '../../core/state-file.ts'
 import { type Links, linksOf } from './board.ts'
-import { type Board, type Person, isBoard } from './tracker.ts'
+import { type Board, type Person, isBoard } from '../../clients/jira/tracker.ts'
 
 const log = logger('tickets')
 

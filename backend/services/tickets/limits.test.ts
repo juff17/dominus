@@ -12,7 +12,7 @@ import type { JiraTracker, World } from './ticket-world.ts'
 import { readCache } from './files.ts'
 import { BOARD, notAsked, prefsAt, starting } from './fixtures.test.ts'
 import { mergeLinks, startModel, takeBoard, waitLeft } from './board.ts'
-import { isBoard } from './tracker.ts'
+import { isBoard } from '../../clients/jira/tracker.ts'
 import { ACCOUNT_EMAIL, SITE_URL } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'

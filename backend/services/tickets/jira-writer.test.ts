@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import type { FetchLike, JiraConfig } from './jira.ts'
+import type { FetchLike, JiraConfig } from '../../clients/jira/jira.ts'
 import { fieldSpecs, issueBody, jiraWriter, missingRequired, sprintField } from './jira-writer.ts'
-import type { NewTicket } from './tracker.ts'
+import type { NewTicket } from '../../clients/jira/tracker.ts'
 import { ACCOUNT_EMAIL, SITE_URL, ticketUrl } from '../../../tests/fixtures/names.ts'
 
 const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }

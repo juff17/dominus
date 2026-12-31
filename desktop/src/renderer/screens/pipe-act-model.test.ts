@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { noTally } from '../../../../backend/services/monitors/tally.ts'
+import { noTally } from '../../../../backend/clients/forge/tally.ts'
 import type { Pipeline } from './monitors.tsx'
 import { actOf, callsOf, isLive, pipesAt, pipesOfPr, saidOf } from './pipe-act-model.ts'
 import { APP_PROJECT, pullUrl } from '../../../../tests/fixtures/names.ts'

@@ -3,7 +3,7 @@ import { isRecord, rec, str } from '../../core/json.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
 import { pool } from '../../core/proc.ts'
 import { readStateFile, writeStateFile } from '../../core/state-file.ts'
-import type { HostResult, Pr } from './forge.ts'
+import type { HostResult, Pr } from '../../clients/forge/prs.ts'
 import { sameUrl } from './rows.ts'
 
 export type MergedPr = { forge: ForgeId; host: string; repo: string; number: number; url: string; head: string }

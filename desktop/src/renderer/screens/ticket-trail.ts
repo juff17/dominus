@@ -1,4 +1,4 @@
-import { ShownKind, type TicketField } from '../../../../backend/services/tickets/ticket-field.ts'
+import { ShownKind, type TicketField } from '../../../../backend/clients/jira/ticket-field.ts'
 import type { Mark } from '../marks.ts'
 import { Tone } from '../states.ts'
 import { ROLE_NAME, Role } from './ticket-model.ts'

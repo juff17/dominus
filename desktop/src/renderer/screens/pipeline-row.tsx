@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact'
-import type { Tally } from '../../../../backend/services/monitors/tally.ts'
+import type { Tally } from '../../../../backend/clients/forge/tally.ts'
 import { ago } from '../api.ts'
 import { Chevron } from '../icons.tsx'
 import type { Pipeline } from './monitors.tsx'

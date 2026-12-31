@@ -1,6 +1,6 @@
 import { ANYONE, ME, type Rule, appOf, live, personOf, sameLogin } from '../../settings/automations.ts'
 import type { ForgeId } from '../../core/forge.ts'
-import type { Pr } from './forge.ts'
+import type { Pr } from '../../clients/forge/prs.ts'
 
 const DAY_MS = 24 * 3600 * 1000
 

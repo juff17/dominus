@@ -16,11 +16,11 @@ import { type JiraKey, envFile, envSet, readEnv } from '../../settings/env.ts'
 import { defaultFolder, load as loadSettings, set as setSetting, settingsFile } from '../../settings/settings.ts'
 import { type Prefs, type Setup, CheckState } from './board.ts'
 import type { EnvironmentWorld } from './environment.ts'
-import { type TicketIcon, ticketIcons } from './icons.ts'
+import { type TicketIcon, ticketIcons } from '../../clients/jira/icons.ts'
 import { jiraWriter } from './jira-writer.ts'
-import { type JiraConfig, jiraClient } from './jira.ts'
+import { type JiraConfig, jiraClient } from '../../clients/jira/jira.ts'
 import { roleSettings } from './roles.ts'
-import type { Result, TicketWriter, Tracker } from './tracker.ts'
+import type { Result, TicketWriter, Tracker } from '../../clients/jira/tracker.ts'
 
 export const log = logger('tickets')
 

@@ -3,8 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, beforeEach, test } from 'node:test'
-import type { HostResult } from '../services/monitors/forge.ts'
-import type { Board } from '../services/tickets/tracker.ts'
+import type { HostResult } from '../clients/forge/prs.ts'
+import type { Board } from '../clients/jira/tracker.ts'
 import type { Problem, Request } from './http.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'automations-api-'))

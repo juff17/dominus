@@ -4,9 +4,9 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { run } from '../../core/proc.ts'
-import { type PipeJob, MOST_LINES, canOf, canRetryAll, isProduction, jobsClient, logLines } from './jobs.ts'
+import { type PipeJob, MOST_LINES, canOf, canRetryAll, isProduction, jobsClient, logLines } from './pipe-jobs.ts'
 import { type Pipe, githubPipe, gitlabPipe } from './pipelines.ts'
-import { retryJob } from './retry.ts'
+import { retryJob } from '../../services/monitors/retry.ts'
 import { GITLAB_HOST, PROJECT, pullUrl, TEAM_PROJECT } from '../../../tests/fixtures/names.ts'
 
 const FIXTURES = join(import.meta.dirname, '../../../tests/fixtures/forge')

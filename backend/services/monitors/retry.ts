@@ -3,8 +3,8 @@ import { t } from '../../core/text.ts'
 import type { Engine } from '../proposals/engine.ts'
 import { JobKind } from '../proposals/babysit-kinds.ts'
 import { type Result, bad, ok } from '../../core/result.ts'
-import type { PipeJob } from './jobs.ts'
-import type { Pipe } from './pipelines.ts'
+import type { PipeJob } from '../../clients/forge/pipe-jobs.ts'
+import type { Pipe } from '../../clients/forge/pipelines.ts'
 
 const log = logger('monitors')
 const YOU = { session: '', pane: '', tmux: '' }

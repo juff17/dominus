@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
-import { ShownKind, type TicketField } from '../../../../backend/services/tickets/ticket-field.ts'
+import { ShownKind, type TicketField } from '../../../../backend/clients/jira/ticket-field.ts'
 import { PromptBox } from '../dictation/promptbox.tsx'
 import { type Agent, D, State, act, ago, enc, openAgent, opened, useApi, useOnce, useSetting } from '../api.ts'
 import { Badge, Banner, Check, CloseButton, Ink, Pill, Tag } from '../parts.tsx'

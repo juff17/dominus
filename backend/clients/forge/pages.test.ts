@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 import type { RunResult, Runner } from '../../core/proc.ts'
 import { graphqlPages, restPages, withPage } from './pages.ts'
-import { GITHUB_PAGES, forgeClient } from './forge.ts'
+import { GITHUB_PAGES, forgeClient } from './prs.ts'
 import { pipelinesClient } from './pipelines.ts'
 import { LOGIN } from '../../../tests/fixtures/names.ts'
 

@@ -147,7 +147,7 @@ export const FEATURES = [
   {
     id: 'monitors',
     does: 'The agents that watch PRs and pipelines: their events, chat, approvals and pipelines. Also every PR and pipeline the user follows, on GitHub and GitLab alike.',
-    code: ['desktop/src/renderer/screens/monitors.tsx', 'desktop/src/renderer/screens/pipelines-tab.tsx', 'backend/services/monitors/'],
+    code: ['desktop/src/renderer/screens/monitors.tsx', 'desktop/src/renderer/screens/pipelines-tab.tsx', 'backend/services/monitors/', 'backend/clients/forge/'],
     routes: ['/v1/monitors', '/v1/prs', '/v1/pipelines', '/v1/pipelines/{pipelineKey}/jobs'],
     tests: ['desktop/tests/app.test.mjs', 'desktop/tests/tasks.test.mjs', 'desktop/tests/family.test.mjs', 'desktop/tests/monitorgroup.test.mjs', 'desktop/tests/pipelines.test.mjs', 'tests/e2e/pipeline-jobs.test.mjs'],
     tasks: [
@@ -183,7 +183,7 @@ export const FEATURES = [
   {
     id: 'tickets',
     does: 'The Jira board: move tickets, open one to read it, start a worker, reviewer or tester on it, and write drafts that the user files.',
-    code: ['desktop/src/renderer/screens/tickets.tsx', 'desktop/src/renderer/screens/ticket-sheet.tsx', 'backend/services/tickets/'],
+    code: ['desktop/src/renderer/screens/tickets.tsx', 'desktop/src/renderer/screens/ticket-sheet.tsx', 'backend/services/tickets/', 'backend/clients/jira/'],
     routes: ['/v1/tickets', '/v1/tickets/{ticketKey}/details', '/v1/tickets/{ticketKey}/agents', '/v1/tickets/drafts', '/v1/environments'],
     tests: ['desktop/tests/tasks.test.mjs', 'desktop/tests/app.test.mjs', 'desktop/tests/tickets.test.mjs', 'tests/e2e/tickets-context.test.mjs', 'tests/e2e/drafts.test.mjs', 'tests/e2e/environments.test.mjs'],
     tasks: [

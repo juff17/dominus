@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import type { HostResult, Pr } from '../monitors/forge.ts'
+import type { HostResult, Pr } from '../../clients/forge/prs.ts'
 import { sharedMark } from './shared-read.ts'
 import { PROJECT } from '../../../tests/fixtures/names.ts'
 

@@ -1,4 +1,4 @@
-import { TALLIED, type Tallied, type Tally, noTally, topOf } from '../../../../backend/services/monitors/tally.ts'
+import { TALLIED, type Tallied, type Tally, noTally, topOf } from '../../../../backend/clients/forge/tally.ts'
 import { Tone, colorOf } from '../states.ts'
 import type { Check } from './event-history.ts'
 

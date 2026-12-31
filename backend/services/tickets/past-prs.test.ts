@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 import type { Agent } from '../../agents/classify.ts'
 import type { Past } from '../../agents/history.ts'
-import type { HostResult } from '../monitors/forge.ts'
+import type { HostResult } from '../../clients/forge/prs.ts'
 import { APP_PROJECT, LOGIN, pullUrl } from '../../../tests/fixtures/names.ts'
 import type { Links } from './board.ts'
 import { branchPath, marksIn, unmatched, withMarks } from './past-prs.ts'

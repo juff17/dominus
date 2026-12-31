@@ -24,10 +24,10 @@ const { systemPrompt } = await import('../../settings/prompts.ts')
 const SYSTEM = ['--append-system-prompt', systemPrompt([GENERAL])]
 type BgSpawn = import('../../agents/launch.ts').BgSpawn
 type MonitorsWorld = import('./monitors-world.ts').MonitorsWorld
-type HostResult = import('./forge.ts').HostResult
-type Pr = import('./forge.ts').Pr
-type Pipe = import('./pipelines.ts').Pipe
-type PipeJob = import('./jobs.ts').PipeJob
+type HostResult = import('../../clients/forge/prs.ts').HostResult
+type Pr = import('../../clients/forge/prs.ts').Pr
+type Pipe = import('../../clients/forge/pipelines.ts').Pipe
+type PipeJob = import('../../clients/forge/pipe-jobs.ts').PipeJob
 type Agent = import('../../agents/classify.ts').Agent
 type Settings = import('../../settings/catalog.ts').Settings
 

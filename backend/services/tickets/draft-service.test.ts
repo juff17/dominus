@@ -13,7 +13,7 @@ import type { Settings } from '../../settings/catalog.ts'
 import { Nudged } from '../../agents/nudge.ts'
 import { type DraftWorld, draftsService, ticketOf, withPictures } from './draft-service.ts'
 import { draftOf, draftStore, newDraft, saveByAgent } from './drafts.ts'
-import type { FiledTicket, NewTicket, Result, TicketFields, TicketWriter } from './tracker.ts'
+import type { FiledTicket, NewTicket, Result, TicketFields, TicketWriter } from '../../clients/jira/tracker.ts'
 
 const FIELDS: TicketFields = {
   project: 'AB',

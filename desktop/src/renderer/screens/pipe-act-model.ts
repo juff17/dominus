@@ -1,4 +1,4 @@
-import type { Tally } from '../../../../backend/services/monitors/tally.ts'
+import type { Tally } from '../../../../backend/clients/forge/tally.ts'
 import { Tone } from '../states.ts'
 import type { Pipeline } from './monitors.tsx'
 import { type Said, statusOf } from './wheel-model.ts'

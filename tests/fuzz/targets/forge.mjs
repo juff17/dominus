@@ -55,9 +55,9 @@ const oddWords = (r, json) => (r.chance(0.2) ? json.replace(WORD_FIELD, (had, fi
 export async function open() {
   if (!existsSync(FIXTURES)) throw new Error(`${FIXTURES} is gone`)
   const known = fixtures()
-  const { forgeClient } = await import('../../../backend/services/monitors/forge.ts')
-  const { pipelinesClient } = await import('../../../backend/services/monitors/pipelines.ts')
-  const { parsePipeTarget, targetLabel } = await import('../../../backend/services/monitors/pipelines.ts')
+  const { forgeClient } = await import('../../../backend/clients/forge/prs.ts')
+  const { pipelinesClient } = await import('../../../backend/clients/forge/pipelines.ts')
+  const { parsePipeTarget, targetLabel } = await import('../../../backend/clients/forge/pipelines.ts')
   const { parsePrUrl: rowUrl } = await import('../../../backend/services/monitors/rows.ts')
   const { SetupError, parseTarget } = await import('../../../backend/services/watchers/pipeline.ts')
   const { gitlabMine, githubMine } = await import('../../../backend/services/monitors/autowatch.ts')

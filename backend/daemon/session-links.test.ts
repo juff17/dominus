@@ -6,7 +6,7 @@ import { after, test } from 'node:test'
 import type { Agent } from '../agents/classify.ts'
 import type { Past } from '../agents/history.ts'
 import type { AgentdState } from '../agents/tick.ts'
-import type { HostResult } from '../services/monitors/forge.ts'
+import type { HostResult } from '../clients/forge/prs.ts'
 import type { LinkedPr } from '../services/approval-history.ts'
 import { APP_PROJECT, pullUrl } from '../../tests/fixtures/names.ts'
 

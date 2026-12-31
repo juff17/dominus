@@ -5,9 +5,9 @@ import { type Proposal, waitsOnYou } from '../../agents/proposals.ts'
 import { sessionOf } from '../owner.ts'
 import { ForgeId } from '../../core/forge.ts'
 import { LONGEST_LINK, isProject, prRef, sameUrl } from '../../core/pr-label.ts'
-import type { HostResult, Pr } from './forge.ts'
+import type { HostResult, Pr } from '../../clients/forge/prs.ts'
 import { HUB_PLUGIN, skillAt } from '../../core/hub-skills.ts'
-import { parsePipeTarget, targetLabel } from './pipelines.ts'
+import { parsePipeTarget, targetLabel } from '../../clients/forge/pipelines.ts'
 
 export { sameUrl }
 

@@ -8,9 +8,9 @@ import type { Settings } from '../../settings/catalog.ts'
 import type { Result } from '../../core/result.ts'
 import { DueAct } from './autostart.ts'
 import { configuredHosts } from './cache.ts'
-import type { HostResult, Pr } from './forge.ts'
-import { githubPrNumber, githubStarted, gitlabPrNumber, gitlabStarted, minePath } from './mine.ts'
-import { parsePipeTarget, pipeKey } from './pipelines.ts'
+import type { HostResult, Pr } from '../../clients/forge/prs.ts'
+import { githubPrNumber, githubStarted, gitlabPrNumber, gitlabStarted, minePath } from '../../clients/forge/mine.ts'
+import { parsePipeTarget, pipeKey } from '../../clients/forge/pipelines.ts'
 import { MonitorKind, type PrRef, RunGroup, type RunRow, parsePrUrl, sameUrl } from './rows.ts'
 
 export const FRESH_MS = 30 * 60_000

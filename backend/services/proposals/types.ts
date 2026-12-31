@@ -1,5 +1,5 @@
 import type { RunResult } from '../../core/proc.ts'
-import type { FetchLike } from '../tickets/jira.ts'
+import type { FetchLike } from '../../clients/jira/jira.ts'
 
 type StoredCore = { id: string; kind: string; status: string; at: number; title: string; key: string; session: string; pr: PrInfo }
 export type Stored = StoredCore & Record<string, unknown>

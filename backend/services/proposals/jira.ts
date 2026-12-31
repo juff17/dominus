@@ -3,13 +3,13 @@ import { isRecord, readPlain, rec, str } from '../../core/json.ts'
 import { errCode, errorMessage } from '../../core/log.ts'
 import { t } from '../../core/text.ts'
 import { TokenKind, envFile, readEnv } from '../../settings/env.ts'
-import { type FetchLike, type JiraLogin, JiraFailed, browseUrl, cloudBase, jiraCall, mayHaveWorked, trimSite } from '../tickets/jira.ts'
+import { type FetchLike, type JiraLogin, JiraFailed, browseUrl, cloudBase, jiraCall, mayHaveWorked, trimSite } from '../../clients/jira/jira.ts'
 import { lines, log, text as asText } from './forge.ts'
 import { headed } from './headline.ts'
 import { keepShots, lastPart, multipart, names, picture, placesOf } from './pictures.ts'
 import type { Clock, Kind, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
 import { OnlyUserError, ProposeError } from './types.ts'
-import { Why } from '../tickets/tracker.ts'
+import { Why } from '../../clients/jira/tracker.ts'
 
 type Env = Record<string, string | undefined>
 

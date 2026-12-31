@@ -5,9 +5,9 @@ import { test } from 'node:test'
 
 import { CONF, REPO, failure } from '../harness.mjs'
 
-const LAYER = { core: 1, settings: 2, agents: 3, services: 4, bin: 5, daemon: 5, mcp: 5, release: 5 }
+const LAYER = { core: 1, settings: 2, clients: 3, agents: 4, services: 5, bin: 6, daemon: 6, mcp: 6, release: 6 }
 
-const ORDER = 'core < settings < agents < services < bin, daemon, mcp, release'
+const ORDER = 'core < settings < clients < agents < services < bin, daemon, mcp, release'
 const FIX = `Imports may only point down the layers: ${ORDER}. Move the shared code down to the lowest layer that uses it, or pass it in from above.`
 
 const modules = readdirSync(CONF, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))
@@ -67,7 +67,7 @@ test('the clone finder runs nothing in a clone it finds: neither it nor what it 
     seen.add(file)
     for (const target of imports(file)) walk(target)
   }
-  walk('services/monitors/checkout.ts')
+  walk('clients/forge/checkout.ts')
   const runs = [...seen].filter(f => f === 'core/proc.ts' || /['"](node:)?child_process['"]/.test(readFileSync(join(CONF, f), 'utf8')))
   assert.deepEqual(
     runs,

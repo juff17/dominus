@@ -303,7 +303,7 @@ const ANSWERS = [
   {
     name: 'gh-answers-rubbish',
     says: 'a gh that fails or answers with rubbish says so, and the PRs read before stay',
-    gaps: [{ file: '/services/monitors/forge.ts', from: 'const prs = keepsData(why) ? (before?.prs ?? []) : []', to: 'const prs = []', says: /the PRs read before are gone/ }],
+    gaps: [{ file: '/clients/forge/prs.ts', from: 'const prs = keepsData(why) ? (before?.prs ?? []) : []', to: 'const prs = []', says: /the PRs read before are gone/ }],
     run: async h => {
       const api = await h.start()
       await api.get('/v1/prs?refresh=true')

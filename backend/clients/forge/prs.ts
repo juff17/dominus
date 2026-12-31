@@ -8,7 +8,7 @@ import { type Runner, pool } from '../../core/proc.ts'
 import { sameLogin } from '../../settings/automations.ts'
 import { type Pipeline, githubPipeline, gitlabPipeline } from './checks.ts'
 import { graphqlPages, restPages, withPage } from './pages.ts'
-import { isMissing } from './jobs.ts'
+import { isMissing } from './pipe-jobs.ts'
 import { type Watching, covers, othersThan, watchedSearches } from './watching.ts'
 
 export type Reviews = { approvedBy: string[]; required: number; changes: boolean; waiting: boolean; threads: number; reviewers: string[] }

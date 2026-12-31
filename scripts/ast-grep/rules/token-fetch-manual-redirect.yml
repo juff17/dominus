@@ -4,6 +4,7 @@ severity: error
 message: A request that can carry a token must not follow redirects. Pass redirect 'manual' in its options.
 note: A followed redirect sends the token to another host and turns a POST into a GET.
 files:
+  - backend/clients/**
   - backend/services/tickets/**
   - backend/services/proposals/**
   - backend/mcp/**

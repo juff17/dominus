@@ -4,7 +4,7 @@ import { test } from 'node:test'
 
 import { CONF } from '../harness.mjs'
 
-const { gitlabJobState, githubJobState, stageOf } = await import('../../backend/services/monitors/pipelines.ts')
+const { gitlabJobState, githubJobState, stageOf } = await import('../../backend/clients/forge/pipelines.ts')
 const { GitHub, stages } = await import(join(CONF, 'services/watchers/forge.ts'))
 
 /** @type {[string, string | null, string][]} */
