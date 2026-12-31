@@ -7,9 +7,10 @@ import { STATE, Tone } from '../states.ts'
 import { Glyph, ICON, Icon, Marked } from '../icons.tsx'
 import type { Mark } from '../marks.ts'
 import { lookOfApproval } from './approval-look.ts'
+import { openApproval } from './approval-send.ts'
 import { nameOf } from './board.tsx'
 import { type Facts, type Member, type PrNode, type Waits, factsOf, isWatching, liveMonitors, memberLabel, memberState, placeWaits, rowKey, treeOf, watchOf } from './family-model.ts'
-import { approvalKey, rowText } from './monitor-approvals-model.ts'
+import { rowText } from './monitor-approvals-model.ts'
 import type { Pr } from '../../../../backend/services/monitors/api.ts'
 import { RUN_LOOK } from './running-model.ts'
 import { PR_STATE } from './ticket-pr.tsx'
@@ -63,8 +64,6 @@ function Stop({ m, owner }: { m: { key: string; description: string }; owner: st
     <IconButton icon={ICON.stop} isSmall isStop label={`Stop monitor ${m.description}`} title="Stop monitor" onClick={() => void stopMonitor(m, owner)} />
   )
 }
-
-const openApproval = (p: ProposalSummary): void => void go(p.isOnApprovals ? { screen: Screen.Approvals, id: p.id } : { screen: Screen.Monitors, tab: 'running', id: approvalKey(p.id) })
 
 function ApprovalLink({ p }: { p: ProposalSummary }) {
   const { top, sub, isFailed } = rowText(p)

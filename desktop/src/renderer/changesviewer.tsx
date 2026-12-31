@@ -3,10 +3,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { currentNav, say, useApi } from './api.ts'
 import type { Got } from './endpoints.ts'
 import { type InlineRow, type Line, type SplitRow, changeStarts, inlineRows, noteLine, parseHunks, splitRows } from './diffrows.ts'
-import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, type TreeFile, saveLayout, savedLayout, splitPath, statusOf, treeOf, useColors } from './diffview.tsx'
+import { AllViewed, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, type TreeFile, saveLayout, savedLayout, splitPath, statusOf, treeOf, useColors } from './diffview.tsx'
 import { useAdjust } from './effects.ts'
 import { type FileReview, type FlagStop, type Review, flagStops, markRows, scrollToFlag } from './flags.ts'
 import { FileFlagChips, FlagCount, type FlagMarking, FlagNote, ReviewBar, useFlagMarks } from './flagview.tsx'
+import { LongRows } from './longrows.tsx'
 import { Banner, Check, Ink, LineCount, Stepper, Tag } from './parts.tsx'
 import { Tone } from './states.ts'
 import { Chevron, ICON } from './icons.tsx'
@@ -143,7 +144,12 @@ export function useChangesViewer<F extends ViewerFile>(o: Options<F>) {
   const goRow = (s: Spot) => {
     setCur(s)
     pin(s.path)
-    fileEl(scroller, s.path)?.querySelector(`[data-row="${s.row}"]`)?.scrollIntoView({ block: 'center' })
+    const show = () => {
+      const row = fileEl(scroller, s.path)?.querySelector(`[data-row="${s.row}"]`)
+      row?.scrollIntoView({ block: 'center' })
+      return Boolean(row)
+    }
+    if (!show()) requestAnimationFrame(show)
   }
   const setStarts = (path: string, rows: number[] | null) => {
     if (rows) starts.current.set(path, rows)
@@ -365,6 +371,10 @@ function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>;
     setOpens(o => new Set([...(o ?? []), key]))
   }
   const stops: readonly FlagStop[] = v.stops
+  const flagId = stops[v.flagAt]?.flag.id
+  const flagRow = [...marked.notes].find(([, flags]) => flags.some(x => x.id === flagId))?.[0]
+  const noteRow = line ? rows.findIndex(r => line.after(f.path, r)) : -1
+  const held = [cur, flagRow ?? -1, noteRow].filter(i => i >= 0)
   const [dir, name] = splitPath(f.path)
   const [, tone, statusName] = statusOf(f)
   const lines = (f.add ?? 0) + (f.del ?? 0)
@@ -402,7 +412,9 @@ function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>;
           ) : !parsed.hunks.length ? (
             <Empty>{f.old ? `Renamed from ${f.old}, nothing in it changed.` : 'No text changes in this file.'}</Empty>
           ) : (
-            <DiffRows
+            <LongRows
+              scroller={scroller}
+              held={held}
               rows={rows}
               colors={colors}
               cur={cur}

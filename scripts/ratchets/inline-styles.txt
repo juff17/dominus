@@ -1,4 +1,5 @@
 desktop/src/renderer/dictation/promptbox.tsx 1
+desktop/src/renderer/longrows.tsx 1
 desktop/src/renderer/parts.tsx 1
 desktop/src/renderer/screens/approvals.tsx 1
 desktop/src/renderer/screens/automation-art.tsx 1

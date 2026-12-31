@@ -156,7 +156,7 @@ function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => v
     if (!list.some(p => p.id === peek.id)) return <Settled close={close} />
     return (
       <Shell title="Approval" close={close} open={() => void go({ screen: Screen.Approvals, id: peek.id })} openName="Open in Approvals">
-        <Detail key={peek.id} id={peek.id} list={list} step={id => set(id ? { kind: PeekKind.Approval, id } : null)} />
+        <Detail key={peek.id} id={peek.id} list={list} step={id => set(id ? { kind: PeekKind.Approval, id } : null)} onSent={close} />
       </Shell>
     )
   }

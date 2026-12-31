@@ -87,6 +87,27 @@ test('a toast with an action stays 8 seconds, and closes at once when told to', 
   assert.equal(t.current()?.message, 'Opened')
 })
 
+test('a failure you can go back to returns once what replaced it closes, unless it was settled meanwhile', () => {
+  const c = clock()
+  const t = toasts(() => {}, 5000, c.timers)
+  const action = { name: 'Show it', run: () => {} }
+  t.say({ isOk: false, message: 'Push failed', about: 'a', action })
+  t.say({ isOk: false, message: 'Reply failed', about: 'b', action })
+  t.say({ isOk: true, message: 'Posted' })
+  assert.equal(t.current()?.message, 'Posted')
+  t.forget('a')
+  assert.equal(t.current()?.message, 'Posted')
+  c.pass(5000)
+  assert.equal(t.current()?.message, 'Reply failed')
+  c.pass(7999)
+  assert.equal(t.current()?.message, 'Reply failed', 'it gets its whole time again')
+  t.say({ isOk: true, message: 'Posted' })
+  t.close()
+  assert.equal(t.current()?.message, 'Reply failed')
+  t.forget('b')
+  assert.equal(t.current(), null)
+})
+
 test('the timers are called bare, as the browser needs of setTimeout', () => {
   const t = toasts(() => {}, 5000, {
     set: function (this: unknown) {

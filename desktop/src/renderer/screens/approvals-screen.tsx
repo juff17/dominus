@@ -7,7 +7,7 @@ import { ICON } from '../icons.tsx'
 import { Empty } from '../ui.tsx'
 import { groupWork, orderOf } from '../worknames.ts'
 import { ApprovalHistory, ApprovalsHead, ApprovalsTab } from './approval-history.tsx'
-import { HANDED, aboutOf, actionLine, isOffItsWork, lookOfApproval, rowTop } from './approval-look.ts'
+import { HANDED, aboutOf, actionLine, hasFailed, isOffItsWork, lookOfApproval, rowTop } from './approval-look.ts'
 import { IconBox, RowText } from './approval-parts.tsx'
 import { UnderWay } from './approvals-scheduled.tsx'
 import { Detail } from './approvals.tsx'
@@ -26,9 +26,10 @@ function Waiting() {
   const handed = snapshot?.handed ?? []
   const notes = snapshot?.notes ?? []
   const { route } = useNav()
-  const shown = usePinned([...list, ...notes.map(n => ({ id: noteId(n) }))], 'id')
-  const chosen = list.find(p => p.id === shown?.id)
-  const note = notes.find(n => noteId(n) === shown?.id)
+  const free = usePinned([...list.filter(p => !p.isRunning), ...notes.map(n => ({ id: noteId(n) }))], 'id')
+  const at = route.id ?? free?.id
+  const chosen = list.find(p => p.id === at)
+  const note = notes.find(n => noteId(n) === at)
   const order = orderOf(useSetting('approvals.groupBy'))
   const groups = groupWork(list, order)
   const agentOf = (id: string | null) => snapshot?.agents.find(a => a.id === id)
@@ -90,8 +91,10 @@ function Waiting() {
         <Detail key={chosen.id} id={chosen.id} list={list} />
       ) : note ? (
         <NoteDetail key={note.file} note={note} notes={notes} />
-      ) : shown === undefined && list.length + notes.length > 0 ? (
+      ) : at !== undefined && list.length + notes.length > 0 ? (
         <Empty>{route.id?.startsWith(NOTE_ID) ? 'That note was dismissed.' : 'That one was settled or dismissed.'} Pick another on the left.</Empty>
+      ) : list.length > 0 ? (
+        <Empty>Nothing else is waiting for you.</Empty>
       ) : (
         <Empty>When an agent proposes a push, a reply or a job, it waits here.</Empty>
       )}
@@ -100,7 +103,7 @@ function Waiting() {
 }
 
 function ProposalRow({ p, isOn }: { p: ProposalSummary; isOn: boolean }) {
-  const isFailed = p.status === 'failed'
+  const isFailed = hasFailed(p)
   const sub = isFailed ? (p.result?.message ?? 'failed') : p.isRunning ? 'running…' : (isOffItsWork(p) ? [actionLine(p), p.work.agent] : [p.work.agent, p.kind]).filter(Boolean).join(' · ')
   return (
     <Row class="ap-row" isOn={isOn} data-proposal={p.id} onClick={() => go({ screen: Screen.Approvals, id: p.id })}>
