@@ -85,26 +85,34 @@ export function dominusdInUse(root = installRoot()): string | null {
   return program === own || realOf(programOf(program)) === realOf(CONF) ? null : program
 }
 
-export function startDominusd(path: string, by: StartedBy): void {
+export function startDominusd(path: string, by: StartedBy): () => boolean {
   log.info('dominusd starting', { path, by })
   const child = spawn(path, [], { detached: true, stdio: 'ignore' })
-  child.on('error', err => log.error('dominusd not started', { path, by, err }))
+  let isOver = false
+  child.on('error', err => {
+    isOver = true
+    log.error('dominusd not started', { path, by, err })
+  })
+  child.on('exit', () => {
+    isOver = true
+  })
   child.unref()
+  return () => !isOver
 }
 
-export type StartOptions = { socketPath?: string; waitMs?: number; dominusd?: string }
+export type StartOptions = { socketPath?: string; waitMs?: number; slowestMs?: number; dominusd?: string }
 const starting = new Map<string, Promise<boolean>>()
 
-export function ensureApi(by: StartedBy, { socketPath = file('api'), waitMs = START_WAIT_MS, dominusd = stable(bin('dominusd')) }: StartOptions = {}): Promise<boolean> {
+export function ensureApi(by: StartedBy, { socketPath = file('api'), waitMs = START_WAIT_MS, slowestMs = waitMs, dominusd = stable(bin('dominusd')) }: StartOptions = {}): Promise<boolean> {
   if (heardLately(socketPath)) return Promise.resolve(true)
   const under = starting.get(socketPath)
   if (under) return under
-  const p = startApi(by, { socketPath, waitMs, dominusd }).finally(() => starting.delete(socketPath))
+  const p = startApi(by, { socketPath, waitMs, slowestMs, dominusd }).finally(() => starting.delete(socketPath))
   starting.set(socketPath, p)
   return p
 }
 
-async function startApi(by: StartedBy, { socketPath, waitMs, dominusd }: Required<StartOptions>): Promise<boolean> {
+async function startApi(by: StartedBy, { socketPath, waitMs, slowestMs, dominusd }: Required<StartOptions>): Promise<boolean> {
   if (await answers(socketPath)) return true
   if (tooSoon(socketPath)) return false
   const since = Date.now()
@@ -113,15 +121,15 @@ async function startApi(by: StartedBy, { socketPath, waitMs, dominusd }: Require
     log.error('dominusd missing', { path: dominusd })
     return false
   }
-  startDominusd(dominusd, by)
-  const end = Date.now() + waitMs
-  while (Date.now() < end) {
+  const isComing = startDominusd(dominusd, by)
+  const took = (): number => Date.now() - since
+  while (took() < waitMs || (isComing() && took() < slowestMs)) {
     // ast-grep-ignore: await-in-loop
     if (await answers(socketPath)) return true
     // ast-grep-ignore: await-in-loop
     await sleep(ASK_EVERY_MS)
   }
   noteFailed(socketPath, since)
-  log.error('dominusd not answering', { path: socketPath, by, ms: waitMs })
+  log.error('dominusd not answering', { path: socketPath, by, ms: took() })
   return false
 }

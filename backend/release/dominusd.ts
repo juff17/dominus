@@ -19,6 +19,7 @@ type Say = (line: string) => void
 const STOP_MS = 5000
 const ASK_MS = 3000
 const START_MS = 10_000
+const SLOWEST_START_MS = 60_000
 const START_TRIES = 3
 export const SEND_MS = 190_000
 
@@ -112,7 +113,7 @@ export async function startDaemon(inUse: () => string | null, say: Say, by: Star
     why = ''
     startAfresh()
     // ast-grep-ignore: await-in-loop
-    if (!(await ensureApi(by, { waitMs: START_MS, dominusd }))) break
+    if (!(await ensureApi(by, { waitMs: START_MS, slowestMs: SLOWEST_START_MS, dominusd }))) break
     // ast-grep-ignore: await-in-loop
     const { said } = await statusOf('GET', '/v1/health')
     const runs = str(said.build)

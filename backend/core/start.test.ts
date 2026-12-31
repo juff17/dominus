@@ -90,6 +90,16 @@ const environ = (pid: number): string[] => {
   }
 }
 
+test('a slow start is waited for while it still runs, and one that ended is not', sockets, async () => {
+  const [sock, slow] = [join(TMP, 'slow.sock'), join(TMP, 'slow-dominusd')]
+  const serve = `setTimeout(() => require('node:http').createServer((_, res) => res.end('{}', () => process.exit())).listen(${JSON.stringify(sock)}), 1200)`
+  writeFileSync(slow, `#!/bin/sh\nexec '${process.execPath}' -e ${JSON.stringify(serve)}\n`, { mode: 0o755 })
+  assert.equal(await ensureApi(StartedBy.Command, { socketPath: sock, waitMs: 200, slowestMs: 20_000, dominusd: slow }), true)
+  const started = Date.now()
+  assert.equal(await ensureApi(StartedBy.Command, { socketPath: join(TMP, 'ended.sock'), waitMs: 200, slowestMs: 20_000, dominusd: '/bin/false' }), false)
+  assert.ok(Date.now() - started < 10_000)
+})
+
 test('a client of a version no longer in use starts the dominusd of the one that is', { timeout: 30_000 }, () => {
   const b = sandbox()
   const [home, ran] = [join(b.root, 'install'), join(b.root, 'ran')]

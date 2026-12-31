@@ -216,11 +216,23 @@ test('going back to a version that keeps files writes them first, and updating a
   rmSync(join(newer, 'backend'), { recursive: true })
   symlinkSync(join(REPO, 'backend'), join(newer, 'backend'))
   const seen = join(w.root, 'older-ran')
-  writeFileSync(join(older, 'backend', 'bin', 'dominusd'), `#!/bin/sh\ncp "${w.env.TODO_FILE}" "${seen}"\nrm -f '${w.sock}'\nexec '${process.execPath}' -e 'require("node:http").createServer((_, res) => res.end("{}", () => process.exit())).listen(process.argv[1])' '${w.sock}'\n`)
-  chmodSync(join(older, 'backend', 'bin', 'dominusd'), 0o755)
+  const pidFile = join(w.env.XDG_RUNTIME_DIR, 'agent-hub', 'dominusd.pid')
+  mkdirSync(join(older, 'backend', 'daemon'))
+  writeFileSync(join(older, 'backend', 'daemon', 'dominusd.ts'), `import { copyFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+copyFileSync(${JSON.stringify(w.env.TODO_FILE)}, ${JSON.stringify(seen)})
+rmSync(${JSON.stringify(w.sock)}, { force: true })
+writeFileSync(${JSON.stringify(pidFile)}, String(process.pid))
+createServer((_, res) => res.end('{}')).listen(${JSON.stringify(w.sock)})
+`)
+  writeFileSync(join(older, 'backend', 'bin', 'dominusd'), `#!/bin/sh\nexec '${process.execPath}' "$(dirname "$0")/../daemon/dominusd.ts"\n`, { mode: 0o755 })
+  t.after(() => {
+    if (existsSync(pidFile)) process.kill(Number(readFileSync(pidFile, 'utf8')), 'SIGKILL')
+  })
   symlinkSync(join('versions', '0.2.0'), join(root, 'current'))
 
   const d = await w.dominusd()
+  const running = client(w.sock)
   await d.post('/v1/todos', { title: 'Since the update', folder: w.root })
   assert.equal((await d.call('DELETE', `/v1/proposals/${PUSH}`)).status, 204)
   const mine = async api => (await api.get('/v1/todos')).body.todos.some(x => x.title === 'Since the update')
@@ -230,8 +242,8 @@ test('going back to a version that keeps files writes them first, and updating a
   assert.equal(failed.status, 1, failed.stdout)
   assert.match(failed.stderr, /EACCES/)
   assert.deepEqual([readlinkSync(join(root, 'current')), existsSync(seen), existsSync(database)], [join('versions', '0.2.0'), false, true])
-  const still = await w.dominusd().catch(() => client(w.sock))
-  assert.deepEqual([await mine(still), (await still.get('/v1/data')).body.isInDatabase, (await still.get('/v1/data')).body.differences], [true, true, []])
+  const { isInDatabase, differences } = (await running.get('/v1/data')).body
+  assert.deepEqual([await mine(running), isInDatabase, differences], [true, true, []], 'the command started it again')
 
   const back = await cli('rollback')
   assert.equal(back.status, 0, back.stderr + back.stdout)
@@ -246,10 +258,9 @@ test('going back to a version that keeps files writes them first, and updating a
   writeFileSync(w.env.TODO_FILE, JSON.stringify({ v: 1, items }))
   const again = await cli('use', '0.2.0')
   assert.equal(again.status, 0, again.stderr + again.stdout)
-  const now = await w.dominusd().catch(() => client(w.sock))
-  const titles = (await now.get('/v1/todos')).body.todos.map(x => x.title)
+  const titles = (await running.get('/v1/todos')).body.todos.map(x => x.title)
   assert.ok(['Since the update', 'By the older version'].every(x => titles.includes(x)), titles.join(', '))
-  assert.equal((await now.get('/v1/data')).body.isInDatabase, true)
+  assert.equal((await running.get('/v1/data')).body.isInDatabase, true)
 })
 
 test('a stop while something is saved loses nothing that was answered', async t => {

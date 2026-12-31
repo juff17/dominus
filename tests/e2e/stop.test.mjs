@@ -140,7 +140,12 @@ test('two restarts at the same moment end with one dominusd that answers', async
     return { code, out }
   }
   const both = await Promise.all([restart(), restart()])
-  assert.deepEqual(both, both.map(() => ({ code: 0, out: '  dominusd: stopped\n  dominusd: started\n' })))
+  const restarted = '  dominusd: stopped\n  dominusd: started\n'
+  const cameBetween = '  dominusd: not running\n'
+  const said = both.map(x => x.out)
+  assert.deepEqual(both.map(x => x.code), [0, 0], said.join())
+  assert.ok(said.includes(restarted), said.join())
+  assert.deepEqual(said.filter(out => out !== restarted && out !== cameBetween), [], 'one that comes while the other has it stopped leaves the start to that one')
   await until('one to be left', () => running().length === 1)
   const { body } = await client(own.sock).get('/v1/health')
   assert.deepEqual(running(), [body.pid])
