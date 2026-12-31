@@ -1,12 +1,12 @@
 import { useMemo, useRef, useState } from 'preact/hooks'
 import type { Agent } from '../../api.ts'
-import { Button, IconButton } from '../../button.tsx'
+import { Button } from '../../button.tsx'
 import { PromptBox, SubmitOn } from '../../dictation/promptbox.tsx'
 import { useAdjust, useDom } from '../../effects.ts'
 import { useGot } from '../../endpoints.ts'
 import { ICON, Icon } from '../../icons.tsx'
 import { Tag } from '../../parts.tsx'
-import { ImageFor, type Pasted, Thumbs, usePasted } from '../../ui.tsx'
+import { ImageFor, type Pasted, usePasted } from '../../ui.tsx'
 import { isTyping } from '../terminal.tsx'
 import { type Found, findCommands, hintFor, piecesOf, slashIn } from './commands.ts'
 import { modeName } from './model.ts'
@@ -45,17 +45,11 @@ type ComposerProps = { a: Agent; isShown: boolean; isBusy: boolean; mode: string
 
 export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop }: ComposerProps) {
   const [text, setText] = useDraft(a.id)
-  const { images, paste, add, remove } = usePasted(ImageFor.Agent)
-  const [adding, setAdding] = useState(0)
-  const uploads = (work: Promise<unknown>) => {
-    setAdding(n => n + 1)
-    void work.finally(() => setAdding(n => n - 1))
-  }
+  const pictures = usePasted(ImageFor.Agent)
   const { data, reload } = useGot('GET /v1/agents/{agentId}/commands', { agentId: a.id })
   const [at, setAt] = useState(0)
   const [isShut, setShut] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
-  const files = useRef<HTMLInputElement>(null)
   const query = slashIn(text)
   const all = data?.commands ?? []
   const found = useMemo(() => (query === null ? [] : findCommands(all, query)), [data, query])
@@ -83,10 +77,10 @@ export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop
   }
   const submit = () => {
     const sent = text.trim()
-    if (!sent || adding) return
+    if (!sent || pictures.isAdding) return
     setText('')
-    void onSend(sent, images).then(how => {
-      if (how !== Said.Refused) for (const i of images) remove(i.n)
+    void onSend(sent, pictures.images).then(how => {
+      if (how !== Said.Refused) for (const i of pictures.images) pictures.remove(i.n)
       else addToDraft(a.id, sent, true)
     })
   }
@@ -122,12 +116,6 @@ export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop
   return (
     <div class="chat-box">
       {isListed && <CommandList id={listId} found={found} isReading={!data} isPartial={data?.isPartial ?? false} at={at} query={query} onPick={pick} onAt={setAt} />}
-      <Thumbs images={images} remove={remove} />
-      <input ref={files} type="file" accept="image/*" multiple hidden aria-label="Images to attach" onChange={e => {
-        const input = e.target as HTMLInputElement
-        uploads(add([...(input.files ?? [])]))
-        input.value = ''
-      }} />
       <PromptBox
         label={`Message ${a.title}`}
         placeholder={placeholder || (data && !all.length ? `Message ${a.title}` : `Message ${a.title}, or type / for skills`)}
@@ -137,24 +125,17 @@ export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop
         submitOn={SubmitOn.Enter}
         onSubmit={submit}
         onKey={onKey}
-        onPaste={e => uploads(paste(e))}
-        foot={(mic, wave) => (
-          <div class="chat-acts">
-            <IconButton icon={ICON.clip} label="Attach an image" onClick={() => files.current?.click()} />
-            {wave || <span class="sub small grow">{modeName(mode)}</span>}
-            {mic}
-            {isBusy && !wave && !text.trim() && (
-              <Button class="chat-send" aria-label="Stop this turn" title="Stop this turn (Esc)" onClick={onStop}>
-                <Icon d={ICON.stop} size={13} width={2.2} />
-              </Button>
-            )}
-            {(wave || text.trim()) && (
-              <Button kind="main" class="chat-send" aria-label="Send" title="Send (Enter)" disabled={!text.trim() || adding > 0} onClick={submit}>
-                <Icon d={ICON.stepUp} size={15} width={2} />
-              </Button>
-            )}
-          </div>
-        )}
+        pictures={pictures}
+        note={modeName(mode)}
+        send={{
+          label: 'Send',
+          isBlocked: pictures.isAdding,
+          idle: isBusy && (
+            <Button class="prompt-send" aria-label="Stop this turn" title="Stop this turn (Esc)" onClick={onStop}>
+              <Icon d={ICON.stop} size={13} width={2.2} />
+            </Button>
+          ),
+        }}
       >
         {hint && (
           <span class="chat-hint" aria-hidden="true">

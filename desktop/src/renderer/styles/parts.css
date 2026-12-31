@@ -211,20 +211,22 @@ table.grid tbody tr:hover { background: var(--hover); }
 .said { color: var(--sub); font-size: var(--text-sm); }
 .quote.forge-comment { padding: 9px 11px; font: inherit; font-size: var(--text-md); color: var(--sub); overflow-wrap: anywhere; }
 .prompt { flex: 1 1 auto; width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.prompt-box { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 9px 12px; border: 1px solid transparent; border-radius: var(--radius-md); background: var(--control); }
+.prompt-box { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid transparent; border-radius: var(--radius-xl); background: var(--control); }
+.prompt-box:has(> .prompt-acts) { padding-bottom: 6px; }
 .prompt-box:focus-within { border-color: var(--sub); }
-.prompt-box:has(.prompt-mic) { padding-right: 42px; }
 .prompt-box textarea { width: 100%; padding: 0; border: 0; background: transparent; resize: none; outline: none; font: var(--text-md)/20px var(--font-ui); field-sizing: content; max-height: min(40vh, 320px); }
-.prompt-foot { display: flex; align-items: flex-end; gap: 8px; }
-.prompt-foot .said { flex-shrink: 0; white-space: nowrap; }
-.prompt-mic { position: absolute; right: 6px; bottom: 4px; }
-.prompt-said { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font: var(--text-sm)/18px var(--font-ui); color: var(--sub); }
+.prompt:not([data-dictation=off]) textarea::placeholder { font-style: italic; }
+.prompt-acts { display: flex; align-items: center; gap: 2px; min-height: var(--size-control); margin: 0 -6px; }
+.prompt-acts > .grow { margin-left: 6px; }
+.prompt-acts > .b { margin-left: 4px; }
+.prompt-send { width: 28px; padding: 0; justify-content: center; }
+.prompt-wave { flex: 1; min-width: 0; margin: 0 10px 0 6px; display: flex; justify-content: flex-end; overflow: hidden; }
+.prompt-wave svg { flex-shrink: 0; fill: none; stroke: var(--soft); stroke-width: 2.5; stroke-linecap: round; }
+.prompt-said { font: var(--text-sm)/18px var(--font-ui); color: var(--sub); }
 .prompt-said.bad { color: var(--danger); }
-.prompt:is([data-dictation=starting], [data-dictation=listening]) .prompt-mic { background: var(--danger-fill); color: var(--danger); }
-[data-dictation=listening] .prompt-box { border-color: var(--danger); }
-[data-dictation=listening] .prompt-said > :first-child { color: var(--danger); }
+.prompt:is([data-dictation=starting], [data-dictation=listening]) .prompt-mic { background: var(--control-hover); color: var(--fg); }
+.prompt:is([data-dictation=starting], [data-dictation=listening]) .prompt-mic .icon { fill: currentColor; }
 [data-dictation=finishing] .prompt-mic { color: var(--note); cursor: default; }
-[data-dictation=finishing] .prompt-said { color: var(--note); }
 @media (prefers-reduced-motion: no-preference) {
   [data-dictation=finishing] .prompt-mic svg { animation: spin 1s linear infinite; }
 }

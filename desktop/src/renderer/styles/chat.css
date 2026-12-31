@@ -48,19 +48,6 @@
 .chat-option > span > * { display: block; }
 .chat-option b { font-weight: 500; }
 .chat-box { anchor-name: --chat-box; flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; }
-.chat-box .prompt-box { gap: 8px; padding: 12px 12px 6px; border-radius: var(--radius-xl); }
-.chat-box .prompt-mic { position: static; }
-.chat-box [data-dictation=listening] .prompt-box { border-color: var(--sub); }
-.chat-box :is([data-dictation=starting], [data-dictation=listening]) .prompt-mic { background: var(--control-hover); color: var(--fg); }
-.chat-box :is([data-dictation=starting], [data-dictation=listening]) .prompt-mic .icon { fill: currentColor; }
-.chat-box .prompt:not([data-dictation=off]) textarea::placeholder { font-style: italic; }
-.chat-acts { display: flex; align-items: center; gap: 2px; }
-.chat-box .prompt-box > .chat-acts { margin: 0 -6px; }
-.chat-acts > .grow { margin-left: 6px; }
-.chat-acts > :is(.prompt-mic, .prompt-wave) + .chat-send { margin-left: 4px; }
-.prompt-wave { flex: 1; min-width: 0; margin: 0 10px 0 6px; display: flex; justify-content: flex-end; overflow: hidden; }
-.prompt-wave svg { flex-shrink: 0; fill: none; stroke: var(--soft); stroke-width: 2.5; stroke-linecap: round; }
-.chat-send { width: 28px; padding: 0; justify-content: center; }
 .chat-hint { position: absolute; top: 12px; left: 12px; right: 12px; overflow: hidden; color: var(--sub); font: var(--text-md)/20px var(--font-ui); white-space: pre; pointer-events: none; }
 .chat-hint i { visibility: hidden; font-style: normal; }
 .chat-commands { inset: 8px anchor(--chat-box right) calc(anchor(--chat-box top) + 8px) anchor(--chat-box left); align-self: end; min-height: 0; }

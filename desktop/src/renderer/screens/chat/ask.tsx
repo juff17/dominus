@@ -3,12 +3,12 @@ import type { Ask } from '../../../../../backend/services/chat/api.ts'
 import type { Question } from '../../../../../backend/services/chat/items.ts'
 import { type Agent, messageOf, say, useOnce } from '../../api.ts'
 import { Button } from '../../button.tsx'
+import { PromptBox, SubmitOn } from '../../dictation/promptbox.tsx'
 import { useSync } from '../../effects.ts'
 import { send, useGot } from '../../endpoints.ts'
 import { Glyph, ICON } from '../../icons.tsx'
 import { GlyphBox, Ink } from '../../parts.tsx'
 import { STATE, Tone } from '../../states.ts'
-import { autoFocus } from '../../ui.tsx'
 import { NOTHING_PICKED, type Picked, givenOf, isPicked, toggled, withOther } from './model.ts'
 
 const LOOK_MS = 4000
@@ -72,14 +72,14 @@ function Option({ isMany, isOn, group, name, about, onPick }: { isMany: boolean;
   )
 }
 
-function OneQuestion({ q, picked, onPick }: { q: Question; picked: Picked; onPick: (p: Picked) => void }) {
+function OneQuestion({ q, picked, onPick, onSubmit }: { q: Question; picked: Picked; onPick: (p: Picked) => void; onSubmit: () => void }) {
   return (
     <fieldset class="chat-options" aria-label={q.question}>
       {q.options.map((o, i) => (
         <Option key={o.label} isMany={q.isMany} isOn={picked.picks.includes(i)} group={q.question} name={o.label} about={o.description} onPick={() => onPick(toggled(picked, i, q.isMany))} />
       ))}
       <Option isMany={q.isMany} isOn={picked.isOther} group={q.question} name="Something else" about={picked.isOther ? '' : 'Write your own answer'} onPick={() => onPick(withOther(picked, q.isMany))} />
-      {picked.isOther && <input class="field" aria-label="Your answer" placeholder="Your answer" ref={autoFocus} value={picked.other} onInput={e => onPick({ ...picked, other: (e.target as HTMLInputElement).value })} />}
+      {picked.isOther && <PromptBox label="Your answer" placeholder="Your answer" isFocused value={picked.other} onChange={text => onPick({ ...picked, other: text.replace(/\s*\n\s*/g, ' ') })} submitOn={SubmitOn.Enter} onSubmit={onSubmit} />}
     </fieldset>
   )
 }
@@ -97,6 +97,11 @@ function Questions({ a, ask, settled, skip, toTerminal }: { a: Agent; ask: Extra
       if (!r.isOk) say(r)
       settled()
     })
+  const next = () => {
+    if (!isPicked(given[at])) return
+    if (isLast) void answer()
+    else setAt(at + 1)
+  }
   return (
     <form
       ref={form}
@@ -104,9 +109,7 @@ function Questions({ a, ask, settled, skip, toTerminal }: { a: Agent; ask: Extra
       aria-label="Question"
       onSubmit={e => {
         e.preventDefault()
-        if (!isPicked(given[at])) return
-        if (isLast) void answer()
-        else setAt(at + 1)
+        next()
       }}
     >
       <header>
@@ -120,7 +123,7 @@ function Questions({ a, ask, settled, skip, toTerminal }: { a: Agent; ask: Extra
           </span>
         )}
       </header>
-      <OneQuestion key={at} q={questions[at]} picked={given[at]} onPick={p => setGiven(g => g.map((x, i) => (i === at ? p : x)))} />
+      <OneQuestion key={at} q={questions[at]} picked={given[at]} onPick={p => setGiven(g => g.map((x, i) => (i === at ? p : x)))} onSubmit={next} />
       <footer>
         <Button isSubmit kind="main" disabled={busy || !isPicked(given[at])}>
           {isLast ? (busy ? 'Sending…' : questions.length > 1 ? 'Send answers' : 'Send answer') : 'Next'}

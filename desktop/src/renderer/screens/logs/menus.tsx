@@ -359,9 +359,7 @@ export function WatchForm({ place, from, selection, label, typed = '', onTyped, 
         if (text.trim() && !busy) void start()
       }}
     >
-      <PromptBox box={box} label="What should I watch?" placeholder="What should I watch?" rows={isBig ? 1 : 3} maxLength={4000} value={text} onChange={setText} submitOn={SubmitOn.Enter} onSubmit={() => text.trim() && !busy && void start()}>
-        {label && <span class="mono small sub log-ask">[{label}]</span>}
-      </PromptBox>
+      <PromptBox box={box} label="What should I watch?" placeholder="What should I watch?" rows={isBig ? 1 : 3} maxLength={4000} value={text} onChange={setText} submitOn={SubmitOn.Enter} onSubmit={() => text.trim() && !busy && void start()} note={label && <span class="mono log-ask">[{label}]</span>} />
       <div class="log-watchfoot">
         <span class="sub grow">{from}</span>
         <select class="field" aria-label="How long" value={until} onChange={e => setUntil((e.target as HTMLSelectElement).value)}>

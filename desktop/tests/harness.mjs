@@ -11,6 +11,8 @@ const PAGES_KEY = 'dominus.sidebar.pages'
 export const onDesktop = process.env.DOMINUS_TEST_DESKTOP ?? ''
 export const isHeadless = !process.env.DISPLAY && !onDesktop
 
+export const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+
 export async function until(what, fn, ms = 15000) {
   const end = Date.now() + ms
   for (;;) {

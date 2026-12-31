@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { appendFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
-import { draftWriter, launch, until } from './harness.mjs'
+import { PNG, draftWriter, launch, until } from './harness.mjs'
 
 const PR = 'https://github.com/jd/dot-demo/pull/44'
 
@@ -52,10 +52,13 @@ test('watch a PR: pick it, see its monitor run and what happens on it, then stop
   await page.getByRole('row', { name: /jd\/dot-demo #44/ }).getByRole('checkbox').check()
   const form = page.getByRole('complementary', { name: 'Add a monitor' })
   await form.getByRole('radio', { name: '24h' }).click()
+  await form.getByLabel('Images to attach').setInputFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') })
+  await form.getByRole('button', { name: 'Open Image #1' }).waitFor()
   const from = w.calls('claude-calls').length
   await form.getByRole('button', { name: 'Add monitor' }).click()
   const { args } = await started(from, 'the babysitter')
   assert.match(args.at(-1), new RegExp(`^/dominus:pr-babysit ${RegExp.escape(PR)}`))
+  assert.match(args.at(-1), /\[Image #1\] is \/\S+\.png\b/)
 
   await agentWrites(
     args[1],

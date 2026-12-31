@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { ask, guardLeaving, messageOf, say, useOnce } from '../api.ts'
 import type { Environment } from '../../../../backend/services/settings/api.ts'
+import { PromptBox } from '../dictation/promptbox.tsx'
 import { send, useGot } from '../endpoints.ts'
 import { useAdjust } from '../effects.ts'
 import { Banner, CloseButton, RemoveButton, Row } from '../parts.tsx'
@@ -11,7 +12,7 @@ import { Empty, Search, Switch, autoFocus } from '../ui.tsx'
 import { type Draft, type DraftVariable, type Quick, addressOf, afterSave, blankVariable, bodyOf, draftOf, flipped, isChanged, keptIn, matching, quickBody, renamed, secretsOf } from './environment-model.ts'
 import { Button } from '../button.tsx'
 
-const text = (e: Event): string => (e.target as HTMLInputElement | HTMLTextAreaElement).value
+const text = (e: Event): string => (e.target as HTMLInputElement).value
 
 export function EnvironmentsPanel() {
   const { data, error } = useGot('GET /v1/environments')
@@ -142,11 +143,13 @@ function Editor({ draft, set, busy, isDirty, save, remove }: EditorProps) {
           <span class="sub">Agents can read every value that isn’t marked secret</span>
         </div>
       </section>
-      <label>
-        <b class="sect">Instructions</b>
-        <span class="sub">Given to every agent that uses this environment</span>
-        <textarea class="textarea" rows={4} maxLength={4000} placeholder="Optional" value={draft.instructions} onInput={e => set({ ...draft, instructions: text(e) })} />
-      </label>
+      <section>
+        <label for="env-instructions">
+          <b class="sect">Instructions</b>
+          <span class="sub">Given to every agent that uses this environment</span>
+        </label>
+        <PromptBox id="env-instructions" label="Instructions" rows={4} maxLength={4000} placeholder="Optional" value={draft.instructions} onChange={instructions => set({ ...draft, instructions })} />
+      </section>
       <Button kind="main" isSubmit disabled={busy || !isDirty || !draft.name.trim()}>
         {busy ? 'Saving…' : 'Save'}
       </Button>

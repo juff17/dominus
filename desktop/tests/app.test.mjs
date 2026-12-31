@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { appendFileSync, chmodSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
-import { clickInRow, commentSource, isHeadless, launch, until } from './harness.mjs'
+import { PNG, clickInRow, commentSource, isHeadless, launch, until } from './harness.mjs'
 import { QA_URL, REPO_NAME } from '../../tests/fixtures/names.ts'
 
 let w
@@ -293,10 +293,9 @@ test('New agent starts a background agent with what the form says', async () => 
 })
 
 test('a pasted screenshot shows as a thumbnail, not text in the task: a click opens it, × takes it out', async () => {
-  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
   await t.app.evaluate(async ({ clipboard, nativeImage, ClipboardItem }, b64) => {
     await clipboard.write([new ClipboardItem({ 'image/png': nativeImage.createFromBuffer(Buffer.from(b64, 'base64')).toPNG() })])
-  }, png)
+  }, PNG)
   await nav('board')
   await page.getByRole('button', { name: 'New agent' }).click()
   const dialog = page.getByRole('dialog', { name: 'New agent' })

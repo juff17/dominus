@@ -297,18 +297,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
                     <RemoveButton isSmall label="Note on the whole draft" onClick={() => setQuote('')} />
                   </span>
                 )}
-                <form
-                  class="draft-line"
-                  onSubmit={e => {
-                    e.preventDefault()
-                    send()
-                  }}
-                >
-                  <PromptBox label="Note to the agent" isDisabled={!!stuck} placeholder={stuck || (quote ? 'What should change in the selected part?' : 'Ask the agent to change something in the draft')} value={note} onChange={setNote} submitOn={SubmitOn.Enter} onSubmit={send} />
-                  <Button isSubmit disabled={busy || !!stuck || !note.trim()}>
-                    Send
-                  </Button>
-                </form>
+                <PromptBox label="Note to the agent" isDisabled={!!stuck} placeholder={stuck || (quote ? 'What should change in the selected part?' : 'Ask the agent to change something in the draft')} value={note} onChange={setNote} submitOn={SubmitOn.Enter} onSubmit={send} send={{ label: 'Send', isBlocked: busy || !!stuck }} />
               </div>
             )}
           </div>

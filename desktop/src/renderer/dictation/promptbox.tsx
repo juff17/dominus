@@ -1,10 +1,11 @@
 import type { ComponentChildren, RefObject } from 'preact'
-import { useRef, useState } from 'preact/hooks'
-import { useDom, useSync } from '../effects.ts'
-import { ICON } from '../icons.tsx'
+import { useRef } from 'preact/hooks'
+import { useDom } from '../effects.ts'
+import { ICON, Icon } from '../icons.tsx'
 import { type Dictation, Phase, useDictation } from './dictation.ts'
 import { WAVE, useSound, wavePath } from './wave.ts'
-import { IconButton } from '../button.tsx'
+import { Button, IconButton } from '../button.tsx'
+import { type Pictures, Thumbs } from '../ui.tsx'
 
 export const SubmitOn = { Enter: 'enter', ModEnter: 'modEnter' } as const
 export type SubmitOn = (typeof SubmitOn)[keyof typeof SubmitOn]
@@ -24,13 +25,15 @@ type Props = {
   submitOn?: SubmitOn
   onSubmit?: () => void
   onCancel?: () => void
-  onPaste?: (e: ClipboardEvent) => void
   onKey?: (e: KeyboardEvent) => boolean
-  foot?: (mic: ComponentChildren, wave: ComponentChildren) => ComponentChildren
+  pictures?: Pictures
+  note?: ComponentChildren
+  acts?: ComponentChildren
+  send?: { label: string; isBlocked?: boolean; idle?: ComponentChildren }
   children?: ComponentChildren
 }
 
-export function PromptBox({ label, value, onChange, rows = 1, id, placeholder, maxLength, isDisabled = false, isSending = false, isFocused = false, box, submitOn, onSubmit, onCancel, onPaste, onKey, foot, children }: Props) {
+export function PromptBox({ label, value, onChange, rows = 1, id, placeholder, maxLength, isDisabled = false, isSending = false, isFocused = false, box, submitOn, onSubmit, onCancel, onKey, pictures, note, acts, send, children }: Props) {
   const own = useRef<HTMLTextAreaElement>(null)
   const el = box ?? own
   const dictation = useDictation(el, onChange, isDisabled || isSending)
@@ -49,29 +52,60 @@ export function PromptBox({ label, value, onChange, rows = 1, id, placeholder, m
     e.preventDefault()
     onSubmit()
   }
-  const mic = dictation.isOn && !isDisabled && !isSending && <MicButton d={dictation} />
+  const hasMic = dictation.isOn && !isDisabled && !isSending
+  const isHearing = dictation.phase !== Phase.Off
+  const hasText = value.trim() !== ''
   return (
     <div class="prompt" data-dictation={dictation.phase}>
+      {pictures && <Thumbs images={pictures.images} remove={pictures.remove} />}
       <div class="prompt-box">
         <textarea
           ref={el}
           id={id}
           aria-label={label}
-          placeholder={foot && dictation.phase !== Phase.Off ? HEARS[dictation.phase] : placeholder}
+          placeholder={isHearing ? HEARS[dictation.phase] : placeholder}
           maxLength={maxLength}
           disabled={isDisabled}
           rows={rows}
           value={value}
           onInput={e => onChange((e.target as HTMLTextAreaElement).value)}
           onKeyDown={onKeyDown}
-          onPaste={onPaste}
+          onPaste={pictures && (e => void pictures.paste(e))}
           style={{ minHeight: rows * 20 }}
         />
         {children}
-        {foot ? foot(mic, dictation.phase !== Phase.Off && <Wave />) : mic}
+        {(hasMic || pictures || note || acts || send) && (
+          <div class="prompt-acts">
+            {pictures && <AttachButton add={pictures.add} isDisabled={isDisabled || isSending} />}
+            {isHearing ? <Wave /> : <span class="sub small grow">{note}</span>}
+            {hasMic && <MicButton d={dictation} />}
+            {acts}
+            {send && !isHearing && !hasText && send.idle}
+            {send && (isHearing || hasText) && (
+              <Button kind="main" class="prompt-send" aria-label={send.label} title={submitOn === SubmitOn.Enter ? `${send.label} (Enter)` : send.label} disabled={!hasText || send.isBlocked} onClick={onSubmit}>
+                <Icon d={ICON.stepUp} size={15} width={2} />
+              </Button>
+            )}
+          </div>
+        )}
       </div>
-      <Said d={dictation} isBrief={!!foot} />
+      <Said d={dictation} />
     </div>
+  )
+}
+
+function AttachButton({ add, isDisabled }: { add: Pictures['add']; isDisabled: boolean }) {
+  const files = useRef<HTMLInputElement>(null)
+  const onPick = (e: Event) => {
+    const input = e.target as HTMLInputElement
+    void add([...(input.files ?? [])])
+    input.value = ''
+  }
+  return (
+    <>
+      <input ref={files} type="file" accept="image/*" multiple hidden aria-label="Images to attach" onChange={onPick} />
+      <IconButton icon={ICON.clip} label="Attach an image" title="Attach an image, or paste one" disabled={isDisabled} onClick={() => files.current?.click()} />
+    </>
   )
 }
 
@@ -84,8 +118,6 @@ function MicButton({ d }: { d: Dictation }) {
   )
 }
 
-const SAYS: Record<Phase, string> = { off: '', starting: 'Starting the microphone…', listening: 'Recording', finishing: 'Transcribing…' }
-
 const HEARS: Record<Phase, string> = { off: '', starting: 'Starting the microphone…', listening: 'Listening…', finishing: 'Transcribing…' }
 
 const Wave = () => (
@@ -96,33 +128,17 @@ const Wave = () => (
   </span>
 )
 
-function Said({ d, isBrief }: { d: Dictation; isBrief: boolean }) {
+function Said({ d }: { d: Dictation }) {
   if (d.problem)
     return (
       <span class="prompt-said bad" role="alert">
         {d.problem}
       </span>
     )
-  if (d.phase === Phase.Off || (isBrief && !d.isLoud)) return null
+  if (!d.isLoud) return null
   return (
-    <span class="prompt-said">
-      <span role="status">{SAYS[d.phase]}</span>
-      {d.phase === Phase.Listening && <Clock />}
-      {d.phase === Phase.Listening && <span class="sub">{d.isLoud ? 'Your mic is too loud, which causes mistakes. Turn its input volume down.' : 'Press Esc or the mic to stop. Nothing is sent.'}</span>}
-    </span>
-  )
-}
-
-function Clock() {
-  const [secs, setSecs] = useState(0)
-  useSync(() => {
-    const from = Date.now()
-    const t = setInterval(() => setSecs(Math.floor((Date.now() - from) / 1000)), 250)
-    return () => clearInterval(t)
-  }, [])
-  return (
-    <span class="mono" aria-hidden="true">
-      {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}
+    <span class="prompt-said" role="status">
+      Your mic is too loud, which causes mistakes. Turn its input volume down.
     </span>
   )
 }
