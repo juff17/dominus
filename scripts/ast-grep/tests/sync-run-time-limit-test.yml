@@ -4,7 +4,12 @@ valid:
   - "spawnSync('git', ['status'], { cwd, timeout })"
   - "execFile('gh', args, done)"
   - "runSync(['git', 'status'], { timeout: GIT_MS })"
+  - "spawnSync('git', args, { 'timeout': GIT_MS })"
+  - "spawnSync('git', args, { cwd, timeout: GIT_MS } as const)"
 invalid:
+  - "childProcess.execFileSync('gh', args)"
+  - "spawnSync('git', args, { ...opts })"
+  - "spawnSync('git', args, { env: { timeout: 5 } })"
   - "execFileSync('gh', ['api', path], { encoding: 'utf8', maxBuffer })"
   - "spawnSync('git', ['status'])"
   - "execSync('npm ci')"

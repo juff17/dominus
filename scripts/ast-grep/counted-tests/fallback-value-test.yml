@@ -14,7 +14,12 @@ valid:
   - "if (!r.done) return []"
   - "const out = r.ok ? r.out : r.err"
   - "const name = saved.check?.ok ? saved.check.name : null"
+  - "if (!r.ok && r.status === 404) return []"
+  - "if (!r.ok) { if (r.code === 404) return []; return { ok: false, err: r.err } }"
 invalid:
+  - "if (r.ok === false) return []"
+  - "if (r.ok) return r.out; else return []"
+  - "const windows = !r.ok ? [] : parse(r.out)"
   - "try { read() } catch (err) { log.warn('read failed', { err }); return [] }"
   - "try { read() } catch (err) { log.warn('read failed', { err }); return {} }"
   - "try { read() } catch (err) { log.warn('read failed', { err }); return '' }"
