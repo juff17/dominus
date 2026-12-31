@@ -239,7 +239,7 @@
       },
       "general.agentView": {
         "label": "Show agents as",
-        "sub": "**Chat**: messages, tool calls and questions. The terminal stays one tab away\n**Terminal**: the agent’s own terminal",
+        "sub": "**Chat**: messages, tool calls and questions. A button opens the terminal when only it can show something\n**Terminal**: the agent’s own terminal",
         "choices": {
           "chat": "Chat",
           "terminal": "Terminal"

@@ -40,7 +40,7 @@ test('the Changes tab hides the details panel until Details opens it', async () 
   await folder.waitFor()
   await page.getByTestId('session-title').click()
   await folder.waitFor({ state: 'hidden' })
-  await page.getByRole('tab', { name: 'Terminal', exact: true }).click()
+  await page.getByRole('tab', { name: 'Chat', exact: true }).click()
   await folder.waitFor()
 })
 

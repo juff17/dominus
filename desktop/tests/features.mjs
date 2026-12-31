@@ -135,7 +135,7 @@ export const FEATURES = [
       { does: 'Restart a stopped agent', file: 'desktop/tests/app.test.mjs', test: 'opening a finished agent marks it read, and a stopped one restarts' },
       { does: 'Reopen a past agent', file: 'desktop/tests/tasks.test.mjs', test: 'reopen a past agent: find it in Past, read what it did, and carry on with it' },
     ],
-    views: { session: session('Terminal'), 'session-changes': session(/^Changes/) },
+    views: { session: session('Chat'), 'session-changes': session(/^Changes/) },
   },
   {
     id: 'chat',

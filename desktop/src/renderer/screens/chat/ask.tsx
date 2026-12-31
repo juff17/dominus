@@ -134,7 +134,7 @@ function Questions({ a, ask, settled, skip, toTerminal }: { a: Agent; ask: Extra
           Skip
         </Button>
         <button type="button" class="text-link chat-aside" onClick={toTerminal}>
-          Answer in Terminal
+          Answer in its terminal
         </button>
       </footer>
     </form>
@@ -152,7 +152,7 @@ export const TerminalOnly = ({ text, toTerminal, isBad = false }: { text: string
     <GlyphBox look={{ glyph: isBad ? '⚠' : '⇢', tone: isBad ? Tone.Danger : Tone.Quiet }} />
     <span class="grow">{text}</span>
     <Button size="small" onClick={toTerminal}>
-      Open Terminal
+      Open terminal
     </Button>
   </div>
 )

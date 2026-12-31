@@ -20,7 +20,7 @@ after(async () => {
   await t?.close()
 })
 
-test('Hub: a session opens on its Terminal tab, with its changes one tab away', async () => {
+test('Hub: a session opens on its Chat tab, with its changes one tab away', async () => {
   const api = join(w.root, 'projects', 'api')
   const git = (...a) => {
     const r = spawnSync('git', ['-C', api, '-c', 'user.name=Test', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' })
@@ -34,7 +34,7 @@ test('Hub: a session opens on its Terminal tab, with its changes one tab away', 
     await nav('hub')
     await page.getByRole('button', { name: 'Open login-bug' }).first().click()
     const panel = page.locator('.hub-peek')
-    const session = panel.getByRole('tab', { name: 'Terminal' })
+    const session = panel.getByRole('tab', { name: 'Chat' })
     const changes = panel.getByRole('tab', { name: /^Changes/ })
     await session.waitFor()
     assert.equal(await session.getAttribute('aria-selected'), 'true')

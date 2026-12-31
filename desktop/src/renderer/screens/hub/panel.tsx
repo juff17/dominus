@@ -103,7 +103,7 @@ function AgentPeek({ a, close }: { a: Agent; close: () => void }) {
           label="Session views"
           at={tab}
           tabs={[
-            { id: main, name: main === PopTab.Chat ? 'Chat' : 'Terminal' },
+            { id: main, name: 'Chat' },
             { id: PopTab.Changes, name: 'Changes', count: changes.data?.files.length },
           ]}
           onPick={t => setChanges(t === PopTab.Changes)}

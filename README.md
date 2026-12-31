@@ -402,7 +402,7 @@ context, with an agent beside them. It only ever reads.
 
 Settings › General › Show agents as picks how the app shows each agent: as a **Chat**, or as its own
 **Terminal**. New installs start with Chat, and an update leaves yours as it is. Both show the same
-session, so you can switch at any time, and Terminal stays a tab beside Chat.
+session in the same Chat tab, so you can switch at any time.
 
 - What you write is typed into the agent's own prompt, so skills and commands run as they do there.
 - Type `/` to search the skills and commands, the same list Claude Code has in that folder. Tab or Enter
@@ -410,7 +410,7 @@ session, so you can switch at any time, and Terminal stays a tab beside Chat.
 - A permission prompt and a question show as a card with the agent's own choices.
 - A message sent while the agent works waits for its step to end. Esc stops the turn.
 - Text shows a message at a time, not word by word. A command that opens a menu, such as `/model`, needs
-  the Terminal tab.
+  the terminal: Open terminal shows it in the same tab, and Back to chat returns.
 - For Antigravity agents `/` lists nothing.
 
 ### Dictation
