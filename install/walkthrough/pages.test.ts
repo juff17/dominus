@@ -17,6 +17,7 @@ const now: Current = {
   terminal: 'auto',
   terminalPath: '',
   terminalArgs: '-e',
+  hasAnswered: false,
   terminals: ['ghostty', 'konsole'],
   found: 'konsole',
   restartStopped: false,
@@ -122,6 +123,7 @@ test('a terminal picked before stays the default while it is installed', () => {
   assert.equal(defaultTerminal({ ...now, terminal: 'ghostty' }), 'ghostty')
   assert.equal(defaultTerminal({ ...now, terminal: 'kitty' }), 'konsole')
   assert.equal(defaultTerminal({ ...now, terminal: 'other' }), 'other')
+  assert.equal(defaultTerminal({ ...now, hasAnswered: true }), 'auto', 'install run again keeps First one found, which is Ghostty for whoever had it by default')
 })
 
 test('with no terminal detected the first installed one is the default, and with none installed it is left to look later', async () => {

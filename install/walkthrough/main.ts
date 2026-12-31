@@ -70,6 +70,7 @@ function current(saved: Answers): Current {
     terminal: s['terminal.app'],
     terminalPath: s['terminal.path'],
     terminalArgs: s['terminal.args'],
+    hasAnswered: saved.asked,
     terminals: TERMINAL_IDS.filter(id => pathOf(id)),
     found: detectTerminal(),
     restartStopped: s['hub.restartStopped'],
@@ -120,7 +121,7 @@ async function main(argv: string[]): Promise<number> {
   if (!process.env.DOMINUS_TARGET) moveCheckoutEnv(join(import.meta.dirname, '..', '..'))
   const saved = loadAnswers()
   const now = current(saved)
-  const { editors: _, jira: __, terminals: ___, found: ____, ...kept } = now
+  const { editors: _, jira: __, terminals: ___, found: ____, hasAnswered: _____, ...kept } = now
   let picked: Picked = { ...kept, jira: null }
   const unanswered = !saved.asked || saved.desktop === null
   if (!flag('--links') && tty && (flag('--reconfigure') || unanswered)) {

@@ -3080,7 +3080,7 @@ paths:
     get:
       operationId: getTerminal
       x-scope: read
-      summary: The terminal Show in opens an agent in, as Settings chose it
+      summary: The terminal Show in terminal opens an agent in, as Settings chose it
       tags: [Settings]
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -3094,7 +3094,7 @@ paths:
                 required: [choice, name, problem]
                 properties:
                   choice: { type: string, enum: [auto, ghostty, konsole, gnome-terminal, kitty, alacritty, wezterm, foot, xfce4-terminal, terminator, xterm, other] }
-                  name: { type: string, description: "The terminal's name, as the Show in button's tooltip reads it" }
+                  name: { type: string, description: "The terminal's name, as the Show in terminal button's tooltip reads it" }
                   problem: { type: [string, 'null'], description: "Why it can't start: not on PATH, a path missing or not executable, or none set" }
 
   /v1/prompts:

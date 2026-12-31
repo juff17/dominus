@@ -26,7 +26,7 @@ dominus-todo repos                 the git repos an item can go in
 dominus-todo done|undo|rm id…
 dominus-todo edit id [--title T] [--cat C] [--type T] [--note N] [--dir D]
 add records the repo, branch and worktree of D (default: here; none for no
-repo), and, when run from a tab of the Ghostty layout, that tab’s tmux pane
+repo), and, when run from a tmux tab Dominus shows, that tab’s tmux pane
 and the Claude session it runs under, so Dominus can go back to it. file
 has Claude, with the filing model from Settings, write the title, category,
 type and note from a message: the message shows as a filing item until

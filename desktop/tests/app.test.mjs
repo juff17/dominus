@@ -130,7 +130,7 @@ test('leaving the shell keeps it: the Shell tab again finds it as it was', async
 })
 
 const TMUX = spawnSync('sh', ['-c', 'command -v tmux'], { encoding: 'utf8' }).stdout.trim()
-test('a drag on Claude Code in tmux selects whole lines and copies them', { skip: !TMUX && 'no tmux here' }, async () => {
+test('a drag reaches tmux through the terminal, and what tmux copies reaches the clipboard', { skip: !TMUX && 'no tmux here' }, async () => {
   const dir = join(w.root, 'drag')
   mkdirSync(dir, { recursive: true })
   const sock = join(dir, 'tmux.sock')

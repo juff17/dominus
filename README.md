@@ -3,9 +3,9 @@
 A home for your Claude Code agents. A desktop app shows every running
 session (what each one is doing, what needs you, the monitors they armed),
 your PRs and pipelines, the approvals agents propose, your Jira board and a
-todo list, all from one backend, `dominusd`. Agents run in the terminal built
-into the app, or in any terminal you pick. It also carries what Dominus needs from Claude Code, as one plugin:
-its skills, hooks and MCP server.
+todo list, all from one backend, `dominusd`. Each agent opens in the terminal
+built into the app, or in any terminal you pick. It also carries what Dominus
+needs from Claude Code, as one plugin: its skills, hooks and MCP server.
 
 ## Install
 

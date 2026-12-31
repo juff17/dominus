@@ -27,6 +27,7 @@ export type Current = {
   terminal: TerminalChoice
   terminalPath: string
   terminalArgs: string
+  hasAnswered: boolean
   terminals: TerminalId[]
   found: TerminalId | null
   restartStopped: boolean
@@ -38,7 +39,7 @@ export type Current = {
 export const Forges = { Github: 'github', Gitlab: 'gitlab', Both: 'both' } as const
 export type Forges = (typeof Forges)[keyof typeof Forges]
 type EditorPick = Settings['editor.app']
-export type Picked = Omit<Current, 'editors' | 'terminals' | 'found' | 'jira'> & { jira: JiraLogin | null }
+export type Picked = Omit<Current, 'editors' | 'hasAnswered' | 'terminals' | 'found' | 'jira'> & { jira: JiraLogin | null }
 
 const PAGES = 8
 const DEFAULT_FOLDER = '~'
@@ -75,7 +76,7 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, check
   let terminalPath = now.terminalPath
   let terminalArgs = now.terminalArgs
   if (desktop) {
-    screen.page(++n, of, ['Agents run in the terminal built into the app. Show in terminal opens one in a terminal of your own.'])
+    screen.page(++n, of, ['The app shows each agent in a terminal of its own, so this one is optional: Show in terminal opens an agent in it.'])
     terminal = await ask.select({ message: 'External terminal that Show in terminal opens', choices: terminalChoices(now), default: defaultTerminal(now) })
     if (terminal === TerminalChoice.Other) {
       terminalPath = (await ask.input({ message: 'Path to the terminal', default: now.terminalPath, validate: pathOk })).trim()
@@ -139,6 +140,7 @@ function terminalChoices(now: Current): SelectChoice<TerminalChoice>[] {
 }
 
 export function defaultTerminal(now: Current): TerminalChoice {
+  if (now.terminal === TerminalChoice.Auto && now.hasAnswered) return now.terminal
   if (now.terminal === TerminalChoice.Other || now.terminals.some(id => id === now.terminal)) return now.terminal
   return now.found ?? now.terminals[0] ?? TerminalChoice.Auto
 }

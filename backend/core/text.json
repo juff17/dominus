@@ -473,7 +473,7 @@
       },
       "terminal.app": {
         "label": "External terminal",
-        "sub": "Show in terminal opens a new window of it, attached to the agent. It has to be on PATH.",
+        "sub": "Show in terminal opens a new window of it, attached to the agent. One picked by name has to be on PATH.",
         "choices": {
           "auto": "First one found",
           "other": "Other"
