@@ -18,7 +18,9 @@ function AgentRow({ x, onOpen }: { x: Subagent; onOpen: OpenAgent }) {
         <Glyph mark={look.glyph} />
       </Ink>
       <b class="ellipsis">{x.name || x.type}</b>
-      <span class="mono ellipsis grow">{x.doing}</span>
+      <span class="ellipsis grow">
+        <span class={`mono ellipsis sub${x.state === SubagentState.Working ? ' shimmer' : ''}`}>{x.doing}</span>
+      </span>
       <span class="chat-note">{lasted(x)}</span>
       <Icon d={ICON.right} size={12} width={2} />
     </button>

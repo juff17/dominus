@@ -2,13 +2,13 @@ import { useMemo, useState } from 'preact/hooks'
 import { type Subagent, SubagentState } from '../../../../../backend/services/chat/items.ts'
 import type { Agent } from '../../api.ts'
 import { Button } from '../../button.tsx'
-import { Glyph, ICON } from '../../icons.tsx'
-import { Badge, Ink } from '../../parts.tsx'
-import { STATE, Tone } from '../../states.ts'
+import { ICON } from '../../icons.tsx'
+import { Badge } from '../../parts.tsx'
+import { STATE } from '../../states.ts'
 import { Empty } from '../../ui.tsx'
 import { lasted } from './agents.tsx'
 import { Flow } from './flow.tsx'
-import { ChatBlock } from './items.tsx'
+import { ChatBlock, LiveLine } from './items.tsx'
 import { blocksOf, halted, latestOf, openGroup } from './model.ts'
 import { useTalk } from './talk.ts'
 
@@ -37,15 +37,7 @@ export function SubChat({ a, x, isShown, isLive, back, onBack }: SubChatProps) {
         {blocks.map(b => (
           <ChatBlock key={b.n} b={b} isLatest={b.n === latest} onOpen={setOpened} />
         ))}
-        {isBusy && (
-          <div class="chat-live" role="status">
-            <Ink tone={Tone.Info}>
-              <Glyph mark={STATE.working.glyph} />
-            </Ink>
-            <span class="nowrap">Working · {lasted(x)}</span>
-            <span class="mono ellipsis">{x.doing}</span>
-          </div>
-        )}
+        {isBusy && <LiveLine time={lasted(x)} doing={x.doing} />}
       </Flow>
       <div class="chat-foot">
         <div class="chat-says">You can read this but not write in it. It reports to the agent that started it.</div>

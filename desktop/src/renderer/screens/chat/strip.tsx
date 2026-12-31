@@ -45,7 +45,9 @@ export function Strip({ tasks, agents, isBusy, onOpen }: { tasks: readonly Task[
             Tasks {done} of {tasks.length}
           </b>
         )}
-        <span class="sub ellipsis grow">{now?.text}</span>
+        <span class="ellipsis grow">
+          <span class={`sub ellipsis${isBusy && now?.state === TaskState.Doing ? ' shimmer' : ''}`}>{now?.text}</span>
+        </span>
         {working > 0 && <span class="nowrap">{counted(working, 'agent')} working</span>}
         <Chevron up={!isOpen} />
       </button>

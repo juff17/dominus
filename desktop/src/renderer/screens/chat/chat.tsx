@@ -3,14 +3,11 @@ import type { Subagent } from '../../../../../backend/services/chat/items.ts'
 import { type Agent, State, ago, useOnce } from '../../api.ts'
 import { actOn } from '../../endpoints.ts'
 import { Button } from '../../button.tsx'
-import { Glyph } from '../../icons.tsx'
-import { Ink } from '../../parts.tsx'
-import { STATE, Tone } from '../../states.ts'
 import { Empty } from '../../ui.tsx'
 import { AskCard, TerminalOnly, useAsk } from './ask.tsx'
 import { Composer } from './composer.tsx'
 import { Flow } from './flow.tsx'
-import { ChatBlock, You } from './items.tsx'
+import { ChatBlock, LiveLine, You } from './items.tsx'
 import { blocksOf, halted, latestOf, openGroup } from './model.ts'
 import { Strip } from './strip.tsx'
 import { SubChat } from './subchat.tsx'
@@ -53,16 +50,7 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
           {blocks.map(b => (
             <ChatBlock key={b.n} b={b} isLatest={b.n === latest} onOpen={setOpened} />
           ))}
-          {isBusy && (
-            <div class={isReading ? 'chat-live late' : 'chat-live'} role="status">
-              <Ink tone={Tone.Info}>
-                <Glyph mark={STATE.working.glyph} />
-              </Ink>
-              <span class="ellipsis shimmer">
-                Working · {ago(a.stateSince)} <span class="mono chat-doing">{a.cmd}</span>
-              </span>
-            </div>
-          )}
+          {isBusy && <LiveLine time={ago(a.stateSince)} doing={a.cmd} isLate={isReading} />}
           {talk.queued.map(({ text, images }, i) => (
             <You key={i} text={text} images={images} isWaiting />
           ))}

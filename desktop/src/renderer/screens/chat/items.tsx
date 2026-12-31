@@ -1,8 +1,8 @@
 import { memo } from 'preact/compat'
 import { useState } from 'preact/hooks'
-import { ICON, Icon } from '../../icons.tsx'
+import { Glyph, ICON, Icon } from '../../icons.tsx'
 import { Ink, LineCount } from '../../parts.tsx'
-import { Tone, counted } from '../../states.ts'
+import { STATE, Tone, counted } from '../../states.ts'
 import { Prose } from '../draft-markdown.tsx'
 import { AgentRows, type OpenAgent } from './agents.tsx'
 import { type Block, type ToolItem, summary } from './model.ts'
@@ -24,6 +24,17 @@ export function You({ text, command = '', images = 0, isWaiting = false }: { tex
     </div>
   )
 }
+
+export const LiveLine = ({ time, doing, isLate }: { time: string; doing: string; isLate?: boolean }) => (
+  <div class={isLate ? 'chat-live late' : 'chat-live'} role="status">
+    <Ink tone={Tone.Info}>
+      <Glyph mark={STATE.working.glyph} />
+    </Ink>
+    <span class="ellipsis shimmer">
+      Working · {time} <span class="mono chat-doing">{doing}</span>
+    </span>
+  </div>
+)
 
 function Patch({ text }: { text: string }) {
   return (
