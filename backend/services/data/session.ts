@@ -32,6 +32,7 @@ export type Data = {
   backUp: () => Promise<void>
   tell: (say: Say) => void
   watch: (watch: Watch) => void
+  hasOldWatchers: () => boolean
   close: () => void
 }
 
@@ -70,6 +71,7 @@ function inFiles(at: Places, why: string, log: Logger): Data {
       }
     },
     watch: () => {},
+    hasOldWatchers: () => false,
     close: () => {},
   }
 }
@@ -253,6 +255,7 @@ function inDatabase({ db, imported }: InDatabase, { at, kinds, log, onDamage, wa
     watch: watch => {
       for (const kind of kinds) if (kind.name === 'approvals' || kind.name === 'notes') stops.push(watch(kind.path, () => take({ which: isWaiting })).stop)
     },
+    hasOldWatchers: () => old.length > 0,
     close: () => {
       if (isClosed) return
       isClosed = true

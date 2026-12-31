@@ -1,9 +1,11 @@
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import { errCode, logger, warnOnce } from './log.ts'
 import { CONF } from './paths.ts'
 
 const log = logger('build')
+
+export const API_NUMBER = 2
 
 const read = (path: string): string => {
   try {
@@ -37,30 +39,6 @@ export function codeBuild(repo = dirname(CONF)): string {
   return packed.split('\n').find(l => l.endsWith(` ${ref}`))?.split(' ')[0] ?? ''
 }
 
-export function releaseBuild(repo = dirname(CONF), current = join(dirname(repo), '..', 'current')): string {
-  if (existsSync(join(repo, '.git'))) return ''
-  try {
-    return realpathSync(current)
-  } catch (err) {
-    if (errCode(err) !== 'ENOENT') warnOnce(log, 'current link unreadable', err, { path: current })
-    return ''
-  }
-}
-
-export const installBuild = (repo = dirname(CONF)): string => codeBuild(repo) || releaseBuild(repo)
-
 export function buildVersion(repo = dirname(CONF)): string {
   return read(join(repo, 'VERSION'))
-}
-
-export function newBuildCheck(moved: (from: string, to: string) => void, build: () => string = installBuild): () => void {
-  const from = build()
-  let isTold = !from
-  return () => {
-    if (isTold) return
-    const to = build()
-    if (!to || to === from) return
-    moved(from, to)
-    isTold = true
-  }
 }

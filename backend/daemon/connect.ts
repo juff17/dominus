@@ -33,6 +33,7 @@ type Outside = {
   bgJobs: () => readonly BgJob[] | null
   lastSaid: (a: Agent) => Last | null
   data: Data
+  stop: (by: string) => void
 }
 
 export type Connected = {
@@ -45,7 +46,7 @@ export type Connected = {
   sweepImages: () => void
 }
 
-export function connect({ log, tokens, mcp, bgJobs, lastSaid, data }: Outside): Connected {
+export function connect({ log, tokens, mcp, bgJobs, lastSaid, data, stop }: Outside): Connected {
   const links: SnapshotLinks = {
     prsOf: a => monitors.prs.prsOf(a),
     listedPrsOf: a => monitors.prs.listedPrsOf(a),
@@ -98,7 +99,7 @@ export function connect({ log, tokens, mcp, bgJobs, lastSaid, data }: Outside): 
 
   const saved = openDataModule(hub, data, (title, message) => void writeNote(title, message, { session: '', pane: '', pid: process.pid }, { isKept: true }))
 
-  const modules: readonly Module[] = [joined(ownRoutes(hub, tokens, mcp)), saved, agents, chat, approvals, monitors, tickets, logs, workspace, settings, automations]
+  const modules: readonly Module[] = [joined(ownRoutes(hub, { tokens, mcp, stop })), saved, agents, chat, approvals, monitors, tickets, logs, workspace, settings, automations]
   approvals.engine.settleCutOff()
   const all = joined(...modules)
   return { hub, module: { ...all, routes: [...all.routes, ...oldRoutes(hub, all.routes)] }, engine: approvals.engine, carryOn: agents.carryOn, past: agents.past, syncDiagrams: workspace.syncDiagrams, sweepImages: workspace.sweepImages }

@@ -25,7 +25,7 @@ import { TermPanel } from './screens/termpanel.tsx'
 import { Tickets } from './screens/tickets.tsx'
 import { TitleBar } from './screens/titlebar.tsx'
 import { TodoScreen } from './screens/todo.tsx'
-import { UpdateNotice } from './screens/updatenotice.tsx'
+import { SkewNotice, UpdateNotice } from './screens/updatenotice.tsx'
 import { linkClicks } from './screens/worklinks.ts'
 import { showSent } from './screens/logs/state.ts'
 import { useSync } from './effects.ts'
@@ -38,7 +38,6 @@ import { Tone } from './states.ts'
 import { AskDialog } from './ui.tsx'
 import { links } from './refs.ts'
 import { startWindows } from './windows.ts'
-import { Button } from './button.tsx'
 import { Marked } from './icons.tsx'
 
 const SCREENS = { hub: Hub, board: Board, session: Session, logs: Logs, monitors: Monitors, approvals: Approvals, tickets: Tickets, todo: TodoScreen, diagrams: Diagrams, automations: Automations, settings: Settings }
@@ -182,18 +181,7 @@ function App() {
               ~/.local/share/dominus/current && claude plugin update dominus@dominus --scope user, then /reload-plugins in open sessions.
             </Banner>
           )}
-          {warning?.kind === 'skew' && (
-            <Banner tone={Tone.Warn} isFlat role="alert" testId="skew">
-              <span class="banner-row">
-                <span class="grow">
-                  This window runs Dominus {warning.app}, but dominusd runs {warning.daemon}. Restart Dominus so both run the same version.
-                </span>
-                <Button onClick={() => void D().app.restart()}>
-                  Restart Dominus
-                </Button>
-              </span>
-            </Banner>
-          )}
+          {warning?.kind === 'skew' && <SkewNotice {...warning} />}
           <div class="screen app-page">
             <Screen />
           </div>
@@ -204,7 +192,7 @@ function App() {
         {dialog === Dialog.ReleaseNotes && update && <ReleaseNotes {...update} />}
         {question && <AskDialog key={question.text} q={question} />}
         <div class="toasts">
-          {update && warning?.kind !== 'skew' && <UpdateNotice {...update} />}
+          {update && (warning?.kind !== 'skew' || warning.why === 'refused') && <UpdateNotice {...update} />}
           <ToastNote />
         </div>
       </div>

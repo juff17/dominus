@@ -14,7 +14,8 @@ const CHECK_TIMEOUT_MS = 10_000
 
 export const isDev = (): boolean => process.env.DOMINUS_DEV === '1'
 
-const dominusCli = (): string => join(process.env.DOMINUS_REPO ?? join(import.meta.dirname, '..', '..'), 'backend', 'bin', 'dominus')
+export const repo = (): string => process.env.DOMINUS_REPO ?? join(import.meta.dirname, '..', '..')
+const dominusCli = (): string => join(repo(), 'backend', 'bin', 'dominus')
 
 export async function newerRelease(have: string, get: typeof fetch = fetch): Promise<string | null> {
   const res = await get(latestUrl(), { signal: AbortSignal.timeout(CHECK_TIMEOUT_MS), headers: { accept: 'application/json' } })
@@ -41,14 +42,6 @@ export function watchReleases(have: string, notify: (n: Notice) => void, get: ty
   const timer = setInterval(() => void check(), CHECK_EVERY_MS)
   timer.unref()
   return { check, stop: () => clearInterval(timer) }
-}
-
-export const SkewStep = { Same: 'same', Restart: 'restart', Notice: 'notice' } as const
-export type SkewStep = (typeof SkewStep)[keyof typeof SkewStep]
-
-export function skewStep(app: string, daemon: string, restarted: boolean): SkewStep {
-  if (!app || !daemon || app === daemon) return SkewStep.Same
-  return restarted ? SkewStep.Notice : SkewStep.Restart
 }
 
 export function oneAtATime(run: () => Promise<void>): () => Promise<void> {
@@ -90,11 +83,17 @@ export function installedPlugin(path = join(CLAUDE_DIR, 'plugins', 'installed_pl
   }
 }
 
-export function runCli(args: string[], { wait = false, detached = !wait }: { wait?: boolean; detached?: boolean } = {}): Promise<number | null> {
+type CliOptions = { wait?: boolean; detached?: boolean; limitMs?: number }
+export function runCli(args: string[], { wait = false, detached = !wait, limitMs }: CliOptions = {}): Promise<number | null> {
   const cmd = dominusCli()
   return new Promise(resolve => {
     const child = spawn(cmd, args, { detached, stdio: 'ignore' })
+    const limit = limitMs === undefined ? undefined : setTimeout(() => {
+      log.error('dominus took too long', { cmd: [cmd, ...args], ms: limitMs })
+      resolve(null)
+    }, limitMs)
     child.on('error', err => {
+      clearTimeout(limit)
       log.error('dominus not run', { cmd: [cmd, ...args], err: errorMessage(err) })
       resolve(null)
     })
@@ -104,6 +103,7 @@ export function runCli(args: string[], { wait = false, detached = !wait }: { wai
       return resolve(0)
     }
     child.on('close', code => {
+      clearTimeout(limit)
       log.info('dominus ran', { cmd: [cmd, ...args], exit: code })
       resolve(code)
     })

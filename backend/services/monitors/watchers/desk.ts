@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { call, ensureApi } from '../../../core/api.ts'
+import { call } from '../../../core/api.ts'
 import { rec, records, str, writeAtomic } from '../../../core/json.ts'
 import { type Logger, errorMessage, logger } from '../../../core/log.ts'
 import { withdrawalsDir } from '../../../core/paths.ts'
+import { StartedBy, ensureApi } from '../../../core/start.ts'
 import type { SavedHandoff } from '../../../server/module.ts'
 import type { Outcome, Withdrawal } from '../../approvals/public.ts'
 import { type NoteFor, type NoteMore, noteId, writeNote } from '../../workspace/public.ts'
@@ -25,7 +26,7 @@ export type Desk = {
 type Sent = { method: string; path: string; body?: unknown; isStarting: boolean }
 
 async function sent({ method, path, body, isStarting }: Sent): Promise<{ status: number; body: Record<string, unknown> }> {
-  if (isStarting && !(await ensureApi())) throw new Unreachable('dominusd didn’t start')
+  if (isStarting && !(await ensureApi(StartedBy.Agent))) throw new Unreachable('dominusd didn’t start')
   try {
     const r = await call(method, path, body)
     return { status: r.status, body: rec(r.body) }

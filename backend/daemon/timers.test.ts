@@ -33,7 +33,6 @@ const PERIODS = {
   'keep session links': 5000,
   'check if idle': 5000,
   'run scheduled approvals': 30_000,
-  'check for new code': 30_000,
   'sweep test environments': 60_000,
   'take in late files': 60_000,
   'withdraw what watchers left': 60_000,
@@ -81,13 +80,12 @@ after(async () => {
 
 test('dominusd has these background jobs, each with its period: a job that goes missing here has silently stopped', async () => {
   const { ownJobs } = await import('./own-jobs.ts')
-  const own = ownJobs({ readAgents: async () => {}, publish: () => {}, checkIdle: () => {}, checkBuild: () => {} })
+  const own = ownJobs({ readAgents: async () => {}, publish: () => {}, checkIdle: () => {} })
   const all = [...d.jobs(), ...own]
   assert.deepEqual(Object.fromEntries(all.map(j => [j.name, j.everyMs])), PERIODS)
   assert.equal(all.length, Object.keys(PERIODS).length)
   assert.deepEqual(all.flatMap(j => (j.firstMs === undefined ? [] : [[j.name, j.firstMs]])), [['take in late files', 1000], ['back up data', 300_000], ['record usage', 10_000], ['withdraw what watchers left', 0]])
   assert.deepEqual(all.flatMap(j => (j.isRested || j.wakeOn ? [[j.name, j.isRested, j.wakeOn]] : [])), [['read agents', true, ['changed']]])
-  assert.equal(ownJobs({ readAgents: async () => {}, publish: () => {}, checkIdle: () => {}, checkBuild: null }).some(j => j.name === 'check for new code'), false)
 })
 
 test('every second the sessions at work are saved, so an outage can be told from an end', async () => {

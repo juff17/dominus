@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Notice } from './notices.ts'
-import { newerRelease, oneAtATime, pluginVersion, skewStep, watchReleases } from './updates.ts'
+import { newerRelease, oneAtATime, pluginVersion, watchReleases } from './updates.ts'
 
 const latest = (body: unknown, status = 200) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch
 
@@ -32,13 +32,6 @@ test('a release made while the app sat in the tray is found by the next check', 
   out = '2.2.0'
   await releases.check()
   assert.deepEqual(said, [{ kind: 'update', version: '2.2.0' }])
-})
-
-test('a mismatched dominusd is restarted once, then shown', () => {
-  assert.equal(skewStep('2.1.0', '2.1.0', false), 'same')
-  assert.equal(skewStep('2.1.0', '', false), 'same', 'an old dominusd says no build: nothing to compare')
-  assert.equal(skewStep('2.1.0', '2.0.0', false), 'restart')
-  assert.equal(skewStep('2.1.0', '2.0.0', true), 'notice')
 })
 
 test('a connection that arrives while the version check runs is checked after it, once however many there were', async () => {

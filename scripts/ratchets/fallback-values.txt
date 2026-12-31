@@ -16,8 +16,7 @@ backend/agents/watching/shared.ts 4
 backend/bin/lib/session-hook.ts 1
 backend/clients/forge/prs.ts 2
 backend/clients/jira/jira.ts 1
-backend/core/api.ts 1
-backend/core/build.ts 2
+backend/core/build.ts 1
 backend/core/folders.ts 3
 backend/core/images.ts 1
 backend/core/json.ts 1
@@ -27,7 +26,6 @@ backend/core/repos.ts 1
 backend/core/skills.ts 2
 backend/core/windows.ts 1
 backend/daemon/mcp-sessions.ts 1
-backend/release/cli.ts 1
 backend/services/agents/session-links.ts 1
 backend/services/approvals/babysit.ts 1
 backend/services/approvals/diffs/changes.ts 1

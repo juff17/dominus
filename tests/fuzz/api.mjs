@@ -140,11 +140,12 @@ const reachedBy = sent => [...new Set(sent.filter(([, status]) => status < 300).
 const LOG_PLACES = [`${STORE}/upload-worker`, 'local/petstore/api']
 const PIPELINES = [`https://${GITLAB_HOST}/platform/api/-/pipelines/4512`]
 const nameOf = o => `${o.method} ${o.path}`
+const ENDS_THE_WORLD = 'POST /v1/stop'
 
 const placesOf = w => [join(w.root, 'projects', REPO_NAME), join(w.root, 'projects', 'api'), join(w.root, 'no-such-folder'), join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'api.token')]
 
 async function sweepWorld({ token, seed, examples, phases }) {
-  const asked = token === 'stranger' ? operations.filter(o => BOUND_ROUTES.has(nameOf(o))) : operations
+  const asked = operations.filter(o => (token === 'stranger' ? BOUND_ROUTES.has(nameOf(o)) : nameOf(o) !== ENDS_THE_WORLD))
   const { w, d, secrets, settings } = await open()
   try {
     const only = asked.length < operations.length ? asked.map(o => o.op.operationId) : []

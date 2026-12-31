@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { type ApiEvent, events } from '../../core/api.ts'
 import { file } from '../../core/contract.ts'
 import { logger } from '../../core/log.ts'
+import { StartedBy, ensureApi } from '../../core/start.ts'
 import { authHeader } from '../../core/token.ts'
 import { callerPid } from '../../mcp/caller.ts'
 import { cut, fenced, lineText, unfenced, when } from '../../services/logs/say.ts'
@@ -64,7 +65,7 @@ export function waitFor(id: string, print: (text: string) => void, o: { socketPa
         done('Dominus doesn’t know this session as the watcher, so nothing is being watched. End your turn.')
       }
     }
-    const stop = events(hear, o.socketPath ?? file('api'), { path: `/v1/watchers/${encodeURIComponent(id)}/feed`, headers })
+    const stop = events(hear, o.socketPath ?? file('api'), { path: `/v1/watchers/${encodeURIComponent(id)}/feed`, headers, ensure: at => ensureApi(StartedBy.Agent, { socketPath: at }) })
   })
 }
 

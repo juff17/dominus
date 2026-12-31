@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
-import { codeBuild, newBuildCheck } from './build.ts'
+import { codeBuild } from './build.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'build-'))
 after(() => rmSync(root, { recursive: true, force: true }))
@@ -36,50 +36,4 @@ test('the commit a checkout is on: a loose ref, a packed one, a detached head, a
   assert.equal(codeBuild(repo), B)
 
   assert.equal(codeBuild(join(root, 'none')), '', 'no checkout')
-})
-
-test('a new build is told once, when the commit moved, and never without one', () => {
-  let now = A
-  const said: string[][] = []
-  const check = newBuildCheck((from, to) => said.push([from, to]), () => now)
-  check()
-  assert.deepEqual(said, [])
-  now = B
-  check()
-  check()
-  assert.deepEqual(said, [[A, B]])
-  now = ''
-  let isTold = false
-  const none = newBuildCheck(() => void (isTold = true), () => now)
-  now = B
-  none()
-  assert.equal(isTold, false)
-})
-
-test('a new build that could not be told is told again at the next check', () => {
-  let now = A
-  let tries = 0
-  const check = newBuildCheck(() => {
-    if (++tries === 1) throw new Error('ENOSPC')
-  }, () => now)
-  now = B
-  assert.throws(check, /ENOSPC/)
-  check()
-  check()
-  assert.equal(tries, 2)
-})
-
-test('a release follows the current link: it moves when an update or dominus use moves it', async () => {
-  const { releaseBuild, installBuild } = await import('./build.ts')
-  const { symlinkSync, renameSync } = await import('node:fs')
-  const install = join(root, 'install')
-  for (const v of ['2.1.0', '2.2.0']) mkdirSync(join(install, 'versions', v), { recursive: true })
-  symlinkSync(join('versions', '2.1.0'), join(install, 'current'))
-  const repo = join(install, 'versions', '2.1.0')
-  assert.equal(releaseBuild(repo), join(install, 'versions', '2.1.0'))
-  assert.equal(installBuild(repo), join(install, 'versions', '2.1.0'))
-  symlinkSync(join('versions', '2.2.0'), join(install, 'current.new'))
-  renameSync(join(install, 'current.new'), join(install, 'current'))
-  assert.equal(releaseBuild(repo), join(install, 'versions', '2.2.0'))
-  assert.equal(releaseBuild(join(root, 'repo')), '', 'a checkout follows its commit instead')
 })

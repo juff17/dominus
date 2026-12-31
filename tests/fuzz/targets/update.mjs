@@ -54,7 +54,8 @@ export async function open(root) {
   const { compareVersions, isNewer, kept, parseLatest, parseVersion, previousRelease, resolveUse, toPrune } = await import('../../../backend/release/layout.ts')
   const { unpack } = await import('../../../backend/release/cli.ts')
   const { fetchReleaseNotes, releasesBetween } = await fromDesktop('main/releasenotes.ts')
-  const { newerRelease, pluginVersion, skewStep } = await fromDesktop('main/updates.ts')
+  const { newerRelease, pluginVersion } = await fromDesktop('main/updates.ts')
+  const { meet } = await fromDesktop('main/meeting.ts')
   const { parseAptShow } = await import('../../../install/walkthrough/plan.ts')
   const { loadAnswers } = await import('../../../install/walkthrough/answers.ts')
   const outer = join(root, 'updates')
@@ -95,7 +96,10 @@ export async function open(root) {
     const use = resolveUse(want, releases)
     if (use !== null && use !== 'dev' && !releases.includes(use)) return `uses ${JSON.stringify(use)}, which is not installed`
     if (isNewer(want, want)) return `${JSON.stringify(want)} is newer than itself`
-    return typeof skewStep(want, current, r.chance(0.5)) === 'string' ? '' : 'no step for a skew'
+    const app = { build: want, api: 2, inUse: r.pick([want, current]), isCheckout: r.chance(0.3), code: '', startedOn: '', hasReplaced: r.chance(0.5) }
+    const meeting = meet(app, { build: current, api: r.pick([1, 2, Number.NaN]), code: '' })
+    if (meeting === 'replace' && !isOlder(current, want)) return 'replaces a backend that is not older'
+    return typeof meeting === 'string' ? '' : 'does nothing with two versions'
   }
 
   async function changelog(r) {

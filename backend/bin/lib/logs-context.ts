@@ -1,8 +1,9 @@
 import { text } from 'node:stream/consumers'
 import { isRecord, str } from '../../core/json.ts'
-import { call, ensureApi } from '../../core/api.ts'
+import { call } from '../../core/api.ts'
 import { file } from '../../core/contract.ts'
 import { errorMessage, logger } from '../../core/log.ts'
+import { StartedBy, ensureApi } from '../../core/start.ts'
 import { authHeader } from '../../core/token.ts'
 import { callerPid } from '../../mcp/caller.ts'
 import { UNKNOWN } from '../../services/logs/context.ts'
@@ -27,7 +28,7 @@ async function block(ask: { refs: string[]; isWhole: boolean }): Promise<string>
     const headers = () => ({ ...authHeader(file('mcpToken')), 'dominus-caller': String(callerPid()) })
     const q = new URLSearchParams({ refs: ask.refs.join(','), whole: String(ask.isWhole), since: String(Date.now() - Math.round(performance.now() - started)) })
     const r = await Promise.race([
-      ensureApi(sock, ANSWER_MS).then(isUp => (isUp ? call('GET', `/v1/logs/context?${q}`, undefined, sock, { headers, timeoutMs: ANSWER_MS }) : null)),
+      ensureApi(StartedBy.Hook, { socketPath: sock, waitMs: ANSWER_MS }).then(isUp => (isUp ? call('GET', `/v1/logs/context?${q}`, undefined, sock, { headers, timeoutMs: ANSWER_MS }) : null)),
       new Promise<null>(resolve => setTimeout(() => resolve(null), ANSWER_MS + 200)),
     ])
     if (r?.status === 200 && isRecord(r.body) && typeof r.body.block === 'string') return r.body.block

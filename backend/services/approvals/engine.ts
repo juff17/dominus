@@ -159,6 +159,7 @@ export type Engine = {
   settleCutOff: () => void
   saveUnsaved: () => void
   hasUnsaved: () => boolean
+  hasScheduled: () => boolean
   tick: () => Promise<number>
 }
 
@@ -483,6 +484,7 @@ export function engine(w: World): Engine {
     settleCutOff,
     saveUnsaved,
     hasUnsaved: () => unsaved.size > 0,
+    hasScheduled: () => w.store.every().some(p => p.status === 'scheduled'),
     tick,
   }
 }

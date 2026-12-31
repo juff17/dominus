@@ -124,8 +124,11 @@ icon to bring it to the desktop you're on, and right-click it to quit.
   Claude Code plugins, then restart dominusd and the app.
 - Your agents keep running through an update, because Claude Code runs them, not dominusd.
 - Two versions stay installed, the one in use and the newest other one, for `dominus rollback`.
-- If the app and dominusd run different versions, the app restarts dominusd once, then shows a
-  **Restart Dominus** banner.
+- If dominusd is older than the app, the app replaces it by itself. dominusd first finishes what it
+  began, such as a push you approved, for up to 3 minutes. If the app is the older one, or the first
+  try didn't help, a **Restart Dominus** banner shows.
+- In dev mode nothing restarts by itself. When the checkout's code changed, the same banner offers one
+  restart for the app and dominusd.
 - If Claude Code still runs an older Dominus plugin, a banner says to update it and run
   `/reload-plugins`.
 
@@ -585,8 +588,9 @@ everything else agents run.
 In dev mode `~/.local/share/dominus/current` points at the main checkout, so the plugin runs its
 backend. To try a worktree's:
 
-- **dominusd:** stop it with `kill "$(cat "$XDG_RUNTIME_DIR/agent-hub/dominusd.pid")"` and start `<worktree>/backend/bin/dominusd`. Clients use whichever answers on the
-  socket. Stop it when you're done, and the next client starts the main checkout's again.
+- **dominusd:** stop it with `kill "$(cat "$XDG_RUNTIME_DIR/agent-hub/dominusd.pid")"` and start
+  `<worktree>/backend/bin/dominusd --stay`. Without `--stay` it starts the main checkout's instead,
+  because only the version in use opens your data. Clients use whichever answers on the socket. Stop it when you're done, and the next client starts the main checkout's again.
 - **The desktop app:** `npm start` in the worktree's `desktop/`, with `DOMINUS_REPO=<worktree>`.
 
 ### Tests

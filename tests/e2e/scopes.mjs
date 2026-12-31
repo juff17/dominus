@@ -106,6 +106,7 @@ export const SCOPES = {
   'GET /v1/settings': 'read',
   'PATCH /v1/settings': 'admin',
   'GET /v1/snapshot': 'read',
+  'POST /v1/stop': 'admin',
   'GET /v1/terminal': 'read',
   'GET /v1/tickets': 'read',
   'POST /v1/tickets/{ticketKey}/agents': 'spawn',

@@ -8,13 +8,14 @@ import { logger } from '../core/log.ts'
 import type { Scope, Tokens } from '../server/auth.ts'
 import { type Hub, createHub } from './context.ts'
 import type { Snapshot } from './snapshot.ts'
-import { handler, inflight } from './dominusd.ts'
+import { handler } from './dominusd.ts'
+import { openRequests } from './requests.ts'
 import { ACTION_FAILED, Problem, ok, route } from '../server/http.ts'
 
 const { listening, socketsBlocked }: { listening(server: Server, path: string): Promise<void>; socketsBlocked(): Promise<string | false> } = await import(new URL('../../tests/harness.mjs', import.meta.url).href)
 
 test('a request whose client hung up counts as under way until its handler settles', { skip: await socketsBlocked() }, async () => {
-  const requests = inflight()
+  const requests = openRequests()
   let finish = (): void => {}
   let entered = (): void => {}
   const inside = new Promise<void>(r => (entered = r))
@@ -61,8 +62,8 @@ const reader: Tokens = {
   revoke: () => false,
 }
 
-test('a streaming reply leaves the in-flight count once it starts but still counts as an open stream, so a restart for new code needn’t wait for it and a waiting watcher keeps dominusd up', { skip: await socketsBlocked() }, async () => {
-  const requests = inflight()
+test('a streaming reply leaves the in-flight count once it starts but still counts as an open stream, so a stop needn’t wait for it and a waiting watcher keeps dominusd up', { skip: await socketsBlocked() }, async () => {
+  const requests = openRequests()
   const ctx = createHub({ log: logger('dominusd'), apis: [], sendsChanges: () => true, modules: () => [], snapshot: () => ({}) as Snapshot })
   let opened = (): void => {}
   const streaming = new Promise<void>(r => (opened = r))
@@ -77,7 +78,7 @@ test('a streaming reply leaves the in-flight count once it starts but still coun
   const server = createServer(handler(ctx, [feed], () => {}, reader, undefined, requests))
   const socketPath = join(mkdtempSync(join(tmpdir(), 'dominusd-')), 'api.sock')
   await listening(server, socketPath)
-  const why = 'A reply that streams must leave the in-flight count once it starts, or a restart for new code waits for it forever. Its open stream is what keeps dominusd up.'
+  const why = 'A reply that streams must leave the in-flight count once it starts, or a stop waits for it in vain. Its open stream is what keeps dominusd up.'
   try {
     const req = request({ socketPath, path: '/v1/feed', headers: { authorization: 'Bearer x' } })
     req.on('error', () => {})

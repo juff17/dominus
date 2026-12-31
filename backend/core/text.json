@@ -1147,8 +1147,9 @@
     }
   },
   "api": {
-    "packagesTitle": "Restart Dominus to finish the update",
-    "packagesMissing": "The new version needs packages that aren’t installed yet: {names}. Run dominus restart, which installs them. Until then the old version keeps running.",
+    "finishingTitle": "Dominus is restarting",
+    "finishing": "It finishes what it began first, such as a push you approved. Try again in a moment.",
+    "notInUse": "This isn’t the version of Dominus in use, so it doesn’t open your data. dominus version says which one is.",
     "down": "dominusd isn’t answering"
   },
   "environments": {
