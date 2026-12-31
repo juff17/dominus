@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks'
 import type { Subagent, Task } from '../../../../../backend/services/chat/items.ts'
 import { SubagentState, TaskState } from '../../../../../backend/services/chat/kinds.ts'
 import { Chevron, Glyph } from '../../icons.tsx'
-import { Ink } from '../../parts.tsx'
+import { Ink, Shimmer } from '../../parts.tsx'
 import { STATE, counted } from '../../states.ts'
 import { AgentRows, type OpenAgent, ShowAll } from './agents.tsx'
 import { tasksShown, workingFirst } from './model.ts'
@@ -47,7 +47,9 @@ export function Strip({ tasks, agents, isBusy, onOpen }: { tasks: readonly Task[
           </b>
         )}
         <span class="ellipsis grow">
-          <span class={`sub ellipsis${isBusy && now?.state === TaskState.Doing ? ' shimmer' : ''}`}>{now?.text}</span>
+          <Shimmer class="sub" isOn={isBusy && now?.state === TaskState.Doing}>
+            {now?.text ?? ''}
+          </Shimmer>
         </span>
         {working > 0 && <span class="nowrap">{counted(working, 'agent')} working</span>}
         <Chevron up={!isOpen} />

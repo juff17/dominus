@@ -3,7 +3,7 @@ import type { Subagent } from '../../../../../backend/services/chat/items.ts'
 import { SubagentState } from '../../../../../backend/services/chat/kinds.ts'
 import { ago } from '../../api.ts'
 import { Glyph, ICON, Icon } from '../../icons.tsx'
-import { Ink } from '../../parts.tsx'
+import { Ink, Shimmer } from '../../parts.tsx'
 import { STATE } from '../../states.ts'
 import { MOST_LISTED } from './model.ts'
 
@@ -20,7 +20,9 @@ function AgentRow({ x, onOpen }: { x: Subagent; onOpen: OpenAgent }) {
       </Ink>
       <b class="ellipsis">{x.name || x.type}</b>
       <span class="ellipsis grow">
-        <span class={`mono ellipsis sub${x.state === SubagentState.Working ? ' shimmer' : ''}`}>{x.doing}</span>
+        <Shimmer class="mono sub" isOn={x.state === SubagentState.Working}>
+          {x.doing}
+        </Shimmer>
       </span>
       <span class="chat-note">{lasted(x)}</span>
       <Icon d={ICON.right} size={12} width={2} />

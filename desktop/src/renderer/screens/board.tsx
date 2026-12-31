@@ -12,7 +12,7 @@ import { popAgent, popClicks } from '../windows.ts'
 import { PopPageButton } from './popout.tsx'
 import { RoleTag } from './roles.tsx'
 import { TrustCard } from './trust.tsx'
-import { Badge, GlyphBox, Ink, Pill, Row, Tag } from '../parts.tsx'
+import { Badge, GlyphBox, Ink, Pill, Row, Shimmer, Tag } from '../parts.tsx'
 import { type Look, MONITORS, STATE, Tone, counted } from '../states.ts'
 import { Glyph, ICON, Icon } from '../icons.tsx'
 import { Empty, HIGH_CONTEXT, Ring, Search, Seg } from '../ui.tsx'
@@ -190,7 +190,7 @@ export function Board() {
                     <span class="age">{ago(ageOf(a))}</span>
                     <Ring pct={ctxPct(a)} />
                   </span>
-                  <span class="mono ellipsis card-doing shimmer">{a.cmd || 'Thinking…'}</span>
+                  <Shimmer class="mono card-doing">{a.cmd || 'Thinking…'}</Shimmer>
                 </button>
               ))}
               {!working.length && <Empty>Nothing running.</Empty>}

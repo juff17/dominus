@@ -222,47 +222,47 @@ test('the ring turns while an agent works, and holds still on a count and with r
   assert.equal(await turning(t.page.getByRole('button', { name: /^\d+ working$/ })), 'none')
 })
 
-test('the ring and the shimmer move in steps of a tenth of a second, not on every frame', async () => {
+test('the ring and the shimmer only move layers, 60 times a second at most, and all together', async () => {
   await open('s-work')
   const status = chat().getByRole('status').filter({ hasText: 'Working' })
-  const movesInSteps = async (part, moves) => {
-    const seen = []
-    await until(`${part} to move`, async () => {
-      seen.push(
-        await status.locator(part).evaluate((n, prop) => {
-          const [a] = n.getAnimations()
-          return { state: a.playState, at: a.currentTime, place: getComputedStyle(n)[prop] }
-        }, moves),
-      )
-      return new Set(seen.map(x => x.place)).size > 3
+  const motion = part =>
+    status.locator(part).evaluate(n => {
+      const [a] = n.getAnimations()
+      const { duration, easing } = a.effect.getTiming()
+      const steps = /^steps\((\d+)\)$/.exec(getComputedStyle(n).animationTimingFunction)
+      const changed = a.effect.getKeyframes().flatMap(k => Object.keys(k)).filter(k => !['offset', 'computedOffset', 'easing', 'composite'].includes(k))
+      return { state: a.playState, from: a.startTime, easing, perSecond: Number(steps?.[1]) / (duration / 1000), changed: [...new Set(changed)] }
     })
-    assert.deepEqual(seen.filter(x => x.state !== 'paused' || x.at % 100), [])
-  }
-  await movesInSteps('.glyph.turns', 'transform')
-  await movesInSteps('.shimmer', 'backgroundPosition')
+  await Promise.all(
+    ['.glyph.turns', '.light', '.light > span'].map(async part => {
+      await until(`${part} to join the others`, async () => (await motion(part)).from === 0)
+      assert.deepEqual(await motion(part), { state: 'running', from: 0, easing: 'linear', perSecond: 60, changed: ['transform'] })
+    }),
+  )
 })
 
 test('the words shimmer while an agent works, and hold still on a heading and with reduced motion', async () => {
-  const LIGHT = ['shimmer', 'text', 'linear-gradient']
-  const STILL = ['none', 'border-box', 'none']
-  const moving = at =>
+  const light = at =>
     at.first().evaluate(n => {
-      const { animationName, backgroundClip, backgroundImage } = getComputedStyle(n)
-      return [animationName, backgroundClip, backgroundImage.split('(')[0]]
+      const l = n.querySelector('.light')
+      const box = x => { const r = x.getBoundingClientRect(); return [r.width, r.height].map(Math.round) }
+      return { isLit: getComputedStyle(l).display === 'block', words: [...l.querySelectorAll('[data-words]')].map(x => x.dataset.words).join('') === n.textContent, fits: getComputedStyle(l).display === 'none' || String([n.clientWidth, n.clientHeight]) === String(box(l)) }
     })
+  const LIT = { isLit: true, words: true, fits: true }
+  const DARK = { isLit: false, words: true, fits: true }
   const line = () => chat().getByRole('status').getByText('Working ·')
   const card = () => t.page.locator('section[aria-label=Working] [data-agent=s-work] .card-doing')
   const badge = () => t.page.locator('.session-name .badge .ellipsis')
   await open('s-work')
-  assert.deepEqual(await moving(line()), LIGHT)
-  assert.deepEqual(await moving(badge()), LIGHT)
+  assert.deepEqual(await light(line()), LIT)
+  assert.deepEqual(await light(badge()), LIT)
   await t.page.emulateMedia({ reducedMotion: 'reduce' })
-  assert.deepEqual(await moving(line()), STILL)
-  assert.deepEqual(await moving(badge()), STILL)
+  assert.deepEqual(await light(line()), DARK)
+  assert.deepEqual(await light(badge()), DARK)
   await t.page.emulateMedia({ reducedMotion: 'no-preference' })
   await t.nav('board')
-  assert.deepEqual(await moving(card()), LIGHT)
-  assert.deepEqual(await moving(t.page.locator('section[aria-label=Working] h2 .badge .ellipsis')), STILL)
+  assert.deepEqual(await light(card()), LIT)
+  assert.deepEqual(await light(t.page.locator('section[aria-label=Working] h2 .badge .ellipsis')), DARK)
 })
 
 test('chat: / filters the skills as you type, Tab picks one, and its hint shows until you write', async () => {

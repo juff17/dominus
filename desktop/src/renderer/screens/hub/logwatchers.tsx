@@ -4,7 +4,7 @@ import { Mood, type WatchRow, handoff, useWatchers, watchRows } from '../logs/re
 import { LogsTab } from '../logs/tabs.tsx'
 import { MOOD } from '../logs/watchers.tsx'
 import { Frame, type MenuAct, type Shown, ShownKind, readShown, short, staleHot, useRead } from './frame.tsx'
-import { Dot, Ink } from '../../parts.tsx'
+import { Dot, Ink, Light } from '../../parts.tsx'
 import { PeekKind, type WidgetProps, isOn } from './peek.ts'
 import { Button } from '../../button.tsx'
 
@@ -45,6 +45,7 @@ function Row({ x, px, isOn: on, open }: { x: WatchRow; px: number; isOn: boolean
         </span>
         <Ink class={`ellipsis${x.mood === Mood.Busy && !x.isBad ? ' shimmer' : ''}`} tone={x.isBad ? Tone.Danger : isHot ? Tone.Warn : Tone.Quiet}>
           {x.say}
+          {x.mood === Mood.Busy && !x.isBad && <Light words={x.say} />}
         </Ink>
       </span>
       {needs && px >= BUTTON_FROM_PX && (
