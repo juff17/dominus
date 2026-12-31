@@ -21,26 +21,29 @@ export function SubChat({ a, x, isShown, isLive, ended, back, onBack }: SubChatP
   const isBusy = x.state === SubagentState.Working
   const blocks = useMemo(() => blocksOf([...talk.items, ...talk.running]), [talk])
   const latest = openGroup(blocks, isBusy)
-  if (opened) return <SubChat key={opened.id} a={a} x={latestOf(talk, opened)} isShown={isShown} isLive={isLive} ended={ended} back="Back" onBack={() => setOpened(null)} />
+  const nested = opened && <SubChat key={opened.id} a={a} x={latestOf(talk, opened)} isShown={isShown} isLive={isLive} ended={ended} back="Back" onBack={() => setOpened(null)} />
   return (
     <>
-      <header class="chat-subhead">
-        <Button size="small" icon={ICON.back} onClick={onBack}>
-          {back}
-        </Button>
-        <h2 class="ellipsis">{x.name || x.type}</h2>
-        <Badge look={STATE[x.state]} isSmall />
-        <span class="sub small nowrap">{[x.type, lasted(x)].filter(Boolean).join(' · ')}</span>
-      </header>
-      <Flow label={x.name || x.type} hasOlder={talk.hasOlder} why={chat.why} paging={chat.paging} loaded={talk.items.length} onOlder={chat.older} follows={[talk, isBusy, isShown]}>
-        {!talk.items.length && !chat.why && <Empty isSmall>{ended ? 'This agent has ended. Its chat is under Past.' : chat.isRead ? 'Nothing said yet.' : 'Reading the chat…'}</Empty>}
-        {blocks.map(b => (
-          <ChatBlock key={b.n} b={b} isLatest={b.n === latest} onOpen={setOpened} />
-        ))}
-        {isBusy && <LiveLine time={lasted(x)} doing={x.doing} />}
-      </Flow>
-      <div class="chat-foot">
-        <div class="chat-says">You can read this but not write in it. It reports to the agent that started it.</div>
+      {nested}
+      <div class="chat-sub" hidden={!!opened}>
+        <header class="chat-subhead">
+          <Button size="small" icon={ICON.back} onClick={onBack}>
+            {back}
+          </Button>
+          <h2 class="ellipsis">{x.name || x.type}</h2>
+          <Badge look={STATE[x.state]} isSmall />
+          <span class="sub small nowrap">{[x.type, lasted(x)].filter(Boolean).join(' · ')}</span>
+        </header>
+        <Flow label={x.name || x.type} hasOlder={talk.hasOlder} why={chat.why} paging={chat.paging} loaded={talk.items.length} onOlder={chat.older} follows={[talk, isBusy, isShown]}>
+          {!talk.items.length && !chat.why && <Empty isSmall>{ended ? 'This agent has ended. Its chat is under Past.' : chat.isRead ? 'Nothing said yet.' : 'Reading the chat…'}</Empty>}
+          {blocks.map(b => (
+            <ChatBlock key={b.n} b={b} isLatest={b.n === latest} onOpen={setOpened} />
+          ))}
+          {isBusy && <LiveLine time={lasted(x)} doing={x.doing} />}
+        </Flow>
+        <div class="chat-foot">
+          <div class="chat-says">You can read this but not write in it. It reports to the agent that started it.</div>
+        </div>
       </div>
     </>
   )

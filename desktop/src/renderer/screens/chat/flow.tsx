@@ -8,9 +8,9 @@ import type { Talking } from './talk.ts'
 
 const NEAR_END = 60
 
-type FlowProps = { label: string; hasOlder: boolean; why: string; paging: Talking['paging']; loaded: number; onOlder: Talking['older']; follows: readonly unknown[]; children: ComponentChildren }
+type FlowProps = { label: string; isHidden?: boolean; hasOlder: boolean; why: string; paging: Talking['paging']; loaded: number; onOlder: Talking['older']; follows: readonly unknown[]; children: ComponentChildren }
 
-export function Flow({ label, hasOlder, why, paging, loaded, onOlder, follows, children }: FlowProps) {
+export function Flow({ label, isHidden = false, hasOlder, why, paging, loaded, onOlder, follows, children }: FlowProps) {
   const flow = useRef<HTMLDivElement>(null)
   const isAtEnd = useRef(true)
   const below = useRef<number | null>(null)
@@ -47,9 +47,10 @@ export function Flow({ label, hasOlder, why, paging, loaded, onOlder, follows, c
       class="chat-flow"
       role="log"
       aria-label={label}
+      hidden={isHidden}
       onScroll={e => {
         const el = e.currentTarget
-        isAtEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END
+        if (el.clientHeight) isAtEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END
       }}
     >
       <div class="chat-column">
