@@ -5226,7 +5226,6 @@ components:
       type: object
       properties: { n: { type: integer, minimum: 1, description: 'The [Image #n] the text names' }, path: { type: string, minLength: 1 } }
       required: [ n, path ]
-      additionalProperties: false
     TranscriptPage:
       type: object
       properties:
@@ -7016,7 +7015,6 @@ components:
         fields: { maxItems: 3, type: array, items: { type: string, minLength: 1, maxLength: 80 } }
         at: { type: string, description: 'A local time, HH:MM' }
       required: [ on ]
-      additionalProperties: false
     LogReport:
       type: object
       properties:
@@ -7124,7 +7122,6 @@ components:
         w: { type: integer, minimum: 1, description: "Columns wide, within the widget's sizes" }
         h: { type: integer, minimum: 1, description: "Rows tall, within the widget's sizes" }
       required: [ x, y, w, h ]
-      additionalProperties: false
     HubLayout:
       type: object
       properties:
@@ -7446,7 +7443,6 @@ components:
         isOn: { type: boolean, description: 'Always true on an event with a last row (`rest`), where off is an action' }
         board: { type: string, description: A Jira column's board }
       required: [ id, app, event, which, act, isOn ]
-      additionalProperties: false
     AutomationPeople:
       type: object
       properties:

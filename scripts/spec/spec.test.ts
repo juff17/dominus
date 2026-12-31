@@ -38,6 +38,13 @@ test('a body that may be left out says so, and a query value that must be given 
   assert.equal(put.requestBody.required, false)
 })
 
+test('a shape both sent and answered says what may be sent: unknown fields are ignored, not refused', () => {
+  const sends = one({ body: z.object({ thing: Thing }) }, 'PUT /v1/things')
+  const answers = one({ replies: { 200: { says: 'The thing', schema: z.object({ thing: Thing }) } } })
+  for (const apis of [[sends, answers], [answers, sends]]) assert.equal(written(...apis).components.schemas.Thing.additionalProperties, undefined)
+  assert.equal(written(answers).components.schemas.Thing.additionalProperties, false)
+})
+
 test('an old address is marked, and names the one to use', () => {
   const { get } = written(one({ useInstead: 'GET /v1/others' })).paths['/v1/things']
   assert.equal(get.deprecated, true)

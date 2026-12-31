@@ -1,12 +1,11 @@
 import * as z from 'zod'
-import { ACCEPTED, type Api, RESULT, filled, flag, whole } from '../../server/endpoint.ts'
+import { ACCEPTED, type Api, RESULT, filled, from0, flag, whole } from '../../server/endpoint.ts'
 import { Level, LogLineKind } from '../../core/logline.ts'
 import { RolloutState, Tone } from './types.ts'
 import { ANSWER_MOST, COMMENT_MOST, LIMIT_MOST, PICKED_MOST, QUERY_MOST } from './words.ts'
 
 const PLACE = 'A place as a path, such as prod-1/petstore/upload-worker or local/petstore/api. A slash inside a name is %2F'
 const unlessEmpty = <S extends z.ZodType>(schema: S) => z.preprocess(v => (v === '' ? undefined : v), schema.optional())
-const time = z.preprocess(v => (typeof v === 'string' && /^\d{1,15}$/.test(v) ? Number(v) : v), z.int().min(0).optional())
 export const unique = <S extends z.ZodType>(list: S) => z.preprocess(v => (Array.isArray(v) ? [...new Set(v)] : v), list)
 
 const Pane = z.object({
@@ -221,7 +220,7 @@ export const LOG_API = {
       chatId: z.string().optional(),
       refs: z.string().default('').describe('Selections the message names, split by commas'),
       whole: flag(false),
-      since: time.describe('When the hook asking started, in ms. Too long ago, and the view is told again next time'),
+      since: from0.describe('When the hook asking started, in ms. Too long ago, and the view is told again next time'),
     }),
     replies: { 200: { says: 'The block', schema: z.object({ block: z.string() }) } },
   },

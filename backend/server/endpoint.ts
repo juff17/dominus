@@ -37,7 +37,9 @@ export type Given<T> = T extends readonly (infer U)[] ? readonly Given<U>[] : T 
 export type Answer<R> = R extends { schema: infer S extends z.ZodType } ? z.output<S> : R extends { ref: 'Result' } ? ResultBody : unknown
 
 export const flag = (or: boolean) => z.preprocess(v => (v === 'true' ? true : v === 'false' ? false : v), z.boolean().default(or))
-export const whole = (or: number, most: number) => z.preprocess(v => (typeof v === 'string' && /^\d{1,9}$/.test(v) ? Number(v) : v), z.int().min(1).max(most).default(or))
+const digits = (v: unknown): unknown => (typeof v === 'string' && /^\d{1,15}$/.test(v) ? Number(v) : v)
+export const whole = (or: number, most: number) => z.preprocess(digits, z.int().min(1).max(most).default(or))
+export const from0 = z.preprocess(digits, z.int().min(0).optional())
 export const filled = z.string().regex(/\S/)
 export const image: z.ZodType<Image> = z.object({ n: z.int().min(1).describe('The [Image #n] the text names'), path: z.string().min(1) }).meta({ id: 'Image' })
 

@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { type Api, RESULT, filled, image } from '../../server/endpoint.ts'
+import { type Api, RESULT, filled, from0, image } from '../../server/endpoint.ts'
 import { ChatItem, Question } from './items.ts'
 
 const MOST_CHARS = 100_000
@@ -45,7 +45,7 @@ export const CHAT_API = {
     summary: 'The conversation with its tool calls, and what changed in it since',
     query: z.object({
       since: z.string().optional().describe('The version of the page before. Only what changed since is sent, unless isWhole says otherwise'),
-      before: z.coerce.number().int().min(0).optional().describe('The items before this one, for scrolling back'),
+      before: from0.describe('The items before this one, for scrolling back'),
     }),
     replies: {
       200: {
