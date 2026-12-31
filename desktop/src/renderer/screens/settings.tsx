@@ -12,7 +12,7 @@ import { EnvironmentsPanel } from './environments.tsx'
 import { moveRule } from '../rules.ts'
 import { BoardPicker, loadBoards } from './boardpicker.tsx'
 import { ReplacementList } from './replacements.tsx'
-import { SettingHead, SettingRow, useCaughtUp, useFlash } from './settingrow.tsx'
+import { SettingHead, SettingRow, useCaughtUp } from './settingrow.tsx'
 import { SpeechModelRow } from './speechmodel.tsx'
 import { FieldDefaultsSetting, TeamSetting } from './choicepick.tsx'
 import { Button, IconButton } from '../button.tsx'
@@ -154,17 +154,11 @@ export function Settings() {
 
 function ValueRow({ r, where, change }: { r: Item; where?: string; change: (k: string, v: unknown) => Promise<boolean> }) {
   const key = r.key as string
-  const [lit, flash] = useFlash()
-  const save = async (v: unknown): Promise<boolean> => {
-    const took = await change(key, v)
-    if (took) flash(key)
-    return took
-  }
   const note = r.note && <Banner>{r.note}</Banner>
   return (
-    <SettingRow data={{ 'data-setting': key }} label={r.label ?? key} sub={r.sub} where={where} more={note} isSaved={lit === key}>
+    <SettingRow data={{ 'data-setting': key }} label={r.label ?? key} sub={r.sub} where={where} more={note}>
       <div class="setting-control">
-        <Control r={r} change={save} />
+        <Control r={r} change={v => change(key, v)} />
       </div>
     </SettingRow>
   )
@@ -314,7 +308,6 @@ function BoardRow({ label, sub, id, name, reload }: { label: string; sub: string
 
 function PromptRow({ id, label }: { id: string; label: string }) {
   const { data, error, reload } = useApi<{ prompts: Prompt[] }>('/v1/prompts')
-  const [lit, flash] = useFlash()
   const p = data?.prompts.find(x => x.id === id)
   const [body, setBody] = useState(p?.body ?? '')
   useAdjust(() => setBody(p?.body ?? ''), [p?.body])
@@ -324,7 +317,7 @@ function PromptRow({ id, label }: { id: string; label: string }) {
     if (!res.isOk) {
       say(res)
       setBody(p.body)
-    } else flash(id)
+    }
     reload()
   }
   const reset = async () => {
@@ -350,7 +343,6 @@ function PromptRow({ id, label }: { id: string; label: string }) {
       }
       more={!p && error && <ReadError isBare what="your instructions" why={error} />}
       aside={resetButton}
-      isSaved={lit === id}
     >
       <textarea class="textarea mono" aria-label={`${label} text`} disabled={!p} rows={Math.min(14, Math.max(4, body.split('\n').length + 1))} placeholder="Nothing added" value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} onBlur={() => void save()} />
     </SettingRow>

@@ -39,9 +39,9 @@ function Rich({ text }: { text: string }) {
 
 const said = (text: ComponentChildren) => (typeof text === 'string' ? <Rich text={text} /> : text)
 
-type Props = { label: string; data: Record<`data-${string}`, string>; sub?: ComponentChildren; where?: string; more?: ComponentChildren; aside?: ComponentChildren; isStacked?: boolean; isSaved?: boolean; children?: ComponentChildren }
+type Props = { label: string; data: Record<`data-${string}`, string>; sub?: ComponentChildren; where?: string; more?: ComponentChildren; aside?: ComponentChildren; isStacked?: boolean; children?: ComponentChildren }
 
-export function SettingRow({ label, data, sub, where, more, aside, isStacked, isSaved, children }: Props) {
+export function SettingRow({ label, data, sub, where, more, aside, isStacked, children }: Props) {
   const text = (
     <div class="setting-text">
       <span class="setting-name">
@@ -52,7 +52,7 @@ export function SettingRow({ label, data, sub, where, more, aside, isStacked, is
       {more}
     </div>
   )
-  const look = `setting${isStacked ? ' stacked' : ''}${isSaved ? ' saved' : ''}`
+  const look = `setting${isStacked ? ' stacked' : ''}`
   if (!isStacked)
     return (
       <div class={look} {...data}>
