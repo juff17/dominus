@@ -31,7 +31,6 @@ backend/core/lock.ts 1
 backend/core/proc.ts 1
 backend/core/windows.ts 4
 backend/core/work.ts 1
-backend/daemon/automations.test.ts 4
 backend/daemon/context.ts 1
 backend/daemon/dominusd.test.ts 1
 backend/daemon/flags.ts 1
@@ -41,6 +40,9 @@ backend/mcp/logs.ts 2
 backend/mcp/server.test.ts 1
 backend/mcp/tools.ts 3
 backend/release/cli.ts 1
+backend/services/automations/people.test.ts 2
+backend/services/automations/people.ts 1
+backend/services/automations/routes.test.ts 4
 backend/services/carry-on.test.ts 9
 backend/services/changes.ts 5
 backend/services/close-cleanup.test.ts 1
@@ -69,8 +71,6 @@ backend/services/monitors/red-main.test.ts 1
 backend/services/monitors/red-main.ts 1
 backend/services/monitors/resume.test.ts 1
 backend/services/monitors/resume.ts 1
-backend/services/people.test.ts 2
-backend/services/people.ts 1
 backend/services/proposals/attachments.test.ts 1
 backend/services/proposals/attachments.ts 2
 backend/services/proposals/babysit.test.ts 2

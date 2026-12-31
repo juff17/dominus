@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { CallFailed } from '../core/forge.ts'
-import type { Person } from '../settings/automations.ts'
-import { aRule } from '../settings/rule-fixtures.test.ts'
-import type { HostResult, Pr } from '../clients/forge/prs.ts'
+import { CallFailed } from '../../core/forge.ts'
+import type { Person } from '../../settings/automations.ts'
+import { aRule } from '../../settings/rule-fixtures.test.ts'
+import type { HostResult, Pr } from '../../clients/forge/prs.ts'
 import { type Host, type PeopleWorld, lookUp, seenPeople, unknownNames } from './people.ts'
 
 const GH: Host = { forge: 'gh', host: 'github.com' }

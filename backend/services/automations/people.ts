@@ -1,9 +1,9 @@
-import { CallFailed, ForgeId, failure } from '../core/forge.ts'
-import type { ForgeCall } from '../clients/forge/call.ts'
-import { rec, records, str } from '../core/json.ts'
-import type { Logger } from '../core/log.ts'
-import { ForgeApp, type Person, type Rule, USER, appOf, personOf } from '../settings/automations.ts'
-import type { HostResult } from '../clients/forge/prs.ts'
+import { CallFailed, ForgeId, failure } from '../../core/forge.ts'
+import type { ForgeCall } from '../../clients/forge/call.ts'
+import { rec, records, str } from '../../core/json.ts'
+import type { Logger } from '../../core/log.ts'
+import { ForgeApp, type Person, type Rule, USER, appOf, personOf } from '../../settings/automations.ts'
+import type { HostResult } from '../../clients/forge/prs.ts'
 
 export type Host = { forge: ForgeId; host: string }
 const LookedStatus = { Unchecked: 'unchecked', Off: 'off', Invalid: 'invalid' } as const

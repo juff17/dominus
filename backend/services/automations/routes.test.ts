@@ -3,10 +3,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, beforeEach, test } from 'node:test'
-import type { HostResult } from '../clients/forge/prs.ts'
-import type { Board } from '../clients/jira/tracker.ts'
-import type { Context } from '../server/context.ts'
-import type { Problem, Request } from '../server/http.ts'
+import type { HostResult } from '../../clients/forge/prs.ts'
+import type { Board } from '../../clients/jira/tracker.ts'
+import type { Context } from '../../server/context.ts'
+import type { Problem, Request } from '../../server/http.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'automations-api-'))
 after(() => rmSync(root, { recursive: true, force: true }))
@@ -14,11 +14,11 @@ process.env.XDG_RUNTIME_DIR = root
 process.env.XDG_STATE_HOME = root
 process.env.AGENT_HUB_SETTINGS = join(root, 'settings.json')
 process.env.AGENT_HUB_LOG_DIR ??= root
-const { logger } = await import('../core/log.ts')
-const { automationRoutes, automationsView } = await import('./automations.ts')
-const { settingsRoutes } = await import('../services/settings/routes.ts')
-const { aRule } = await import('../settings/rule-fixtures.test.ts')
-const { load, reset, set } = await import('../settings/settings.ts')
+const { logger } = await import('../../core/log.ts')
+const { automationRoutes, automationsView } = await import('./routes.ts')
+const { settingsRoutes } = await import('../settings/routes.ts')
+const { aRule } = await import('../../settings/rule-fixtures.test.ts')
+const { load, reset, set } = await import('../../settings/settings.ts')
 type View = ReturnType<typeof automationsView>
 
 const BOARD = { id: '42', name: 'Payments', sprint: null, others: 0, mine: [], unassigned: [], columns: [{ id: '2', name: 'In Review', phase: 'doing' }] } as unknown as Board
