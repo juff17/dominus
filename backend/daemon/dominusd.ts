@@ -22,7 +22,6 @@ import { CLAUDE_DIR, CONF, REVIEWED, RUN, STOPPED, VIEWED, bin } from '../core/p
 import { alivePid, ofProcess, readCmdline } from '../core/procfs.ts'
 import { mcpApi } from '../mcp/client.ts'
 import { type HttpMcp, httpMcp } from '../mcp/http.ts'
-import { loginId } from '../services/monitors/resume.ts'
 import { noteLostStarts } from '../services/lost-starts.ts'
 import { monitorsDir } from '../services/monitors/attach.ts'
 import { reviewChecker } from '../services/review.ts'
@@ -38,6 +37,7 @@ import { Wake, ownJobs } from './own-jobs.ts'
 import { type Capped, SOONEST_MS, atMostEvery, retireAgentd, watchFolder } from './watch.ts'
 import { moveCheckoutEnv } from '../settings/checkout-env.ts'
 import { writeNote } from '../services/workspace/public.ts'
+import { loginId } from '../core/login-id.ts'
 
 export const IDLE_EXIT_MS = 60_000
 const START_LOCK_MS = 8000

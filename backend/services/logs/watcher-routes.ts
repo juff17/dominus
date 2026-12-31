@@ -4,11 +4,12 @@ import { RuleError, readRules, sayRule } from './wake.ts'
 import { LIMITS, LimitReached, type Patch, type Watcher, type WatcherView } from './watchers.ts'
 import type { Context } from '../../server/context.ts'
 import { Problem, type Request, atMost, conflict, invalid, notFound, num, objectBody, ok, oneOf, route, str, strings } from '../../server/http.ts'
-import { type Logs, notYours } from './routes.ts'
+import { notYours } from './routes.ts'
 import { placeOf } from './ask.ts'
 import { Tone } from '../../core/result.ts'
 import { RouteScope } from '../../server/auth.ts'
 import type { Part } from '../../server/module.ts'
+import type { Logs } from './open.ts'
 
 const ME = 'me'
 const MOST_REPORTS = 200

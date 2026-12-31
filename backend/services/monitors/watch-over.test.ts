@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { type Agent, classify } from '../../agents/classify.ts'
 import { addEntry, emptyTranscript } from '../../agents/transcript.ts'
-import type { Closable } from '../agents.ts'
+import type { Closable } from '../../agents/control.ts'
 import { type Result, bad, ok } from '../../core/result.ts'
 import { IDLE_MS, POLLS_ON_MS, type WatchOverWorld, closeOverWatches, watchEnd } from './watch-over.ts'
 

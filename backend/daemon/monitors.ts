@@ -29,7 +29,7 @@ import { MODEL_IDS } from '../settings/models.ts'
 import { redMain } from '../services/monitors/red-main.ts'
 import { authorLine, authorOf, watchedUrls } from '../services/monitors/links.ts'
 import type { AgainResult } from '../agents/holds.ts'
-import { type Watching, loginId, monitorResumer, resumeArgv, wasCutShort } from '../services/monitors/resume.ts'
+import { type Watching, monitorResumer, resumeArgv, wasCutShort } from '../services/monitors/resume.ts'
 import { BgWhatKind, type Start } from '../agents/start.ts'
 import { type CleanupDeps, POLL_TICK_MS, closeEnded, watchMerges } from './monitor-cleanup.ts'
 
@@ -53,6 +53,7 @@ import { inUse } from '../clients/forge/hosts.ts'
 import { forgeCall } from '../clients/forge/call.ts'
 import { type Module, type Part, resource, type Events } from '../server/module.ts'
 import { dropNote, readNotes, writeNote } from '../services/workspace/public.ts'
+import { loginId } from '../core/login-id.ts'
 
 const WATCH_PIPELINES_MS = 2 * 60_000
 const WATCH_MAIN_MS = 5 * 60_000

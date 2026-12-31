@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 
+import { bin } from '../core/paths.ts'
 import type { TimedProc } from '../core/procfs.ts'
 import { Group, groupsOf, ticksSince, usageRecorder } from './usage.ts'
 
@@ -32,12 +33,19 @@ const PROCS = [
   proc(60, 30, 'claude --session-id c'),
   proc(70, 1, 'firefox'),
 ]
+const watcherPaths = ['dominus-watch-pr', 'dominus-watch-logs'].map(name => /DOMINUS_BACKEND(\/services\S+\.ts)/.exec(readFileSync(bin(name), 'utf8'))?.[1] ?? name)
 const ROOTS: Roots = {
   daemon: 10,
   isApp: c => c === '/app/electron /app/desktop',
   sockets: ['jobs'],
   agents: [agent(40, { state: 'working' }), agent(50, { watcher: true }), agent(60)],
 }
+
+test('what the watcher commands run counts as a watcher, wherever its file is', () => {
+  const run = watcherPaths.map((path, i) => proc(52 + i, 50, `node /app/backend${path} x`))
+  const groups = groupsOf([proc(30, 1, 'tmux -L jobs new-session'), proc(50, 30, 'claude --session-id b'), ...run], ROOTS)
+  assert.deepEqual(run.map(p => groups.get(p.pid)), [Group.Watchers, Group.Watchers])
+})
 
 test('each process counts for the nearest part of Dominus above it, and nothing else counts', () => {
   assert.deepEqual(Object.fromEntries(groupsOf(PROCS, ROOTS)), {

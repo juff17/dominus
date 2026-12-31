@@ -1,6 +1,5 @@
 import { homedir } from 'node:os'
 import { type Agent, type Last, Need } from '../agents/classify.ts'
-import { markStopped } from '../agents/client.ts'
 import { heldStarts } from '../agents/holds.ts'
 import { untrustedOf } from '../agents/trust.ts'
 import { type TaskSpec, launch } from '../agents/launch.ts'
@@ -13,12 +12,11 @@ import { CLAUDE_DIR, TABS_SOCKET, bin, expandHome } from '../core/paths.ts'
 import { agentClients } from '../agents/clients.ts'
 import { isDir } from '../core/repos.ts'
 import { type CleanupWorld, closeWithTree } from '../services/close-cleanup.ts'
-import { processes } from '../core/procfs.ts'
 import { t } from '../core/text.ts'
 import { EFFORT, MODE, MODEL, type Settings } from '../settings/catalog.ts'
 import { defaultFolderSetting, load as settings } from '../settings/settings.ts'
 import { recents, remember, repoRoot, storePaths } from '../settings/prefs.ts'
-import { type AgentServices, CloseHow, agentServices, closeQuestion, termAgent } from '../services/agents.ts'
+import { type AgentServices, CloseHow, agentServices, closeQuestion, termAgent } from '../agents/control.ts'
 import { go } from '../services/navigate.ts'
 import { type Context, actionBody as body } from '../server/context.ts'
 import { bool, conflict, imagesOf, invalid, limitOf, none, notFound, num, objectBody, ok, oneOf, route, str, strings } from '../server/http.ts'
@@ -31,7 +29,7 @@ type Propose = (req: Record<string, unknown>, session: string) => Promise<unknow
 
 export function openAgentServices(ctx: Context, propose: Propose): AgentServices {
   const { run, tabs, host, start, claude } = agentClients(ctx.log)
-  return withTreeCleanup(ctx, propose, agentServices({ run, tabs, host, start, claude, claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped, fetchFirst: () => settings()['worktree.fetch'] }))
+  return withTreeCleanup(ctx, propose, agentServices({ run, tabs, host, start, claude, claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, fetchFirst: () => settings()['worktree.fetch'] }))
 }
 
 function withTreeCleanup(ctx: Context, propose: Propose, svc: AgentServices): AgentServices {

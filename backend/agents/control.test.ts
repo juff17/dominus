@@ -4,12 +4,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import type { Agent } from '../agents/classify.ts'
+import type { Agent } from './classify.ts'
 import type { RunResult } from '../core/proc.ts'
-import type { Host } from '../agents/coders/host.ts'
+import type { Host } from './coders/host.ts'
 import { MADE_WORKTREE } from '../core/prompts/shared.ts'
-import { starter } from '../agents/start.ts'
-import { type AgentWorld, agentServices } from './agents.ts'
+import { starter } from './start.ts'
+import { type AgentWorld, agentServices } from './control.ts'
 
 process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'agents-settings-')), 'settings.json')
 
@@ -33,9 +33,6 @@ function world(agents: Agent[], answer: (call: Call) => RunResult | undefined = 
     agents: () => agents,
     now: () => 0,
     log: quiet,
-    processes: () => [],
-    kill: () => {},
-    markStopped: () => {},
     ...over,
   } as unknown as AgentWorld
   return { svc: agentServices(w), calls }

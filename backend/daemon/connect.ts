@@ -21,7 +21,6 @@ import { type Hub, createHub } from './context.ts'
 import { draftRoutes, openDrafts } from './drafts.ts'
 import { flagRoutes } from './flags.ts'
 import { historyRoutes, openHistory, reopenWorld } from './history.ts'
-import { logRoutes, openLogs } from '../services/logs/routes.ts'
 import type { McpAccess } from './mcp-sessions.ts'
 import { monitorRoutes, openMonitors } from './monitors.ts'
 import { ownRoutes } from './own-routes.ts'
@@ -29,9 +28,9 @@ import { type Approvals, openApprovals, proposalRoutes } from './proposals.ts'
 import { type OpenSessionLinks, openSessionLinks } from './session-links.ts'
 import { openSettings } from '../services/settings/module.ts'
 import { type Tickets, followTicketPrs, openTickets, ticketRoutes } from './tickets.ts'
+import { openLogsModule } from '../services/logs/module.ts'
 import { openWorkspace } from '../services/workspace/module.ts'
 import { recordUsage } from './usage.ts'
-import { watcherRoutes } from '../services/logs/watcher-routes.ts'
 
 type Outside = {
   log: Logger
@@ -79,8 +78,8 @@ export function connect({ log, tokens, mcp, bgJobs, lastSaid }: Outside): Connec
   const trail = { hosts, running: () => monitored.monitors.running(), past, openedBy }
   const drafting = openDrafts(hub, tickets, close)
   const carrying = openCarryOn(hub, bgJobs)
-  const logging = openLogs(hub, agents, carrying.carryOn.isWaiting)
-  const workspace = openWorkspace(hub, { past, noteDismissed: logging.logs.reports.dismissed })
+  const logging = openLogsModule(hub, { agents, isCut: carrying.carryOn.isWaiting })
+  const workspace = openWorkspace(hub, { past, noteDismissed: logging.noteDismissed })
   const sessionLinks: OpenSessionLinks & Partial<Module> = openSessionLinks(hub, { approved: approvals.history, links: () => tickets.m.links, hosts, prsOf, snapshot: () => hub.snapshot({ revs: false }) })
   const reopening = { ...reopenWorld(hub), onReopen: sessionLinks.carry }
 
@@ -93,7 +92,7 @@ export function connect({ log, tokens, mcp, bgJobs, lastSaid }: Outside): Connec
     openSettings(hub, hosts),
     workspace,
     joined(automationRoutes(hub, { hosts, clones: () => monitored.monitors.data.checkouts, board: () => tickets.m.board })),
-    joined(logging, logRoutes(hub, logging.logs), watcherRoutes(hub, logging.logs)),
+    logging,
     joined(carrying, sessionLinks, recordUsage(hub), historyRoutes(hub, past, { of: sessionLinks.of, version: sessionLinks.version, ticketUrl: tickets.url }, reopening)),
   ]
   approvals.engine.settleCutOff()

@@ -6,7 +6,8 @@ import { after, test } from 'node:test'
 
 import type { Agent, Monitor } from '../../agents/classify.ts'
 import type { Logger } from '../../core/log.ts'
-import { GONE_MS, MOST_TRIES, REARM_MS, RETRY_MS, loginId, monitorResumer, resumeArgv, wasCutShort } from './resume.ts'
+import { GONE_MS, MOST_TRIES, REARM_MS, RETRY_MS, monitorResumer, resumeArgv, wasCutShort } from './resume.ts'
+import { loginId } from '../../core/login-id.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'resume-'))
 after(() => rmSync(root, { recursive: true, force: true }))

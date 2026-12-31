@@ -1,25 +1,23 @@
-import { type Agent, AgentState, MonitorState, Need } from '../agents/classify.ts'
-import { watches } from '../agents/board.ts'
-import { markReviewed } from '../agents/client.ts'
-import { respawnOnce } from '../agents/respawn.ts'
-import type { Host } from '../agents/coders/host.ts'
-import { type Again, holdRestart } from '../agents/holds.ts'
-import { type LaunchPlan, type LaunchSpec, SpecKind, type TaskSpec, launch, slug, worktreeRepo } from '../agents/launch.ts'
-import { newWorktree } from '../agents/worktree.ts'
+import { type Agent, AgentState, MonitorState, Need } from './classify.ts'
+import { watches } from './board.ts'
+import { markReviewed } from './client.ts'
+import { respawnOnce } from './respawn.ts'
+import type { Host } from './coders/host.ts'
+import { type Again, holdRestart } from './holds.ts'
+import { type LaunchPlan, type LaunchSpec, SpecKind, type TaskSpec, launch, slug, worktreeRepo } from './launch.ts'
+import { newWorktree } from './worktree.ts'
 import { MADE_WORKTREE } from '../core/prompts/shared.ts'
-import { NotShown, answerKey, permissionTool, promptShown, sessionWaiting } from '../agents/permission.ts'
-import type { StopWorld } from '../agents/stop.ts'
-import { type Monitored, stopMonitor as stopOneMonitor, stopMonitorCheck } from './monitors/stop.ts'
+import { NotShown, answerKey, permissionTool, promptShown, sessionWaiting } from './permission.ts'
 import type { Fields, Logger } from '../core/log.ts'
 import { brief, clean } from '../core/plain.ts'
 import type { RunResult, Runner } from '../core/proc.ts'
 import { t } from '../core/text.ts'
 import type { Tmux } from '../core/tmux.ts'
 import { homedir } from 'node:os'
-import { BgWhatKind, type Start } from '../agents/start.ts'
+import { BgWhatKind, type Start } from './start.ts'
 import { type Check, type Result, bad, info, ok, warn } from '../core/result.ts'
 
-export type AgentWorld = StopWorld & {
+export type AgentWorld = {
   run: Runner
   tabs: Tmux
   host?: Host
@@ -107,8 +105,6 @@ export type AgentServices = {
   restart(a: Agent): Promise<Result>
   restartAllCheck(): Check & { ids: string[] }
   restartAll(ids: readonly string[]): Promise<Result>
-  stopMonitorCheck(m: Monitored): Check
-  stopMonitor(m: Monitored): Promise<Result>
   start(spec: LaunchSpec, again?: Again, key?: string): Promise<Result<{ name: string; jobId?: string; isHeld?: boolean }>>
   seen(a: Pick<Agent, 'id'>): void
 }
@@ -229,8 +225,6 @@ export function agentServices(w: AgentWorld): AgentServices {
     return n === still.length ? ok(message) : bad(message)
   }
 
-  const stopMonitor = (m: Monitored): Promise<Result> => stopOneMonitor(m, { ...w, close: a => close(a, '', { whileBusy: true }) })
-
   async function madeWorktree(spec: TaskSpec, repo: string, name: string): Promise<{ spec: TaskSpec } | { err: string }> {
     const made = await newWorktree({ run: w.run, log: w.log, fetch: w.fetchFirst?.() }, repo, name, dir => `worktree-${dir}`)
     if ('err' in made) return made
@@ -265,8 +259,6 @@ export function agentServices(w: AgentWorld): AgentServices {
     restart,
     restartAllCheck: () => restartAllCheck(w.agents()),
     restartAll,
-    stopMonitorCheck,
-    stopMonitor,
     start,
     seen: a => markReviewed(a.id),
   }

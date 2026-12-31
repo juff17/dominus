@@ -1,4 +1,6 @@
 backend/agents/coders/host.ts 1
+backend/agents/control.test.ts 1
+backend/agents/control.ts 2
 backend/agents/holds.ts 1
 backend/agents/nudge.test.ts 1
 backend/agents/nudge.ts 2
@@ -39,8 +41,6 @@ backend/mcp/logs.ts 2
 backend/mcp/server.test.ts 1
 backend/mcp/tools.ts 3
 backend/release/cli.ts 1
-backend/services/agents.test.ts 1
-backend/services/agents.ts 2
 backend/services/carry-on.test.ts 9
 backend/services/changes.ts 5
 backend/services/close-cleanup.test.ts 1
