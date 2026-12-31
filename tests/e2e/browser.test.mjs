@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { chmodSync } from 'node:fs'
+import { chmodSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { REPO } from '../harness.mjs'
@@ -37,9 +37,10 @@ before(async () => {
   const cwd = join(w.root, 'projects', 'api')
   const now = Date.now()
   const settings = JSON.stringify({ env: { DOMINUS_BROWSER: ID } })
-  w.box.write(join(w.box.claude, 'jobs', JOB, 'state.json'), { respawnFlags: ['--settings', settings] })
   w.box.write(join(w.box.claude, 'sessions', `${AGENT}.json`), { sessionId: AGENT, pid: agent.pid, cwd, kind: 'bg', jobId: JOB, status: 'idle', startedAt: now, statusUpdatedAt: now })
   changeJobs(w.root, jobs => jobs.push({ kind: 'background', id: JOB, sessionId: AGENT, name: 'browse', cwd, startedAt: now, pid: agent.pid }))
+  const record = join(w.box.claude, 'jobs', JOB, 'state.json')
+  w.box.write(record, { ...JSON.parse(readFileSync(record, 'utf8')), respawnFlags: ['--settings', settings] })
   d = await w.dominusd()
   api = asker(d)
   await until('the agent with a browser', async () => (await api.snapshot()).agents.find(a => a.id === AGENT)?.hasBrowser)
