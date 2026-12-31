@@ -142,6 +142,10 @@ test('no Read() deny in the shipped settings globs from home or the root, as Cla
   }
 })
 
+test('no agent may read the profiles of the Browser tabs, which hold the logins of every session', () => {
+  assert.ok((file.permissions.deny as string[]).includes('Read(~/.local/state/agent-hub/browser/**)'))
+})
+
 test('a logs agent may use only the read tools, its own MCP tools and, for a watcher, its one waiting command', () => {
   const message = 'A logs agent reads untrusted log text all day, so it gets only the read tools, its own MCP tools and its one waiting command. Adding a tool here hands it to whoever can write a log line.'
   const mcp = (names: string[]) => names.map(n => `mcp__plugin_dominus_dominus__${n}`)
