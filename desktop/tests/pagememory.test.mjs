@@ -122,8 +122,12 @@ test('a todo is edited from an answer heard since its page opened', async () => 
 })
 
 test('New agent fills again from the answer it waits for, except what was picked', async () => {
-  const was = await settingOf('newAgent.task.model')
   await nav('settings')
+  await d.call('PATCH', '/v1/settings', { 'newAgent.task.model': 'haiku' })
+  const model = page.locator('[data-setting="newAgent.task.model"]')
+  await page.getByLabel('Filter settings').fill('newAgent.task.model')
+  await until('the page to follow', async () => (await model.getByRole('combobox').inputValue()) === 'haiku')
+  await page.getByLabel('Filter settings').fill('')
   await t.settled()
   await nav('board')
   await unheard(async () => {
@@ -133,7 +137,7 @@ test('New agent fills again from the answer it waits for, except what was picked
     const dialog = page.getByRole('dialog', { name: 'New agent' })
     const picked = name => dialog.getByRole('combobox', { name }).inputValue()
     await release.isHeld()
-    assert.equal(await picked('Model'), was)
+    assert.equal(await picked('Model'), 'haiku', 'it opens with what the app holds')
     await dialog.getByRole('combobox', { name: 'Permission mode' }).selectOption('acceptEdits')
     await release()
     await until('the saved model', async () => (await picked('Model')) === 'opus')
