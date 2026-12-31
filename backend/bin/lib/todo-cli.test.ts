@@ -91,4 +91,3 @@ test('a mistake says why on stderr and exits 1; help says how on stdout', () => 
   assert.equal(help.status, 0)
   assert.match(help.stdout, /^dominus-todo add \[--cat C\]/)
 })
-
