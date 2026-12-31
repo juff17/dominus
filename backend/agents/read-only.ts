@@ -1,6 +1,10 @@
 import type { ClaudeSettings } from './shared-settings.ts'
 
 export const READ_ONLY_DENY = [
+  'Read(**/.env.production)',
+  'Read(**/.env.prod)',
+  'Read(**/.env.staging)',
+  'Read(**/.env.stage)',
   'Edit',
   'Write',
   'MultiEdit',

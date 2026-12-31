@@ -217,8 +217,8 @@ read_plan() {
 }
 
 install_system() {
-  if ((${#apt[@]} || old_sandbox)); then sudo -v; fi
   if ((${#apt[@]})); then
+    sudo -v
     echo "==> apt: ${apt[*]}"
     sudo apt-get update || echo "apt-get update failed (a broken source?): installing from the lists apt has" >&2
     sudo apt-get install -y "${apt[@]}"

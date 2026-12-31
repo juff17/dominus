@@ -684,3 +684,18 @@ test('the installer removes every file the old sandbox left, and leaves a settin
     box.cleanup()
   }
 })
+
+test('without a working sudo the old sandbox stays and the rest still installs', () => {
+  const box = sandbox('install')
+  const settings = join(box.root, 'system', BWRAP_SETTINGS)
+  box.write(settings, JSON.stringify({ sandbox: { bwrapPath: BWRAP_COPY } }))
+  try {
+    const { r } = install(['--yes'], { box, more: { sudo: 'exit 1', 'dpkg-query': 'shift 3; for p in "$@"; do echo "$p installed"; done' } })
+    assert.equal(r.status, 0, r.stderr)
+    assert.ok(existsSync(settings))
+    assert.match(r.stderr, /The old sandbox's files are still there/)
+    assert.match(r.stdout, /==> Done/)
+  } finally {
+    box.cleanup()
+  }
+})

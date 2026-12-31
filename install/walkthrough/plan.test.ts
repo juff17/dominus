@@ -185,5 +185,6 @@ test('the old sandbox’s files are removed only after the review says so, since
   assert.match(planFile(p), /^old-sandbox\n/)
   const lines = reviewLines(p, done).map(l => [l.text, l.dim].filter(Boolean).join(' '))
   assert.ok(lines.includes('To remove: the old agent sandbox Dominus no longer uses it, needs sudo'), lines.join('\n'))
+  assert.ok(lines.some(l => l.includes('Claude Code’s own sandbox') && l.includes('AppArmor may stop')), 'the review says what removing it can break')
   assert.doesNotMatch(planFile(planOf(all, done)), /sandbox/)
 })

@@ -386,7 +386,9 @@ run-app page" and it writes one, tries it and proposes the PR. Dominus's own is
   no sudo.
 - **No sandbox.** Agents run as you, without Claude Code's sandbox. Deny rules and the approval guard
   refuse the commands they know, and a script can get past both. Older versions had a sandbox, and
-  the installer offers to remove the bwrap copy, AppArmor profile and managed setting it left.
+  the installer offers to remove the bwrap copy, AppArmor profile and managed setting it left. It
+  leaves all three alone when you added to that setting's file. If you turned on Claude Code's own
+  sandbox, Ubuntu's AppArmor may stop its commands once they are gone.
 - **Diagrams draw with Dominus's own Electron**, not a browser you install. So Electron is set up
   even with the desktop app unticked: a checkout gets `desktop/node_modules`, and Ubuntu gets the
   AppArmor profile above.

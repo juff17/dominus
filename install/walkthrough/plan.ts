@@ -129,6 +129,7 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'ap
       { text: 'To remove: the old agent sandbox', dim: 'Dominus no longer uses it, needs sudo', tone: LineTone.Head },
       { text: '  bwrap copy', dim: `${BWRAP_COPY}, and its AppArmor profile ${BWRAP_PROFILE}` },
       { text: '  sandbox.bwrapPath', dim: `${BWRAP_SETTINGS}: your own Claude Code sessions go back to the system’s bwrap` },
+      { text: '  If you turned on Claude Code’s own sandbox', dim: 'Ubuntu’s AppArmor may stop its commands until you give bwrap a profile' },
     )
   if (p.missingCoders.length)
     lines.push({ text: 'Install these coding agents yourself first (Dominus does not install them):', dim: p.missingCoders.join(', '), tone: LineTone.Head })

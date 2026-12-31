@@ -25,6 +25,10 @@ test('a read-only agent can’t print a login or merge and delete through anothe
     assert.ok(ro.permissions?.deny?.includes(rule), rule)
 })
 
+test('a read-only agent can’t read a deployed environment’s secrets', () => {
+  for (const name of ['production', 'prod', 'staging', 'stage']) assert.ok(ro.permissions?.deny?.includes(`Read(**/.env.${name})`), name)
+})
+
 test('the shared settings’ own denies all stay', () => {
   for (const rule of base.permissions?.deny ?? []) assert.ok(ro.permissions?.deny?.includes(rule), rule)
 })
