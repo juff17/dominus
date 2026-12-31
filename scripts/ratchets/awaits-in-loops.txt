@@ -1,7 +1,10 @@
 backend/agents/coders/host.ts 1
 backend/agents/holds.ts 1
+backend/agents/nudge.test.ts 1
+backend/agents/nudge.ts 2
 backend/agents/orphans.ts 1
 backend/agents/proposals.test.ts 1
+backend/agents/start.test.ts 3
 backend/agents/tick.test.ts 7
 backend/agents/tick.ts 1
 backend/agents/worktree.ts 2
@@ -37,7 +40,6 @@ backend/services/close-cleanup.test.ts 1
 backend/services/dictation/session.test.ts 1
 backend/services/dictation/session.ts 3
 backend/services/flags.ts 6
-backend/services/launch.test.ts 3
 backend/services/logs/chat.ts 1
 backend/services/logs/follow-docker.ts 4
 backend/services/logs/follow-kube.ts 7
@@ -61,8 +63,6 @@ backend/services/monitors/red-main.test.ts 1
 backend/services/monitors/red-main.ts 1
 backend/services/monitors/resume.test.ts 1
 backend/services/monitors/resume.ts 1
-backend/services/nudge.test.ts 1
-backend/services/nudge.ts 2
 backend/services/people.test.ts 2
 backend/services/people.ts 1
 backend/services/proposals/attachments.test.ts 1

@@ -3,7 +3,7 @@ import type { Logger } from '../core/log.ts'
 import { JOBS_DIR, JOBS_SOCKET, claudeBin } from '../core/paths.ts'
 import { type Runner, run as runProc } from '../core/proc.ts'
 import { tmuxOf } from '../core/tmux.ts'
-import type { Clients } from '../services/nudge.ts'
+import type { Clients } from '../agents/nudge.ts'
 
 const RUN_MS = 60_000
 const HIDDEN_SOCKET = 'dominus-carry-on'

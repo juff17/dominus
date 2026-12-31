@@ -10,7 +10,7 @@ import { App, find } from '../settings/automations.ts'
 import type { Settings } from '../settings/catalog.ts'
 import { type Git, whatWouldBeLost } from './merge-cleanup.ts'
 import { branchAt, holdsTrees, isSessionTree } from './proposals/worktree.ts'
-import { type Result, Tone } from './result.ts'
+import { type Result, Tone } from '../core/result.ts'
 
 const TreeOutcomeKind = { Off: 'off', None: 'none', Shared: 'shared' } as const
 type TreeOutcomeKind = (typeof TreeOutcomeKind)[keyof typeof TreeOutcomeKind]

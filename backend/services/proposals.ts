@@ -6,7 +6,7 @@ import { load as loadSettings, set as setSetting } from '../settings/settings.ts
 import { By, type Engine, type Settled } from './proposals/engine.ts'
 import { sharedEngine } from './proposals/kinds.ts'
 import { decide } from './proposals/policy.ts'
-import { type Result, bad, ok } from './result.ts'
+import { type Result, bad, ok } from '../core/result.ts'
 
 const log = logger('approvals')
 

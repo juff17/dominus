@@ -14,7 +14,7 @@ type Mine = import('./autowatch.ts').Mine
 type RunRow = import('./rows.ts').RunRow
 type HostResult = import('./forge.ts').HostResult
 type Settings = import('../../settings/catalog.ts').Settings
-type Result = import('../result.ts').Result
+type Result = import('../../core/result.ts').Result
 
 const NOW = Date.parse('2026-12-08T12:00:00Z')
 const ago = (min: number) => new Date(NOW - min * 60_000).toISOString()

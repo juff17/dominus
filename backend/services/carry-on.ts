@@ -6,7 +6,7 @@ import { type Logger, errorMessage, warnOnce } from '../core/log.ts'
 import { pool } from '../core/proc.ts'
 import { readStateFile, writeStateFile } from '../core/state-file.ts'
 import { t } from '../core/text.ts'
-import { Nudged } from './nudge.ts'
+import { Nudged } from '../agents/nudge.ts'
 
 export const SETTLE_MS = 5_000
 export const RESTED_MS = 10_000

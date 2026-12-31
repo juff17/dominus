@@ -40,9 +40,9 @@ test('imports point down the layers', () => {
   assert.deepEqual(bad, [], failure(FIX, bad))
 })
 
-test('every background agent starts through services/launch.ts, where an untrusted repo is held for the user', () => {
+test('every background agent starts through agents/start.ts, where an untrusted repo is held for the user', () => {
   const users = modules.filter(f => /\bstartBg\b/.test(readFileSync(join(CONF, f), 'utf8')))
-  assert.deepEqual(users.sort(), ['agents/launch.ts', 'services/launch.ts'], failure('Start agents with startInBackground from backend/services/launch.ts. startBg on its own skips the trust check. These files use it:', users))
+  assert.deepEqual(users.sort(), ['agents/launch.ts', 'agents/start.ts'], failure('Start agents with startInBackground from backend/agents/start.ts. startBg on its own skips the trust check. These files use it:', users))
 })
 
 test('the MCP server imports no dominusd code', () => {

@@ -7,6 +7,7 @@ backend/agents/panes.ts 1
 backend/agents/proposals.ts 2
 backend/agents/roles.ts 1
 backend/agents/sessions.ts 1
+backend/agents/start.ts 1
 backend/agents/stopped.ts 1
 backend/agents/tail.ts 1
 backend/agents/test-env.ts 1
@@ -29,7 +30,6 @@ backend/release/cli.ts 1
 backend/services/changes.ts 1
 backend/services/diagram-store.ts 1
 backend/services/flags.ts 2
-backend/services/launch.ts 1
 backend/services/logs/chat.ts 1
 backend/services/logs/follow-kube.ts 1
 backend/services/logs/hub.ts 1

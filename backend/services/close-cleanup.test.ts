@@ -10,7 +10,7 @@ import type { Agent } from '../agents/classify.ts'
 import { runSync } from '../core/proc.ts'
 import type { Settings } from '../settings/catalog.ts'
 import { type CloseWorld, agentsIn, cleanSessionTree, closeWithTree, sessionTree } from './close-cleanup.ts'
-import { ok } from './result.ts'
+import { ok } from '../core/result.ts'
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'close-cleanup-')))
 after(() => rmSync(root, { recursive: true, force: true }))

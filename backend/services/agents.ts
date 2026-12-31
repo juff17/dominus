@@ -16,8 +16,8 @@ import type { RunResult, Runner } from '../core/proc.ts'
 import { t } from '../core/text.ts'
 import type { Tmux } from '../core/tmux.ts'
 import { homedir } from 'node:os'
-import { BgWhatKind, startInBackground } from './launch.ts'
-import { type Check, type Result, bad, info, ok, warn } from './result.ts'
+import { BgWhatKind, startInBackground } from '../agents/start.ts'
+import { type Check, type Result, bad, info, ok, warn } from '../core/result.ts'
 
 export type AgentWorld = StopWorld & {
   run: Runner

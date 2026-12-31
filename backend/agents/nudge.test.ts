@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import type { Agent } from '../agents/classify.ts'
+import type { Agent } from './classify.ts'
 import { Nudged, isPromptEmpty, nudge, runCommand } from './nudge.ts'
 
 const rule = '─'.repeat(60)

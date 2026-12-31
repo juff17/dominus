@@ -12,7 +12,7 @@ import { t } from '../../core/text.ts'
 import { row } from '../../settings/catalog.ts'
 import { App, find } from '../../settings/automations.ts'
 import type { Settings } from '../../settings/catalog.ts'
-import { Nudged } from '../nudge.ts'
+import { Nudged } from '../../agents/nudge.ts'
 import { isLinked } from './board.ts'
 import {
   type AgentSave,

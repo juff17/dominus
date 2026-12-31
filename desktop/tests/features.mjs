@@ -268,7 +268,7 @@ export const FEATURES = [
   {
     id: 'new-agent',
     does: 'The dialog that starts an agent: folder, task with pasted images or dictation, model, effort, work skill and worktree.',
-    code: ['desktop/src/renderer/screens/newagent.tsx', 'backend/services/launch.ts'],
+    code: ['desktop/src/renderer/screens/newagent.tsx', 'backend/agents/start.ts'],
     routes: ['/v1/agents', '/v1/folders', '/v1/images', '/v1/dictation/sessions'],
     tests: ['desktop/tests/newagent.test.mjs', 'desktop/tests/dictation.test.mjs', 'desktop/tests/app.test.mjs'],
     tasks: [

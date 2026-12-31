@@ -1,7 +1,7 @@
 import type { Agent } from '../agents/classify.ts'
 import { PLAYWRIGHT, playwrightServers } from '../agents/playwright.ts'
 import { type Proc, processes } from '../core/procfs.ts'
-import { type Clients, type Nudged, type Reached, runCommand, showsText } from './nudge.ts'
+import { type Clients, type Nudged, type Reached, runCommand, showsText } from '../agents/nudge.ts'
 
 export function reloadPlaywright(w: Clients, a: Reached & Pick<Agent, 'pid'>, all: () => Proc[] = processes): Promise<Nudged> {
   const before = new Set(playwrightServers(a.pid, all()))

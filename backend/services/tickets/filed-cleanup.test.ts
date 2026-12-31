@@ -8,7 +8,7 @@ import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 import type { Agent } from '../../agents/classify.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { closable } from '../agents.ts'
-import { bad, info, ok } from '../result.ts'
+import { bad, info, ok } from '../../core/result.ts'
 import { type FiledWorld, closeFiledWriters } from './filed-cleanup.ts'
 import { draftStore, filedOk, newDraft, saveByAgent, withWriter } from './drafts.ts'
 

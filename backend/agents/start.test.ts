@@ -5,14 +5,14 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 
-import { createHolds } from '../agents/holds.ts'
-import type { BgChild, LaunchPlan } from '../agents/launch.ts'
+import { createHolds } from './holds.ts'
+import type { BgChild, LaunchPlan } from './launch.ts'
 
 const own = mkdtempSync(join(tmpdir(), 'launch-'))
 after(() => rmSync(own, { recursive: true, force: true }))
 Object.assign(process.env, { CLAUDE_CONFIG_DIR: own, XDG_STATE_HOME: own, XDG_RUNTIME_DIR: own })
 delete process.env.PLAYWRIGHT_MCP_SECRETS_FILE
-const { startInBackground } = await import('./launch.ts')
+const { startInBackground } = await import('./start.ts')
 
 const again = async () => ({ isOk: true, message: '' })
 const log = { info: () => {}, error: () => {} }

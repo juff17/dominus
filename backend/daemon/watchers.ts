@@ -6,7 +6,7 @@ import type { Context } from './context.ts'
 import { type Request, type Route, Problem, atMost, conflict, invalid, notFound, num, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 import { type Logs, notYours } from './logs.ts'
 import { placeOf } from './logs-ask.ts'
-import { Tone } from '../services/result.ts'
+import { Tone } from '../core/result.ts'
 import { RouteScope } from './auth.ts'
 
 const ME = 'me'

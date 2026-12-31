@@ -4,7 +4,7 @@ import { type Logger, errorMessage } from '../../core/log.ts'
 import { own } from '../../core/own.ts'
 import { readStateFile, writeStateFile } from '../../core/state-file.ts'
 import { Closable } from '../agents.ts'
-import type { Result } from '../result.ts'
+import type { Result } from '../../core/result.ts'
 import { MonitorKind, kindOf, monitorUrl, pipeTargetOf, promptPrUrl } from './rows.ts'
 import { WatchEnd } from './watch-end.ts'
 

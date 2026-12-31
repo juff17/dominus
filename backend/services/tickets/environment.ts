@@ -7,8 +7,8 @@ import { bin, stable, tilde } from '../../core/paths.ts'
 import { Browser, SWITCHED, environmentLine } from '../../core/prompts/environment.ts'
 import { t } from '../../core/text.ts'
 import { fillEnvironment, listEnvironments } from '../../settings/environments.ts'
-import { Nudged, type Reached } from '../nudge.ts'
-import { type Result, bad } from '../result.ts'
+import { Nudged, type Reached } from '../../agents/nudge.ts'
+import { type Result, bad } from '../../core/result.ts'
 
 const log = logger('tickets')
 

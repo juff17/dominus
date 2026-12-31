@@ -13,7 +13,7 @@ import type { Settings } from '../settings/catalog.ts'
 import type { Closable } from './agents.ts'
 import { type CleanupWorld, FORGET_SESSION_MS, type MergedPr, babysitNotes, cleanBabysitWorktree, mergeCleanup, notesSession, worktreeLine } from './merge-cleanup.ts'
 import type { AgentPr } from './monitors/agent-prs.ts'
-import { ok } from './result.ts'
+import { ok } from '../core/result.ts'
 import { loadNotes, notesPath, prBase, setNotes } from './watchers/babysit.ts'
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'merge-cleanup-')))

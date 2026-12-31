@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import type { Proc } from '../core/procfs.ts'
-import { Nudged } from './nudge.ts'
+import { Nudged } from '../agents/nudge.ts'
 import { reloadPlaywright } from './playwright.ts'
 
 const RULE = '─'.repeat(60)

@@ -12,8 +12,8 @@ import { brief, clean } from '../core/plain.ts'
 import type { Runner } from '../core/proc.ts'
 import { t } from '../core/text.ts'
 import { load as settings } from '../settings/settings.ts'
-import { BgWhatKind, startInBackground } from './launch.ts'
-import { type Result, bad, info, ok } from './result.ts'
+import { BgWhatKind, startInBackground } from '../agents/start.ts'
+import { type Result, bad, info, ok } from '../core/result.ts'
 
 export const Where = { Same: 'same', New: 'new' } as const
 export type Where = (typeof Where)[keyof typeof Where]

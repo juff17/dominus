@@ -2,7 +2,7 @@ import { errorMessage, logger } from '../../core/log.ts'
 import { t } from '../../core/text.ts'
 import type { Engine } from '../proposals/engine.ts'
 import { JobKind } from '../proposals/babysit-kinds.ts'
-import { type Result, bad, ok } from '../result.ts'
+import { type Result, bad, ok } from '../../core/result.ts'
 import type { PipeJob } from './jobs.ts'
 import type { Pipe } from './pipelines.ts'
 
