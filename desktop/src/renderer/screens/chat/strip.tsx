@@ -5,7 +5,7 @@ import { Chevron, Glyph } from '../../icons.tsx'
 import { Ink, Shimmer } from '../../parts.tsx'
 import { STATE, counted } from '../../states.ts'
 import { AgentRows, type OpenAgent, ShowAll } from './agents.tsx'
-import { tasksShown, workingFirst } from './model.ts'
+import { inState, tasksShown, workingFirst } from './model.ts'
 
 const LOOK = { [TaskState.Todo]: STATE.idle, [TaskState.Doing]: STATE.working, [TaskState.Done]: STATE.done }
 
@@ -28,14 +28,17 @@ function Tasks({ tasks }: { tasks: readonly Task[] }) {
   )
 }
 
+const goingText = (working: number, waiting: number): string => (working ? `${counted(working, 'agent')} working${waiting ? `, ${waiting} waiting` : ''}` : `${counted(waiting, 'agent')} waiting`)
+
 export function Strip({ tasks, agents, isBusy, onOpen }: { tasks: readonly Task[]; agents: readonly Subagent[]; isBusy: boolean; onOpen: OpenAgent }) {
   const [isOpen, setOpen] = useState(false)
   const done = tasks.filter(x => x.state === TaskState.Done).length
-  const working = agents.filter(x => x.state === SubagentState.Working).length
-  if (done === tasks.length && !working) return null
+  const working = inState(agents, SubagentState.Working).length
+  const waiting = inState(agents, SubagentState.Waiting).length
+  if (done === tasks.length && !working && !waiting) return null
   const now = tasks.find(x => x.state === TaskState.Doing) ?? tasks.find(x => x.state === TaskState.Todo)
-  const look = isBusy || working ? STATE.working : STATE.idle
-  const count = working > 0 && <span class="nowrap">{counted(working, 'agent')} working</span>
+  const look = isBusy || working ? STATE.working : waiting ? STATE.waiting : STATE.idle
+  const count = working + waiting > 0 && <span class="nowrap">{goingText(working, waiting)}</span>
   return (
     <section class="chat-strip" aria-label="Tasks and agents">
       <button type="button" class="chat-tool" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>

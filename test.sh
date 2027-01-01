@@ -24,8 +24,10 @@ while IFS= read -r name; do
     *) unset "$name" 2>/dev/null ;;
   esac
 done < <(compgen -e)
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/agent-hub-test.XXXXXX") || exit 1
-trap 'rm -rf "$WORK"' EXIT
+# shellcheck source=tests/run-folder.sh
+source "$ROOT/tests/run-folder.sh"
+trap end_run EXIT
+begin_run || exit 1
 mkdir -p "$WORK/home" "$WORK/logs"
 mkdir -m 700 "$WORK/run"
 export LANG=C.UTF-8 TZ=UTC
@@ -37,8 +39,8 @@ export DOMINUS_TEST_ENV_SLOTS=$WORK/test-env-slots
 export DOMINUS_FAILED_TESTS=$WORK/failed
 
 run_tests() {
-  node --test "${at_once[@]}" --test-timeout=60000 --test-reporter=spec --test-reporter-destination=stdout \
-    --test-reporter="$ROOT/scripts/failed-tests.ts" --test-reporter-destination="$DOMINUS_FAILED_TESTS" "$@"
+  (owned node --test "${at_once[@]}" --import="$ROOT/tests/leftovers.mjs" --test-timeout=60000 --test-reporter=spec --test-reporter-destination=stdout \
+    --test-reporter="$ROOT/scripts/failed-tests.ts" --test-reporter-destination="$DOMINUS_FAILED_TESTS" "$@")
 }
 run_cached() { # not for contract: it runs code from new temp folders, so the cache would keep growing
   if [[ ${CI:-} != true && -d $ROOT/node_modules ]]; then
@@ -69,7 +71,7 @@ suite_desktop() {
     [[ ${CI:-} != true ]]
     return
   fi
-  (cd "$ROOT/desktop" && npm test ${DESKTOP_SHARD:+-- --shard "$DESKTOP_SHARD"})
+  (cd "$ROOT/desktop" && owned npm test ${DESKTOP_SHARD:+-- --shard "$DESKTOP_SHARD"})
 }
 suite_hub() { run_cached "plugins/dominus/**/*.test.ts" "plugins/shared/**/*.test.ts"; }
 suite_fuzz() { run_tests --test-concurrency=2 "$ROOT"/tests/fuzz/*.test.mjs; }
@@ -81,7 +83,7 @@ suite_mods() {
     [[ ${CI:-} != true ]]
     return
   fi
-  (cd "$ROOT/plugins/diagram-pane" && claude plugin test .)
+  (cd "$ROOT/plugins/diagram-pane" && owned claude plugin test .)
 }
 
 changed=()

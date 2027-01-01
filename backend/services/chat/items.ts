@@ -14,10 +14,10 @@ export const Subagent = z
     id: z.string().describe('Give it as subagent to read its own conversation'),
     name: z.string().describe('What it was asked to do, in a few words'),
     type: z.string().describe('The kind of agent, such as Explore'),
-    state: z.enum(SubagentState),
-    doing: z.string().describe('Its last tool call while it works, then the first line of its report'),
+    state: z.enum(SubagentState).describe('waiting: it paused until its own background work ends, and then carries on by itself'),
+    doing: z.string().describe('Its last tool call until it ends, then the first line of its report'),
     startedAt: at,
-    endedAt: at.describe('0 while it works'),
+    endedAt: at.describe('0 until it ends'),
   })
   .meta({ id: 'ChatSubagent' })
 export type Subagent = z.output<typeof Subagent>

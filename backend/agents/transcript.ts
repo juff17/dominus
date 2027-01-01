@@ -30,6 +30,7 @@ export type Transcript = {
   branch: string
   monitors: Record<string, TranscriptMonitor>
   armed: Record<string, Armed>
+  paused: Record<string, number>
   queued: string[]
   names: Names
 }
@@ -52,6 +53,7 @@ export function emptyTranscript(): Transcript {
     branch: '',
     monitors: Object.create(null),
     armed: Object.create(null),
+    paused: Object.create(null),
     queued: [],
     names: { custom: '', agent: '', ai: '', auto: '', prev: '' },
   }
@@ -102,6 +104,19 @@ export function parseNotification(text: string): Notification | null {
   return { id, ids, summary, lines }
 }
 
+export type AgentEnd = { call: string; status: string; isPause: boolean }
+
+const CALL_ID = /<tool-use-id>([^<]+)<\/tool-use-id>/
+const STATUS = /<status>(\w+)<\/status>/
+const PAUSED = /^Agent "[\s\S]*" is waiting on its own background work\.?$/
+
+export function agentEnd(text: string): AgentEnd | null {
+  const call = CALL_ID.exec(text)?.[1]
+  if (!call) return null
+  const status = STATUS.exec(text)?.[1] ?? ''
+  return { call, status, isPause: status === 'completed' && PAUSED.test(parseNotification(text)?.summary.trim() ?? '') }
+}
+
 const CRASHED = /\bexit code [1-9]|\bOOM|\brestarted \(\d+ total\)|BackOff\b|\b(?:[A-Z]\w*)?Error\b|\bErr[A-Z]\w*/
 
 export function eventTag(line: string): string {
@@ -122,6 +137,9 @@ function addNotification(t: Transcript, text: string, at: number, queued = false
     }
   }
   if (!queued) t.turn = { is: Turn.Open, at }
+  const end = agentEnd(raw)
+  if (end?.isPause) t.paused[end.call] = at
+  else if (end) delete t.paused[end.call]
   const n = parseNotification(text)
   if (!n) return
   if (!n.summary.startsWith('Monitor event')) {

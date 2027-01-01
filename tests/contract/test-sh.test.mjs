@@ -13,7 +13,7 @@ after(() => rmSync(dir, { recursive: true, force: true }))
 function suite(name, text, env = {}, { isSetUp = false, runs = 'unit' } = {}) {
   const root = join(dir, name)
   if (isSetUp) mkdirSync(join(root, 'node_modules'), { recursive: true })
-  for (const path of ['test.sh', 'scripts', 'backend/bin/lib']) cpSync(join(REPO, path), join(root, path), { recursive: true, filter: p => !p.endsWith('.test.ts') })
+  for (const path of ['test.sh', 'scripts', 'backend/bin/lib', 'tests/run-folder.sh', 'tests/leftovers.mjs']) cpSync(join(REPO, path), join(root, path), { recursive: true, filter: p => !p.endsWith('.test.ts') })
   mkdirSync(join(root, 'backend'), { recursive: true })
   writeFileSync(join(root, 'package.json'), '{"type":"module"}')
   writeFileSync(join(root, 'backend/a.test.ts'), text)
@@ -55,7 +55,7 @@ test('the tests see none of the user’s environment, home folder or settings', 
   const env = JSON.parse(readFileSync(out, 'utf8'))
   assert.deepEqual(['XDG_CONFIG_HOME', 'JIRA_API_TOKEN', 'DOMINUS_ENV_FILE', 'KUBECONFIG', 'GIT_DIR', 'CLAUDE_CODE_SESSION_ID'].filter(k => k in env), [], 'A hook’s GIT_DIR would point tests that run git at this repo, and a session id would tag the user’s real logs')
   assert.equal(env.TZ, 'UTC')
-  for (const k of ['HOME', 'XDG_RUNTIME_DIR', 'AGENT_HUB_SETTINGS', 'AGENT_HUB_LOG_DIR']) assert.match(env[k], /\/agent-hub-test\.\w+\//, k)
+  for (const k of ['HOME', 'XDG_RUNTIME_DIR', 'AGENT_HUB_SETTINGS', 'AGENT_HUB_LOG_DIR', 'TMPDIR']) assert.match(env[k], /\/dt\.\w+\//, k)
 })
 
 test('on a computer someone uses, a suite leaves cores free, and CI runs it at full speed', () => {

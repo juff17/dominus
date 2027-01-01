@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type AgentState, classify, describeTool, lastSaid, monitorProcess, pairParked, repoOf } from './classify.ts'
 import type { Session } from './sessions.ts'
-import { readLines } from './tail.ts'
+import { type Subagent, readLines } from './tail.ts'
 import { type Transcript, addEntry, emptyTranscript, eventTag, parseNotification } from './transcript.ts'
 import { counts, monitorsOf, watches } from './board.ts'
 import { type LaunchSpec, MONITORS, ROLES, Role, coderRefusal, jobIdOf, launch, ticketSessionOf } from './launch.ts'
@@ -271,6 +271,15 @@ test('with no subagent at work, a turn that just ended or is about to start is t
   assert.deepEqual(alone([]), OWN)
   assert.deepEqual(alone([helper(user(5, '[Request interrupted by user]'))]), OWN, 'a subagent you stopped')
   assert.deepEqual(alone([helper()], { startedAt: at(30), statusUpdatedAt: at(30) }), OWN, 'a subagent that died with the process before this one')
+})
+
+test('an agent is free while its subagents only wait for their own background work', () => {
+  const over = helper(assistant(5, [{ type: 'text', text: 'Waiting.' }], { stop_reason: 'end_turn' }))
+  const resting = { ...over, pausedAt: at(6) }
+  const free = (startedAt: number, subs: Subagent[] = [resting]) => classify({ session: session('busy', { startedAt }), t: feed(handedOver), subs }).isFree
+  assert.equal(free(at(0)), true)
+  assert.equal(free(at(0), [over]), undefined, 'it ended')
+  assert.equal(free(at(30)), undefined, 'it waited in the process before this one')
 })
 
 test('whatever wakes an agent that waits for its subagents makes it busy itself, and nothing else does', () => {

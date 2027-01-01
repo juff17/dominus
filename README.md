@@ -641,6 +641,11 @@ busy, which brings out most flaky tests. `api` gets 10 such runs [every night](#
 A new test file in one of those places is picked up without changing `test.sh`. When you change a
 behaviour, add or update the test that pins it in the same commit.
 
+A run keeps its files in one temp folder, and its programs and folder go when it ends, also when it is
+killed. The next run clears what a dead one still left
+([`tests/leftovers.mjs`](tests/leftovers.mjs)). It only trusts the mark the run wrote: its process,
+when that started, and the boot and process space it ran in. Anything it can't prove dead stays.
+
 ### Fake gh, glab, docker and kubectl
 
 Tests run Dominus against fakes, and a fake that answers differently from the real command lets a
