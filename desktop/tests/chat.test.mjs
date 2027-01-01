@@ -3,6 +3,7 @@ import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { CHOICES, QUESTIONS, chatIn, got, linesOf, parserTalk, plans, reply, said, subagentIn, task, transcriptIn, uses } from '../../tests/e2e/chat-world.mjs'
+import { stays } from '../../tests/stays.ts'
 import { changedRepo } from './changed-repo.mjs'
 import { PNG, holdsPlace, launch, until } from './harness.mjs'
 
@@ -510,6 +511,44 @@ test('chat: scrolling up reads the older messages by itself, and holds your plac
   await flow.evaluate(el => el.scrollTo(0, 0))
   await line(0).waitFor()
   assert.equal(await flow.getByRole('button', { name: /older/ }).count(), 0)
+})
+
+test('chat: back at the newest message the pages far above go, and scrolling up reads them again in place', async () => {
+  const tool = [uses('far', 'Bash', { command: 'run far' }), got('far', 'far output', { stdout: 'far output' })]
+  const entries = [...tool, ...Array.from({ length: 500 }, (_, i) => reply(`Mark ${i} of the talk.`))]
+  chatIn(t.w, { id: 's-work', job: 'job-work', folder: 'web', entries })
+  await open('s-work')
+  const flow = chat().getByRole('log', { name: 'Chat' })
+  const mark = n => flow.getByText(`Mark ${n} of the talk.`, { exact: true })
+  const fold = flow.getByRole('button', { name: 'Ran 1 command' })
+  const toTop = () =>
+    until('the first message', async () => {
+      await flow.evaluate(el => el.scrollTo(0, 0))
+      return (await fold.count()) === 1
+    })
+  const toEnd = () => flow.evaluate(el => el.scrollTo(0, el.scrollHeight))
+  const keeps = (why, n) => stays(why, () => mark(n).count(), 1500)
+  await mark(499).waitFor()
+  await toTop()
+  await fold.click()
+  await toEnd()
+  await keeps('an opened tool call keeps them', 0)
+  await fold.evaluate(el => el.click())
+  await box().focus()
+  await mark(490).evaluate(el => getSelection().selectAllChildren(el))
+  await flow.evaluate(el => el.scrollTo(0, el.scrollHeight - el.clientHeight - 30))
+  await keeps('selected text keeps them', 0)
+  await t.page.evaluate(() => getSelection().removeAllRanges())
+  const seen = await placeOf(mark(499))
+  await flow.evaluate(el => el.dispatchEvent(new Event('scroll')))
+  await mark(0).waitFor({ state: 'detached' })
+  assert.ok(Math.abs((await placeOf(mark(499))) - seen) <= 1, 'the newest message is still there')
+  assert.deepEqual([await mark(419).count(), await mark(420).count()], [0, 1], 'as many stay as a chat opens with')
+  await t.settled()
+  await holdsPlace(flow, mark(421), mark(419))
+  await keeps('nothing goes while you read further up', 419)
+  await toTop()
+  assert.deepEqual(await flow.getByText(/^Mark \d+ of/).allInnerTexts(), Array.from({ length: 500 }, (_, i) => `Mark ${i} of the talk.`))
 })
 
 test('chat: a failed read of older messages is asked for once, then again on a click or a new connection', async () => {

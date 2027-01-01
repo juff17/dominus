@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ChatItem, Subagent, Task } from '../../../../../backend/services/chat/items.ts'
-import { NOTHING_PICKED, NO_TALK, type Page, type ToolItem, blocksOf, givenOf, halted, isArrived, isPicked, latestOf, merged, openGroup, summary, tasksShown, toggled, withOlder, withOther, workingFirst } from './model.ts'
+import { NOTHING_PICKED, NO_TALK, type Page, type ToolItem, blocksOf, givenOf, halted, isArrived, isPicked, keptFrom, latestOf, merged, openGroup, summary, tasksShown, toggled, withOlder, withOther, withoutFar, workingFirst } from './model.ts'
 
 const you = (n: number, text: string, command = ''): ChatItem => ({ kind: 'you', n, at: 0, text, command, images: 0 })
 const agent = (n: number, text: string): ChatItem => ({ kind: 'agent', n, at: 0, text })
@@ -27,6 +27,22 @@ test('tool calls in a row are one group, and only the last group of a busy agent
   const blocks = blocksOf([you(0, 'Go'), tool(1, 'Read'), tool(2, 'Bash'), agent(3, 'Hm'), tool(4, 'Edit')])
   assert.deepEqual(blocks.map(b => [b.kind, b.n]), [['item', 0], ['tools', 1], ['item', 3], ['tools', 4]])
   assert.deepEqual([openGroup(blocks, true), openGroup(blocks, false)], [4, -1])
+})
+
+test('what is far above can go once a page of it is left over, never with a group cut in two', () => {
+  const talkOf = (n: number) => Array.from({ length: n }, (_, i) => agent(i * 10, `Line ${i}`))
+  assert.equal(keptFrom(blocksOf(talkOf(159))), null)
+  assert.equal(keptFrom(blocksOf(talkOf(160))), 800)
+  const tools = Array.from({ length: 50 }, (_, i) => tool(2000 + i, 'Bash'))
+  assert.equal(keptFrom(blocksOf([...talkOf(160), ...tools, ...talkOf(60).map(x => ({ ...x, n: x.n + 3000 }))])), 2000)
+  assert.equal(keptFrom(blocksOf([...talkOf(160), ...tools])), 1010, 'a long group folds into one line, so more stays')
+})
+
+test('with the far part gone the rest stays as it was, and there is older to read again', () => {
+  const was = { ...NO_TALK, version: 'v1', items: [you(1, 'a'), agent(2, 'b'), agent(3, 'c')] }
+  const now = withoutFar(was, 2)
+  assert.deepEqual([now.items.map(i => i.n), now.hasOlder, now.version, now.items[0] === was.items[1]], [[2, 3], true, 'v1', true])
+  assert.deepEqual(withOlder(now, page([you(1, 'a')])).items.map(i => i.n), [1, 2, 3])
 })
 
 test('a group says what it did, a file read twice once', () => {
