@@ -5,7 +5,7 @@ import { describeTool } from './classify.ts'
 import type { HookedId } from './coders/coder.ts'
 import { IN_BACKGROUND, type Line, lineAt, linesBefore, linesFrom, withFile } from './lines.ts'
 import { entriesOf, findTranscript } from './tail.ts'
-import { typedText } from './transcript.ts'
+import { typedText, withoutPasteTags } from './transcript.ts'
 import { errorMessage, logger, warnOnce } from '../core/log.ts'
 import { CLAUDE_DIR } from '../core/paths.ts'
 import { isRecord } from '../core/json.ts'
@@ -31,6 +31,8 @@ function readLine(line: string, path: string, coder?: HookedId): unknown[] {
 
 const turnsOf = (line: string, path: string, cwd = '', coder?: HookedId): Turn[] => readLine(line, path, coder).flatMap(e => turnsIn(e, cwd))
 
+const shownText = (text: string): string => (text.startsWith('<') && !text.startsWith('<pasted_content ') ? '' : withoutPasteTags(text).trim())
+
 function turnsIn(e: unknown, cwd: string): Turn[] {
   if (!isRecord(e) || (e.type !== 'user' && e.type !== 'assistant') || e.isSidechain === true || e.isMeta === true) return []
   const msg = e.message
@@ -38,12 +40,16 @@ function turnsIn(e: unknown, cwd: string): Turn[] {
   const at = atOf(e.timestamp)
   const role = e.type
   const content = msg.content
-  if (typeof content === 'string') return content.trim() && !content.startsWith('<') ? [{ role, at, text: content.trim() }] : []
+  if (typeof content === 'string') {
+    const text = shownText(content)
+    return text ? [{ role, at, text }] : []
+  }
   if (!Array.isArray(content)) return []
   const out: Turn[] = []
   for (const b of content) {
     if (!isRecord(b)) continue
-    if (b.type === 'text' && typeof b.text === 'string' && b.text.trim() && !b.text.startsWith('<')) out.push({ role, at, text: b.text.trim() })
+    const text = b.type === 'text' && typeof b.text === 'string' ? shownText(b.text) : ''
+    if (text) out.push({ role, at, text })
     if (b.type === 'tool_use' && typeof b.name === 'string') {
       const input = isRecord(b.input) ? b.input : {}
       out.push({ role: TurnRole.Tool, at, text: describeTool({ name: b.name, input }, cwd) || b.name })

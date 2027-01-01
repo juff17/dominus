@@ -414,6 +414,19 @@ test('chat: a message goes out on Enter, and a command with a menu points at the
   assert.equal(await t.page.getByTestId('terminal').count(), 0)
 })
 
+test('chat: a message Claude Code took as a paste shows once, with no tags', async () => {
+  chatIn(t.w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Paste it.')], isTagged: true })
+  await open('s-done')
+  await chat().getByText('Paste it.', { exact: true }).waitFor()
+  const release = await t.holdReplies('/v1/agents/s-done/chat', 'POST')
+  await box().fill('It fails:\nline one\nline two')
+  await box().press('Enter')
+  await release.isHeld()
+  await until('the message in the talk', async () => (await chat().locator('.chat-you:not(.waits)').count()) === 1)
+  assert.deepEqual(await chat().locator('.chat-you').allInnerTexts(), ['It fails:\nline one\nline two'])
+  await release()
+})
+
 test('chat: a note from Changes is refused, not added to unsent text in the terminal you opened', async () => {
   chatIn(t.w, { id: 's-done', job: 'job-done', folder: 'api', entries: [said('Fix it')], typed: 'half a thought' })
   await open('s-done')

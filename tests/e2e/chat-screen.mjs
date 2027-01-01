@@ -121,7 +121,7 @@ export function chatScreen(file) {
       tell({ type: 'system', subtype: 'local_command', content: '<command-name>/model</command-name><command-args></command-args>' })
     } else {
       const [, command, args = ''] = /^(\/\S+)\s*([\s\S]*)$/.exec(typed) ?? []
-      tell(user(command ? `<command-message>${command.slice(1)}</command-message>\n<command-name>${command}</command-name>\n<command-args>${args}</command-args>` : typed))
+      tell(user(command ? `<command-message>${command.slice(1)}</command-message>\n<command-name>${command}</command-name>\n<command-args>${args}</command-args>` : state.isTagged ? `\n\n<pasted_content id="8dfd">\n${typed}\n</pasted_content id="8dfd">\n` : typed))
       settled()
     }
     typed = ''

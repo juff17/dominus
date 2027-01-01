@@ -24,6 +24,14 @@ test('what is said is what the user typed and the agent answered, without tools 
   assert.deepEqual(saidOn('{"type":"user", broken', '/t.jsonl'), [])
 })
 
+test('pasted words are read without their tags, also when the message starts with them', async t => {
+  const pasted = '<pasted_content id="8dfd">\nThe log\n</pasted_content id="8dfd">'
+  const { file, page } = past(t, row('user', `\n\n${pasted}\n`) + row('user', pasted) + row('user', [{ type: 'text', text: `See:\n\n${pasted}\n` }]) + row('user', '<system-reminder>Hidden</system-reminder>'))
+  assert.deepEqual(line('user', `\n\n${pasted}\n`), ['The log'])
+  assert.deepEqual(await typedTurns(file), ['The log', 'The log', 'See:The log'])
+  assert.deepEqual((await page(null)).turns.map(x => x.text).toSorted(), ['See:The log', 'The log', 'The log'])
+})
+
 const OUT = 'ein Zeichen zu viel: ü\n'.repeat(400)
 const row = (type: string, content: unknown) => `${JSON.stringify({ type, message: { role: type, content } })}\n`
 const step = (i: number): string => row('user', `Step ${i}`) + row('assistant', [{ type: 'text', text: `Doing ${i} ü` }, { type: 'tool_use', name: 'Bash', input: { command: `run ${i}` } }]) + row('user', [{ type: 'tool_result', content: OUT }])

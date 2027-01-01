@@ -61,6 +61,18 @@ const textBlocks = (content: unknown[]): string[] =>
 const HTML: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', '#39': "'" }
 const unescapeHtml = (s: string): string => s.replace(/&(lt|gt|amp|quot|#39);/g, (_, n: string) => HTML[n])
 
+const PASTED = /\n{0,2}<pasted_content id="([^"]+)">\n([\s\S]*?)\n<\/pasted_content id="\1">\n{0,2}/g
+export const withoutPasteTags = (text: string): string => (text.includes('</pasted_content id="') ? text.replace(PASTED, (_, _id: string, pasted: string) => pasted) : text)
+
+const COMMAND = /^\s*<command-(?:name|message)>/
+const ARGS = ['<command-args>', '</command-args>']
+export const isCommand = (content: unknown): boolean => typeof content === 'string' && COMMAND.test(content) && content.includes('<command-name>')
+
+function argsOf(command: string): string {
+  const [from, to] = [command.indexOf(ARGS[0]), command.lastIndexOf(ARGS[1])]
+  return from < 0 || to < from ? '' : withoutPasteTags(command.slice(from + ARGS[0].length, to))
+}
+
 export function typedText(content: unknown): string | null {
   if (Array.isArray(content)) {
     for (const text of textBlocks(content)) {
@@ -70,16 +82,13 @@ export function typedText(content: unknown): string | null {
     return null
   }
   if (typeof content !== 'string') return null
-  const command = content.match(/<command-name>([^<]*)<\/command-name>/)
-  if (command) {
-    const args = content.match(/<command-args>([^<]*)<\/command-args>/)?.[1] ?? ''
-    return `${command[1]} ${args}`.trim()
-  }
+  const command = isCommand(content) ? content.match(/<command-name>([^<]*)<\/command-name>/) : null
+  if (command) return `${command[1]} ${argsOf(content)}`.trim()
   if (WRAPPER.test(content) || content.startsWith('[Request interrupted')) return null
-  return content
+  return withoutPasteTags(content)
 }
 
-const WRAPPER = /^<(task-notification|system-reminder|local-command-[\w-]+|command-[\w-]+|bash-[\w-]+|user-[\w-]+|tool-use-[\w-]+|ide_[\w-]+|user-prompt-submit-hook)\b/
+const WRAPPER = /^<(task-notification|agent-message|cross-session-message|system-reminder|local-command-[\w-]+|command-[\w-]+|bash-[\w-]+|user-[\w-]+|tool-use-[\w-]+|ide_[\w-]+|user-prompt-submit-hook)\b/
 
 export function parseNotification(text: string): Notification | null {
   const ids = [...text.matchAll(/<task-id>([^<]+)<\/task-id>/g)].map(m => m[1])
@@ -252,8 +261,6 @@ function addTurn(t: Transcript, entry: JsonRecord, msg: JsonRecord, at: number):
   else if (msg.model === '<synthetic>' || typeof msg.stop_reason !== 'string') return
   else t.turn = { is: msg.stop_reason === 'tool_use' ? Turn.Open : Turn.Closed, at }
 }
-
-const isCommand = (content: unknown): boolean => typeof content === 'string' && content.includes('<command-name>')
 
 function addCompaction(t: Transcript, meta: unknown): void {
   const kept = isRecord(meta) ? num(meta.postTokens) : 0
