@@ -1881,7 +1881,7 @@ paths:
       x-scope: act
       summary: Fetch PRs and pipelines from every host again
       tags: [ Forge ]
-      parameters: [ { $ref: '#/components/parameters/Wait' }, { $ref: '#/components/parameters/Caller' } ]
+      parameters: [ { $ref: '#/components/parameters/Wait' } ]
       responses:
         '200': { $ref: '#/components/responses/Result' }
         '202': { $ref: '#/components/responses/Accepted' }
@@ -3915,7 +3915,6 @@ paths:
       summary: The environments an agent can use, without their secrets
       tags: [ Tickets ]
       x-depends-on: [ environments ]
-      parameters: [ { $ref: '#/components/parameters/Caller' } ]
       responses:
         '200':
           description: The environments, in the order they were added

@@ -47,10 +47,12 @@ before the current pods started, or across many services, use Elastic
   they want *only* that, add `--only-match`. Status changes are always reported.
 - **Noise**: if a known harmless line keeps matching, add `--ignore` for it.
 - **Change markers**: if `git status` shows changes or the branch is ahead of
-  its base, call the `log_change_markers` tool with `folder` set to the
-  repo's absolute path (and `base` when the branch's base isn't the default
-  branch). It gives the fixed text of each log message the branch adds, and
-  a regex for it. Keep markers from the service's runtime code (drop tests,
+  its base, read the lines it adds:
+  `git diff --unified=0 "$(git merge-base <base> HEAD)"`, where `<base>` is
+  the branch it came from, usually `origin/main`, plus any new file
+  `git status` lists as untracked. For each log call among them, take the
+  longest fixed text of its message, the part with no values filled in, and
+  escape it as a regex. Keep markers from the service's runtime code (drop tests,
   scripts, migrations, tooling) and add each as `--match '<regex>'`. Keep the list so you can report which
   ones were hit. If the branch adds no log lines, say so; do not invent markers.
   Only use markers where the branch's code is running (usually local). Ask

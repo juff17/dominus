@@ -11,10 +11,9 @@ import { type Args, type Op, PIPELINE_URL, PR_URL, type Schema, type Tool, type 
 import { OPEN_IMAGES, POSTED_FILES, POSTED_IMAGES, PR_BODY, PUSH_BODY, PUSH_IMAGES, WHEN_VIDEO } from './posted.ts'
 import { GET_PROPOSAL, waitFor } from './wait.ts'
 import { jsonSchema } from '../server/endpoint.ts'
+import { JOB_KINDS, JobKind } from '../services/approvals/babysit-kinds.ts'
 import type { Note } from '../services/workspace/notes.ts'
 import { NewTodo } from '../services/workspace/todos/api.ts'
-import { LinkError, MarkerError, changeMarkers, fullLink, shortLink, timeRange } from './logs.ts'
-
 
 const SHA = { pattern: '^[0-9a-f]{7,64}$' }
 const ID = prop('Its id, as the tool that listed it gave it', { pattern: '^[A-Za-z0-9_.-]+$' })
@@ -45,7 +44,6 @@ const OPS = {
   getSnapshot: { id: 'getSnapshot', method: 'GET', path: '/v1/snapshot' },
   listMonitors: op('GET /v1/monitors', 'listMonitors'),
   listPrs: op('GET /v1/prs', 'listPrs'),
-  refreshPrs: op('POST /v1/prs/refresh', 'refreshPrs'),
   listPipelines: op('GET /v1/pipelines', 'listPipelines'),
   getTickets: op('GET /v1/tickets', 'getTickets'),
   listTodos: op('GET /v1/todos', 'listTodos'),
@@ -65,27 +63,12 @@ const OPS = {
 
 const PROPOSED = ' It waits for the user in the desktop app\'s Approvals (or runs at once if they set the kind to auto). Hear the outcome with wait_for_proposal or the watcher.'
 
-const JobKind = { Retry: 'retry', Manual: 'manual', Deploy: 'deploy' } as const
-type JobKind = (typeof JobKind)[keyof typeof JobKind]
-const jobTool = (kind: JobKind, description: string): Tool =>
-  apiTool(
-    `propose_${kind}`,
-    `${description}${PROPOSED}`,
-    obj(
-      {
-        prUrl: PR_URL,
-        pipelineUrl: PIPELINE_URL,
-        jobId: prop('The job id, or run:<run id> for a GitHub deployment'),
-        jobName: prop("The job's name"),
-        jobStage: prop("The job's stage, if the forge has stages"),
-        ...(kind === JobKind.Retry ? { reason: prop('Why it should run again, shown with it') } : {}),
-      },
-      ['jobId', 'jobName'],
-    ),
-    OPS.createProposal,
-    a => ({ body: { ...proposed(kind, a, ['prUrl', 'pipelineUrl', 'reason']), job: { id: a.jobId, name: a.jobName, stage: a.jobStage ?? null } } }),
-  )
-
+async function proposeJob(a: Args, cx: ToolContext): Promise<ToolResult> {
+  const kind = a.kind as JobKind
+  if (kind !== JobKind.Retry && a.reason !== undefined && a.reason !== null) return { text: 'reason goes with retry only', isError: true }
+  const body = { ...proposed(kind, a, ['prUrl', 'pipelineUrl', 'reason']), job: { id: a.jobId, name: a.jobName, stage: a.jobStage ?? null } }
+  return reply(await cx.api.call(OPS.createProposal.method, OPS.createProposal.path, body), OPS.createProposal)
+}
 
 async function listNotes(_args: Args, cx: ToolContext): Promise<ToolResult> {
   const r = await cx.api.call(OPS.getSnapshot.method, OPS.getSnapshot.path)
@@ -127,8 +110,8 @@ async function eachId(args: Args, cx: ToolContext, e: EachId): Promise<ToolResul
 const COMMENT = obj(
   {
     prUrl: PR_URL,
-    path: prop("The file's path in the PR's diff"),
-    line: { type: 'integer', minimum: 1, description: 'The line' },
+    path: prop("The file's path in the PR's diff. Leave out path, line and side for a comment on the PR as a whole"),
+    line: { type: 'integer', minimum: 1, description: 'The line, always with path' },
     side: { type: 'string', enum: ['new', 'old'], description: 'Which side of the diff (default new)' },
     body: prop('The comment, as it will be posted'),
     context: prop(
@@ -137,12 +120,26 @@ const COMMENT = obj(
     images: POSTED_IMAGES,
     files: POSTED_FILES,
   },
-  ['prUrl', 'path', 'line', 'body'],
+  ['prUrl', 'body'],
 )
+
+const AT_LINE = ['path', 'line', 'side'] as const
+const isOnLine = (c: Args): boolean => AT_LINE.some(k => c[k] !== undefined && c[k] !== null)
+
+function commentProblem(c: unknown): string | null {
+  if (!isObj(c)) return 'a comment is an object'
+  const bad = argsProblem(COMMENT, c)
+  if (bad || !isOnLine(c)) return bad
+  const missing = (['path', 'line'] as const).find(k => c[k] === undefined || c[k] === null)
+  return missing ? `${missing} is required for a comment on a line; leave out path, line and side for one on the whole PR` : null
+}
+
+const commentBody = (c: Args): Args =>
+  isOnLine(c) ? proposed('comment', c, ['prUrl', 'path', 'line', 'side', 'body', 'context', 'images', 'files']) : proposed('general', c, ['prUrl', 'body', 'context', 'images', 'files'])
 
 const headOf = (i: number, c: unknown): string => {
   const where = isObj(c) && typeof c.path === 'string' ? ` ${c.path}${Number.isInteger(c.line) ? `:${c.line}` : ''}` : ''
-  return `${i + 1}.${where}:`
+  return `${i + 1}.${isObj(c) && !isOnLine(c) ? ' whole PR' : where}:`
 }
 
 async function proposeComments(args: Args, cx: ToolContext): Promise<ToolResult> {
@@ -152,14 +149,14 @@ async function proposeComments(args: Args, cx: ToolContext): Promise<ToolResult>
   let made = 0
   for (const [i, c] of comments.entries()) {
     const head = headOf(i, c)
-    const bad = isObj(c) ? argsProblem(COMMENT, c) : 'a comment is an object'
+    const bad = commentProblem(c)
     if (bad) {
       lines.push(`${head} not proposed: ${bad}`)
       continue
     }
     let r: ApiReply
     try {
-      r = await cx.api.call(OPS.createProposal.method, OPS.createProposal.path, proposed('comment', c as Args, ['prUrl', 'path', 'line', 'side', 'body', 'context', 'images', 'files']))
+      r = await cx.api.call(OPS.createProposal.method, OPS.createProposal.path, commentBody(c as Args))
     } catch (err) {
       if (!(err instanceof Unreachable)) throw err
       for (const [n, rest] of comments.entries()) if (n >= i) lines.push(`${headOf(n, rest)} not proposed: ${err.message}`)
@@ -283,9 +280,25 @@ export const TOOLS: readonly Tool[] = [
     OPS.createProposal,
     a => ({ body: proposed('open', a, ['worktree', 'title', 'body', 'handoff', 'remote', 'forge', 'checks', 'images', 'noShots']) }),
   ),
-  jobTool(JobKind.Retry, "Propose retrying a failed CI job. On a pipeline outside a PR it runs at once while Automations' rule for a flaky job in a watched pipeline is automatic, once per job: a second retry of the same job asks the user."),
-  jobTool(JobKind.Manual, 'Propose running a manual CI job. On a pipeline outside a PR it always asks the user.'),
-  jobTool(JobKind.Deploy, 'Propose approving a protected deployment. It always asks the user.'),
+  {
+    name: 'propose_job',
+    description: `Propose an action on a CI job, by kind. retry runs a failed job again: on a pipeline outside a PR it runs at once while Automations' rule for a flaky job in a watched pipeline is automatic, once per job, and a second retry of the same job asks the user. manual runs a manual job: on a pipeline outside a PR it always asks the user. deploy approves a protected deployment: it always asks the user.${PROPOSED}`,
+    inputSchema: obj(
+      {
+        kind: { type: 'string', enum: [...JOB_KINDS], description: 'retry: a failed job; manual: a manual job; deploy: a protected deployment or a workflow approval' },
+        prUrl: PR_URL,
+        pipelineUrl: PIPELINE_URL,
+        jobId: prop('The job id, or run:<run id> for a GitHub deployment'),
+        jobName: prop("The job's name"),
+        jobStage: prop("The job's stage, if the forge has stages"),
+        reason: prop('With retry, and only then: why it should run again, shown with it'),
+      },
+      ['kind', 'jobId', 'jobName'],
+    ),
+    isReadOnly: false,
+    op: OPS.createProposal,
+    run: proposeJob,
+  },
   apiTool(
     'propose_notice',
     `Tell the user, in Approvals, about a failed job you can neither fix nor retry: one whose fix is a code change in code already merged or being released (category released), or that isn't code at all, such as a project setting, a CI variable or secret, a permission or a quota (category setting). Nothing runs: the user reads it and dismisses it. A newer notice about the same job replaces yours.${PROPOSED}`,
@@ -320,28 +333,12 @@ export const TOOLS: readonly Tool[] = [
   ),
   {
     name: 'propose_comment',
-    description: `Propose inline review comments on a PR: every comment of a review in one call, each its own proposal the user approves, edits or rejects on its own. Says for each comment, in order, its proposal id and policy (agent: you may approve it yourself), or why it wasn't proposed; the rest are proposed either way.${PROPOSED}`,
-    inputSchema: obj({ comments: { type: 'array', items: COMMENT, minItems: 1, description: 'The comments, each on one line of the diff' } }, ['comments']),
+    description: `Propose comments on a PR, each on a line of its diff or, with no path and line, on the PR as a whole: a finding no one line holds, a failed test or a test run's proof. Every comment of a review goes in one call, each its own proposal the user approves, edits or rejects on its own. Says for each comment, in order, its proposal id and policy (agent: you may approve it yourself), or why it wasn't proposed; the rest are proposed either way.${PROPOSED}`,
+    inputSchema: obj({ comments: { type: 'array', items: COMMENT, minItems: 1, description: 'The comments' } }, ['comments']),
     isReadOnly: false,
     op: OPS.createProposal,
     run: proposeComments,
   },
-  apiTool(
-    'propose_general_comment',
-    `Propose one comment on a PR as a whole, for a review finding that isn't about one line of the diff (a line's goes through propose_comment), for a failed test, or for a test run's proof. The user approves, edits or rejects it.${PROPOSED}`,
-    obj(
-      {
-        prUrl: PR_URL,
-        body: prop('The comment, as it will be posted'),
-        context: prop("For the user only, never posted: why you make this comment, in a few short lines, shown under it in Approvals. Name the code it rests on as path:line, and sources as URLs."),
-        images: POSTED_IMAGES,
-        files: POSTED_FILES,
-      },
-      ['prUrl', 'body'],
-    ),
-    OPS.createProposal,
-    a => ({ body: proposed('general', a, ['prUrl', 'body', 'context', 'images', 'files']) }),
-  ),
   ...COMMENT_TOOLS,
   apiTool(
     'propose_jira',
@@ -441,68 +438,6 @@ export const TOOLS: readonly Tool[] = [
     isReadOnly: false,
     op: OPS.changeTodo,
     run: (args, cx) => eachId(args, cx, { what: 'todo', op: OPS.changeTodo, path: id => `/v1/todos/${id}`, body: { isDone: true }, did: 'done', didNot: 'not done', listedBy: 'list_todos' }),
-  },
-
-  apiTool('refresh_prs', 'Read every PR and pipeline from the forges again now, and say how it went.', obj({}), OPS.refreshPrs, () => ({ path: '/v1/prs/refresh?wait=true' })),
-
-  {
-    name: 'log_change_markers',
-    description:
-      "The log messages a branch adds since its merge base (committed, uncommitted and in new files), each as the longest fixed text of the message and a regex for it: what to watch the service's logs for to see the change run.",
-    inputSchema: obj({ folder: prop('Absolute path of the git work tree'), base: prop('The base branch (default: origin HEAD, else main or master)') }, ['folder']),
-    isReadOnly: true,
-    op: null,
-    run: async args => {
-      try {
-        const found = await changeMarkers(String(args.folder), args.base === undefined ? undefined : String(args.base))
-        return { text: found.length ? textOf(found) : 'The branch adds no log calls.' }
-      } catch (err) {
-        if (err instanceof MarkerError) return { text: err.message, isError: true }
-        throw err
-      }
-    },
-  },
-  {
-    name: 'kibana_discover_link',
-    description: 'A Kibana Discover link pinned to absolute start and end times, so it shows the same logs whenever it is opened. With short, also a short link through the Kibana API, using KIBANA_API_KEY from the Dominus .env.',
-    inputSchema: obj(
-      {
-        kibana: prop('The Kibana base URL, http:// or https://'),
-        from: prop('Start, ISO 8601 (2026-10-08T14:02:00Z); no zone means UTC'),
-        to: prop('End, ISO 8601'),
-        esql: prop('An ES|QL query (or kql)'),
-        kql: prop('A KQL query, with dataView (or esql)'),
-        dataView: prop("The data view's saved object id, for kql"),
-        space: prop('The Kibana space, if not the default'),
-        columns: { type: 'array', items: { type: 'string' }, description: 'Columns to show, for kql' },
-        short: { type: 'boolean', description: 'Also make a short link' },
-      },
-      ['kibana', 'from', 'to'],
-    ),
-    isReadOnly: true,
-    op: null,
-    run: async args => {
-      const ask = {
-        kibana: String(args.kibana),
-        from: String(args.from),
-        to: String(args.to),
-        ...(args.esql !== undefined ? { esql: String(args.esql) } : {}),
-        ...(args.kql !== undefined ? { kql: String(args.kql) } : {}),
-        ...(args.dataView !== undefined ? { dataView: String(args.dataView) } : {}),
-        ...(args.space !== undefined ? { space: String(args.space) } : {}),
-        ...(Array.isArray(args.columns) ? { columns: args.columns.map(String) } : {}),
-      }
-      try {
-        const range = timeRange(ask)
-        const link = fullLink(ask, range)
-        if (!args.short) return { text: link }
-        const s = await shortLink(ask, range)
-        return { text: 'link' in s ? `${link}\n${s.link}` : `${link}\n(${s.err})` }
-      } catch (err) {
-        if (err instanceof LinkError) return { text: err.message, isError: true }
-        throw err
-      }
-    },
   },
 ]
 

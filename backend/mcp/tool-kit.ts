@@ -14,7 +14,7 @@ export type Tool = {
   description: string
   inputSchema: Schema
   isReadOnly: boolean
-  op: Op | null
+  op: Op
   run: (args: Args, cx: ToolContext) => Promise<ToolResult>
 }
 

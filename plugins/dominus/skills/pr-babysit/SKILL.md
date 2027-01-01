@@ -53,8 +53,7 @@ Dominus's MCP tools, named `mcp__plugin_dominus_dominus__<tool>`, do the rest:
 
 - `add_note`: puts a note in the desktop app's Approvals that takes the
   user to this session. There are no desktop pop-ups.
-- `propose_reply`, `propose_push`, `propose_retry`, `propose_manual`,
-  `propose_deploy` and `propose_move`: ask the user to approve one action
+- `propose_reply`, `propose_push`, `propose_job` and `propose_move`: ask the user to approve one action
   that goes out under their name. It shows in the desktop app's Approvals,
   and runs exactly as proposed once approved (step 6).
 - `list_my_proposals`, `get_proposal` and `withdraw_proposal`: read and
@@ -372,9 +371,9 @@ tool takes `prUrl`, the PR link.
 |------|------|--------------------|
 | `reply` | [references/feedback.md](references/feedback.md) says to answer a comment | `propose_reply`: `threadId` (the id from the `[comment]` event), `body` (the exact text), and optionally `commit` (the sha that addressed it), `briefing` (why it needs the user's call), `images` (screenshots to post in it, or a short video when a before and an after screenshot can't show it, as `${CLAUDE_PLUGIN_ROOT}/skills/check/references/video.md` says) and, on GitLab, `files` |
 | `push` | Fix or rebase commits are ready and everything CI runs has been run | `propose_push`: `worktree` (its absolute path), `checks` such as `[{name: "lint", isOk: true}, {name: "unit tests 214", isOk: true}]`, `reason` (`ci` when the commits fix a failing pipeline, `review` when they address review comments, `work` otherwise), `comments` with `reason: "review"` (the id of every `[comment]` event these commits address), and optionally `body` (the PR's whole new description, when the commits make the current one wrong) and `commitNotes` such as `[{sha: "<sha>", note: "#8 @alice"}]` |
-| `retry` | A failure looks flaky ([references/pipelines.md](references/pipelines.md)) | `propose_retry`: `jobId`, `jobName`, `reason` (why it looks flaky) |
-| `manual` | A `[manual]` job is waiting on GitLab | `propose_manual`: `jobId`, `jobName`, `jobStage` |
-| `deploy` | A `[manual]` deployment or workflow approval is waiting on GitHub | `propose_deploy`: `jobId`, `jobName` |
+| `retry` | A failure looks flaky ([references/pipelines.md](references/pipelines.md)) | `propose_job`: `kind: retry`, `jobId`, `jobName`, `reason` (why it looks flaky) |
+| `manual` | A `[manual]` job is waiting on GitLab | `propose_job`: `kind: manual`, `jobId`, `jobName`, `jobStage` |
+| `deploy` | A `[manual]` deployment or workflow approval is waiting on GitHub | `propose_job`: `kind: deploy`, `jobId`, `jobName` |
 | `move` | Someone pushed over local commits (`[push]` above) | `propose_move`: `onto` (the new sha) |
 
 - The body of a reply is posted exactly as written, as the user. Write it as

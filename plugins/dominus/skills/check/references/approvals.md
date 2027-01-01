@@ -7,9 +7,8 @@ the user. Never post a comment any other way.
 
 The tools are Dominus's MCP tools, named
 `mcp__plugin_dominus_dominus__<tool>`: `propose_comment`,
-`propose_general_comment`, `list_posted_comments`, `propose_delete_comment`,
-`propose_resolve_comment`, `list_my_proposals`, `get_proposal`,
-`withdraw_proposal` and `approve_my_proposal`.
+`list_posted_comments`, `propose_retract_comment`, `list_my_proposals`,
+`get_proposal`, `withdraw_proposal` and `approve_my_proposal`.
 
 ## Read what's already there
 
@@ -36,8 +35,8 @@ finding:
 | The comment | Do |
 | --- | --- |
 | Still holds | Leave it, and don't propose it again |
-| Was completely wrong, and `canDelete` is true | `propose_delete_comment` |
-| Was wrong but `canDelete` is false, or was right and the code has since changed, and `canResolve` is true | `propose_resolve_comment`, with a `body` of one or two sentences saying why it no longer applies |
+| Was completely wrong, and `canDelete` is true | `propose_retract_comment` with `action: delete` |
+| Was wrong but `canDelete` is false, or was right and the code has since changed, and `canResolve` is true | `propose_retract_comment` with `action: resolve`, and a `body` of one or two sentences saying why it no longer applies |
 | Someone else replied | Answer them with `propose_reply` if they need one, with the comment's `id` as `threadId`. Never delete or resolve it |
 
 Give each a `context` with the proof, as `path:line` or a command and its
@@ -93,13 +92,16 @@ The user rejects the ones they don't want.
 
 Some findings aren't about a line: a missing test for the whole change, a
 file the PR should have touched and didn't, a design question about the
-approach. Don't pin those to an arbitrary line. Propose each with
-`propose_general_comment`, which posts on the PR's conversation. It takes `prUrl`, `body` and `context`, written as above,
-one finding per call. It answers with the proposal's id and policy.
+approach. Don't pin those to an arbitrary line. Put each in the same
+`comments` list with no `path`, `line` or `side`, one finding per comment: it
+posts on the PR's conversation.
+
+### Read the answer
 
 The answer has one line per comment, in the order given:
 `3. src/api.ts:42: proposed <id>, policy <policy>`, or
-`4. src/db.ts:7: not proposed: <why>`. Keep each `id`. A comment that wasn't
+`4. src/db.ts:7: not proposed: <why>`. One on the PR as a whole says
+`whole PR` in place of the line. Keep each `id`. A comment that wasn't
 proposed doesn't stop the others. Fix it, for example a missing `line`, and
 propose it again in a new call rather than retrying it unchanged.
 

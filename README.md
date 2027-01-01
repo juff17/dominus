@@ -239,7 +239,7 @@ Where the token is kept:
 - With no keyring to reach, the token stays in `.env` as plain text, and Settings › Jira says so.
   Git ignores `.env`, and it's kept at 0600.
 - `.env` is `~/.config/dominus/.env`, for a release and a checkout alike, so an update keeps it and
-  every worktree an agent works in has the same Jira and Kibana settings with nothing to copy.
+  every worktree an agent works in has the same Jira settings with nothing to copy.
 - A checkout set up before that kept `.env` in its own folder. Dominus moves it once and leaves a
   link, so branches from before the move still find it. If both places hold a different login, both
   files stay as they are, `~/.config/dominus/.env` is used, and the log names the keys that differ.
@@ -262,8 +262,6 @@ Agents never use this token:
 ### Kibana (optional)
 
 - log-watcher's Discover links need no token.
-- For short `/r/s/…` links, add `KIBANA_API_KEY=` with an API key allowed to create short URLs to
-  the same `.env` as the Jira token. Agents can't read it there.
 - The Elastic MCP connector holds its own key, with `feature_agentBuilder.read` and read access to
   the log indices ([elastic.md](plugins/dominus/skills/log-watcher/references/elastic.md)).
 

@@ -57,3 +57,21 @@ test('behind the chat, the changes are read when the agent stops and not on each
   await page.getByRole('tab', { name: /^Changes/ }).click()
   await counted(3 + STEPS.length)
 })
+
+test('past 99 files, the Changes tab shows the exact count, in the session and on the Hub', async () => {
+  const { w, page } = t
+  for (let i = 0; i < 120; i++) writeFileSync(join(repoOf(w), `many-${i}.txt`), 'many')
+  const total = (await t.d.get(`/v1/agents/${ID}/changes`)).body.files.length
+  assert.ok(total >= 120, `${total} files`)
+  const exact = where => where.getByRole('tab', { name: `Changes ${total}`, exact: true }).waitFor({ timeout: 5000 })
+
+  await t.nav('session')
+  await page.locator(`aside[aria-label=Agents] [data-agent=${ID}]`).click()
+  await page.getByRole('tab', { name: /^Chat/ }).click()
+  await page.getByRole('tab', { name: /^Changes/ }).click()
+  await exact(page)
+
+  await t.nav('hub')
+  await page.locator('.hub').getByRole('button', { name: /^Open login-bug/ }).first().click()
+  await exact(page.locator('.hub-peek'))
+})

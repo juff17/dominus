@@ -123,32 +123,29 @@ an ES|QL query, because only queries become links.
 
 ## 5. Build Discover links
 
-Use the `kibana_discover_link` tool. It pins every link to an absolute UTC
-time range, so the link shows the same logs next week. Relative ranges
-("last 30 minutes") show different logs every time they are opened. Never
-share them.
+Build the link with this script. It pins the link to an absolute UTC time
+range, so it shows the same logs next week. Relative ranges ("last 30
+minutes") show different logs every time they are opened. Never share them.
 
-```json
-{
-  "kibana": "https://kibana.example.com",
-  "space": "prod",
-  "from": "2026-10-08T13:45:00Z",
-  "to": "2026-10-08T14:30:00Z",
-  "esql": "FROM logs-* | WHERE service.name == \"payments-api\" AND log.level == \"error\" | KEEP @timestamp, kubernetes.pod.name, message, error.message | SORT @timestamp"
-}
+```bash
+KIBANA='https://kibana.example.com/s/prod' \
+FROM='2026-10-08T13:45:00.000Z' TO='2026-10-08T14:30:00.000Z' \
+ESQL='FROM logs-* | WHERE service.name == "payments-api" AND log.level == "error" | KEEP @timestamp, kubernetes.pod.name, message, error.message | SORT @timestamp' \
+jq -rn 'def q: gsub("!"; "!!") | gsub("\u0027"; "!\u0027") | "\u0027\(.)\u0027";
+  "(filters:!(),refreshInterval:(pause:!t,value:0),time:(from:\(env.FROM | q),to:\(env.TO | q)))" as $g
+  | "(dataSource:(type:esql),query:(esql:\(env.ESQL | q)))" as $a
+  | "\(env.KIBANA)/app/discover#/?_g=\($g | @uri)&_a=\($a | @uri)"'
 ```
 
-- **ES|QL mode** (`esql`) needs no data view and shows only the `KEEP`
-  columns. Use it by default.
-- **KQL mode** (`kql` and `dataView`) needs the data view's saved object id
-  (not its name). Use it only when the team works in KQL or ES|QL is not
-  available. `columns` sets the visible columns.
-- **Short links** (`short: true`): if the Dominus `.env` sets
-  `KIBANA_API_KEY` (an API key allowed to create short URLs), the tool
-  also calls Kibana's short URL API and returns a `/r/s/<slug>` link. Short
-  links are easier to paste and survive SSO redirects that drop URL
-  fragments. The short URL API is a technical preview. If it fails, the tool
-  says why under the full link: use the full link.
+- `KIBANA` is the base URL with no slash at the end, plus `/s/<space>` when
+  the space isn't the default one. `FROM` and `TO` are UTC.
+- **ES|QL mode**, above, needs no data view and shows only the `KEEP`
+  columns. Use it by default. In the shell, write a `'` inside the query as
+  `'\''`.
+- **KQL mode** needs the data view's saved object id (not its name). Use it
+  only when the team works in KQL or ES|QL is not available. Set `KQL` and
+  `VIEW` in place of `ESQL`, and make `$a`
+  `"(columns:!(),dataSource:(dataViewId:\(env.VIEW | q),type:dataView),filters:!(),interval:auto,query:(language:kuery,query:\(env.KQL | q)),sort:!(!(\u0027@timestamp\u0027,desc)))"`.
 - **Time window**: pad 5 to 15 minutes before the first relevant line, so the
   reader sees the normal state before the problem. End shortly after the last
   relevant line, or after recovery.
