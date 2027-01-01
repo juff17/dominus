@@ -566,6 +566,7 @@ test('a ticket’s agent says it is starting until it is listed, also after the 
 
   const listed = async () => (await t.d.get('/v1/tickets')).body.tickets.find(x => x.key === 'ENG-3')
   const id = (await listed()).agents.work
+  await until('the worker transcript', async () => (await t.d.get(`/v1/agents/${encodeURIComponent(id)}/transcript`)).body.turns?.length > 0)
   assert.equal((await t.d.call('POST', `/v1/agents/${encodeURIComponent(id)}/close`)).status, 200)
   await until('the worker among the past agents', async () => (await listed()).ended?.work?.hasFolder)
   const reopen = card.getByRole('button', { name: 'Reopen', exact: true })
