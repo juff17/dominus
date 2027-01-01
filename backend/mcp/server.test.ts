@@ -42,7 +42,7 @@ test('initialize answers the protocol asked for when it knows it, else its newes
 test('the instructions fit in what Claude Code keeps, and name only tools there are', () => {
   assert.ok(INSTRUCTIONS.length <= 2048, `${INSTRUCTIONS.length} characters`)
   for (const name of INSTRUCTIONS.match(/\b[a-z]+(?:_[a-z]+)+\b/g) ?? []) assert.ok(toolNamed(name), name)
-  for (const name of ['search_logs', 'service_status', 'log_change_markers', 'refresh_prs', 'create_ticket_draft']) assert.ok(INSTRUCTIONS.includes(name), name)
+  for (const name of ['search_logs', 'service_status', 'use_environment', 'create_ticket_draft']) assert.ok(INSTRUCTIONS.includes(name), name)
 })
 
 test("tools/list is the allowlist: the spec's tools, each with an object schema", async () => {
@@ -51,10 +51,9 @@ test("tools/list is the allowlist: the spec's tools, each with an object schema"
   const spec = [
     'list_monitors', 'list_prs', 'list_pipelines', 'list_tickets', 'list_todos', 'get_settings', 'get_automations',
     'create_ticket_draft', 'get_ticket_draft', 'save_ticket_draft', 'ticket_fields',
-    'propose_reply', 'propose_push', 'propose_open', 'propose_retry', 'propose_manual', 'propose_deploy', 'propose_move', 'propose_comment', 'propose_general_comment', 'list_posted_comments', 'propose_delete_comment', 'propose_resolve_comment', 'propose_jira', 'propose_notice',
+    'propose_reply', 'propose_push', 'propose_open', 'propose_job', 'propose_move', 'propose_comment', 'list_posted_comments', 'propose_retract_comment', 'propose_jira', 'propose_notice',
     'list_my_proposals', 'get_proposal', 'wait_for_proposal', 'withdraw_proposal', 'approve_my_proposal', 'flag_review',
-    'add_note', 'list_my_notes', 'dismiss_note', 'add_todo', 'edit_todo', 'finish_todo', 'refresh_prs', 'log_change_markers', 'kibana_discover_link',
-    'list_environments', 'use_environment',
+    'add_note', 'list_my_notes', 'dismiss_note', 'add_todo', 'edit_todo', 'finish_todo', 'use_environment',
     'search_logs', 'service_status', 'answer_comment', 'update_watch', 'report', 'update_report', 'list_reports',
   ]
   assert.deepEqual(r.tools.map(t => t.name).sort(), [...spec].sort())
@@ -106,21 +105,23 @@ test('each proposal kind goes to POST /v1/proposals with its kind and fields, th
   const api = fakeApi({ 'POST /v1/proposals': { status: 201, body: { id: '1-reply-a', kind: 'reply', status: 'pending', policy: 'ask', title: 'Reply' } } })
   const pr = pullUrl(77)
   assert.equal((await callTool(api, 'propose_reply', { prUrl: pr, threadId: 'rc:1', body: 'Done.' })).isError, false)
-  await callTool(api, 'propose_retry', { prUrl: pr, jobId: '9', jobName: 'test:unit', reason: 'flaky' })
-  await callTool(api, 'propose_deploy', { prUrl: pr, jobId: 'run:4', jobName: 'prod', jobStage: 'deploy' })
+  await callTool(api, 'propose_job', { kind: 'retry', prUrl: pr, jobId: '9', jobName: 'test:unit', reason: 'flaky' })
+  await callTool(api, 'propose_job', { kind: 'manual', pipelineUrl: 'https://ci.example/7', jobId: '5', jobName: 'smoke' })
+  await callTool(api, 'propose_job', { kind: 'deploy', prUrl: pr, jobId: 'run:4', jobName: 'prod', jobStage: 'deploy' })
   await callTool(api, 'propose_jira', { ticket: 'ENG-1', body: 'Tested.', images: ['/tmp/a.png'] })
-  await callTool(api, 'propose_general_comment', { prUrl: pr, body: 'PASS 2/2', images: ['/tmp/a.png'] })
+  await callTool(api, 'propose_comment', { comments: [{ prUrl: pr, body: 'PASS 2/2', images: ['/tmp/a.png'] }] })
   await callTool(api, 'propose_reply', { prUrl: pr, threadId: 'rc:1', body: 'Fixed.', images: ['/tmp/a.png'], files: ['/tmp/run.log'] })
   await callTool(api, 'propose_comment', { comments: [{ prUrl: pr, path: 'a.ts', line: 3, body: 'Overlaps.', images: ['/tmp/a.png'], files: ['/tmp/run.log'] }] })
   await callTool(api, 'propose_open', { worktree: '/w', title: 'ENG-1: Fix it', body: 'What changed.', handoff: 'Retries stay at 7.' })
   await callTool(api, 'propose_push', { prUrl: pr, worktree: '/w', body: 'What it does now.' })
-  await callTool(api, 'propose_delete_comment', { prUrl: pr, commentId: 'rc:1', context: 'a.ts:3 checks it.' })
-  await callTool(api, 'propose_resolve_comment', { prUrl: pr, commentId: 'rc:1', body: 'Fixed since.', context: 'a.ts:3 checks it.' })
+  await callTool(api, 'propose_retract_comment', { action: 'delete', prUrl: pr, commentId: 'rc:1', context: 'a.ts:3 checks it.' })
+  await callTool(api, 'propose_retract_comment', { action: 'resolve', prUrl: pr, commentId: 'rc:1', body: 'Fixed since.', context: 'a.ts:3 checks it.' })
   assert.deepEqual(
     api.calls.map(c => c.body),
     [
       { kind: 'reply', prUrl: pr, threadId: 'rc:1', body: 'Done.' },
       { kind: 'retry', prUrl: pr, job: { id: '9', name: 'test:unit', stage: null }, reason: 'flaky' },
+      { kind: 'manual', pipelineUrl: 'https://ci.example/7', job: { id: '5', name: 'smoke', stage: null } },
       { kind: 'deploy', prUrl: pr, job: { id: 'run:4', name: 'prod', stage: 'deploy' } },
       { kind: 'jira', ticket: 'ENG-1', body: 'Tested.', images: ['/tmp/a.png'] },
       { kind: 'general', prUrl: pr, body: 'PASS 2/2', images: ['/tmp/a.png'] },
@@ -168,12 +169,11 @@ test("dominusd's problems come back as tool errors in words; a route it lacks ye
   assert.match((await callTool(api, 'get_proposal', { id: '9-x' })).content[0].text, /gone/)
 })
 
-test('paths name the thing acted on, escaped; finish_todo marks a list of one done; refresh and self-approve wait for the result', async () => {
+test('paths name the thing acted on, escaped; finish_todo marks a list of one done; self-approve waits for the result', async () => {
   const api = fakeApi()
   await callTool(api, 'dismiss_note', { ids: ['17-42'] })
   await callTool(api, 'finish_todo', { ids: ['a1'] })
   await callTool(api, 'list_todos', { includeDone: false })
-  await callTool(api, 'refresh_prs', {})
   await callTool(api, 'approve_my_proposal', { id: '1-push-x' })
   assert.deepEqual(
     api.calls.map(c => [c.method, c.path, c.body]),
@@ -181,7 +181,6 @@ test('paths name the thing acted on, escaped; finish_todo marks a list of one do
       ['DELETE', '/v1/notes/17-42', undefined],
       ['PATCH', '/v1/todos/a1', { isDone: true }],
       ['GET', '/v1/todos?done=false', undefined],
-      ['POST', '/v1/prs/refresh?wait=true', undefined],
       ['POST', '/v1/proposals/1-push-x/self-approve?wait=true', undefined],
     ],
   )
@@ -245,7 +244,7 @@ test('propose_comment proposes each comment on its own, in order, one line each;
     r.content[0].text,
     [
       '1. src/a.ts:3: proposed 1-comment-a, policy ask',
-      '2. src/b.ts: not proposed: line is required',
+      '2. src/b.ts: not proposed: line is required for a comment on a line; leave out path, line and side for one on the whole PR',
       '3. src/c.ts:9: not proposed: That line is not in the diff (422 invalid)',
       '4.: not proposed: a comment is an object',
       '5. src/d.ts:1: proposed 3-comment-a, policy agent, replacing 0-comment-z',
@@ -265,6 +264,34 @@ test('propose_comment proposes each comment on its own, in order, one line each;
   assert.equal(none.isError, true)
   assert.equal((await callTool(api, 'propose_comment', { comments: [] })).isError, true)
   assert.equal(api.calls.length, 3)
+})
+
+test('propose_comment puts a comment with no path, line or side on the PR as a whole, and refuses one with only some of them', async () => {
+  const pr = pullUrl(77)
+  const api = fakeApi({ 'POST /v1/proposals': { status: 201, body: { id: '1-general-a', policy: 'ask' } } })
+  const r = await callTool(api, 'propose_comment', {
+    comments: [
+      { prUrl: pr, body: 'No test covers this.', context: 'src/a.ts:3' },
+      { prUrl: pr, line: 4, body: 'No path.' },
+      { prUrl: pr, side: 'old', body: 'Only a side.' },
+    ],
+  })
+  const refused = 'is required for a comment on a line; leave out path, line and side for one on the whole PR'
+  assert.equal(r.content[0].text, ['1. whole PR: proposed 1-general-a, policy ask', `2.: not proposed: path ${refused}`, `3.: not proposed: path ${refused}`].join('\n'))
+  assert.deepEqual(api.calls.map(c => c.body), [{ kind: 'general', prUrl: pr, body: 'No test covers this.', context: 'src/a.ts:3' }])
+})
+
+test('propose_job and propose_retract_comment refuse what would act as another kind, before dominusd is called', async () => {
+  const api = fakeApi()
+  const pr = pullUrl(77)
+  const said = async (name: string, args: unknown) => (await callTool(api, name, args)).content[0].text
+  assert.match(await said('propose_job', { prUrl: pr, jobId: '9', jobName: 'test' }), /kind is required/)
+  assert.match(await said('propose_job', { kind: 'push', prUrl: pr, jobId: '9', jobName: 'test' }), /kind must be one of retry, manual, deploy/)
+  const comment = { prUrl: pr, commentId: 'rc:1', context: 'a.ts:3 checks it.' }
+  assert.match(await said('propose_retract_comment', comment), /action is required/)
+  assert.match(await said('propose_retract_comment', { ...comment, action: 'delete', body: 'Fixed since.' }), /body goes with resolve only/)
+  assert.match(await said('propose_retract_comment', { ...comment, action: 'resolve' }), /body is required with resolve/)
+  assert.deepEqual(api.calls, [])
 })
 
 test('propose_comment with dominusd unreachable says so for that comment and the rest, keeping the ones already proposed', async () => {
@@ -481,6 +508,6 @@ test('an argument a tool doesn’t have is refused even when every object has on
 
 test('every tool that takes screenshots says when a video is right, so an agent that read no skill knows', () => {
   const withImages = TOOLS.map(t => ({ name: t.name, schema: JSON.stringify(t.inputSchema) })).filter(t => t.schema.includes('"images":'))
-  assert.deepEqual(withImages.map(t => t.name).sort(), ['propose_comment', 'propose_general_comment', 'propose_jira', 'propose_open', 'propose_push', 'propose_reply'])
+  assert.deepEqual(withImages.map(t => t.name).sort(), ['propose_comment', 'propose_jira', 'propose_open', 'propose_push', 'propose_reply'])
   for (const t of withImages) assert.ok(t.schema.includes('Screenshots are the default: give a video only for'), t.name)
 })

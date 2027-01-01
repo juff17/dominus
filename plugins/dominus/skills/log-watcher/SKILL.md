@@ -31,8 +31,6 @@ the general rules below throughout.
 | `$HOME/.local/share/dominus/backend/bin/dominus-watch-logs` | Streams Docker or kubectl logs, filters, de-duplicates, rate limits, reconnects. Runs under the Monitor tool. |
 | `mcp__plugin_dominus_dominus__search_logs` | Searches a service's recent Docker or Kubernetes logs, grouped by message. |
 | `mcp__plugin_dominus_dominus__service_status` | Shows a service's rollout, pods and events, or lists the places to read. |
-| `mcp__plugin_dominus_dominus__log_change_markers` | Lists log messages added on the current branch, as regexes to watch for. |
-| `mcp__plugin_dominus_dominus__kibana_discover_link` | Builds a Kibana Discover link pinned to an absolute time range, and optionally a short link. |
 
 A watch often leads to the other two: errors seen in a remote watch can be
 shared as links or deep-dived. Offer that in one line when it fits.

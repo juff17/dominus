@@ -34,7 +34,6 @@ backend/core/work.ts 1
 backend/daemon/context.ts 1
 backend/daemon/dominusd.test.ts 1
 backend/mcp/http.test.ts 3
-backend/mcp/logs.ts 2
 backend/mcp/server.test.ts 1
 backend/mcp/tools.ts 3
 backend/services/agents/carry-on.test.ts 9

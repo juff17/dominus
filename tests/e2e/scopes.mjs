@@ -189,7 +189,6 @@ export const OLD_SCOPES = {
 export const AGENTS_MAY = [
   'GET /v1/approval-history',
   'GET /v1/automations',
-  'GET /v1/environments',
   'POST /v1/environments/use',
   'PUT /v1/flags',
   'GET /v1/health',
@@ -209,7 +208,6 @@ export const AGENTS_MAY = [
   'POST /v1/proposals/{proposalId}/self-approve',
   'POST /v1/proposals/{proposalId}/withdraw',
   'GET /v1/prs',
-  'POST /v1/prs/refresh',
   'GET /v1/reports',
   'POST /v1/reports',
   'POST /v1/reports/{reportId}/updates',
