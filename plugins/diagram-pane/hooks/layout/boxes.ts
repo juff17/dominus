@@ -20,6 +20,7 @@ const TURNED = 25
 const MOST_TRIES = 160
 const FINALS = 3
 const NEARBY = 30
+const MOST_MS = 1500
 const BACKWARD = 16
 const UPHILL = 2
 const LEAN = 0.08
@@ -163,7 +164,8 @@ function search<T extends { score: number }>(problem: Problem, make: (at: Map<st
     .map(s => climb(problem, s))
     .sort((a, b) => a.cost - b.cost)
   const distinct = [...new Map(found.map(f => [keyOf(packed(f.at)), f.at])).values()].slice(0, BEST)
-  let best = distinct.map(score).reduce((a, b) => (b.score < a.score ? b : a))
+  const until = performance.now() + MOST_MS
+  let best = least(eager(distinct, score, until))
   let left = Math.max(0, Math.min(MOST_TRIES, Math.round(MOST_WORK / (problem.ids.length + problem.links.length) ** 2)) - distinct.length)
   for (let isBetter = true; isBetter && left > 0; ) {
     isBetter = false
@@ -172,7 +174,7 @@ function search<T extends { score: number }>(problem: Problem, make: (at: Map<st
       .sort((a, b) => a.cost - b.cost)
       .slice(0, NEARBY)
     for (const { at } of near) {
-      if (left-- <= 0) break
+      if (left-- <= 0 || performance.now() > until) break
       const next = score(at)
       if (next.score >= best.score - 1) continue
       best = next
@@ -184,6 +186,12 @@ function search<T extends { score: number }>(problem: Problem, make: (at: Map<st
     .sort((a, b) => a.score - b.score)
     .slice(0, FINALS)
     .map(s => s.at)
+}
+
+function eager<A, B>(list: A[], make: (one: A) => B, until: number): B[] {
+  const out: B[] = []
+  for (const one of list) if (!out.length || performance.now() < until) out.push(make(one))
+  return out
 }
 
 const least = <T extends { score: number }>(list: T[]): T => list.reduce((a, b) => (b.score < a.score ? b : a))
@@ -266,10 +274,10 @@ function grouped(spec: Spec, frame: 'cols' | 'rows', isFlow: boolean) {
   const problem: Problem = { ids, main, links: linksOf(spec.arrows, back), size, isFlow, ...(isFlow ? { steps: layer } : {}) }
   const names = spec.groups.map(g => g.name)
   const plan = (at: Map<string, Slot>) => planOf(drawn, spec.arrows, placesOf(at, isTurned(frame, false)), frame, names)
-  const finals = search(problem, at => draft(plan(at))).map(at => {
+  const finals = eager(search(problem, at => draft(plan(at))), at => {
     const solved = solve(plan(at))
     return { solved, score: solved.score + rough(problem, at) * (isFlow ? 5 : 2) }
-  })
+  }, performance.now() + MOST_MS)
   const { solved, score } = least(finals)
   return { score, sheet: () => paint(drawn, spec.arrows, solved) }
 }
@@ -281,7 +289,7 @@ function layered(spec: Spec, isDown: boolean) {
   const most = Math.max(...[...layer.values()].map(l => [...layer.values()].filter(o => o === l).length))
   const problem: Problem = { ids, main: layer, links: linksOf(spec.arrows, back), size: most + 1, isFlow: false }
   const plan = (at: Map<string, Slot>) => planOf(drawn, spec.arrows, placesOf(at, isDown), 'none', [])
-  const solved = least(search(problem, at => draft(plan(at))).map(at => solve(plan(at))))
+  const solved = least(eager(search(problem, at => draft(plan(at))), at => solve(plan(at)), performance.now() + MOST_MS))
   return { score: solved.score, sheet: () => paint(drawn, spec.arrows, solved) }
 }
 
@@ -339,7 +347,13 @@ export function drawCompare(spec: Spec): { sheet: Sheet; legend: Legend[] } {
   const { layer, back } = layersOf(ids, arrows)
   const count = Math.max(...[...layer.values()].map(l => [...layer.values()].filter(o => o === l).length))
   const problem: Problem = { ids, main: layer, links: linksOf(arrows, back), size: count + 1, isFlow: false }
-  const sizesOf = new Map(union.map(b => [b.id, measured(b)]))
+  const copies = sides.flatMap(s => s.boxes.map(measured))
+  const sizesOf = new Map(
+    ids.map(id => {
+      const mine = copies.filter(d => d.box.id === id)
+      return [id, { w: Math.max(...mine.map(d => d.w)), h: Math.max(...mine.map(d => d.h)) }]
+    }),
+  )
   const arranged = (isDown: boolean) => {
     const plans = (at: Map<string, Slot>) => {
       const places = placesOf(at, isDown)
@@ -358,7 +372,7 @@ export function drawCompare(spec: Spec): { sheet: Sheet; legend: Legend[] } {
       const big = Math.max(0, Math.min(Math.max(across / WIDEST, Math.max(...made.map(m => m.height)) / 1000), Math.max(Math.max(...made.map(m => m.width)) / WIDEST, down / 1000)) - 0.75)
       return { score: made.reduce((n, m) => n + m.score, 0) + big * 400 }
     }
-    const best = least(search(problem, at => weigh(at, false)).map(at => ({ at, ...weigh(at, true) })))
+    const best = least(eager(search(problem, at => weigh(at, false)), at => ({ at, ...weigh(at, true) }), performance.now() + MOST_MS))
     return { score: best.score, plans: plans(best.at) }
   }
   const [flat, tall] = [arranged(false), arranged(true)]

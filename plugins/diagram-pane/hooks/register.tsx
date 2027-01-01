@@ -165,7 +165,8 @@ function refused($: EngineInterface, title: string, kind: Kind, drawn: Drawn) {
 async function shown($: EngineInterface, kind: Kind, diagram: Diagram, problems: string[], started: number) {
   const { title, width, height } = diagram
   log($, 'info', 'diagram rendered', { title, kind, width, height, problems: problems.length, ms: Date.now() - started })
-  return { result: await showDiagram($, diagram) }
+  const left = problems.length ? ` The layout check found ${problems.length} problem${problems.length === 1 ? '' : 's'} left in it: ${problems.join('; ')}. Draw it again with shorter words only if that hides something.` : ''
+  return { result: (await showDiagram($, diagram)) + left }
 }
 
 async function showDiagram($: EngineInterface, diagram: Diagram) {

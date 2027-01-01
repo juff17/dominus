@@ -34,6 +34,8 @@ const BAND = 14
 const HEADER = 40
 const LONE = 42
 const MAX_GROWS = 16
+const DRAFT_MS = 250
+const SOLVE_MS = 1000
 const MAX_SWAPS = 5
 const CROSSING = 90
 const STUCK = 100
@@ -305,7 +307,8 @@ class Solver {
     this.trace()
   }
 
-  private untangle(passes: number) {
+  private untangle(passes: number, ms: number) {
+    const until = performance.now() + ms
     this.lay()
     const weigh = () => this.crossings() * 100 + sum(this.segs.map(s => s.b - s.a)) / 1000
     let now = weigh()
@@ -314,6 +317,7 @@ class Solver {
       for (const [key, lane] of this.lanes)
         for (let i = 0; i < lane.runs.length; i++)
           for (let j = i + 1; j < lane.runs.length; j++) {
+            if (performance.now() > until) return this.lay()
             const [p, q] = [lane.runs[i], lane.runs[j]]
             if (p === undefined || q === undefined || !this.isClash(p, q)) continue
             const before = [...lane.runs]
@@ -457,9 +461,11 @@ class Solver {
   }
 
   solve(isDraft: boolean): Solved {
-    this.untangle(isDraft ? 1 : MAX_SWAPS)
+    if (isDraft) this.untangle(1, DRAFT_MS)
+    else this.untangle(MAX_SWAPS, SOLVE_MS)
+    const until = performance.now() + SOLVE_MS
     let labels: (Label | undefined)[] = isDraft ? [] : this.label()
-    for (let turn = 0; turn < MAX_GROWS && !isDraft; turn++) {
+    for (let turn = 0; turn < MAX_GROWS && !isDraft && performance.now() < until; turn++) {
       const stuck = labels.flatMap((l, i) => (l?.isStuck || (l?.isTight && turn < MAX_LOOSENS) ? [i] : []))
       if (!stuck.length) break
       const wants = new Map<string, number>()

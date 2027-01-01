@@ -44,6 +44,7 @@ function whenOf(at: string) {
 }
 
 function toScale(stops: Stop[]): Stop[] | undefined {
+  if (stops.length < 3) return undefined
   const when = stops.map(s => whenOf(s.moment.at))
   let scale = 0
   for (let i = 1; i < stops.length; i++) {

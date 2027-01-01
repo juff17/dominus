@@ -13,9 +13,9 @@ const textOf = content => (Array.isArray(content) ? content.map(c => c.text ?? '
 const blocksOf = event => (Array.isArray(event.message?.content) ? event.message.content : [])
 const secondsIn = ms => Math.round(ms / 100) / 10
 
-export function problemsIn(text) {
+export function problemsIn(text, isError) {
   const layout = text.match(/found (\d+) problem/)
-  return layout ? Number(layout[1]) : 1
+  return layout ? Number(layout[1]) : isError ? 1 : 0
 }
 
 export function readRun(out) {
@@ -47,13 +47,14 @@ export function readRun(out) {
   return {
     model: events.find(e => e.type === 'system' && e.subtype === 'init')?.model ?? '',
     shown: shownAt > 0,
-    seconds: secondsIn(shownAt - start),
-    readSeconds: first ? secondsIn(wrote - start) : 0,
-    firstSeconds: first ? secondsIn(first.end - wrote) : 0,
-    retrySeconds: first ? secondsIn(shownAt - first.end) : 0,
+    tool: draws.at(-1)?.name.replace('mcp__diagram-pane__', '') ?? '',
+    seconds: shownAt ? secondsIn(shownAt - start) : null,
+    readSeconds: shownAt ? secondsIn(wrote - start) : null,
+    firstSeconds: shownAt ? secondsIn(first.end - wrote) : null,
+    retrySeconds: shownAt ? secondsIn(shownAt - first.end) : null,
     tokens,
     attempts: draws.length,
-    problems: draws.map(d => (d.isError ? problemsIn(d.text) : 0)),
+    problems: draws.map(d => problemsIn(d.text ?? '', d.isError === true)),
     isForced: draws.at(-1)?.input.force === true,
     said: String(end?.result ?? '').slice(0, 300),
   }

@@ -47,7 +47,7 @@ function claude(args, prompt, cwd, env = {}) {
     child.stdout.on('data', b => (out += b))
     child.stderr.on('data', b => (err += b))
     child.on('error', failed)
-    child.on('exit', code => done({ code, out, err }))
+    child.on('close', code => done({ code, out, err }))
     child.stdin.end(prompt)
   })
 }
@@ -86,15 +86,26 @@ async function judge(request, picture) {
   const file = join(dir, 'picture.png')
   await run('convert', [picture, '-background', BACKDROP, '-flatten', file], { timeout: 60_000 })
   const ran = await claude(['--model', o.judge, '--effort', 'medium', '--tools', 'Read', '--allowedTools', `Read(/${dir}/**)`, '--output-format', 'json'], `${rubric}\n\nThe request:\n\n${taskOf(request)}\n\nThe picture: ${file}`, dir)
+  if (ran.code !== 0) throw new Error(`the judge stopped with ${ran.code}: ${(ran.err || ran.out).slice(-300)}`)
   return scoreOf(ran.out)
+}
+
+const messageOf = error => (error instanceof Error ? error.message : String(error))
+
+async function scored(request, drawn) {
+  if (!drawn.shown) return { quality: 0, faults: ['no picture'] }
+  try {
+    return await judge(request, drawn.picture).catch(() => judge(request, drawn.picture))
+  } catch (error) {
+    return { quality: null, faults: [`not scored: ${messageOf(error)}`] }
+  }
 }
 
 async function measure(job) {
   const { request, mode, run: nth } = job
   const drawn = await drawOnce(job)
-  const score = drawn.shown ? await judge(request, drawn.picture) : { quality: 0, faults: ['no picture'] }
-  const row = { request: request.id, mode, run: nth, ...drawn, ...score }
-  process.stderr.write(`${request.id} ${mode} ${nth}: ${row.shown ? `${row.seconds}s, ${row.tokens} tokens, ${row.attempts} tries, quality ${row.quality}` : `no picture: ${row.error}`}\n`)
+  const row = { request: request.id, mode, run: nth, ...drawn, ...(await scored(request, drawn)) }
+  process.stderr.write(`${request.id} ${mode} ${nth}: ${row.shown ? `${row.seconds}s, ${row.tokens} tokens, ${row.attempts} tries, quality ${row.quality ?? row.faults[0]}` : `no picture: ${row.error}`}\n`)
   return row
 }
 
@@ -107,7 +118,8 @@ async function takeJobs() {
   try {
     rows.push(await measure(job))
   } catch (error) {
-    process.stderr.write(`${job.request.id} ${job.mode} ${job.run} failed: ${error instanceof Error ? error.message : String(error)}\n`)
+    process.stderr.write(`${job.request.id} ${job.mode} ${job.run} failed: ${messageOf(error)}\n`)
+    rows.push({ request: job.request.id, mode: job.mode, run: job.run, ...readRun(''), picture: '', error: messageOf(error), quality: 0, faults: ['the run failed'] })
   }
   await takeJobs()
 }
@@ -120,4 +132,4 @@ const result = { name: o.name, date: new Date().toISOString().slice(0, 10), mode
 const file = join(HERE, 'results', `${o.name}.json`)
 writeFileSync(file, `${JSON.stringify(result, null, 1)}\n`)
 process.stdout.write(`${tableOf(result)}\n\nPictures: ${work}\nResults: ${file}\n`)
-process.exit(rows.length === jobs.length ? 0 : 1)
+process.exit(rows.every(r => r.shown && r.quality !== null) ? 0 : 1)

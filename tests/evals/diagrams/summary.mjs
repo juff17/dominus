@@ -12,7 +12,8 @@ function rowOf(name, rows) {
   const shown = rows.filter(r => r.shown)
   const of = key => median(shown.map(r => r[key]))
   const tries = rows.flatMap(r => r.problems)
-  return [name, `${shown.length}/${rows.length}`, of('seconds'), of('readSeconds'), of('firstSeconds'), of('retrySeconds'), of('tokens'), of('attempts'), mean(tries), median(rows.map(r => r.quality)), mean(rows.map(r => r.quality))]
+  const scored = rows.map(r => r.quality).filter(q => q !== null)
+  return [name, `${shown.length}/${rows.length}`, of('seconds'), of('readSeconds'), of('firstSeconds'), of('retrySeconds'), of('tokens'), of('attempts'), mean(tries), median(scored), mean(scored)]
 }
 
 const HEAD = ['', 'Shown', 'Seconds', 'Reading', 'First draw', 'Retries', 'Output tokens', 'Tries', 'Problems a try', 'Quality', 'Mean quality']
@@ -24,5 +25,8 @@ export function tableOf({ rows }) {
     const requests = [...new Set(mine.map(r => r.request))]
     return [rowOf(`**${mode}, all**`, mine), ...requests.map(id => rowOf(`${mode}, ${id}`, mine.filter(r => r.request === id)))]
   })
-  return [HEAD, HEAD.map(() => '---'), ...lines].map(cells => `| ${cells.join(' | ')} |`).join('\n')
+  const unscored = rows.filter(r => r.quality === null).length
+  const strays = rows.filter(r => r.shown && r.tool && (r.tool === 'show') !== (r.mode === 'mermaid')).length
+  const notes = [...(unscored ? [`${unscored} not scored: the judge failed`] : []), ...(strays ? [`${strays} drawn in the other mode`] : [])]
+  return [...[HEAD, HEAD.map(() => '---'), ...lines].map(cells => `| ${cells.join(' | ')} |`), ...notes].join('\n')
 }

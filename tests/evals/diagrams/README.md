@@ -22,10 +22,26 @@ It uses your own Claude login and takes about 5 minutes and 48 drawings, each sc
 ## What is measured
 
 - **Seconds**: from the first request to Claude until the picture shows. Starting Claude Code isn't counted. It splits into reading the skill, the first draw and retries.
+- Times, tokens and tries are medians over the runs that showed a picture. A run that showed none scores 0.
 - **Output tokens** and **tries**: everything written up to that picture, and how often a drawing tool was called.
 - **Problems a try**: what the tool sent back, such as labels that overlap. Mermaid has no layout check, so there a refused source counts as one.
 - **Quality**, 0 to 10: correct (4), readable (3) and clean (3), scored by [the rubric](rubric.md). The judge sees the request and the picture on the app's background, and not the mode.
 
 Each request holds all its facts, so no time goes to reading code.
 
-RESULTS
+## Results
+
+Opus 5.6 at medium effort, 2027-01-01. Medians over 3 runs of 8 requests, and 2 runs of the 4 in `unseen.json`.
+
+| | Seconds | Output tokens | Quality | Mean quality |
+|---|---|---|---|---|
+| High quality, before (`baseline`) | 37.6 | 4299 | 9 | 9.4 |
+| High quality, after (`after`) | 7.8 | 540.5 | 9 | 9.3 |
+| Mermaid, before | 10.75 | 860 | 7.5 | 7.0 |
+| Mermaid, after | 9.95 | 664.5 | 8 | 7.6 |
+| High quality, unseen requests, before | 48.45 | 5240 | 9 | 9.1 |
+| High quality, unseen requests, after | 9.2 | 601 | 8 | 8.3 |
+
+The `after` runs measured the layout code before its last fixes (word breaks, label clearance, crossings, time limits), so they need one more run.
+
+High-quality mode is both faster and clearer than Mermaid on complex requests, so the skill uses it for those without being asked.

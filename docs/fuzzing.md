@@ -46,7 +46,7 @@ Each place that takes input Dominus doesn't control, with the fuzzer in [`tests/
 | `install.sh` and its walkthrough | `update` | Its parsers only. The rest asks the person at the keyboard and runs `npm`, `apt` and `claude`, which `tests/contract/install.test.mjs` covers with fakes |
 | `dominusd`, `dominus-mcp`, `dominus-claude-start`, `dominus-lib.sh` | none | They take no input: they find Node and start a program that is fuzzed above |
 | `dominus-mcp-headers` | none | It reads only what dominusd answers it, which `api` holds to the spec |
-| Diagrams an agent draws, `plugins/diagram-pane` | none | Mermaid and Chromium parse them, in a sandboxed window that can't load anything and has no calls to the app. `register.test.tsx` covers the refusals |
+| Diagrams an agent draws, `plugins/diagram-pane` | none | Mermaid and Chromium parse them, in a sandboxed window that can't load anything and has no calls to the app. `register.test.tsx` covers the refusals. An outline is parsed by `hooks/layout/spec.ts`, which `tests/contract/diagram-layout.test.mjs` covers |
 | What a terminal shows, `ptybridge.py` and xterm.js | none | The bridge copies bytes both ways and never reads them, and xterm.js is a library that parses what any program prints |
 | Dictated audio | none | It's the user's own microphone, handed as numbers to a speech model in a process of its own |
 | Settings and tokens the user types | `api` | They come in through the API |

@@ -11,7 +11,7 @@ const PLUGIN = join(REPO, 'plugins/diagram-pane')
 const { drawLayout } = await import(join(PLUGIN, 'hooks/layout/draw.ts'))
 const { readSpec } = await import(join(PLUGIN, 'hooks/layout/spec.ts'))
 const { solve } = await import(join(PLUGIN, 'hooks/layout/solve.ts'))
-const { checkSvg } = await import(join(PLUGIN, 'render/check.mjs'))
+const { checkSvg, readSource } = await import(join(PLUGIN, 'render/check.mjs'))
 
 const OUTLINES = {
   map: `map
@@ -179,6 +179,33 @@ test('compare marks what only one side has', () => {
   assert.equal([...svg.matchAll(/<rect [^>]*stroke="#7fb0f5"[^>]*rx="10"|<rect [^>]*rx="10"[^>]*stroke="#7fb0f5"/g)].length, 1, 'only the index is new')
 })
 
+test('a part with longer words in After still fits its box', () => {
+  const svg = drawn('compare\n[Before]\napi: API\ndb: Database\napi -> db: reads\n[After]\napi: API | pooled, 40 ms at p95\ndb: Database and read replica\napi -> db: reads')
+  const boxes = boxesIn(svg)
+  assert.equal(boxes.length, 4)
+  const detail = 'pooled, 40 ms at p95'
+  for (const box of [boxes[0], boxes[2]]) assert.ok(box.r - box.x > detail.length * 7.2 + 20, `${box.r - box.x} wide`)
+  assert.equal(boxes[0].r - boxes[0].x, boxes[2].r - boxes[2].x, 'the same part is as big on both sides')
+})
+
+test('a box before the first group isn’t put inside it, and a group named again goes on', () => {
+  const read = outline => readSpec(outline).spec
+  const loose = read('map\nuser: User\n[Backend]\napi: API\nuser -> api')
+  assert.deepEqual(loose.groups.map(g => g.name), ['', 'Backend'])
+  assert.deepEqual(loose.boxes.map(b => b.group), [0, 1])
+  const again = read('swimlanes\n[A]\none: One\n[B]\ntwo: Two\n[A]\nthree: Three')
+  assert.deepEqual(again.groups.map(g => g.name), ['A', 'B'])
+  assert.deepEqual(again.boxes.map(b => b.group), [0, 1, 0])
+})
+
+test('a frame opens with or without a colon', () => {
+  for (const colon of ['', ':']) {
+    const { spec } = readSpec(`sequence\na: A\nb: B\nif${colon} it works\na -> b: go\nelse${colon} it fails\nb -> a: no\nend`)
+    assert.deepEqual(spec.boxes.map(b => b.id), ['a', 'b'])
+    assert.deepEqual(spec.steps.map(s => s.text ?? s.kind), ['If it works', 'message', 'Else it fails', 'message', 'close'])
+  }
+})
+
 test('an outline that can’t be read names its lines', () => {
   /** @type {[string, RegExp][]} */
   const cases = [
@@ -191,6 +218,10 @@ test('an outline that can’t be read names its lines', () => {
     ['compare\n[Only]\na: A', /needs two groups/],
     ['timeline\n- 1 | A\n1 -> 2: bar', /line 3: no event at "2"/],
     ['timeline', /needs events/],
+    ['timeline\n[Phase 1]\n- 1 | A', /line 2: timeline takes no groups/],
+    ['sequence\na: A\nelse no', /line 3: "else" closes nothing/],
+    ['map\na: A\nplain: Plain text\na -> plain: reads', /"plain" can't be a box's id/],
+    [`map\na: A\nb: B\n${Array.from({ length: 81 }, () => 'a -> b').join('\n')}`, /81 arrows are too many/],
     ['map\ntitle: x', /no boxes/],
     [`map\n${Array.from({ length: 41 }, (_, i) => `b${i}: B`).join('\n')}`, /41 boxes are too many/],
   ]
@@ -203,10 +234,12 @@ test('words in an outline stay words, whatever they hold', () => {
   assert.doesNotMatch(svg, /<script|<image|<foreignObject|onload\s*=/i)
 })
 
-test('the biggest outline is placed in seconds', { timeout: 60_000 }, () => {
-  const boxes = Array.from({ length: 40 }, (_, i) => `b${i}: Box ${i}`)
-  const arrows = Array.from({ length: 60 }, (_, i) => `b${(i * 7) % 40} -> b${(i * 11 + 3) % 40}: step ${i}`).filter(a => !/b(\d+) -> b\1:/.test(a))
+test('the biggest outline is placed before the drawing process gives up', () => {
+  const boxes = Array.from({ length: 40 }, (_, i) => `${i % 5 ? '' : `[Group ${i}]\n`}b${i}: Box ${i}`)
+  const arrows = Array.from({ length: 80 }, (_, i) => `b${(i * 7) % 40} -> b${(i * 11 + 3) % 40}: step ${i}`).filter(a => !/b(\d+) -> b\1:/.test(a))
+  const began = performance.now()
   drawn(['map', ...boxes, ...arrows].join('\n'))
+  assert.ok(performance.now() - began < 30_000)
 })
 
 test('a hand-placed SVG that could run script or reach outside is refused', () => {
@@ -217,6 +250,31 @@ test('a hand-placed SVG that could run script or reach outside is refused', () =
   assert.match(checkSvg('<p>hi</p>').error, /one <svg>/)
   assert.match(checkSvg('<svg></svg>').error, /viewBox/)
   assert.match(checkSvg('<svg viewBox="0 0 0 5"></svg>').error, /above 0/)
+  assert.match(checkSvg('<svg viewBox="0 0 NaN 5"><marker viewBox="0 0 10 10"/></svg>').error, /viewBox/)
+})
+
+test('the drawing process checks an SVG before it draws, its own included', async () => {
+  const bad = await readSource('svg', '<svg viewBox="0 0 10 10"><script>1</script></svg>')
+  assert.match(bad.checked?.error ?? '', /no <script>/)
+  assert.match((await readSource('layout', 'nonsense')).checked?.error ?? '', /first line names the layout/)
+  const good = await readSource('layout', 'map\na: A\nb: B\na -> b')
+  assert.equal(good.checked?.error, undefined)
+  assert.ok((good.checked?.w ?? 0) > 0)
+  assert.equal((await readSource('mermaid', 'flowchart TD')).source, 'flowchart TD')
+})
+
+test('every arrow is in the picture, with its label, head and style', () => {
+  const svg = drawn('map\na: A\nb: B\nc: C\na -> b: plain one\nb --> c: dashed one\nc => a: main one\na <-> c: both ways')
+  const lines = [...svg.matchAll(/<path [^>]*marker-end[^>]*>/g)].map(m => m[0])
+  assert.deepEqual(lines.map(l => /marker-end="url\(#(\w+)\)"/.exec(l)?.[1]), ['plain', 'dashed', 'accent', 'plain'])
+  assert.deepEqual(lines.map(l => l.includes('stroke-dasharray')), [false, true, false, false])
+  assert.deepEqual(lines.map(l => l.includes('marker-start')), [false, false, false, true])
+  const words = textsIn(svg).join(' ')
+  for (const label of ['plain one', 'dashed one', 'main one', 'both ways']) assert.ok(words.includes(label), label)
+})
+
+test('a timeline of one event, or of words for times, still has a size', () => {
+  for (const outline of ['timeline\n- Q3 | Launch', 'timeline\n- Q3 | One\n- Q4 | Two\n- later | Three']) assert.doesNotMatch(drawn(outline), /NaN/)
 })
 
 test('the skill’s own example is one the tool draws', () => {
@@ -253,18 +311,37 @@ test('the benchmark counts time, tokens and tries up to the picture that showed'
     { type: 'result', result: 'done' },
   ]
   const { said, ...run } = readRun(events.map(e => JSON.stringify(e)).join('\n'))
-  assert.deepEqual(run, { model: 'claude-test', shown: true, seconds: 20, readSeconds: 2, firstSeconds: 10, retrySeconds: 8, tokens: 160, attempts: 2, problems: [3, 0], isForced: false })
+  assert.deepEqual(run, { model: 'claude-test', shown: true, tool: 'show_svg', seconds: 20, readSeconds: 2, firstSeconds: 10, retrySeconds: 8, tokens: 160, attempts: 2, problems: [3, 0], isForced: false })
   assert.equal(said, 'done')
 })
 
 test('the benchmark says when nothing was drawn, and reads scores', () => {
-  assert.equal(readRun(JSON.stringify(asks(0))).shown, false)
-  assert.equal(problemsIn('Mermaid failed to render'), 1)
+  const none = readRun(JSON.stringify(asks(0)))
+  assert.equal(none.shown, false)
+  assert.equal(none.seconds, null)
+  assert.equal(none.retrySeconds, null)
+  assert.equal(problemsIn('Mermaid failed to render', true), 1)
+  assert.equal(problemsIn('Shown in the app', false), 0)
+  assert.equal(problemsIn('Shown in the app. The layout check found 2 problems left in it', false), 2)
   assert.equal(pictureOf(['panes', '20-b.png', '10-a.svg', '10-a.png']), '10-a.png')
   const said = JSON.stringify({ result: 'Here: {"faults": ["one"], "correct": 4, "readable": 2, "clean": 3}' })
   assert.deepEqual(scoreOf(said), { quality: 9, correct: 4, readable: 2, clean: 3, faults: ['one'] })
   assert.throws(() => scoreOf(JSON.stringify({ result: '{"correct": 9, "readable": 1, "clean": 1}' })), /correct 9/)
   assert.equal(median([3, 1, 2]), 2)
   assert.equal(median([1, 2]), 1.5)
-  assert.match(tableOf({ rows: [{ mode: 'quality', request: 'x', shown: true, seconds: 5, readSeconds: 1, firstSeconds: 4, retrySeconds: 0, tokens: 9, attempts: 1, problems: [0], quality: 8 }] }), /\| quality, x \| 1\/1 \| 5 \|/)
+})
+
+test('the table has every measure for each mode, over the runs that count', () => {
+  const row = (mode, over) => ({ mode, request: 'x', shown: true, tool: mode === 'mermaid' ? 'show' : 'show_layout', seconds: 10, readSeconds: 2, firstSeconds: 7, retrySeconds: 1, tokens: 500, attempts: 2, problems: [3, 0], quality: 8, ...over })
+  const rows = [row('mermaid', {}), row('quality', { seconds: 20, readSeconds: 3, firstSeconds: 11, retrySeconds: 6, tokens: 900, attempts: 3, problems: [1, 1, 1], quality: 9 }), row('quality', { shown: false, tool: '', seconds: null, readSeconds: null, firstSeconds: null, retrySeconds: null, tokens: 7, attempts: 0, problems: [], quality: 0 })]
+  assert.deepEqual(tableOf({ rows }).split('\n'), [
+    '|  | Shown | Seconds | Reading | First draw | Retries | Output tokens | Tries | Problems a try | Quality | Mean quality |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    '| **mermaid, all** | 1/1 | 10 | 2 | 7 | 1 | 500 | 2 | 1.5 | 8 | 8.0 |',
+    '| mermaid, x | 1/1 | 10 | 2 | 7 | 1 | 500 | 2 | 1.5 | 8 | 8.0 |',
+    '| **quality, all** | 1/2 | 20 | 3 | 11 | 6 | 900 | 3 | 1.0 | 4.5 | 4.5 |',
+    '| quality, x | 1/2 | 20 | 3 | 11 | 6 | 900 | 3 | 1.0 | 4.5 | 4.5 |',
+  ])
+  const odd = tableOf({ rows: [row('quality', { quality: null }), row('quality', { tool: 'show' })] })
+  assert.match(odd, /1 not scored: the judge failed\n1 drawn in the other mode$/)
 })

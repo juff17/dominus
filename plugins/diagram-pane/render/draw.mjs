@@ -2,7 +2,7 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, session } from 'electron'
-import { checkSvg } from './check.mjs'
+import { readSource } from './check.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const SELF = realpathSync(fileURLToPath(import.meta.url))
@@ -27,19 +27,10 @@ setTimeout(() => fail('drawing took over 45 seconds'), 45_000).unref()
 
 const scaleFor = (w, h) => Math.min(MAX_SCALE, MAX_SIDE / Math.max(w, h))
 
-async function place(outline) {
-  const { drawLayout } = await import('../hooks/layout/draw.ts')
-  const placed = drawLayout(outline)
-  if (placed.error) fail(placed.error)
-  writeFileSync(extra, placed.svg)
-  return placed.svg
-}
-
 if (!['mermaid', 'svg', 'layout'].includes(kind)) fail('usage: electron draw.mjs mermaid|svg|layout <input> <output> [config.json | placed.svg]')
-const given = readFileSync(input, 'utf8')
-const source = kind === 'layout' ? await place(given) : given
-const checked = kind === 'mermaid' ? undefined : checkSvg(source)
+const { source, checked } = await readSource(kind, readFileSync(input, 'utf8'))
 if (checked?.error) fail(checked.error)
+if (kind === 'layout') writeFileSync(extra, source)
 
 app.disableHardwareAcceleration()
 app.setPath('userData', join(dirname(resolve(output)), 'electron'))

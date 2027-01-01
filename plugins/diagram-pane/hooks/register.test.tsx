@@ -636,7 +636,9 @@ test('an outline that can’t be read goes back with its line, and nothing is dr
 test('a placed picture shows even when the layout check finds something, and the log says what', async ($, on) => {
   const { ran } = fakeRenders(on, { files: { [`${SCRATCH}/diagram.svg`]: PLACED }, svgOut: JSON.stringify({ width: 10, height: 10, problems: ['"asks" sits on a line'] }) })
 
-  expect((await showLayout($, 'Tight')).deny).toBeUndefined()
+  const call = await showLayout($, 'Tight')
+  expect(call.deny).toBeUndefined()
+  expect(String(call.result)).toContain('found 1 problem left in it: "asks" sits on a line')
   expect(logLines(ran).some(line => / WARN diagram-pane: layout left problems \{/.test(line) && line.includes('sits on a line'))).toBe(true)
 })
 

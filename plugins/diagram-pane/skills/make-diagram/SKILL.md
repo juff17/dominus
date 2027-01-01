@@ -93,10 +93,11 @@ dashed: when you say no
   optional.
 - **Group:** `[Name]` above its boxes: a part of a `map`, an actor of
   `swimlanes`, a layer of `layers` from the top down. Five boxes
-  in one at most, or the picture gets too wide to read. `states` and a plain
-  flowchart take none.
+  in one at most, or the picture gets too wide to read. `states`, `sequence`
+  and `timeline` take none.
 - **Key:** `dashed: meaning`, `accent: meaning` and `plain: meaning`. Explain
-  none, or every style the picture uses.
+  none, or every style the picture uses. So `title`, `subtitle`, `plain`,
+  `dashed` and `accent` can't be a box's id.
 - **`sequence`:** boxes are the actors, left to right, and arrows are the calls
   in order. `a -> a: label` is work inside one. `if it works`, `else it fails`
   and `loop for each tab` open a frame, and `end` closes it.
