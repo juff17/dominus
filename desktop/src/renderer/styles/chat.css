@@ -10,10 +10,10 @@
 .chat-sub { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 :is(.chat-flow, .chat-foot, .chat-write, .chat-sub)[hidden] { display: none; }
 .chat-column > * { flex-shrink: 0; }
-.chat-column > .md { font-size: var(--text-lg); line-height: 24px; }
+.chat-column > .md, .chat-column > .md table { font-size: var(--text-lg); line-height: 24px; }
 .chat-column > .md :is(h2, h3, h4, h5, h6) { font-size: var(--text-xl); line-height: 24px; }
 .chat-column > .md :is(p, ul, ol) { margin-bottom: 12px; }
-.chat-column > .md li :is(p, ul, ol) { margin-bottom: 4px; }
+.chat-column > .md li :is(ul, ol) { margin-bottom: 4px; }
 .chat-column > .md > :last-child { margin-bottom: 0; }
 .chat-column > .md :is(code, a.mono) { font-size: var(--text-md); }
 .chat-you { align-self: flex-end; max-width: 82%; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border-radius: var(--radius-xl); background: var(--border); font-size: var(--text-lg); line-height: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
