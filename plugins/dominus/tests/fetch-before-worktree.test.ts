@@ -28,11 +28,13 @@ function world(t: TestContext) {
   const repo = join(tmp, 'repo')
   git(tmp, 'clone', '-q', up, repo)
   git(up, 'commit', '-q', '--allow-empty', '-m', 'two')
-  const hook = (tool: string, toolInput: Record<string, unknown>, cwd = repo): string => {
-    const r = spawnSync(HOOK, [], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: toolInput, cwd }), env, encoding: 'utf8' })
+  const send = (input: string): string => {
+    const r = spawnSync(HOOK, [], { input, env, encoding: 'utf8' })
     assert.equal(r.status, 0, r.stderr)
     return r.stdout
   }
+  const said = (tool: string, toolInput: Record<string, unknown>, cwd = repo) => JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: tool, tool_input: toolInput, cwd })
+  const hook = (...args: Parameters<typeof said>) => send(said(...args))
   const fetched = () => git(repo, 'rev-parse', 'origin/main') === git(up, 'rev-parse', 'main')
   const checkout = () => ({
     head: git(repo, 'rev-parse', 'HEAD'),
@@ -47,7 +49,7 @@ function world(t: TestContext) {
     assert.equal(git(wt, 'status', '--porcelain'), '')
     assert.equal(readFileSync(join(wt, 'notes.txt'), 'utf8'), 'one\n')
   }
-  return { tmp, env, settings, repo, git, hook, fetched, checkout, assertNewWorktreeStartsClean }
+  return { tmp, env, settings, repo, git, send, said, hook, fetched, checkout, assertNewWorktreeStartsClean }
 }
 
 test('EnterWorktree with a new name fetches', t => {
@@ -63,6 +65,39 @@ test('git worktree add in Bash fetches; other git commands do not', t => {
   assert.equal(w.fetched(), false)
   w.hook('Bash', { command: 'git worktree add -b x ../wt origin/main' })
   assert.equal(w.fetched(), true)
+})
+
+test('a command that adds no worktree starts no jq, even in a worktree’s own folder', t => {
+  const w = world(t)
+  const ran = join(w.tmp, 'ran')
+  const bin = join(w.tmp, 'bin')
+  mkdirSync(bin)
+  writeFileSync(join(bin, 'jq'), `#!/bin/sh\ntouch ${ran}\n`, { mode: 0o755 })
+  w.env.PATH = `${bin}:${w.env.PATH}`
+  const inside = join(w.repo, '.claude/worktrees/fix-x')
+  for (const command of ['git status', `ls ${inside}/src`, 'printf "a\\tb"\ngit log']) w.hook('Bash', { command }, inside)
+  assert.equal(existsSync(ran), false)
+  w.hook('Bash', { command: 'git worktree add ../wt' }, inside)
+  assert.equal(existsSync(ran), true)
+})
+
+test('a worktree command still fetches however its JSON is written', t => {
+  const plain = ['Bash', { command: 'git worktree add ../wt' }] as const
+  for (const [tool, input, from, to] of [
+    [...plain, 'worktree', '\\u0077orktree'],
+    [...plain, 'worktree', 'work\\u0074ree'],
+    [...plain, 'worktree add', 'worktree\\tadd'],
+    [...plain, 'worktree add', 'worktree\\u0020add'],
+    [...plain, 'worktree add', 'worktree  add'],
+    ['EnterWorktree', { name: 'fix-x' }, '"tool_name":', '"tool_name" : '],
+    ['EnterWorktree', { name: 'fix-x' }, 'EnterWorktree', 'Enter\\u0057orktree'],
+  ] as const) {
+    const w = world(t)
+    const raw = w.said(tool, input)
+    assert.ok(raw.includes(from))
+    w.send(raw.replace(from, to))
+    assert.equal(w.fetched(), true, `${from} as ${to}`)
+  }
 })
 
 test('entering an existing worktree does not fetch', t => {
