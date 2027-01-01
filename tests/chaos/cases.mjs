@@ -142,7 +142,7 @@ const ASKED_AGAIN = [
   {
     name: 'agent-asks-again-after-crash',
     says: 'an agent whose own approval was cut off after it went out asks again, and nothing goes out twice',
-    gaps: [{ file: '/services/approvals/engine.ts', from: 'if (a.by !== undefined && a.by !== By.User && (p.result', to: 'if (!a && (p.result', says: /it went out twice/ }],
+    gaps: [{ file: '/services/approvals/settled.ts', from: ', ...RUNS])', to: '])', says: /its agent may still approve it/ }],
     run: async h => {
       const first = await h.start()
       const rules = (await first.get('/v1/automations')).body.rules.filter(x => x.app === 'gitlab' && x.event === 'flaky')
@@ -161,8 +161,8 @@ const ASKED_AGAIN = [
       const api = await h.start()
       const again = await api.call('POST', `/v1/proposals/${id}/self-approve?wait=true`, {}, asAgentOf(h.w))
       assert.equal(sent(), 1, 'it went out twice')
-      assert.equal(again.body.isOk, false)
-      assert.match(again.body.message, /cut off part way/)
+      assert.equal(again.status, 403, 'its agent may still approve it')
+      assert.match((await api.get(`/v1/proposals/${id}`)).body.result.message, /cut off part way/)
     },
   },
 ]
@@ -349,7 +349,7 @@ const ANSWERS = [
   {
     name: 'jira-answers-rubbish',
     says: 'a Jira that fails or answers with rubbish says so, and the board read before stays',
-    gaps: [{ file: '/jira/jira.ts', from: 'if (!r.ok) {', to: 'if (!r.ok && r.status !== 500) {', says: /timed out waiting for Jira’s error/ }, { file: '/jira/jira.ts', from: 'if (!Array.isArray(v.issues)) throw', to: 'if (!Array.isArray(v.issues)) return []; if (!v) throw', says: /after a 200/ }],
+    gaps: [{ file: '/jira/jira.ts', from: 'if (!r.ok) {', to: 'if (!r.ok && r.status !== 500) {', says: /timed out waiting for Jira’s error/ }, { file: '/jira/jira.ts', from: 'if (!Array.isArray(found)) throw', to: 'if (!Array.isArray(found)) return []; if (!found) throw', says: /after a 200/ }],
     run: async h => {
       const api = await h.start()
       const read = async () => (await api.get('/v1/tickets')).body

@@ -726,7 +726,7 @@ checks a change that was sent and never answered (`unanswered.mjs`), a read that
 and an answer that came late (`late.mjs`).
 
 ```bash
-npm run chaos              # every case, in about 7 minutes
+npm run chaos              # every case, in about 8 minutes
 npm run chaos -- gh-hangs  # one case
 ```
 
