@@ -54,7 +54,9 @@ if (argv[0] === 'ps') {
   for (const l of kept.slice(-tail)) print(`${l}\n`)
   if (!argv.includes('--follow') || c.state !== 'running') process.exit(0)
   let at = text.length
+  const parent = process.ppid
   setInterval(() => {
+    if (process.ppid !== parent) process.exit(0)
     const now = existsSync(file) ? readFileSync(file, 'utf8') : ''
     const end = now.lastIndexOf('\n') + 1
     for (const l of now.slice(at, end).split('\n').filter(Boolean)) print(`${l}\n`)

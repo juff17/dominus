@@ -635,6 +635,11 @@ only the variables it lists, so a test that needs another one adds it there. CI 
 a checkout `.env` ([`tests/fixtures/checkout.env`](tests/fixtures/checkout.env)). A failing run ends
 with the name and file of each failing test.
 
+A run keeps its files in one temp folder, and its programs and folder go when it ends, also when it is
+killed. The next run clears what a dead one still left
+([`tests/leftovers.mjs`](tests/leftovers.mjs)). It only trusts the mark the run wrote: its process,
+when that started, and the boot and process space it ran in. Anything it can't prove dead stays.
+
 `scripts/soak.sh api 20 --load` runs a suite 20 times in a row on your machine while every CPU is
 busy, which brings out most flaky tests. `api` gets 10 such runs [every night](#nightly-tests).
 

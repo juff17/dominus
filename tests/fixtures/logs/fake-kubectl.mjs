@@ -176,7 +176,9 @@ for (const t of targets) {
   if (t.p.status === 'Running' && !t.p.init?.includes(t.container)) live.push({ ...t, file, at: text.length, restarts: t.p.restarts })
 }
 if (!flags.follow || !live.length) process.exit(0)
+const parent = process.ppid
 setInterval(() => {
+  if (process.ppid !== parent) process.exit(0)
   const now = new Map(here().flatMap(w => (w.many ? [] : podsOf(w))).map(p => [p.name, p]))
   for (const t of [...live]) {
     const text = existsSync(t.file) ? readFileSync(t.file, 'utf8') : ''
