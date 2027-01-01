@@ -28,7 +28,7 @@ function settingsOf(readOnly = false, env?: Record<string, string>): ClaudeSetti
 export const agentSettings = (...args: Parameters<typeof settingsOf>): string => JSON.stringify(settingsOf(...args))
 
 const BROWSER_PLUGIN = 'playwright@claude-plugins-official'
-const MONITOR_WINDOW = { autoCompactWindow: 200_000 }
+const MONITOR_WINDOW = { autoCompactWindow: 300_000 }
 export const monitorSettings = (...args: Parameters<typeof settingsOf>): string =>
   JSON.stringify({
     ...settingsOf(...args),
