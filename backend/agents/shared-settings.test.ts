@@ -92,12 +92,12 @@ test('a monitor starts without the browser server, and every other agent keeps i
   for (const spec of workers) assert.equal(settingsOf(launch(spec).argv).enabledPlugins[BROWSER], true)
 })
 
-test('a monitor compacts at 200,000 tokens on every model, and every other agent as the file says', () => {
+test('a monitor compacts at 300,000 tokens on every model, and every other agent as the file says', () => {
   const s = settingsOf(launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' }).argv)
-  assert.equal(s.autoCompactWindow, 200_000, 'for a model the file doesn’t list')
+  assert.equal(s.autoCompactWindow, 300_000, 'for a model the file doesn’t list')
   const models: [string, Record<string, unknown>][] = Object.entries(file.modelSettings)
   assert.ok(models.length > 0)
-  for (const [model, own] of models) assert.deepEqual(s.modelSettings[model], { ...own, autoCompactWindow: 200_000 }, model)
+  for (const [model, own] of models) assert.deepEqual(s.modelSettings[model], { ...own, autoCompactWindow: 300_000 }, model)
   const worker = settingsOf(launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv)
   assert.deepEqual([worker.modelSettings, worker.autoCompactWindow], [file.modelSettings, undefined])
 })
