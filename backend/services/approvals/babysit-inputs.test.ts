@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { git } from '../../../tests/fixtures/proposals/fake-forge.ts'
 
 import { BABYSIT_KINDS, handBack, savedNotes } from './babysit.ts'
 import type { Stored } from './types.ts'
@@ -46,6 +47,12 @@ test('a push whose commits to take off changed since it was shown is refused', a
   const { clone } = pushable(b)
   const p = await b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone })
   await Promise.all([[{ sha: GH_SHA }], [{ sha: GH_SHA }, { sha: GL_SHA }]].map(removes => assert.rejects(b.approve({ ...p, removes }), /would take off the branch changed/)))
+
+  git(clone, 'reset', '-q', '--hard', 'HEAD~2')
+  git(clone, 'commit', '-q', '--amend', '--allow-empty', '-m', 'base, redone')
+  const amended = await b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone })
+  assert.equal((amended.removes as unknown[]).length, 1)
+  await assert.rejects(b.approve({ ...amended, removes: [{ sha: GH_SHA }] }), /would take off the branch changed/, 'as many, but another one')
 })
 
 test('a commit is dropped when any sha asked for names it, and only a push drops commits', () => {
@@ -62,6 +69,8 @@ test('a reply may be edited before it goes, a push and a move may not', () => {
 test('no notes are read for a session whose name could leave their folder', async t => {
   const b = box(t)
   const { clone } = pushable(b)
-  for (const session of ['', '../s1', 's1\0']) assert.deepEqual(savedNotes(b.env, GH_URL, session), {}, JSON.stringify(session))
+  b.notes({ worktree: clone }, GH_URL, '')
+  assert.deepEqual(savedNotes(b.env, GH_URL, ''), {}, 'a file with no session in its name is nobody’s')
+  assert.deepEqual(savedNotes(b.env, GH_URL, 'x/../github.com_jd_gizmo_91.s1'), {}, 'a session that leads to another’s file')
   assert.equal(savedNotes(b.env, GH_URL, 's1').worktree, clone)
 })

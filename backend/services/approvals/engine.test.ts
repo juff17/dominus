@@ -828,7 +828,7 @@ test('what is refused says it did not go through, and sends nothing', async () =
     assert.deepEqual(await Promise.all([both('gone'), e.dismiss('gone')]), [[no('That approval is gone', 'gone'), no('That approval is gone', 'gone')], no('That approval is gone', 'gone')])
     assert.deepEqual(await e.approve(p.id, { skipImages: true }), no('Only a new PR or a push can leave its screenshots out'))
     const pasted = await e.approve((await e.propose({ kind: 'retry' }, who)).p.id, { images: ['/none.png'] })
-    assert.equal(pasted.ok, false)
+    assert.deepEqual([pasted.ok, pasted.message], [false, 'Only a PR comment or reply takes pasted pictures'])
     w.store.save({ ...p, running: { at: 1, pid: process.pid } })
     assert.deepEqual(await both(p.id), [no('Already running'), no('Already running')])
     assert.deepEqual(await e.dismiss(p.id), no('It’s being approved right now'))
@@ -869,13 +869,15 @@ test('dominusd hears when the first send starts and when the last one ends', asy
 
 test('an agent approves no manual job while those are off', async () => {
   const kind = fakeKind({ kinds: ['manual', 'retry'] })
-  const { w, done } = world(kind, () => rulesWith({ 'github-flaky-pr-retry': { gate: 'agent' } }))
+  const { w, done } = world(kind, () => rulesWith({ 'github-flaky-pr-retry': { gate: 'agent' }, 'gitlab-manual-pr-run': { gate: 'agent' } }))
   try {
     const e = engine(w)
     const { p } = await e.propose({ kind: 'retry' }, who)
+    const run = { ...p, kind: 'manual', pr: { ...p.pr, forge: 'gitlab' } }
+    assert.equal(e.mayAgentApprove(run), true)
     manual.isOn = false
+    assert.equal(e.mayAgentApprove(run), false)
     assert.equal(e.mayAgentApprove(p), true, 'a retry is no manual job')
-    assert.equal(e.mayAgentApprove({ ...p, kind: 'manual' }), false)
     assert.equal(e.mayAgentApprove({ ...p, kind: 'unknown' }), false)
   } finally {
     manual.isOn = true

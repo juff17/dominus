@@ -122,8 +122,9 @@ test('an outcome is settled once, and only as it was seen', t => {
   for (const id of ['failed', 'later', 'gone']) assert.equal(s.w.told(id, seen[id] ?? ''), false, `${id} was told before`)
   s.put({ id: 'busy', status: 'done' })
   const busy = s.w.outcomes(PR, 's').find(o => o.id === 'busy')
+  assert.ok(busy)
   s.put({ id: 'busy', status: 'done', running: RUNNING })
-  assert.equal(s.w.told('busy', busy?.seen ?? ''), false)
+  assert.equal(s.w.told('busy', busy.seen), false)
   assert.ok(s.left().includes('busy'))
 })
 

@@ -6,7 +6,6 @@ import type { Proposal } from '../../agents/proposals.ts'
 import type { AgentPr } from '../../clients/forge/agent-prs.ts'
 import { ForgeId } from '../../core/forge.ts'
 import type { Context } from '../../server/context.ts'
-import { commentLink } from './review.ts'
 import { noPrs, proposalLists, summary } from './summary.ts'
 import { fullProposal } from './view.ts'
 
@@ -15,7 +14,7 @@ const LISTED: AgentPr = { forge: ForgeId.Gh, host: 'github.com', repo: PROJECT, 
 const OTHER: AgentPr = { ...LISTED, number: 5, url: pullUrl(5), title: 'Another', ref: '#5' }
 const PR = { forge: 'github', host: 'github.com', project: PROJECT, repo: REPO_NAME, ref: '#77', number: 77, url: pullUrl(77) }
 const PIPELINE = { forge: 'github', host: 'github.com', project: PROJECT, repo: REPO_NAME, ref: 'main', number: 900, isPipeline: true }
-const JIRA = { forge: 'jira', repo: 'TB', number: 'TB-1', title: 'Retry payments', url: ticketUrl('TB-1') }
+const JIRA = { forge: 'jira', repo: 'ENG', number: 'ENG-1', title: 'Retry payments', url: ticketUrl('ENG-1') }
 
 const proposal = (more: Partial<Proposal> = {}): Proposal => ({ id: 'p1', kind: 'push', status: 'pending', claude_session: 's-1', ...more })
 const seen = (more: Partial<Proposal>, prs: readonly AgentPr[] = [OTHER, LISTED], agents = [AGENT]) => summary(proposal(more), agents, () => [...prs])
@@ -23,8 +22,8 @@ const workOf = (...args: Parameters<typeof seen>) => seen(...args).work
 const aboutOf = (...args: Parameters<typeof seen>) => seen(...args).about
 
 test('the work of a proposal on a PR is that PR, with the title the forge lists', () => {
-  assert.deepEqual(workOf({ pr: PR, branch: 'feat/TB-42-retry', base: 'main', worktree: '/w/p' }), {
-    repo: REPO_NAME, forge: 'github', mr: { ref: '#77', title: 'Listed title', url: pullUrl(77) }, ticket: 'TB-42', branch: 'feat/TB-42-retry', base: 'main', worktree: '/w/p', agent: 'Fix retries',
+  assert.deepEqual(workOf({ pr: PR, branch: 'feat/ENG-42-retry', base: 'main', worktree: '/w/p' }), {
+    repo: REPO_NAME, forge: 'github', mr: { ref: '#77', title: 'Listed title', url: pullUrl(77) }, ticket: 'ENG-42', branch: 'feat/ENG-42-retry', base: 'main', worktree: '/w/p', agent: 'Fix retries',
   })
   assert.deepEqual(workOf({ pr: { ...PR, title: 'Saved title' } }, []).mr, { ref: '#77', title: 'Saved title', url: pullUrl(77) })
   assert.deepEqual(workOf({ pr: { forge: 'github', number: 77 } }).mr, { ref: '#77', title: 'Listed title', url: pullUrl(77) })
@@ -57,14 +56,14 @@ test('the branch of a PR not open yet is its ref, and never a PR’s number, a p
   assert.equal(branchOf({ repo: REPO_NAME }), '')
   assert.equal(branchOf(PR), '')
   assert.equal(branchOf(PIPELINE), '')
-  assert.equal(branchOf({ ...JIRA, ref: 'TB-1' }), '')
+  assert.equal(branchOf({ ...JIRA, ref: 'ENG-1' }), '')
   assert.equal(branchOf({ ref: 'feat' }, { branch: 'own' }), 'own')
 })
 
 test('a ticket’s proposal names the ticket, and no forge or repo of its own', () => {
   const jira = seen({ kind: 'jira', pr: JIRA }, [])
-  assert.deepEqual([jira.work.repo, jira.work.forge, jira.work.ticket, jira.work.mr], ['gizmo', '', 'TB-1', null])
-  assert.deepEqual(jira.about, { ref: 'TB-1', title: 'Retry payments' })
+  assert.deepEqual([jira.work.repo, jira.work.forge, jira.work.ticket, jira.work.mr], ['gizmo', '', 'ENG-1', null])
+  assert.deepEqual(jira.about, { ref: 'ENG-1', title: 'Retry payments' })
   assert.deepEqual(aboutOf({ kind: 'jira', pr: { forge: 'jira' } }, []), { ref: '', title: '' })
   assert.equal(workOf({ kind: 'jira', pr: { forge: 'jira' } }, []).ticket, '')
   assert.equal(workOf({ pr: PR }).ticket, '', 'a PR’s number is no ticket')
@@ -97,13 +96,13 @@ test('the preview is the first text there is, on one line and cut', () => {
 
 test('a summary holds the proposal’s own facts, or a plain value for each it lacks', () => {
   const { work: _, about: __, ...bare } = seen({ claude_session: 'gone' })
-  assert.deepEqual(bare, { id: 'p1', kind: 'push', status: 'pending', at: 0, title: 'push', headline: null, preview: '', agentId: null, isRunning: false, isEditable: false, isOnApprovals: true, canAlways: bare.canAlways, result: null })
-  const full = seen({ at: 7, title: 'Push 1', subject: 'TB-1', action: 'Push', detail: '1 commit', pr: PR, result: { message: 'No', at: 9 } })
+  assert.deepEqual(bare, { id: 'p1', kind: 'push', status: 'pending', at: 0, title: 'push', headline: null, preview: '', agentId: null, isRunning: false, isEditable: false, isOnApprovals: true, canAlways: false, result: null })
+  const full = seen({ at: 7, title: 'Push 1', subject: 'ENG-1', action: 'Push', detail: '1 commit', pr: PR, result: { message: 'No', at: 9 } })
   assert.deepEqual([full.at, full.title, full.agentId], [7, 'Push 1', 's-1'])
-  assert.deepEqual(full.headline, { subject: 'TB-1', action: 'Push', detail: '1 commit', ref: '#77' })
+  assert.deepEqual(full.headline, { subject: 'ENG-1', action: 'Push', detail: '1 commit', ref: '#77' })
   assert.deepEqual(full.result, { isOk: false, message: 'No', at: 9 })
-  assert.deepEqual(seen({ subject: 'TB-1', action: 'Push' }).headline, { subject: 'TB-1', action: 'Push', detail: '', ref: '' })
-  assert.deepEqual([seen({ subject: 'TB-1' }).headline, seen({ action: 'Push' }).headline], [null, null])
+  assert.deepEqual(seen({ subject: 'ENG-1', action: 'Push' }).headline, { subject: 'ENG-1', action: 'Push', detail: '', ref: '' })
+  assert.deepEqual([seen({ subject: 'ENG-1' }).headline, seen({ action: 'Push' }).headline], [null, null])
   assert.deepEqual([seen({ kind: 'reply' }).isEditable, seen({ kind: 'reply', status: 'handed' }).isEditable], [true, false])
 })
 
@@ -129,12 +128,13 @@ test('the whole proposal holds every field as it was saved', () => {
     pr_title: 'Add retries', base: 'main', from: 'ccc', images: ['/i.png'], files: ['/f.log'], is_shown_only: true, skip_images: true, no_shots: 'Nothing looks different',
   }
   const push = { local: 'fix', branch: 'feat', remote: 'origin', command: 'git push', worktree: '/w/p', lease: 'aaa', head: 'bbb', commits: [{ sha: 'c1' }], removes: [{ sha: 'c2' }], checks: [{ ok: true, name: 'lint' }] }
-  const url = commentLink({ pr: PR, comment })
-  assert.ok(url)
+  const url = `${pullUrl(77)}/files#diff-072fc23b941d05af2383888f292b78e406e0e82a4a3f8ee698113dd9bcc79e5fR3`
   assert.deepEqual(viewOf(saved), {
     pr: PR, body: 'Body', bodyWas: 'Before', briefing: 'Why', thread: { id: 't1' }, comment: { ...comment, url }, context: 'Around', push, open: { title: 'Add retries', base: 'main', from: 'ccc' },
     job: { id: 4 }, notice: null, onto: 'abc', images: ['/i.png'], files: ['/f.log'], isShownOnly: true, isSkippingImages: true, noShots: 'Nothing looks different',
   })
+  const { id, title, agentId } = fullProposal(proposal({ title: 'Open it' }), ctx, noPrs)
+  assert.deepEqual([id, title, agentId], ['p1', 'Open it', 's-1'], 'the summary is in it')
   const { push: pushed, open } = viewOf({ ...saved, kind: 'push' })
   assert.deepEqual([pushed, open], [push, null])
 })
