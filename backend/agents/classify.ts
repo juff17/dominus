@@ -219,7 +219,7 @@ function waiting(session: Session, t: Transcript, subs: Subagent[], since: numbe
   return { state: AgentState.Needs, need: Need.Permission, via: asked.via, cmd, since }
 }
 
-const isAtWork = (s: Subagent, started: number): boolean => s.t.turn.is !== Turn.Closed && s.t.turn.at >= started
+const isAtWork = (s: Subagent, started: number): boolean => (s.pausedAt !== undefined && s.pausedAt >= started) || (s.t.turn.is !== Turn.Closed && s.t.turn.at >= started)
 
 function working(session: Session, t: Transcript, subs: Subagent[], since: number): Activity {
   const started = session.startedAt ?? 0

@@ -11,12 +11,13 @@ export const colorOf = (tone: Tone): string => (tone === Tone.Quiet ? 'var(--sub
 
 export const lookOf = (glyph: Mark, tone: Tone, name: string): Look => ({ glyph, tone, name })
 
-type Extra = 'watching' | 'failed' | 'stopped' | 'ended' | 'stale'
+type Extra = 'waiting' | 'watching' | 'failed' | 'stopped' | 'ended' | 'stale'
 export const STATE: Record<State | Extra, Look> = {
   needs: lookOf('▲', Tone.Warn, 'Needs you'),
   working: lookOf('✻', Tone.Info, 'Working'),
   done: lookOf('✓', Tone.Ok, 'Done'),
   idle: lookOf('○', Tone.Quiet, 'Idle'),
+  waiting: lookOf('◌', Tone.Quiet, 'Waiting'),
   watching: lookOf('◉', Tone.Watch, 'Watching'),
   failed: lookOf('✗', Tone.Danger, 'Failed'),
   stopped: lookOf('■', Tone.Quiet, 'Stopped'),

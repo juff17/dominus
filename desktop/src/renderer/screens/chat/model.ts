@@ -1,5 +1,5 @@
 import type { ChatItem, Subagent, Task } from '../../../../../backend/services/chat/items.ts'
-import { SubagentState, TaskState } from '../../../../../backend/services/chat/kinds.ts'
+import { SubagentState, TaskState, isUnfinished } from '../../../../../backend/services/chat/kinds.ts'
 import type { Got } from '../../endpoints.ts'
 
 export type Page = Got<'GET /v1/agents/{agentId}/chat'>
@@ -60,11 +60,11 @@ export function tasksShown(tasks: readonly Task[]): readonly Task[] {
   return tasks.slice(Math.min(from, tasks.length - MOST_LISTED)).slice(0, MOST_LISTED)
 }
 
-const isWorking = (x: Subagent): boolean => x.state === SubagentState.Working
+export const inState = (agents: readonly Subagent[], state: Subagent['state']): Subagent[] => agents.filter(x => x.state === state)
 
-export const workingFirst = (agents: readonly Subagent[]): Subagent[] => [...agents.filter(isWorking), ...agents.filter(x => !isWorking(x)).sort((a, b) => b.endedAt - a.endedAt)]
+export const workingFirst = (agents: readonly Subagent[]): Subagent[] => [...inState(agents, SubagentState.Working), ...inState(agents, SubagentState.Waiting), ...agents.filter(x => !isUnfinished(x.state)).sort((a, b) => b.endedAt - a.endedAt)]
 
-const stopped = (x: Subagent): Subagent => (isWorking(x) ? { ...x, state: SubagentState.Stopped } : x)
+const stopped = (x: Subagent): Subagent => (isUnfinished(x.state) ? { ...x, state: SubagentState.Stopped } : x)
 
 export const halted = (talk: Talk): Talk => ({ ...talk, agents: talk.agents.map(stopped), items: talk.items.map(i => (i.kind === 'tool' && i.agent ? { ...i, agent: stopped(i.agent) } : i)) })
 

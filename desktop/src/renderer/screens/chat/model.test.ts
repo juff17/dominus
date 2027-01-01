@@ -92,14 +92,14 @@ test('at most five tasks show: the last one done, the one being done and what co
   assert.equal(ids(tasksShown(todos('done', 'done', 'done', 'done', 'done', 'done'))), '23456')
 })
 
-test('agents at work come first, then the ones that ended last', () => {
-  assert.equal(ids(workingFirst([helper('a', { state: 'done', endedAt: 5 }), helper('b'), helper('c', { state: 'failed', endedAt: 9 }), helper('d')])), 'bdca')
+test('agents at work come first, then the ones that wait, then the ones that ended last', () => {
+  assert.equal(ids(workingFirst([helper('a', { state: 'done', endedAt: 5 }), helper('b'), helper('c', { state: 'failed', endedAt: 9 }), helper('w', { state: 'waiting' }), helper('d')])), 'bdwca')
 })
 
-test('once the agent stops, none of its subagents still works, and an open one follows its latest state', () => {
-  const talk = { ...NO_TALK, items: [tool(1, 'Agent', '', { agent: helper('a') })], agents: [helper('b')] }
+test('once the agent stops, none of its subagents still works or waits, and an open one follows its latest state', () => {
+  const talk = { ...NO_TALK, items: [tool(1, 'Agent', '', { agent: helper('a') })], agents: [helper('b'), helper('w', { state: 'waiting' })] }
   const now = halted(talk)
-  assert.deepEqual([latestOf(now, helper('a')).state, latestOf(now, helper('b')).state, latestOf(now, helper('c')).state], ['stopped', 'stopped', 'working'])
+  assert.deepEqual([latestOf(now, helper('a')).state, latestOf(now, helper('b')).state, latestOf(now, helper('w')).state, latestOf(now, helper('c')).state], ['stopped', 'stopped', 'stopped', 'working'])
 })
 
 test('a message handed back keeps its words, with its pictures when they are still here and their paths when not', () => {
