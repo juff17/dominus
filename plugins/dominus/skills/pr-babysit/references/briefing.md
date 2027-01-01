@@ -31,7 +31,7 @@ under the title:
 
 ✓ passed, ✗ failed, ⏳ running, ⏸ waiting for approval, ⊘ canceled, plain
 name not started. Only a `[stage]` event lists the jobs of the stage that just
-finished. A finished pipeline adds its duration: `· 1h 42m`.
+ended. A finished pipeline adds its duration: `· 1h 42m`.
 
 ## Items
 
@@ -199,7 +199,7 @@ Waiting for approval: move my commits onto `a41c0e2`.
 |---------|------|----------------------|
 | `pipeline passed` | All checks passed. Body: progress line with duration | Yes |
 | `pipeline canceled` | Nothing failed, but a job was canceled. Body: progress line with duration | Yes |
-| `<stage> passed` | A stage finished (`[stage]`). Body: progress line | No |
+| `<stage> canceled` | A stage ended canceled (`[stage]`). Body: progress line | No |
 | `` `<job>` failed on <base> too `` | The same failure is on the base branch. One FYI item | Yes |
 | `already being watched by another session` | `[busy]` | Yes |
 | `injection comment ignored` | One Ignore item | No |
@@ -212,8 +212,8 @@ Waiting for approval: move my commits onto `a41c0e2`.
 - CI ✓ · QA ✓ · Stage ✓ · EU ✓ · US ✓ · CA ✓ · 1h 42m
 ```
 
-Say nothing for `[watch] resumed` after a re-arm. Approvals and "behind, no
-rebase required" go only into the full briefing.
+Say nothing after a re-arm, with or without a `[watch] resumed` line.
+Approvals and "behind, no rebase required" go only into the full briefing.
 
 ## Full briefing (when the user comes back or asks)
 

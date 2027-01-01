@@ -36,8 +36,8 @@ approves one push onto the newest base.
 
 ## Steps
 
-The base is on the PR repo's own remote, `base_remote` in the `[watch]`
-line's `saved:` part (`<base-remote>` below). On a fork PR that isn't
+The base is on the PR repo's own remote, `base_remote` in the saved
+facts, which `--recall` prints (`<base-remote>` below). On a fork PR that isn't
 `remote`, which is the fork's: its own `<base>` may be stale or hold the
 fork's own commits.
 

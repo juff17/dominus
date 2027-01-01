@@ -5,14 +5,15 @@ import { withLockSync } from '../../../core/lock.ts'
 import { logger, warnOnce } from '../../../core/log.ts'
 import type { Forge } from './forge.ts'
 import { ShapeError, isDict } from '../../../agents/watching/reply.ts'
-import { cacheBase, stampSession } from '../../../agents/watching/shared.ts'
+import { stampSession } from '../../../agents/watching/shared.ts'
+
+export { prBase } from '../../../agents/watching/shared.ts'
 
 const LOG = logger('approval')
 
 export const prKey = (forge: Pick<Forge, 'host' | 'project'>, n: number): string => `${forge.host}/${forge.project}#${n}`
-export const prBase = (forge: Pick<Forge, 'host' | 'project'>, n: number): string => cacheBase('pr-babysit', `${forge.host}_${forge.project}_${n}`)
 
-const NOTE_KEYS = ['lease_sha', 'worktree', 'clone', 'branch', 'remote', 'base', 'base_remote', 'cleanup', 'follows'] as const
+const NOTE_KEYS = ['lease_sha', 'worktree', 'clone', 'branch', 'remote', 'base', 'base_remote', 'cleanup', 'follows', 'options'] as const
 export type Notes = Record<string, string>
 
 export const notesPath = (base: string, session: string): string => `${base}.${session}.notes.json`

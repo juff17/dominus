@@ -67,21 +67,30 @@ afterEach(() => {
   b.cleanup()
 })
 
-function poll(s: Snap, state: PrState, stuck = 30, me = 'me'): string[] {
-  const c = capture()
-  report(s, state, me, stuck, emitter(LOG, c.write), () => {})
-  return c.lines
+function pollBoth(s: Snap, state: PrState, stuck = 30, me = 'me'): { told: string[]; kept: string[] } {
+  const [told, kept] = [capture(), capture()]
+  report(s, state, me, stuck, { emit: emitter(LOG, told.write), quiet: emitter(LOG, kept.write) }, () => {})
+  return { told: told.lines, kept: kept.lines }
 }
+const poll = (...args: Parameters<typeof pollBoth>): string[] => pollBoth(...args).told
 
 describe('report', () => {
-  test('a pipeline stage by stage', () => {
+  test('a stage that passed is kept for the app and wakes nobody, and the end of the pipeline is told', () => {
     const st = fresh()
     assert.deepEqual(poll(snap({ checks: [chk(1, 'build', 'compile', 'running'), chk(2, 'test', 'unit', 'waiting')] }), st), [])
     const build = chk(1, 'build', 'compile', 'success', { started: '2026-11-09T10:00:00Z', finished: '2026-11-09T10:04:00Z' })
-    assert.deepEqual(poll(snap({ checks: [build, chk(2, 'test', 'unit', 'running', { started: '2026-11-09T10:04:00Z' })] }), st), ['[stage] build passed for aaaaaaaa | build ✓ (compile) · test ⏳'])
+    assert.deepEqual(pollBoth(snap({ checks: [build, chk(2, 'test', 'unit', 'running', { started: '2026-11-09T10:04:00Z' })] }), st), { told: [], kept: ['[stage] build passed for aaaaaaaa | build ✓ (compile) · test ⏳'] })
     const done = snap({ checks: [build, chk(2, 'test', 'unit', 'success', { started: '2026-11-09T10:04:00Z', finished: '2026-11-09T10:12:00Z' })] })
     assert.deepEqual(poll(done, st), ['[pipeline] passed for aaaaaaaa in 12m, 0 of 2 checks failed | build ✓ · test ✓'])
     assert.deepEqual(poll(done, st), [])
+  })
+
+  test('a canceled stage is told at once, and a failed one by its job alone, while others still run', () => {
+    const st = fresh()
+    const going = (unit: string, e2e: string) => snap({ checks: [chk(1, 'test', 'unit', unit), chk(2, 'e2e', 'web', e2e), chk(3, 'deploy', 'go', 'running')] })
+    poll(going('running', 'running'), st)
+    assert.deepEqual(poll(going('canceled', 'running'), st), ['[stage] test canceled for aaaaaaaa | test ⊘ (unit) · e2e ⏳ · deploy ⏳'])
+    assert.deepEqual(poll(going('canceled', 'failed'), st), ['[failed] web (stage e2e) id=2 https://ci/2 | test ⊘ · e2e ✗ · deploy ⏳'])
   })
 
   test('a head whose workflow runs are still going has not finished, and later checks are told again', () => {
@@ -336,27 +345,6 @@ describe('the watch loop', () => {
       '[comment] @alice: "nit" id=rc:1 https://x/rc:1',
       `[merged] ${URL}`,
     ])
-  })
-
-  test('a re-arm repeats nothing, and resumes with the saved facts', async () => {
-    const forge = () =>
-      stand([
-        snap({ checks: [chk(3, 'test', 'unit', 'failed'), chk(5, 'deploy', 'go', 'manual')], comments: [comment('rc:1')], reviews: [{ id: 'rv:1', author: 'bob', state: 'approved', url: 'u' }], behind: 1, needs_rebase: true, conflict: true }),
-        snap({ state: 'closed' }),
-      ])
-    const [, first] = await watch(forge(), '--session', 's1')
-    assert.deepEqual(
-      first.map(l => l.split(' ')[0]),
-      ['[watch]', '[settings]', '[conflict]', '[behind]', '[failed]', '[manual]', '[review]', '[comment]', '[closed]'],
-    )
-    setNotes(notesPath(prBase({ host: 'github.com', project: PROJECT }, 91), 's1'), ['lease_sha=abc'])
-    const [, again] = await watch(forge(), '--session', 's1')
-    assert.deepEqual(
-      again.map(l => l.split(' ')[0]),
-      ['[watch]', '[settings]', '[closed]'],
-    )
-    assert.ok(again[0].startsWith(`[watch] resumed ${URL}`))
-    assert.ok(again[0].endsWith('| saved: lease_sha abc, branch feat, remote origin, base main, base_remote origin'), again[0])
   })
 
   test('a merge removes the clean babysit worktree when Settings say so, and the merged line tells', async () => {
