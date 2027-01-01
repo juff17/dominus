@@ -3,7 +3,7 @@ import { useRef } from 'preact/hooks'
 import { useDom } from '../effects.ts'
 import { ICON, Icon } from '../icons.tsx'
 import { type Dictation, Phase, useDictation } from './dictation.ts'
-import { WAVE, useSound, wavePath } from './wave.ts'
+import { WAVE, useWave } from './wave.ts'
 import { Button, IconButton } from '../button.tsx'
 import { type Pictures, Thumbs } from '../ui.tsx'
 
@@ -121,13 +121,16 @@ function MicButton({ d }: { d: Dictation }) {
 
 const WAITS: Partial<Record<Phase, string>> = { starting: 'Starting the microphone…', finishing: 'Transcribing…' }
 
-const Wave = () => (
-  <span class="prompt-wave" role="status" aria-label="Recording">
-    <svg width={WAVE.width} height={WAVE.height} aria-hidden="true">
-      <path d={wavePath(useSound())} />
-    </svg>
-  </span>
-)
+function Wave() {
+  const { path, ref } = useWave()
+  return (
+    <span class="prompt-wave" role="status" aria-label="Recording">
+      <svg ref={ref} width={WAVE.width} height={WAVE.height} aria-hidden="true">
+        <path d={path} />
+      </svg>
+    </span>
+  )
+}
 
 function Said({ d }: { d: Dictation }) {
   if (d.problem)

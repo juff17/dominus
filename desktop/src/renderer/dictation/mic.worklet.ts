@@ -3,7 +3,7 @@ declare class AudioWorkletProcessor {
   readonly port: MessagePort
 }
 
-const BATCH = 1600
+const BATCH = 800
 
 class Mic extends AudioWorkletProcessor {
   batch = new Int16Array(BATCH)

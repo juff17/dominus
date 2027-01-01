@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Heard } from '../../../../backend/services/workspace/dictation/session.ts'
 import { type Reply, messageOf } from '../api.ts'
 import { type Got, send as sendTo, upload, useGotCurrent } from '../endpoints.ts'
+import { prefersStill } from '../motion.ts'
 import { type Mic, openMic } from './mic.ts'
 import { clearSound, hearSound } from './wave.ts'
 import { type Spot, caretAfter, movedSpot, revealed, writeAt } from './spot.ts'
@@ -16,8 +17,6 @@ const SEND_MS = 100
 const REVEAL_MS = 50
 const FULL = 'Dictation stopped at 15 minutes, the most it takes at once. Your words are kept. Start it again to go on.'
 let active: Run | null = null
-
-const prefersStill = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 const why = (err: unknown): string => {
   const name = err instanceof Error ? err.name : ''
