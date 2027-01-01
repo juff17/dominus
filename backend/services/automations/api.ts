@@ -2,7 +2,7 @@ import * as z from 'zod'
 import { type Api, filled } from '../../server/endpoint.ts'
 import { Scope } from '../../server/shared.ts'
 
-const AutomationApp = z.enum(['jira', 'github', 'gitlab', 'sessions']).meta({ id: 'AutomationApp' })
+const AutomationApp = z.enum(['jira', 'github', 'gitlab']).meta({ id: 'AutomationApp' })
 
 export const AutomationRule = z.object({
   id: z.string().regex(/^[\w@:.[\]/-]{1,200}$/).describe('Yours to choose for a new rule, once per event'),

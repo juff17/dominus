@@ -76,7 +76,7 @@ beforeEach(() => {
   starts = 0
   forgetContexts()
   Object.assign(process.env, box.env, { PATH: `${box.bin}:${path}` })
-  timing = { ...TIMING, poll: 250, steady: 900, list: 800, retry: 60, retryMost: 400, settle: 120, settleMost: 3000, flush: 30, linger: 200, search: 8000 }
+  timing = { ...TIMING, poll: 250, quietPoll: 250, steady: 900, list: 800, retry: 60, retryMost: 400, settle: 120, settleMost: 3000, flush: 30, linger: 200, search: 8000 }
   hub = logHub({ run, start: (...a) => (starts++, startStream(...a)), now: () => Date.now() + shift, log, kubeconfig: () => kubeconfig, contexts: () => only, timing }, () => null)
   box.cluster(() => petstore())
   box.docker(d => ({ ...d, containers: composeStack() }))

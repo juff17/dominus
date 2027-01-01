@@ -1,9 +1,12 @@
+import { memo } from 'preact/compat'
 import { useState } from 'preact/hooks'
-import { MonitorState, ReviewAgentState, Screen, Whose, ago, go, useLive, useNav } from '../api.ts'
+import { useSteady } from '../effects.ts'
+import { MonitorState, ReviewAgentState, Screen, Whose, go, useLive, useNav } from '../api.ts'
 import { actOn, useGotCurrent } from '../endpoints.ts'
 import type { Pipeline, Pr, PrList } from '../../../../backend/services/monitors/api.ts'
-import { Badge, Check, Ink, Tabs, Tag } from '../parts.tsx'
+import { Ago, Badge, Check, Ink, Tabs, Tag } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
+import { useSameList } from '../samelist.ts'
 import { STATE, Tone } from '../states.ts'
 import { ICON, Icon, Marked } from '../icons.tsx'
 import { Empty, Search, Seg, useEscape } from '../ui.tsx'
@@ -52,14 +55,20 @@ export function Monitors() {
         {tab === 'pipelines' ? gates > 0 && <Badge tone={Tone.Warn} mark="⏸">{countOf(gates)} {gates === 1 ? 'job waits' : 'jobs wait'} for you</Badge> : toApprove > 0 && <Badge tone={Tone.Warn} mark="▲">{countOf(toApprove)} to approve</Badge>}
         <span class="grow" />
         <span class="sub read-at">
-          {isRefreshing ? 'reading…' : fetched ? `read ${ago(fetched)} ago` : ''}
+          {isRefreshing ? (
+            'reading…'
+          ) : fetched ? (
+            <>
+              read <Ago at={fetched} /> ago
+            </>
+          ) : null}
           <IconButton icon={ICON.refresh} label="Refresh" disabled={Boolean(isRefreshing)} onClick={() => void refresh()} />
         </span>
         <PopPageButton page="monitors" />
       </PageTools>
       <Tabs label="Monitor views" at={tab} tabs={TABS.map(([id, name]) => ({ id, name, count: counts[id], tone: id === 'pipelines' && gates ? Tone.Warn : undefined }))} onPick={id => go({ screen: Screen.Monitors, tab: id })} />
       {tab === 'running' && (running.data ? <RunningView list={running.data.monitors} sel={route.id} /> : running.error ? <ReadError what="the monitors" why={running.error} /> : <Empty>Reading the monitors…</Empty>)}
-      {tab === 'prs' && <PrsView data={prs.data} error={prs.error} confirmed={prs.confirmed} pipes={pipes.data?.pipelines ?? []} />}
+      {tab === 'prs' && <PrsView data={prs.data} error={prs.error} confirmed={prs.confirmed} pipes={pipes.data?.pipelines ?? NO_PIPES} />}
       {tab === 'pipelines' && <PipelinesTab data={pipes.data} error={pipes.error} sel={route.id} titleOf={url => prs.data?.prs.find(p => p.url === url)?.title ?? ''} />}
     </main>
   )
@@ -96,19 +105,73 @@ function MonitorLink({ state, open }: { state: MonitorState; open: () => void })
   )
 }
 
+type PrRowProps = { p: Pr; pipes: readonly Pipeline[]; monitor: MonitorState | undefined; isMarked: boolean; mark: (url: string, on: boolean) => void }
+const PrRow = memo(({ p, pipes, monitor, isMarked, mark }: PrRowProps) => {
+  const ref = `${p.repo} ${prRef(p.forge, p.number)}`
+  return (
+    <tr data-pr={p.url} class={[isMarked && 'marked', p.draft && 'draft'].filter(Boolean).join(' ') || undefined}>
+      <td>
+        <Check label={`Mark ${ref}`} disabled={!!p.monitorKey} on={isMarked} onChange={on => mark(p.url, on)} />
+      </td>
+      <td class="pr-cell">
+        <span class="pr-ref">
+          <Tag>{forgeName(p.forge)}</Tag>
+          <span class="mono">{ref}</span>
+          <OpenIcon url={p.url} label={`Open ${ref}`} />
+        </span>
+        <span>{p.title}</span>
+        {p.reviewAgent && (
+          <Ink class="pr-note" tone={p.reviewAgent.state === ReviewAgentState.Started ? Tone.Quiet : Tone.Warn}>
+            {p.reviewAgent.note}
+          </Ink>
+        )}
+      </td>
+      <td>
+        <PrPipeline p={p} pipes={pipes} />
+      </td>
+      <td class="sub ellipsis pr-reviews" title={reviewText(p.reviews)}>
+        {reviewText(p.reviews)}
+      </td>
+      <Ink as="td" tone={p.branch.state === 'conflict' ? Tone.Danger : p.branch.state === 'behind' ? Tone.Caution : Tone.Quiet}><Marked>{branchText(p.branch)}</Marked></Ink>
+      <td>
+        {monitor ? (
+          <MonitorLink state={monitor} open={() => go({ screen: Screen.Monitors, tab: 'running', id: p.monitorKey ?? undefined })} />
+        ) : (
+          <>
+            <Button size="small" aria-label="Add a monitor" title="Add a monitor" onClick={() => mark(p.url, true)}>
+              <Icon d={ICON.plus} size={12} width={2.2} />
+              <span class="pr-add-text">Add a monitor</span>
+            </Button>
+            {p.autoStartWaits && (
+              <span class="sub ellipsis pr-waits" title={`Not started on its own: ${p.autoStartWaits}`}>
+                not auto-started: {p.autoStartWaits}
+              </span>
+            )}
+          </>
+        )}
+      </td>
+    </tr>
+  )
+})
+
+const NONE: readonly Pr[] = []
+const NO_PIPES: readonly Pipeline[] = []
+
 function PrsView({ data, error, confirmed, pipes }: { data: PrList | null; error: string | null; confirmed: () => Promise<PrList | null>; pipes: readonly Pipeline[] }) {
   const { snapshot } = useLive()
   const [whose, setWhose] = useState<Whose>('mine')
   const [q, setQ] = useState('')
   const [marked, setMarked] = useState<Set<string>>(new Set())
   useEscape(() => setMarked(m => (m.size ? new Set() : m)))
+  const mark = useSteady((url: string, on: boolean) => setMarked(m => (on ? new Set([...m, url]) : new Set([...m].filter(x => x !== url)))))
+  const all = useSameList(data?.prs ?? NONE, p => p.url)
   if (!data) return error ? <ReadError what="your PRs" why={error} /> : <Empty>Reading your PRs…</Empty>
   const ql = q.toLowerCase()
-  const prs = data.prs.filter(p => (whose === Whose.Mine ? p.mine : p.review) && (!ql || `${p.repo} ${p.number} ${p.title} ${p.head}`.toLowerCase().includes(ql)))
+  const prs = all.filter(p => (whose === Whose.Mine ? p.mine : p.review) && (!ql || `${p.repo} ${p.number} ${p.title} ${p.head}`.toLowerCase().includes(ql)))
   const free = prs.filter(p => !p.monitorKey)
-  const chosen = data.prs.filter(p => marked.has(p.url) && !p.monitorKey)
+  const chosen = all.filter(p => marked.has(p.url) && !p.monitorKey)
   const unread = data.hosts.filter(h => !h.isOk || h.isPartial)
-  const mark = (url: string, on: boolean) => setMarked(m => (on ? new Set([...m, url]) : new Set([...m].filter(x => x !== url))))
+  const states = new Map(snapshot?.agents.flatMap(a => a.monitors.map(m => [m.key, m.state] as const)))
   return (
     <div class="prs">
       <section aria-label="Your PRs">
@@ -136,54 +199,9 @@ function PrsView({ data, error, confirmed, pipes }: { data: PrList | null; error
               </tr>
             </thead>
             <tbody>
-              {prs.map(p => {
-                const ref = `${p.repo} ${prRef(p.forge, p.number)}`
-                const mon = p.monitorKey ? snapshot?.agents.flatMap(a => a.monitors).find(m => m.key === p.monitorKey) : null
-                return (
-                  <tr key={p.url} data-pr={p.url} class={[marked.has(p.url) && 'marked', p.draft && 'draft'].filter(Boolean).join(' ') || undefined}>
-                    <td>
-                      <Check label={`Mark ${ref}`} disabled={!!p.monitorKey} on={marked.has(p.url)} onChange={on => mark(p.url, on)} />
-                    </td>
-                    <td class="pr-cell">
-                      <span class="pr-ref">
-                        <Tag>{forgeName(p.forge)}</Tag>
-                        <span class="mono">{ref}</span>
-                        <OpenIcon url={p.url} label={`Open ${ref}`} />
-                      </span>
-                      <span>{p.title}</span>
-                      {p.reviewAgent && (
-                        <Ink class="pr-note" tone={p.reviewAgent.state === ReviewAgentState.Started ? Tone.Quiet : Tone.Warn}>
-                          {p.reviewAgent.note}
-                        </Ink>
-                      )}
-                    </td>
-                    <td>
-                      <PrPipeline p={p} pipes={pipes} />
-                    </td>
-                    <td class="sub ellipsis pr-reviews" title={reviewText(p.reviews)}>
-                      {reviewText(p.reviews)}
-                    </td>
-                    <Ink as="td" tone={p.branch.state === 'conflict' ? Tone.Danger : p.branch.state === 'behind' ? Tone.Caution : Tone.Quiet}><Marked>{branchText(p.branch)}</Marked></Ink>
-                    <td>
-                      {mon ? (
-                        <MonitorLink state={mon.state} open={() => go({ screen: Screen.Monitors, tab: 'running', id: mon.key })} />
-                      ) : (
-                        <>
-                          <Button size="small" aria-label="Add a monitor" title="Add a monitor" onClick={() => mark(p.url, true)}>
-                            <Icon d={ICON.plus} size={12} width={2.2} />
-                            <span class="pr-add-text">Add a monitor</span>
-                          </Button>
-                          {p.autoStartWaits && (
-                            <span class="sub ellipsis pr-waits" title={`Not started on its own: ${p.autoStartWaits}`}>
-                              not auto-started: {p.autoStartWaits}
-                            </span>
-                          )}
-                        </>
-                      )}
-                    </td>
-                  </tr>
-                )
-              })}
+              {prs.map(p => (
+                <PrRow key={p.url} p={p} pipes={pipes} monitor={p.monitorKey ? states.get(p.monitorKey) : undefined} isMarked={marked.has(p.url)} mark={mark} />
+              ))}
             </tbody>
           </table>
           {!prs.length && <Empty>{q ? `No PR matches “${q}”.` : 'No PRs here.'}</Empty>}

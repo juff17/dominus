@@ -1,5 +1,5 @@
 import type { ChatItem, Subagent, Task } from '../../../../../backend/services/chat/items.ts'
-import { SubagentState, TaskState } from '../../../../../backend/services/chat/kinds.ts'
+import { SubagentState, TaskState, isUnfinished } from '../../../../../backend/services/chat/kinds.ts'
 import type { Got } from '../../endpoints.ts'
 
 export type Page = Got<'GET /v1/agents/{agentId}/chat'>
@@ -20,6 +20,20 @@ export function merged(was: Talk, page: Page): Talk {
 }
 
 export const withOlder = (was: Talk, page: Page): Talk => ({ ...was, items: [...page.items.filter(i => i.n < (was.items[0]?.n ?? Number.POSITIVE_INFINITY)), ...was.items], hasOlder: page.hasOlder })
+
+const KEPT_ITEMS = 80
+const KEPT_BLOCKS = 60
+const sizeOf = (b: Block): number => (b.kind === 'tools' ? b.tools.length : b.kind === 'agents' ? b.agents.length : 1)
+const countIn = (blocks: readonly Block[]): number => blocks.reduce((n, b) => n + sizeOf(b), 0)
+
+export function keptFrom(blocks: readonly Block[]): number | null {
+  let at = blocks.length
+  let kept = 0
+  while (at > 0 && (kept < KEPT_ITEMS || blocks.length - at < KEPT_BLOCKS)) kept += countIn(blocks.slice(--at, at + 1))
+  return countIn(blocks.slice(0, at)) < KEPT_ITEMS ? null : (blocks[at]?.n ?? null)
+}
+
+export const withoutFar = (was: Talk, from: number): Talk => ({ ...was, items: was.items.filter(i => i.n >= from), hasOlder: true })
 
 export function blocksOf(items: readonly ChatItem[]): Block[] {
   const out: Block[] = []
@@ -46,11 +60,11 @@ export function tasksShown(tasks: readonly Task[]): readonly Task[] {
   return tasks.slice(Math.min(from, tasks.length - MOST_LISTED)).slice(0, MOST_LISTED)
 }
 
-const isWorking = (x: Subagent): boolean => x.state === SubagentState.Working
+export const inState = (agents: readonly Subagent[], state: Subagent['state']): Subagent[] => agents.filter(x => x.state === state)
 
-export const workingFirst = (agents: readonly Subagent[]): Subagent[] => [...agents.filter(isWorking), ...agents.filter(x => !isWorking(x)).sort((a, b) => b.endedAt - a.endedAt)]
+export const workingFirst = (agents: readonly Subagent[]): Subagent[] => [...inState(agents, SubagentState.Working), ...inState(agents, SubagentState.Waiting), ...agents.filter(x => !isUnfinished(x.state)).sort((a, b) => b.endedAt - a.endedAt)]
 
-const stopped = (x: Subagent): Subagent => (isWorking(x) ? { ...x, state: SubagentState.Stopped } : x)
+const stopped = (x: Subagent): Subagent => (isUnfinished(x.state) ? { ...x, state: SubagentState.Stopped } : x)
 
 export const halted = (talk: Talk): Talk => ({ ...talk, agents: talk.agents.map(stopped), items: talk.items.map(i => (i.kind === 'tool' && i.agent ? { ...i, agent: stopped(i.agent) } : i)) })
 
@@ -95,6 +109,14 @@ export type Sending = { id: number; text: string; images: number; after: number 
 
 export const isArrived = (s: Sending, talk: Talk): boolean =>
   talk.queued.some(q => q.text === s.text) || talk.items.some(i => i.kind === 'you' && i.n > s.after && [i.command, i.text].filter(Boolean).join(' ').trim() === s.text)
+
+export type Unsent = { text: string; images: readonly string[] }
+
+export function pickedUp<T extends { n: number; path: string }>({ text, images }: Unsent, kept: readonly T[]): { text: string; images: T[] } {
+  const found = images.flatMap((path, i) => kept.filter(k => k.path === path).slice(0, 1).map(k => ({ ...k, n: i + 1 })))
+  if (found.length === images.length) return { text, images: found }
+  return { text: [text, ...images.map((path, i) => `[Image #${i + 1}] is ${path}`)].filter(Boolean).join('\n'), images: [] }
+}
 
 export type Picked = { picks: readonly number[]; other: string; isOther: boolean }
 export const NOTHING_PICKED: Picked = { picks: [], other: '', isOther: false }

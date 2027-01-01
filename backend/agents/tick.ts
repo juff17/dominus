@@ -5,7 +5,7 @@ import { contract, file } from '../core/contract.ts'
 import { type Runner, run as runProc } from '../core/proc.ts'
 import { type Tmux, tmuxOf } from '../core/tmux.ts'
 import { load as settings } from '../settings/settings.ts'
-import { type Agent, AgentState, type Alive, type Last, type Named, type Paired, type ReviewChecker, classify, lastSaid, pairParked, repoOf } from './classify.ts'
+import { type Agent, AgentState, type Alive, type Last, type Named, type Paired, type ReviewChecker, type ToReview, classify, lastSaid, pairParked, repoOf } from './classify.ts'
 import { goneMarks, pruneStopRequests, review, reviews, stoppedTasks } from './marks.ts'
 import { aliveIn, scanProcs as scanAllProcs } from '../core/procfs.ts'
 import { type Session, hookedSessions, isHeadless, launchPrompt, sessions } from './sessions.ts'
@@ -20,7 +20,7 @@ import { type Dismiss, orphanSweeper } from './orphans.ts'
 import { watches } from './board.ts'
 import { type Job, allJobs, headOf, isFinished, jobPlacer, shown, stoppedAgent, stoppedJobs } from './stopped.ts'
 import { type AgainResult, holdRestart } from './holds.ts'
-import { claimRestart, respawnOnce, restartedDir } from './respawn.ts'
+import { claimRestart, respawnIn, respawnOnce, restartedDir } from './respawn.ts'
 import { type JobRoles, jobFacts } from './roles.ts'
 import { createHost, mergeJobs } from './coders/host.ts'
 import { quietReader } from './watching/quiet.ts'
@@ -95,6 +95,13 @@ export function oneEach(agents: Agent[]): Agent[] {
     if (!had || (!had.pane && a.pane)) kept.set(a.id, a)
   }
   return agents.filter(a => kept.get(a.id) === a)
+}
+
+const isResting = (a: Agent): boolean => a.state === AgentState.Done || a.state === AgentState.Idle
+
+export function toReview(agents: readonly Agent[]): ToReview[] {
+  const moving = new Set(agents.filter(a => !isResting(a)).map(a => a.cwd))
+  return agents.filter(a => isResting(a) && a.cwd && !watches(a)).map(a => ({ id: a.id, cwd: a.cwd, since: a.since, isMoving: moving.has(a.cwd) }))
 }
 
 export type Agentd = {
@@ -219,7 +226,7 @@ export function createAgentd({
     const s = hostId ? { ...raw, jobId: hostId, kind: 'bg' } : raw
     const t = quiet.withQuiet(transcripts.read(s), s.sessionId)
     const launched = t.startPrompt ? '' : launchPrompt(claudeDir, s.jobId) || hostPrompts.get(s.jobId ?? '') || ''
-    const subs = s.status === 'waiting' ? transcripts.subagents(s) : []
+    const subs = s.status === 'waiting' || (s.status === 'busy' && t.own.isOver) ? transcripts.subagents(s) : []
     const pane = paneOf(viewer ?? s, panes)
     if (pane?.looked) {
       if (!readOnly) review(REVIEWED, s.sessionId)
@@ -297,8 +304,10 @@ export function createAgentd({
     if (!readOnly && !stopping && settings()['hub.restartStopped']) restartStopped(stopped)
   }
 
+  const restartAt = ({ cwd, jobId }: Agent) => respawnIn(cwd, jobId!, () => restartJob(jobId!))
+
   async function restartAgain(a: Agent): Promise<AgainResult> {
-    const r = await restartJob(a.jobId!)
+    const r = await restartAt(a)
     const untrusted = r.ok ? null : holdRestart(a, r.err, true, () => restartAgain(a))
     return { isOk: r.ok, message: r.ok ? t('hub.notes.restarted', { title: a.title }) : (untrusted ?? t('hub.notes.restartFailed', { title: a.title, err: r.err })) }
   }
@@ -313,7 +322,7 @@ export function createAgentd({
       }
       const started = now()
       log.info('agent restarting', { id: a.jobId, title: a.title })
-      restartJob(a.jobId!)
+      restartAt(a)
         .then(r => {
           const fields = { id: a.jobId, ms: now() - started }
           if (r.ok) log.info('agent restarted', fields)
@@ -416,7 +425,7 @@ export function createAgentd({
         return []
       }
     })
-    checker?.refresh(byFiles ? agents.filter(a => (a.state === AgentState.Done || a.state === AgentState.Idle) && a.cwd && !watches(a)).map(a => ({ id: a.id, cwd: a.cwd, since: a.since })) : [], at)
+    checker?.refresh(byFiles ? toReview(agents) : [], at)
     refreshStopped(list, live, at)
     agents.push(...stopped.filter(a => !live.has(a.id)))
     transcripts.keep(live)

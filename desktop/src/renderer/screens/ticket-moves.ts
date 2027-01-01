@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks'
+import { useSteady } from '../effects.ts'
 import { actOn } from '../endpoints.ts'
 
 type Movable<L extends string> = { key: string; lane: L; column: string; isMoving: boolean }
@@ -26,19 +27,20 @@ export function useTicketMoves<L extends string>() {
       })
     })
   }
+  const cardProps = useSteady((t: Movable<L>) => ({
+    draggable: !isMoving(t),
+    onDragStart: (e: DragEvent) => {
+      e.dataTransfer?.setData('text/plain', t.key)
+      if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
+      setDrag({ key: t.key, lane: t.lane, column: columnOf(t) })
+    },
+    onDragEnd: end,
+  }))
   return {
     columnOf,
     isMoving,
     isOver: (lane: L, column: string) => over === spotOf(lane, column),
-    cardProps: (t: Movable<L>) => ({
-      draggable: !isMoving(t),
-      onDragStart: (e: DragEvent) => {
-        e.dataTransfer?.setData('text/plain', t.key)
-        if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
-        setDrag({ key: t.key, lane: t.lane, column: columnOf(t) })
-      },
-      onDragEnd: end,
-    }),
+    cardProps,
     columnProps: (lane: L, column: string) => ({
       onDragOver: (e: DragEvent) => {
         if (!takes(lane, column)) return

@@ -7,11 +7,10 @@ import { after, beforeEach, describe, test } from 'node:test'
 import { aRule, rulesWith } from '../../settings/rule-fixtures.test.ts'
 
 import type { Agent } from '../../agents/classify.ts'
-import { gitSync } from '../../core/git.ts'
-import { runSync } from '../../core/proc.ts'
+import { git } from '../../core/git.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import type { Closable } from '../../agents/control.ts'
-import { type CleanupWorld, FORGET_SESSION_MS, type MergedPr, babysitNotes, cleanBabysitWorktree, mergeCleanup, notesSession, worktreeLine } from './merge-cleanup.ts'
+import { type CleanupWorld, FORGET_SESSION_MS, type MergedPr, type WorktreeOutcome, babysitNotes, cleanBabysitWorktree, mergeCleanup, notesSession, worktreeLine } from './merge-cleanup.ts'
 import type { AgentPr } from '../../clients/forge/agent-prs.ts'
 import { ok } from '../../core/result.ts'
 import { loadNotes, notesPath, prBase, setNotes } from './watchers/babysit.ts'
@@ -23,7 +22,6 @@ process.env.XDG_CACHE_HOME = join(root, 'cache')
 const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
 const prefs = (o: { sessions?: boolean; worktree?: boolean; closed?: boolean } = {}) => () =>
   ({ automations: rulesWith({ 'github-merged-session-close': { isOn: o.sessions ?? false }, 'github-merged-monitor-clean': { isOn: o.worktree ?? false }, 'gitlab-merged-monitor-clean': { isOn: o.worktree ?? false } }, o.closed ? [aRule('github', 'closed', 'session', 'close')] : []) }) as unknown as Settings
-const git = (cwd: string, args: string[]) => runSync(['git', '-C', cwd, ...args])
 const sh = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, stdio: 'pipe' }).toString().trim()
 
 const PR: MergedPr = { forge: 'gh', host: 'github.com', repo: 'u/app', number: 7, url: 'https://github.com/u/app/pull/7', head: 'feat' }
@@ -54,32 +52,39 @@ const hasBranch = (clone: string, b: string) => sh(clone, 'branch', '--list', b)
 
 function world(o: { sessions?: boolean; worktree?: boolean } = {}) {
   const notes: { title: string; message: string; session: string }[] = []
-  return { notes, w: { settings: prefs(o), git, note: (title: string, message: string, session: string) => void notes.push({ title, message, session }), log: quiet } }
+  return { notes, w: { settings: prefs(o), git, removals: join(root, 'removals'), note: (title: string, message: string, session: string) => void notes.push({ title, message, session }), log: quiet } }
+}
+
+async function cleaned(...args: Parameters<typeof cleanBabysitWorktree>): Promise<WorktreeOutcome> {
+  const o = await cleanBabysitWorktree(...args)
+  if (o.kind !== 'removed') return o
+  const { rest: _, ...said } = o
+  return said
 }
 
 describe('babysit worktree', () => {
-  test('with the setting off nothing is removed', () => {
+  test('with the setting off nothing is removed', async () => {
     const b = babysat()
     const { w } = world()
-    assert.deepEqual(cleanBabysitWorktree(PR, b.path, w), { kind: 'off' })
+    assert.deepEqual(await cleaned(PR, b.path, w), { kind: 'off' })
     assert.ok(existsSync(b.worktree))
   })
 
-  test('a clean worktree and its local branch are removed, once', () => {
+  test('a clean worktree and its local branch are removed, once', async () => {
     const b = babysat()
     const { w, notes } = world({ worktree: true })
-    const o = cleanBabysitWorktree(PR, b.path, w)
+    const o = await cleaned(PR, b.path, w)
     assert.deepEqual(o, { kind: 'removed', worktree: b.worktree, branch: 'babysit-PR7' })
     assert.ok(!existsSync(b.worktree))
     assert.ok(!hasBranch(b.clone, 'babysit-PR7'))
     assert.ok(existsSync(join(b.clone, 'a.txt')))
     assert.equal(loadNotes(b.path).cleanup, 'removed')
-    assert.deepEqual(cleanBabysitWorktree(PR, b.path, w), o)
+    assert.deepEqual(await cleaned(PR, b.path, w), o)
     assert.equal(notes.length, 0)
     assert.match(worktreeLine(o), /worktree .*babysit-7 and branch babysit-PR7 removed/)
   })
 
-  test('cleaning up a worktree never runs the program or hook its config names, because the agent may have written that config', () => {
+  test('cleaning up a worktree never runs the program or hook its config names, because the agent may have written that config', async () => {
     const b = babysat()
     const ran = join(root, `ran-${n}`)
     const program = join(root, `program-${n}`)
@@ -93,67 +98,68 @@ describe('babysit worktree', () => {
     writeFileSync(join(b.clone, '.git', 'info', 'attributes'), '*.txt filter=sly\n')
     utimesSync(join(b.worktree, 'a.txt'), 1, 1)
     rmSync(ran, { force: true })
-    assert.equal(cleanBabysitWorktree(PR, b.path, { ...world({ worktree: true }).w, git: gitSync }).kind, 'removed')
+    assert.equal((await cleaned(PR, b.path, world({ worktree: true }).w)).kind, 'removed')
     assert.equal(existsSync(ran) ? readFileSync(ran, 'utf8') : '', '')
   })
 
-  test('a GitLab PR’s babysit branch is babysit-PR<n>', () => {
+  test('a GitLab PR’s babysit branch is babysit-PR<n>', async () => {
     const b = babysat('s1', 'babysit-PR7')
     const { w } = world({ worktree: true })
-    assert.deepEqual(cleanBabysitWorktree({ ...PR, forge: 'gl' }, b.path, w), { kind: 'removed', worktree: b.worktree, branch: 'babysit-PR7' })
+    assert.deepEqual(await cleaned({ ...PR, forge: 'gl' }, b.path, w), { kind: 'removed', worktree: b.worktree, branch: 'babysit-PR7' })
   })
 
-  test('a GitLab babysit branch named before the rename, babysit-MR7, is still cleaned up', () => {
+  test('a GitLab babysit branch named before the rename, babysit-MR7, is still cleaned up', async () => {
     const b = babysat('s1', 'babysit-MR7')
     const { w } = world({ worktree: true })
-    assert.deepEqual(cleanBabysitWorktree({ ...PR, forge: 'gl' }, b.path, w), { kind: 'removed', worktree: b.worktree, branch: 'babysit-MR7' })
+    assert.deepEqual(await cleaned({ ...PR, forge: 'gl' }, b.path, w), { kind: 'removed', worktree: b.worktree, branch: 'babysit-MR7' })
     const c = babysat('s1', 'babysit-MR7')
-    assert.deepEqual(cleanBabysitWorktree(PR, c.path, w), { kind: 'none' })
+    assert.deepEqual(await cleaned(PR, c.path, w), { kind: 'none' })
   })
 
-  test('uncommitted changes keep it and ask the user once', () => {
+  test('uncommitted changes keep it and ask the user once', async () => {
     const b = babysat('s9')
     writeFileSync(join(b.worktree, 'a.txt'), 'changed\n')
     const { w, notes } = world({ worktree: true })
-    const o = cleanBabysitWorktree(PR, b.path, w)
+    const o = await cleaned(PR, b.path, w)
     assert.deepEqual(o, { kind: 'kept', worktree: b.worktree, lost: ['1 uncommitted change'] })
     assert.ok(existsSync(b.worktree))
     assert.ok(hasBranch(b.clone, 'babysit-PR7'))
     assert.equal(notes.length, 1)
     assert.equal(notes[0].session, 's9')
     assert.match(notes[0].message, /would lose 1 uncommitted change/)
-    cleanBabysitWorktree(PR, b.path, w)
+    await cleaned(PR, b.path, w)
     assert.equal(notes.length, 1)
     assert.match(worktreeLine(o), /kept: it holds 1 uncommitted change, and the user was asked/)
   })
 
-  test('commits that were never pushed keep it', () => {
+  test('commits that were never pushed keep it', async () => {
     const b = babysat()
     writeFileSync(join(b.worktree, 'b.txt'), 'b\n')
     sh(b.worktree, 'add', 'b.txt')
     sh(b.worktree, 'commit', '-q', '-m', 'fix')
     const { w, notes } = world({ worktree: true })
-    assert.deepEqual(cleanBabysitWorktree(PR, b.path, w), { kind: 'kept', worktree: b.worktree, lost: ['1 unpushed commit'] })
+    assert.deepEqual(await cleaned(PR, b.path, w), { kind: 'kept', worktree: b.worktree, lost: ['1 unpushed commit'] })
     assert.ok(existsSync(b.worktree))
     assert.equal(notes.length, 1)
   })
 
-  test('commits pushed under the saved lease count as pushed', () => {
+  test('commits pushed under the saved lease count as pushed', async () => {
     const b = babysat()
     writeFileSync(join(b.worktree, 'b.txt'), 'b\n')
     sh(b.worktree, 'add', 'b.txt')
     sh(b.worktree, 'commit', '-q', '-m', 'fix')
     setNotes(b.path, [`lease_sha=${sh(b.worktree, 'rev-parse', 'HEAD')}`])
     const { w } = world({ worktree: true })
-    assert.equal(cleanBabysitWorktree(PR, b.path, w).kind, 'removed')
+    assert.equal((await cleaned(PR, b.path, w)).kind, 'removed')
   })
 
-  test('when git cannot say what would be lost, or cannot remove it, the worktree and branch stay', () => {
+  test('when git cannot say what would be lost, or cannot remove it, the worktree and branch stay', async () => {
     for (const [broken, err] of [['status', undefined], ['rev-list', undefined], ['remove', 'locked']] as const) {
       const b = babysat()
       const { w } = world({ worktree: true })
-      const failing = (cwd: string, args: string[]) => (args.includes(broken) ? { ok: false, out: '', err: 'locked\n', exit: 128 } : git(cwd, args))
-      const o = cleanBabysitWorktree(PR, b.path, { ...w, git: failing })
+      const failing = async (cwd: string, args: string[]) => (args.includes(broken) ? { ok: false, out: '', err: 'locked\n', exit: 128 } : git(cwd, args))
+      // ast-grep-ignore: await-in-loop
+      const o = await cleaned(PR, b.path, { ...w, git: failing })
       assert.equal(o.kind, 'failed', broken)
       if (err) assert.equal(o.kind === 'failed' && o.err, err)
       assert.ok(existsSync(b.worktree) && hasBranch(b.clone, 'babysit-PR7'), broken)
@@ -161,31 +167,49 @@ describe('babysit worktree', () => {
     }
   })
 
-  test('a babysit with no worktree of its own removes nothing', () => {
+  test('a babysit with no worktree of its own removes nothing', async () => {
     const b = babysat()
     setNotes(b.path, ['worktree='])
     const { w } = world({ worktree: true })
-    assert.deepEqual(cleanBabysitWorktree(PR, b.path, w), { kind: 'none' })
+    assert.deepEqual(await cleaned(PR, b.path, w), { kind: 'none' })
     assert.ok(existsSync(b.worktree))
   })
 
-  test('never touches the main checkout or a worktree babysit did not make', () => {
+  test('never touches the main checkout or a worktree babysit did not make', async () => {
     const b = babysat()
     const { w } = world({ worktree: true })
     setNotes(b.path, [`worktree=${b.clone}`])
-    assert.deepEqual(cleanBabysitWorktree(PR, b.path, w), { kind: 'none' })
+    assert.deepEqual(await cleaned(PR, b.path, w), { kind: 'none' })
     const other = join(b.clone, '.claude', 'worktrees', 'babysit-7-x')
     sh(b.clone, 'worktree', 'add', '-q', '-b', 'mine', other, 'HEAD')
     setNotes(b.path, [`worktree=${other}`])
-    assert.deepEqual(cleanBabysitWorktree(PR, b.path, w), { kind: 'none' })
+    assert.deepEqual(await cleaned(PR, b.path, w), { kind: 'none' })
     sh(b.clone, 'worktree', 'remove', b.worktree)
     sh(b.clone, 'worktree', 'add', '-q', '--detach', b.worktree, 'HEAD')
     setNotes(b.path, [`worktree=${b.worktree}`])
-    assert.deepEqual(cleanBabysitWorktree(PR, b.path, w), { kind: 'none' })
+    assert.deepEqual(await cleaned(PR, b.path, w), { kind: 'none' })
     assert.ok(existsSync(b.clone) && existsSync(other) && existsSync(b.worktree))
   })
 
-  test('finds the notes of every session that babysat the PR', () => {
+  test('one another agent uses, or that gets work while it goes, stays', async () => {
+    const used = babysat('s1')
+    const { w } = world({ worktree: true })
+    const asked: string[][] = []
+    assert.deepEqual(await cleaned(PR, used.path, { ...w, isUsed: (...who) => asked.push(who) > 0 }), { kind: 'none' })
+    assert.deepEqual(asked, [[used.worktree, 's1']])
+    assert.ok(existsSync(used.worktree) && hasBranch(used.clone, 'babysit-PR7'))
+    const late = babysat()
+    const { w: kept, notes } = world({ worktree: true })
+    const writing: typeof git = (cwd, args) => {
+      if (args.includes('move')) writeFileSync(join(late.worktree, 'late.txt'), 'late\n')
+      return git(cwd, args)
+    }
+    assert.deepEqual(await cleaned(PR, late.path, { ...kept, git: writing }), { kind: 'kept', worktree: late.worktree, lost: ['1 uncommitted change'] })
+    assert.ok(existsSync(join(late.worktree, 'late.txt')))
+    assert.equal(notes.length, 1)
+  })
+
+  test('finds the notes of every session that babysat the PR', async () => {
     const b = babysat('s1')
     assert.deepEqual(babysitNotes(PR), [b.path])
     assert.equal(notesSession(b.path, PR), 's1')

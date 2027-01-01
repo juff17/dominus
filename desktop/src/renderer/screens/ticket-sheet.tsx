@@ -2,10 +2,10 @@ import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import { ShownKind, type TicketField } from '../../../../backend/clients/jira/ticket-field.ts'
 import { PromptBox } from '../dictation/promptbox.tsx'
-import { type Agent, D, State, ago, openAgent, opened, useOnce, useSetting } from '../api.ts'
+import { type Agent, D, State, openAgent, opened, useOnce, useSetting, useAges } from '../api.ts'
 import { type Got, actOn, useGot, useGotOn } from '../endpoints.ts'
-import { Badge, Banner, Check, CloseButton, Ink, Pill, Tag } from '../parts.tsx'
-import { STATE, Tone } from '../states.ts'
+import { Ago, Ages, Badge, Banner, Check, CloseButton, Ink, Pill, Tag } from '../parts.tsx'
+import { Tone, stateLook } from '../states.ts'
 import { Glyph, ICON, Icon } from '../icons.tsx'
 import { Empty, Switch, useEscape } from '../ui.tsx'
 import { TicketMarkdown } from './draft-markdown.tsx'
@@ -108,7 +108,7 @@ function TicketText({ d }: { d: TicketDetails }) {
           <div key={c.id} class="comment">
             <span class="comment-by">
               <b>{c.by}</b>
-              {c.at > 0 && <span class="age">{ago(c.at)}</span>}
+              {c.at > 0 && <span class="age"><Ago at={c.at} /></span>}
             </span>
             <TicketMarkdown body={c.body} label={`Comment by ${c.by}`} />
           </div>
@@ -137,13 +137,13 @@ function Facts({ t, d, colors }: { t: Ticket; d: TicketDetails | null; colors: E
     ['Assignee', t.assignee?.name || 'Unassigned'],
     ...fields.filter(f => f.kind === ShownKind.Person).map(rowOf),
     ['Reporter', d?.reporter ?? ''],
-    ['Epic', t.parent && <Epic name={t.parent} colors={colors} />],
+    ['Epic', t.parent && <Epic name={t.parent} color={colors.get(t.parent)} />],
     ['Priority', t.priority && <span class="ticket-priority"><JiraIcon path={t.priorityIcon} />{t.priority}</span>],
     ['Points', t.points === undefined ? '' : String(t.points)],
     ['Labels', d?.labels.join(', ') ?? ''],
     ['Components', d?.components.join(', ') ?? ''],
     ...fields.filter(f => f.kind !== ShownKind.Person).map(rowOf),
-    ['Updated', updated > 0 ? ago(updated) : ''],
+    ['Updated', updated > 0 && <Ago at={updated} />],
   ]
   return (
     <section aria-label="Facts">
@@ -196,8 +196,9 @@ function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ti
   const environment = environments.list.find(e => e.id === environmentId)
   const takesEnvironment = role === Role.Work || isTesting
   const picker = takesEnvironment && environments.isLoaded && <EnvironmentPicker environments={environments} value={environment?.id ?? ''} set={setEnvironmentId} />
-  const s = a ? (a.isStopped ? STATE.stopped : STATE[a.state]) : null
+  const s = a ? stateLook(a) : null
   const e = a ? undefined : t.ended?.[role]
+  const ended = useAges(ago => (e ? endedText(e, ago) : '')) || undefined
   const h = e ? howOf(e) : null
   const tone = (s ?? h)?.tone
   const name = ROLE_NAME[role].toLowerCase()
@@ -217,8 +218,8 @@ function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ti
       <div class="ticket-row ticket-role-head">
         <Ink class="ticket-glyph" tone={tone}><Glyph mark={s?.glyph ?? h?.glyph ?? '○'} /></Ink>
         <RoleTag role={TICKET_ROLE[role]} isColored />
-        <Ink class="said ellipsis grow" data-ended={e?.how} title={e && endedText(e)} tone={tone}>
-          {a ? `${s?.name} ${ago(a.stateSince)}` : e ? endedText({ ...e, branch: '' }) : 'Not started'}
+        <Ink class="said ellipsis grow" data-ended={e?.how} title={ended} tone={tone}>
+          <Ages say={ago => (a ? `${s?.name} ${ago(a.stateSince)}` : e ? endedText({ ...e, branch: '' }, ago) : 'Not started')} />
         </Ink>
         {a ? (
           <Button size="small" aria-label={`Go to session: ${name}`} onClick={() => void openAgent(a)}>

@@ -3,7 +3,6 @@ import { send } from '../endpoints.ts'
 import { changes, useSync } from '../effects.ts'
 import { Chip, Ink } from '../parts.tsx'
 import { Tone } from '../states.ts'
-import type { EpicColors } from './epic-colors.ts'
 
 const shown = new Map<string, string | null>()
 const asking = new Set<string>()
@@ -42,9 +41,23 @@ export const TicketKey = ({ of }: { of: string }) => (
   </Ink>
 )
 
-export const Epic = ({ name, colors }: { name?: string; colors: EpicColors }) =>
+export const TicketTop = ({ t, unit = '' }: { t: { key: string; type: string; typeIcon?: string; points?: number }; unit?: string }) => (
+  <>
+    <TypeIcon t={t} />
+    <TicketKey of={t.key} />
+    <span class="grow" />
+    {t.points !== undefined && (
+      <span class="sub">
+        {t.points}
+        {unit}
+      </span>
+    )}
+  </>
+)
+
+export const Epic = ({ name, color }: { name?: string; color: string | undefined }) =>
   name ? (
-    <Chip color={colors.get(name)} title={`Parent: ${name}`}>
+    <Chip color={color} title={`Parent: ${name}`}>
       {name}
     </Chip>
   ) : null

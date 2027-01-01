@@ -8,7 +8,8 @@ import { git } from '../../../tests/fixtures/proposals/fake-forge.ts'
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'worktree-kind-'))
 
 const { runExec } = await import('./engine.ts')
-const { worktreeKind, branchAt } = await import('./worktree.ts')
+const { worktreeKind } = await import('./worktree.ts')
+const { branchAt } = await import('../../core/repos.ts')
 type TreeUsers = import('./worktree.ts').TreeUsers
 let users: ReturnType<TreeUsers> = []
 const worktree = worktreeKind(() => users)
@@ -39,12 +40,12 @@ function makeRepo() {
 test('a worktree deletion names the worktree, its branch and what would be lost', async () => {
   const { repo, path } = makeRepo()
   writeFileSync(join(path, 'b.txt'), 'b\n')
-  const p = await worktree.build({ kind: 'worktree', path, repo, branch: 'AB-9-fix' }, who, cx)
+  const p = await worktree.build({ kind: 'worktree', path, repo, branch: 'AB-9-fix', app: 'gitlab' }, who, cx)
   assert.equal(p.kind, 'worktree')
   assert.equal(p.title, 'AB-9-fix · Delete worktree: 1 uncommitted change and 1 unpushed commit')
   assert.equal(p.key, `worktree:${path}`)
   const { sign, ...tree } = p.tree as Record<string, unknown>
-  assert.deepEqual(tree, { path, repo, branch: 'AB-9-fix', lost: ['1 uncommitted change', '1 unpushed commit'] })
+  assert.deepEqual(tree, { path, repo, branch: 'AB-9-fix', app: 'gitlab', lost: ['1 uncommitted change', '1 unpushed commit'] })
   assert.match(String(sign), /^[0-9a-f]{64}$/)
   assert.match(String(p.briefing), /holds 1 uncommitted change and 1 unpushed commit\. Delete removes the worktree and its branch AB-9-fix for good\. Keep leaves both as they are\./)
 })
@@ -95,12 +96,13 @@ test('a worktree nested under its branch name can be deleted, but not one that h
 test('a worktree that changed since the question, even back to as many changes, is asked about again and only then deleted', async () => {
   const { path, repo } = makeRepo()
   writeFileSync(join(path, 'a.txt'), 'changed\n')
-  const p = (await worktree.build({ path, repo, branch: 'AB-9-fix' }, who, cx)) as unknown as Stored
+  const p = (await worktree.build({ path, repo, branch: 'AB-9-fix', app: 'github' }, who, cx)) as unknown as Stored
   writeFileSync(join(path, 'a.txt'), 'more work, still one file\n')
   await assert.rejects(worktree.run(p, run), (e: unknown) => e instanceof OnlyUserError && /changed since you were asked.*1 uncommitted change and 1 unpushed commit/.test(e.message))
   sh(path, 'commit', '-qam', 'the reopened session’s work')
   await assert.rejects(worktree.run(p, run), /It now holds 2 unpushed commits/)
   assert.match(String(p.title), /2 unpushed commits/)
+  assert.equal((p.tree as { app?: string }).app, 'github', 'it still follows the same rule')
   assert.ok(existsSync(path))
   await worktree.run(p, run)
   assert.ok(!existsSync(path))

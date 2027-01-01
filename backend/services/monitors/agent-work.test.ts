@@ -25,6 +25,7 @@ const { NO_LINKS } = await import('../agents/session-links.ts')
 const { openedTickets } = await import('../tickets/view.ts')
 const { agentTickets } = await import('../tickets/open.ts')
 const { mergeCleanup } = await import('./merge-cleanup.ts')
+const noGit = { git: async () => ({ ok: false, out: '', err: '', exit: 1 }), removals: join(root, 'removals') }
 const { reviewedUrls } = await import('../tickets/trail.ts')
 
 const parent = { id: 'a1', kind: 'bg', title: 'parent', jobId: 'job-1', cwd: root, branch: '', repo: '', monitors: [], state: 'idle' } as unknown as Agent
@@ -77,7 +78,7 @@ test('a session that opened PRs on several branches closes only once every one o
   const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
   const c = mergeCleanup({
     settings: () => ({ automations: rulesWith({ 'gitlab-merged-session-close': { isOn: true } }) }) as unknown as Settings,
-    git: () => ({ ok: false, out: '', err: '', code: 1 }) as never,
+    ...noGit,
     note: () => {},
     log: quiet,
     agents: () => [parent],
@@ -112,7 +113,7 @@ test('a session whose first PR merged stays open while its other PRs wait in App
   const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
   const c = mergeCleanup({
     settings: () => ({ automations: rulesWith({ 'gitlab-merged-session-close': { isOn: true } }) }) as unknown as Settings,
-    git: () => ({ ok: false, out: '', err: '', code: 1 }) as never,
+    ...noGit,
     note: () => {},
     log: quiet,
     agents: () => [parent],
@@ -179,7 +180,7 @@ test('a reviewer closes when the PR it reviews merges, whether it was started on
   const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
   const c = mergeCleanup({
     settings: () => ({ automations: rulesWith({ 'gitlab-merged-session-close': { isOn: true } }) }) as unknown as Settings,
-    git: () => ({ ok: false, out: '', err: '', code: 1 }) as never,
+    ...noGit,
     note: () => {},
     log: quiet,
     agents: () => agents,

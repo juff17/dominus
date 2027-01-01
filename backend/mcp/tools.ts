@@ -43,7 +43,6 @@ export function argsProblem(schema: Record<string, unknown>, args: Args): string
 
 const OPS = {
   getSnapshot: { id: 'getSnapshot', method: 'GET', path: '/v1/snapshot' },
-  listAgents: { id: 'listAgents', method: 'GET', path: '/v1/agents' },
   listMonitors: op('GET /v1/monitors', 'listMonitors'),
   listPrs: op('GET /v1/prs', 'listPrs'),
   refreshPrs: op('POST /v1/prs/refresh', 'refreshPrs'),
@@ -211,7 +210,6 @@ async function addTodos(args: Args, cx: ToolContext): Promise<ToolResult> {
 }
 
 export const TOOLS: readonly Tool[] = [
-  apiTool('list_agents', 'Every agent Dominus watches: its name, state, lane, folder and branch.', obj({}), OPS.listAgents),
   apiTool('list_monitors', 'The monitors running (PR babysitters, pipeline and log watchers), and their latest events.', obj({}), OPS.listMonitors),
   apiTool('list_prs', "The user's open PRs across their forges, with their pipelines.", obj({}), OPS.listPrs),
   apiTool('list_pipelines', 'The pipelines Dominus follows, their stages and gates.', obj({}), OPS.listPipelines),

@@ -1,5 +1,7 @@
+import { Fragment } from 'preact'
 import { memo } from 'preact/compat'
 import { useState } from 'preact/hooks'
+import { useAges } from '../../api.ts'
 import { Glyph, ICON, Icon } from '../../icons.tsx'
 import { Ink, Light, LineCount } from '../../parts.tsx'
 import { STATE, Tone, counted } from '../../states.ts'
@@ -25,17 +27,20 @@ export function You({ text, command = '', images = 0, isWaiting = false }: { tex
   )
 }
 
-export const LiveLine = ({ time, doing, isLate }: { time: string; doing: string; isLate?: boolean }) => (
-  <div class={isLate ? 'chat-live late' : 'chat-live'} role="status">
-    <Ink tone={Tone.Info}>
-      <Glyph mark={STATE.working.glyph} />
-    </Ink>
-    <span class="ellipsis shimmer">
-      Working · {time} <span class="mono chat-doing">{doing}</span>
-      <Light words={`Working · ${time} `} code={doing} />
-    </span>
-  </div>
-)
+export function LiveLine({ since, doing, isLate }: { since: number; doing: string; isLate?: boolean }) {
+  const time = useAges(ago => ago(since))
+  return (
+    <div class={isLate ? 'chat-live late' : 'chat-live'} role="status">
+      <Ink tone={Tone.Info}>
+        <Glyph mark={STATE.working.glyph} />
+      </Ink>
+      <span class="ellipsis shimmer">
+        Working · {time} <span class="mono chat-doing">{doing}</span>
+        <Light words={`Working · ${time} `} code={doing} />
+      </span>
+    </div>
+  )
+}
 
 function Patch({ text }: { text: string }) {
   return (
@@ -141,4 +146,17 @@ const isSame = (was: BlockProps, now: BlockProps): boolean => {
   return was.b.tools.length === tools.length && was.b.tools.every((x, i) => x === tools[i])
 }
 
-export const ChatBlock = memo(OneBlock, isSame)
+const ChatBlock = memo(OneBlock, isSame)
+
+type BlocksProps = { blocks: readonly Block[]; latest: number; from: number | null; onOpen: OpenAgent }
+
+export const Blocks = ({ blocks, latest, from, onOpen }: BlocksProps) => (
+  <>
+    {blocks.map(b => (
+      <Fragment key={b.n}>
+        {b.n === from && <i hidden data-kept-from />}
+        <ChatBlock b={b} isLatest={b.n === latest} onOpen={onOpen} />
+      </Fragment>
+    ))}
+  </>
+)

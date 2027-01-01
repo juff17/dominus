@@ -121,7 +121,7 @@ function WorkTimeline({ t, isSearch }: { t: Timeline; isSearch: boolean }) {
   const n = t.events.length
   return (
     <section aria-label="Timeline" data-testid="approval-timeline" class="ap-detail">
-      <DetailHead box={<IconBox icon={ICON.approvals} tone={Tone.Quiet} isBig />} repo={t.repo || 'Other'} title={t.name} isClamped sub={[`${n} ${n === 1 ? 'approval' : 'approvals'}${isSearch ? ' found' : ''}`, auto ? `${auto} by a setting` : '', t.work.agent]}>
+      <DetailHead box={<IconBox icon={ICON.approvals} tone={Tone.Quiet} isBig />} repo={t.repo || 'Other'} title={t.name} isClamped sub={() => [`${n} ${n === 1 ? 'approval' : 'approvals'}${isSearch ? ' found' : ''}`, auto ? `${auto} by a setting` : '', t.work.agent]}>
         <MoreActions links={links} />
       </DetailHead>
       <ol class="ap-events">

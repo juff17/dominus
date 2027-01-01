@@ -4,8 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { type AskedOf, askRoute } from '../../../tests/ask-route.ts'
-import { PROJECT } from '../../../tests/fixtures/names.ts'
-import type { Agent } from '../../agents/classify.ts'
+import { PROJECT, pullUrl } from '../../../tests/fixtures/names.ts'
+import type { Agent, Monitor } from '../../agents/classify.ts'
+import type { Proposal } from '../../agents/proposals.ts'
+import type { Pr } from '../../clients/forge/prs.ts'
 import { writeAtomic } from '../../core/json.ts'
 import type { Context } from '../../server/context.ts'
 import { Problem } from '../../server/http.ts'
@@ -17,6 +19,7 @@ after(() => rmSync(dir, { recursive: true, force: true }))
 process.env.XDG_STATE_HOME = dir
 const { attachedFile } = await import('./attach.ts')
 const { monitorRoutes } = await import('./routes.ts')
+const { runRows } = await import('./rows.ts')
 
 type MonitorsData = Monitors['data']
 const PIPE = { forge: 'gl', host: 'gitlab.example.com', project: PROJECT, id: 1, ref: 'main', prRef: '', gates: [], from: [] } as unknown as Pipe
@@ -24,12 +27,11 @@ const AGENT = { id: 's1', title: 'monitor #77', state: 'idle', monitors: [] } as
 const forge = (at: number) => ({ forge: 'gh', host: 'github.com', at, ok: true, prs: [] }) as unknown as MonitorsData['hosts'][number]
 
 function open() {
-  const seen = { agents: [AGENT], reviews: new Map(), isBehind: false }
-  let state = { agents: seen.agents }
-  const ctx = { state: () => (state.agents === seen.agents ? state : (state = { agents: seen.agents })), agents: () => seen.agents, publish: () => {}, act: async (_asked: unknown, _name: string, _fields: unknown, work: () => Promise<unknown>) => ({ status: 200, json: await work() }) } as unknown as Context
+  const seen = { agents: [AGENT], proposals: [] as Proposal[], reviews: new Map(), isBehind: false }
+  const ctx = { agents: () => seen.agents, publish: () => {}, act: async (_asked: unknown, _name: string, _fields: unknown, work: () => Promise<unknown>) => ({ status: 200, json: await work() }) } as unknown as Context
   const data: MonitorsData = { hosts: [forge(1)], refreshing: false, pipes: { hosts: [{ forge: 'gl', host: PIPE.host, at: 1, ms: 1, ok: true, pipes: [PIPE] } as PipeHost], sources: [], skipped: {}, dismissed: new Set(), refreshing: false, rev: 0 }, attached: {}, checkouts: new Map(), autoWaits: new Map() }
   const cancelled: unknown[] = []
-  const m = { data, reviewStates: () => seen.reviews, arePipesBehind: () => seen.isBehind, jobsOf: async () => ({ jobs: [{ id: '9', name: 'build', state: 'running' }], isLive: true }), cancelJob: async (_pipe: Pipe, job?: { id: string }) => (cancelled.push(job?.id ?? 'all'), { isOk: true, message: '' }) } as unknown as Monitors
+  const m = { data, running: () => runRows(seen.agents, data.hosts, '', seen.proposals), reviewStates: () => seen.reviews, arePipesBehind: () => seen.isBehind, jobsOf: async () => ({ jobs: [{ id: '9', name: 'build', state: 'running' }], isLive: true }), cancelJob: async (_pipe: Pipe, job?: { id: string }) => (cancelled.push(job?.id ?? 'all'), { isOk: true, message: '' }) } as unknown as Monitors
   const { routes, resources = [] } = monitorRoutes(ctx, m, { retrying: {} as never, closeSession: async () => ({ isOk: true, message: '', tone: 'ok' }) as never })
   const versionOf = (topic: string) => JSON.stringify(resources.find(r => r.topic === topic)?.version())
   const quiet = (topic: string, changes: Record<string, () => void>) =>
@@ -38,16 +40,60 @@ function open() {
       change()
       return versionOf(topic) === was ? [what] : []
     })
-  return { ask: (name: string, asked: AskedOf) => askRoute(routes, name, asked), data, seen, quiet, cancelled }
+  return { ask: (name: string, asked: AskedOf) => askRoute(routes, name, asked), data, seen, quiet, versionOf, cancelled }
 }
 
-test('everything the monitors and PRs show makes them out of date when it changes', () => {
+const URL = pullUrl(7)
+const watch = { key: 'k1', task: 't1', description: 'Watch it', kind: 'pr-babysit', command: `dominus-watch-pr ${URL}`, state: 'watching', busy: false, event: null, startedAt: 5, ended: null, history: [] } as Monitor
+const WATCHER = { ...AGENT, id: 's2', title: 'watcher', prompt: '', repo: 'api', monitors: [watch] } as unknown as Agent
+const withPr = (at: number) => ({ ...forge(at), me: 'me', prs: [{ forge: 'gh', host: 'github.com', repo: PROJECT, number: 7, url: URL, title: 'Retry', mine: true, review: false, draft: false, createdAt: 1, branch: { state: 'ok' }, reviews: {}, pipeline: { state: 'none' } } as unknown as Pr] })
+
+test('an agent makes the monitors and the PRs out of date exactly when they show something else of it', async () => {
+  const { ask, data, seen, versionOf } = open()
+  data.hosts = [withPr(1)]
+  const read = async () => {
+    const now = await Promise.all(['monitors', 'prs'].map(async topic => [JSON.stringify(await ask(`GET /v1/${topic}`, {})), versionOf(topic)]))
+    return now.flat()
+  }
+  const all = (...agents: unknown[]) => () => void (seen.agents = agents as Agent[])
+  const of = (w: object) => ({ ...WATCHER, monitors: [{ ...watch, ...w }] })
+  const askedFor = { id: 'p1', kind: 'reply', status: 'pending', at: 9, claude_session: 's2', title: 'Reply' } as unknown as Proposal
+  const steps: [string, () => void, string][] = [
+    ['an agent with no monitor works', all({ ...AGENT, state: 'working' }), ''],
+    ['it is renamed, and says something', all({ ...AGENT, title: 'other', cmd: 'ls' }), ''],
+    ['a monitor starts', all(AGENT, WATCHER), 'monitors prs'],
+    ['its agent works', all(AGENT, { ...WATCHER, state: 'working', cmd: 'ls', stateSince: 9 }), ''],
+    ['its agent is renamed', all(AGENT, { ...WATCHER, title: 'named' }), 'monitors'],
+    ['its state', all(of({ state: 'action' })), 'monitors'],
+    ['what it heard', all(of({ state: 'action', event: { at: 2, tag: 'ci', line: 'red' } })), 'monitors'],
+    ['the words of what it heard', all(of({ state: 'action', event: { at: 2, tag: 'ci', line: 'green' } })), 'monitors'],
+    ['when it started', all(of({ startedAt: 6 })), 'monitors'],
+    ['another key', all(of({ key: 'k2' })), 'monitors prs'],
+    ['another PR', all(of({ command: `dominus-watch-pr ${pullUrl(8)}` })), 'monitors prs'],
+    ['another kind', all(of({ kind: 'log-watcher' })), 'monitors'],
+    ['its words', all(of({ kind: 'log-watcher', description: 'The logs' })), 'monitors'],
+    ['another agent has it', all({ ...of({}), id: 's3' }), 'monitors prs'],
+    ['an approval of its agent', () => void (all(of({}))(), seen.proposals = [askedFor]), 'monitors'],
+    ['the approval is handed back', () => void (seen.proposals = [{ ...askedFor, status: 'handed' } as Proposal]), 'monitors'],
+    ['its end', all(of({ state: 'ended', ended: { at: 3, reason: 'merged' } })), 'monitors prs'],
+    ['the reason of its end', all(of({ state: 'ended', ended: { at: 3, reason: 'closed' } })), 'monitors'],
+    ['its agent leaves', all(AGENT), 'monitors'],
+  ]
+  let was = await read()
+  for (const [what, change, wanted] of steps) {
+    change()
+    // ast-grep-ignore: await-in-loop
+    const now = await read()
+    const isNew = now.map((x, i) => x !== was[i])
+    was = now
+    assert.deepEqual([isNew[0], isNew[2]], [isNew[1], isNew[3]], `${what}: the answer and its version`)
+    assert.equal(['monitors', 'prs'].filter((_, i) => isNew[i * 2]).join(' '), wanted, what)
+  }
+})
+
+test('everything else the monitors and PRs show makes them out of date when it changes', () => {
   const { data, seen, quiet } = open()
   assert.deepEqual(quiet('monitors', {
-    'an agent’s state': () => void (seen.agents = [{ ...AGENT, state: 'working' } as Agent]),
-    'an agent’s monitor': () => void (seen.agents = [{ ...AGENT, monitors: [{ key: 'k1', state: 'watching' }] } as unknown as Agent]),
-    'what the monitor heard': () => void (seen.agents = [{ ...AGENT, monitors: [{ key: 'k1', state: 'watching', event: { at: 2 } }] } as unknown as Agent]),
-    'the end of the monitor': () => void (seen.agents = [{ ...AGENT, monitors: [{ key: 'k1', state: 'watching', event: { at: 2 }, ended: { at: 3 } }] } as unknown as Agent]),
     'what is attached': () => writeAtomic(attachedFile(), '{"x":1}'),
     'a new read of the forge': () => void (data.hosts = [forge(2)]),
   }), [])
@@ -55,9 +101,10 @@ test('everything the monitors and PRs show makes them out of date when it change
     'a read under way': () => void (data.refreshing = true),
     'a new read of the forge': () => void (data.hosts = [forge(3)]),
     'a clone found': () => void data.checkouts.set(PROJECT, '/p'),
+    'a clone that moved': () => void data.checkouts.set(PROJECT, '/q'),
     'a monitor that waits to start': () => void data.autoWaits.set('u', 'x'),
-    'an agent’s state': () => void (seen.agents = [{ ...AGENT, state: 'done' } as Agent]),
-    'a review': () => void seen.reviews.set('u', { state: 'started' }),
+    'a review': () => void seen.reviews.set('u', { state: 'failed', note: 'a' }),
+    'the note of a review': () => void seen.reviews.set('u', { state: 'failed', note: 'b' }),
   }), [])
 })
 

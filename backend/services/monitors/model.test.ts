@@ -292,6 +292,17 @@ test('the pipelines to fetch: only the kinds Settings shows, a PR once with each
   assert.deepEqual(pipeQueries({ ...named, 'monitors.gitlab': false }, [], running).map(q => q.host), ['github.com'])
 })
 
+test('a PR’s head commit goes with the pipelines to fetch only when its host was just read', () => {
+  const v = { 'monitors.github': true, 'monitors.githubHosts': ['github.com'], 'monitors.gitlab': false, 'monitors.gitlabHosts': [], 'monitors.pipelines.projects': [], 'monitors.pipelines.refs': [], 'monitors.pipelines.show': ['mine', 'watched'] }
+  const heads = (h: HostResult, now: number) => pipeQueries(v, [h], runRows([AGENT], [], '', []), [], now).flatMap(q => q.prs.map(p => p.sha))
+  const pushed = [{ ...PR, sha: 'abc' }]
+  assert.deepEqual(heads(host(pushed), NOW + 1000), ['abc'])
+  assert.deepEqual(heads(host(pushed), NOW + 30_000), [undefined], 'it may have been pushed to since')
+  assert.deepEqual(heads(host(pushed, { ms: 29_500 }), NOW + 1000), [undefined], 'its age counts from when the read began')
+  assert.deepEqual(heads(host(pushed, { ok: false, why: 'failed', err: 'x' } as Partial<HostResult>), NOW + 1000), [undefined])
+  assert.deepEqual(heads(host([{ ...PR, sha: '' }]), NOW + 1000), [undefined])
+})
+
 test('a PR past the most read is left out, the newest first', () => {
   const v = { 'monitors.github': true, 'monitors.githubHosts': ['github.com'], 'monitors.gitlab': false, 'monitors.gitlabHosts': [], 'monitors.pipelines.projects': [], 'monitors.pipelines.refs': [], 'monitors.pipelines.show': ['mine'] }
   const many = Array.from({ length: MOST_PRS + 5 }, (_, i) => ({ ...PR, number: i + 1, url: `https://github.com/jd/gizmo/pull/${i + 1}`, createdAt: NOW + i }))

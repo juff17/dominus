@@ -21,6 +21,7 @@ import { isMicAllowed } from './permissions.ts'
 import { loadReleaseNotes } from './releasenotes.ts'
 import { terminalHolds, typeRelay } from './holds.ts'
 import { hasTrayHost, trayHolder } from './tray.ts'
+import { waitingWatch } from './waiting.ts'
 import { windowList } from './windows.ts'
 import { SkewWhy, noticeBoard } from './notices.ts'
 import { Meeting, meet } from './meeting.ts'
@@ -420,10 +421,14 @@ ipcMain.handle('clipboard:image', async (_e, png: unknown) => {
   }
 })
 
+const trayImage = (isMarked: boolean): Electron.NativeImage => {
+  const { bgra, size } = iconPixels({ ...ICON_COLORS, ...(isMarked ? { dot: P.orange } : {}) })
+  return nativeImage.createFromBitmap(Buffer.from(bgra), { width: size, height: size })
+}
+const isWaiting = waitingWatch()
 const tray = trayHolder({
   make: () => {
-    const { bgra, size } = iconPixels(ICON_COLORS)
-    const icon = new Tray(nativeImage.createFromBitmap(Buffer.from(bgra), { width: size, height: size }))
+    const icon = new Tray(trayImage(false))
     icon.setToolTip('Dominus')
     icon.setContextMenu(
       Menu.buildFromTemplate([
@@ -433,7 +438,7 @@ const tray = trayHolder({
       ]),
     )
     icon.on('click', () => windows.bringMain())
-    return icon
+    return { destroy: () => icon.destroy(), mark: isMarked => icon.setImage(trayImage(isMarked)) }
   },
   isOn: () => load()['general.tray'],
   hasHost: hasTrayHost,
@@ -455,6 +460,7 @@ app.whenReady().then(() => {
   stop = follow(ev => {
     if (ev.type === 'snapshot') isBackendOlder = isFromOlder(ev.data as object)
     windows.send('api:event', ev)
+    tray.mark(isWaiting(ev))
     if (tray.sync() && !windows.list().length) app.quit()
     if (ev.type === 'connection') heardFrom(rec(ev.data))
   }, '/v1/events?changes=true')

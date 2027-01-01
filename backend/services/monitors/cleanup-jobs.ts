@@ -1,9 +1,11 @@
 import { join } from 'node:path'
 import { type Agent, MonitorState } from '../../agents/classify.ts'
 import { readProposals } from '../../agents/proposals.ts'
-import { gitSync } from '../../core/git.ts'
+import { git } from '../../core/git.ts'
 import type { Logger } from '../../core/log.ts'
 import { closable } from '../../agents/control.ts'
+import { agentsIn } from '../../agents/folders.ts'
+import { removalsDir } from '../../agents/remove-worktree.ts'
 import type { ClosePicks } from './close-picks.ts'
 import { mergeCleanup } from './merge-cleanup.ts'
 import { monitorsDir } from './attach.ts'
@@ -34,7 +36,9 @@ export function watchMerges(ctx: Context, m: Monitors, { prs, picks, close }: Cl
   const merges = mergeWatch({ call, log, file: join(monitorsDir(), 'open-prs.json'), now: Date.now })
   const cleanup = mergeCleanup({
     settings,
-    git: gitSync,
+    git,
+    removals: removalsDir(),
+    isUsed: (worktree, session) => !ctx.state()?.isListed || agentsIn(worktree, ctx.agents(), session).length > 0,
     note: (title, message, session) => {
       const a = ctx.agent(session)
       writeNote(title, message, { session, pane: a?.pane?.pane ?? '', pid: a?.pid ?? process.pid })
@@ -62,7 +66,7 @@ export function watchMerges(ctx: Context, m: Monitors, { prs, picks, close }: Cl
           return
         }
         const hosts = m.data.hosts
-        if (hosts !== seen) {
+        if (hosts !== seen && ctx.state()?.isListed) {
           seen = hosts
           cleanup.open(hosts.flatMap(h => (h.ok ? h.prs.map(p => p.url) : [])))
           for (const ended of await merges.seen(hosts)) await cleanup.gone(ended)

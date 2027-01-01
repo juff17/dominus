@@ -273,6 +273,32 @@ test("subagents reads the session's unfinished subagents, each with its descript
   assert.deepEqual(subs[0].t.tools.map(c => c.name), ['Bash'])
 })
 
+test('subagents keeps one that waits for its own background work, and finds one that went on after it finished', () => {
+  const projects = tmp()
+  const dir = join(projects, '-r', 's', 'subagents')
+  mkdirSync(dir, { recursive: true })
+  const main = join(projects, '-r', 's.jsonl')
+  const notice = (summary: string) => userLine(`<task-notification>\n<task-id>x</task-id>\n<tool-use-id>a1</tool-use-id>\n<status>completed</status>\n<summary>${summary}</summary>\n</task-notification>`)
+  const meta = (isFinished: boolean) => writeFileSync(join(dir, 'agent-a.meta.json'), JSON.stringify({ description: 'Set A', toolUseId: 'a1', ...(isFinished ? { finished: true } : {}) }))
+  const s = { cwd: '/r', sessionId: 's' }
+  const r = transcriptReader(projects)
+  const seen = () => {
+    r.read(s)
+    return r.subagents(s).map(x => [x.description, x.pausedAt !== undefined])
+  }
+  writeFileSync(main, userLine('go'))
+  writeFileSync(join(dir, 'agent-a.jsonl'), userLine('test it'))
+  meta(true)
+  assert.deepEqual(seen(), [], 'finished, as far as is known')
+  appendFileSync(main, notice('Agent "Set A" is waiting on its own background work'))
+  assert.deepEqual(seen(), [['Set A', true]])
+  appendFileSync(main, notice('Agent "Set A" finished'))
+  assert.deepEqual(seen(), [])
+  meta(false)
+  appendFileSync(join(dir, 'agent-a.jsonl'), userLine('one more thing'))
+  assert.deepEqual(seen(), [['Set A', false]], 'a message started it again')
+})
+
 test('keep forgets the sessions that are gone', () => {
   const projects = tmp()
   mkdirSync(join(projects, '-r'))

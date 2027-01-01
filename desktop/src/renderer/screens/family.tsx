@@ -1,8 +1,8 @@
 import type { ComponentChildren } from 'preact'
 import { refWord } from '../../../../backend/core/pr-label.ts'
-import { type Agent, type AgentPr, D, MonitorState, type PastMonitor, type ProposalSummary, Screen, ago, go, openAgent, opened, stopMonitor, useLive } from '../api.ts'
+import { type Agent, type AgentPr, D, MonitorState, type PastMonitor, type ProposalSummary, Screen, go, openAgent, opened, stopMonitor, useLive, useAges } from '../api.ts'
 import { useGotLast } from '../endpoints.ts'
-import { Badge, Ink, Row, Shimmer } from '../parts.tsx'
+import { Ago, Badge, Ink, Row, Shimmer } from '../parts.tsx'
 import { STATE, Tone } from '../states.ts'
 import { Glyph, ICON, Icon, Marked } from '../icons.tsx'
 import type { Mark } from '../marks.ts'
@@ -27,13 +27,13 @@ export function useFacts(): (url: string) => { facts: Facts; pipeline: Pr['pipel
   }
 }
 
-export function useMemberState(): (m: Member) => { agent: Agent | undefined; glyph: Mark; tone: Tone; text: string; isUrgent: boolean } {
+export function useMemberState(m: Member): { agent: Agent | undefined; glyph: Mark; tone: Tone; text: string; isUrgent: boolean } {
   const { snapshot } = useLive()
-  return m => {
-    const agent = snapshot?.agents.find(a => a.id === m.id)
-    const { look, text } = memberState(m, agent, snapshot?.proposals.filter(p => p.agentId === m.id).length ?? 0, ago)
-    return { agent, glyph: STATE[look].glyph, tone: STATE[look].tone, text, isUrgent: look === 'needs' }
-  }
+  const agent = snapshot?.agents.find(a => a.id === m.id)
+  const waits = snapshot?.proposals.filter(p => p.agentId === m.id).length ?? 0
+  const text = useAges(ago => memberState(m, agent, waits, ago).text)
+  const { look } = memberState(m, agent, waits, () => '')
+  return { agent, glyph: STATE[look].glyph, tone: STATE[look].tone, text, isUrgent: look === 'needs' }
 }
 
 function LinkRow({ icon, name, detail, pill, title, testId, url }: { icon: string; name: string; detail: string; pill?: ComponentChildren; title: string; testId: string; url: string | null }) {
@@ -78,7 +78,7 @@ function ApprovalLink({ p }: { p: ProposalSummary }) {
         <Shimmer class="tree-note sub">{doingOf(p)}</Shimmer>
       ) : (
         <span class="tree-note in-tone" data-tone={isFailed ? Tone.Danger : Tone.Quiet}>
-          {isFailed ? 'failed' : ago(p.at)}
+          {isFailed ? 'failed' : <Ago at={p.at} />}
         </span>
       )}
     </Row>
@@ -103,7 +103,7 @@ function MemberWithApprovals({ m, isHere, waits = [] }: { m: Member; isHere: boo
 }
 
 function MemberRow({ m, isHere }: { m: Member; isHere: boolean }) {
-  const { agent, glyph, tone, text, isUrgent } = useMemberState()(m)
+  const { agent, glyph, tone, text, isUrgent } = useMemberState(m)
   const watch = isWatching(m) && agent ? watchOf(agent) : undefined
   return (
     <div class="tree-member" data-member={m.id}>

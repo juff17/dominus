@@ -7,6 +7,9 @@ export const SHARDS = {
   layout: ['layout'],
   logs: ['logs', 'logs-state', 'dictation'],
   app: ['app', 'tickets', 'hubpanel'],
+  diffs: ['long-diff', 'changes-color', 'changes-reads'],
+  backend: ['backend', 'approval-send', 'approval-description'],
+  chat: ['chat', 'scrolling', 'popout', 'pagememory', 'termpanel', 'tasks', 'sidebar'],
   rest: [],
 }
 const ON_A_REAL_DESKTOP = ['tray']

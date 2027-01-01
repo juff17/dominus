@@ -1,29 +1,34 @@
 import type { ComponentChildren } from 'preact'
+import { memo } from 'preact/compat'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { currentNav, say, useApi } from './api.ts'
 import type { Got } from './endpoints.ts'
 import { type InlineRow, type Line, type SplitRow, changeStarts, inlineRows, noteLine, parseHunks, splitRows } from './diffrows.ts'
 import { AllViewed, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, type TreeFile, saveLayout, savedLayout, splitPath, statusOf, treeOf, useColors } from './diffview.tsx'
 import { useAdjust } from './effects.ts'
-import { type FileReview, type FlagStop, type Review, flagStops, markRows, scrollToFlag } from './flags.ts'
+import { type FileReview, type Review, flagStops, markRows, scrollToFlag } from './flags.ts'
 import { FileFlagChips, FlagCount, type FlagMarking, FlagNote, ReviewBar, useFlagMarks } from './flagview.tsx'
 import { LongRows } from './longrows.tsx'
 import { Banner, Check, Ink, LineCount, Stepper, Tag } from './parts.tsx'
+import { useSameList } from './samelist.ts'
 import { Tone } from './states.ts'
 import { Chevron, ICON } from './icons.tsx'
 import { Empty } from './ui.tsx'
 import { Button, IconButton } from './button.tsx'
 
 export type ViewerFile = TreeFile & { rev?: string; review?: FileReview }
-export type DiffSource = { key: string; url: (f: ViewerFile, full: boolean) => string; beat?: number }
+export type DiffSource = { key: string; url: (f: ViewerFile, full: boolean) => string }
 type Row = SplitRow | InlineRow
 type Read = Pick<Got<'GET /v1/agents/{agentId}/changes/diff'>, 'diff' | 'isCut'> & { rev?: string | null }
 type Spot = { path: string; row: number }
-export type LineTools = { plus: (path: string, l: Line | null) => ComponentChildren; after: (path: string, r: Row) => ComponentChildren }
+type LineNote = { path: string; isAt: (r: Row) => boolean; form: () => ComponentChildren }
+export type LineTools = { plus: (path: string, l: Line | null) => ComponentChildren; note: LineNote | null }
+type FileActions<F extends ViewerFile> = (f: F, lineAt: () => number) => ComponentChildren
 
 type Options<F extends ViewerFile> = {
   files: readonly F[]
   source: DiffSource
+  beat?: number
   isViewed: (f: F) => boolean
   setViewed: (paths: string[], on: boolean) => void
   marks: FlagMarking
@@ -33,17 +38,21 @@ type Options<F extends ViewerFile> = {
   barH?: number
 }
 
+const NO_FLAGS: readonly string[] = []
 const TREE_KEY = 'dominus.changes.tree'
 const typing = (e: KeyboardEvent): boolean => Boolean((e.target as HTMLElement | null)?.closest('input:not([type=checkbox]), textarea, select, [contenteditable], .xterm'))
 const fileEl = (root: HTMLElement | null, path: string) => root?.querySelector<HTMLElement>(`[data-diff-file="${CSS.escape(path)}"]`) ?? null
+const setIn = (s: Set<string>, path: string, isIn: boolean) => void (isIn ? s.add(path) : s.delete(path))
 const without = (s: ReadonlySet<string>, drop: readonly string[]) => new Set([...s].filter(p => !drop.includes(p)))
 
 export function useChangesViewer<F extends ViewerFile>(o: Options<F>) {
   const { source, scroller } = o
-  const { files, markFlag } = useFlagMarks(o.files, o.marks)
+  const marked = useFlagMarks(o.files, o.marks)
+  const files = useSameList(marked.files, f => f.path)
   const tree = useMemo(() => treeOf(files), [files])
   const order = useMemo(() => tree.flatMap(r => ('file' in r ? [r.file] : [])), [tree])
   const stops = useMemo(() => flagStops(order), [order])
+  const flagIds = useSameList(useMemo(() => stops.map(s => s.flag.id), [stops]), id => id)
 
   const [layout, setLayoutState] = useState<Layout>(savedLayout)
   const setLayout = (l: Layout) => {
@@ -223,8 +232,23 @@ export function useChangesViewer<F extends ViewerFile>(o: Options<F>) {
     if (paths.length) o.setViewed(paths, on)
   }
 
-  return { o, tree, order, stops, layout: isNarrow ? ('inline' as const) : layout, savedLayout: layout, setLayout, isNarrow, setBox, isTreeShown, setTreeShown, dirsShut, toggleDir, shut, setShut, toggleShut, at, jump, cur, setStarts, land, step, flagAt, stepFlag, markFlag, markViewed, markAll }
+  const now: Acts = { jump, toggleShut, setStarts, land, markFlag: marked.markFlag, markViewed }
+  const acts = useRef(now)
+  acts.current = now
+  const reads = useRef({ near: new Set<string>(), behind: new Set<string>() }).current
+
+  return { o, tree, order, stops, flagIds, layout: isNarrow ? ('inline' as const) : layout, savedLayout: layout, setLayout, isNarrow, setBox, isTreeShown, setTreeShown, dirsShut, toggleDir, shut, setShut, at, cur, step, flagAt, stepFlag, markAll, acts, reads }
 }
+
+type Acts = {
+  jump: (path: string) => void
+  toggleShut: (path: string) => void
+  setStarts: (path: string, rows: number[] | null) => void
+  land: (path: string, rows: readonly number[]) => void
+  markFlag: (id: string, on: boolean) => void
+  markViewed: (path: string, on: boolean) => void
+}
+type Reads = { near: Set<string>; behind: Set<string> }
 
 export type Viewer<F extends ViewerFile> = ReturnType<typeof useChangesViewer<F>>
 
@@ -235,6 +259,9 @@ const TreeButton = ({ isShown, set }: { isShown: boolean; set: (on: boolean) => 
   )
 }
 
+type TreeRowProps = { f: ViewerFile; inDir: boolean; on: boolean; isDone: boolean; acts: { current: Acts } }
+const TreeRow = memo(({ f, acts, ...row }: TreeRowProps) => <FileRow f={f} {...row} pick={() => acts.current.jump(f.path)} extra={<FlagCount review={f.review} />} />)
+
 export function FileTree<F extends ViewerFile>({ v }: { v: Viewer<F> }) {
   if (!v.isTreeShown)
     return (
@@ -243,7 +270,7 @@ export function FileTree<F extends ViewerFile>({ v }: { v: Viewer<F> }) {
       </div>
     )
   let dir = ''
-  const row = (f: F, inDir: boolean) => <FileRow key={f.path} f={f} inDir={inDir} on={f.path === v.at} isDone={v.o.isViewed(f)} pick={() => v.jump(f.path)} extra={<FlagCount review={f.review} />} />
+  const row = (f: F, inDir: boolean) => <TreeRow key={f.path} f={f} inDir={inDir} on={f.path === v.at} isDone={v.o.isViewed(f)} acts={v.acts} />
   return (
     <nav class="cd-files" aria-label="Changed files">
       <div class="cd-tree-head">
@@ -299,11 +326,32 @@ export function DiffTools<F extends ViewerFile>({ v, children }: { v: Viewer<F>;
   )
 }
 
-export function FileList<F extends ViewerFile>({ v, line, actions }: { v: Viewer<F>; line?: LineTools; actions?: (f: F, lineAt: () => number) => ComponentChildren }) {
+export function FileList<F extends ViewerFile>({ v, line, actions }: { v: Viewer<F>; line?: LineTools; actions?: FileActions<F> }) {
+  const { source, scroller, isActive, isViewed, beat, review } = v.o
+  const flagAt = v.stops[v.flagAt]
   return (
     <>
       {v.order.map(f => (
-        <FileView key={`${v.o.source.key}:${f.path}`} v={v} f={f} line={line} actions={actions} />
+        <FileView
+          key={`${source.key}:${f.path}`}
+          f={f}
+          source={source}
+          scroller={scroller}
+          acts={v.acts}
+          reads={v.reads}
+          isPaused={!isActive && v.reads.near.has(f.path)}
+          beat={v.reads.behind.has(f.path) ? beat : undefined}
+          isShut={v.shut.has(f.path)}
+          isDone={isViewed(f)}
+          layout={v.layout}
+          cur={v.cur?.path === f.path ? v.cur.row : -1}
+          flagIds={f.review?.flags.length ? v.flagIds : NO_FLAGS}
+          flagAt={flagAt?.path === f.path ? flagAt.flag.id : undefined}
+          checkedAt={review?.checkedAt ?? null}
+          plus={line?.plus}
+          note={line?.note?.path === f.path ? line.note : null}
+          actions={actions}
+        />
       ))}
     </>
   )
@@ -311,14 +359,35 @@ export function FileList<F extends ViewerFile>({ v, line, actions }: { v: Viewer
 
 function useFileDiff(url: string | null, rev: string | undefined, beat: number | undefined) {
   const last = useRef<{ url: string | null; isBehind: boolean }>({ url: null, isBehind: false })
-  const isBehind = last.current.url === url && last.current.isBehind
-  const read = useApi<Read>(url, [isBehind ? beat : undefined])
+  const isBehind = () => last.current.url === url && last.current.isBehind
+  const read = useApi<Read>(url, [isBehind() ? beat : undefined])
   if (read.data || read.error) last.current = { url, isBehind: read.error !== null || read.data?.rev !== rev }
-  return read
+  return { ...read, isBehind: isBehind() }
 }
 
-function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>; f: F; line?: LineTools; actions?: (f: F, lineAt: () => number) => ComponentChildren }) {
-  const { source, scroller } = v.o
+type FileProps<F extends ViewerFile> = {
+  f: F
+  source: DiffSource
+  scroller: HTMLElement | null
+  acts: { current: Acts }
+  reads: Reads
+  isPaused: boolean
+  beat?: number
+  isShut: boolean
+  isDone: boolean
+  layout: Layout
+  cur: number
+  flagIds: readonly string[]
+  flagAt?: string
+  checkedAt: number | null
+  plus?: LineTools['plus']
+  note: LineNote | null
+  actions?: FileActions<F>
+}
+
+const FileView = memo(OneFile) as typeof OneFile
+
+function OneFile<F extends ViewerFile>({ f, source, scroller, acts, reads, isPaused, beat, isShut, isDone, layout, cur, flagIds, flagAt, checkedAt, plus, note, actions }: FileProps<F>) {
   const box = useRef<HTMLElement>(null)
   const [isNear, setNear] = useState(false)
   useEffect(() => {
@@ -328,11 +397,10 @@ function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>;
     io.observe(el)
     return () => io.disconnect()
   }, [scroller, isNear])
-  const isShut = v.shut.has(f.path)
   const [opens, setOpens] = useState<ReadonlySet<number> | null>(null)
   const [isTooBig, setTooBig] = useState(false)
-  const isOpen = isNear && !isShut && v.o.isActive
-  const d = useFileDiff(isOpen ? source.url(f, Boolean(opens)) : null, f.rev, source.beat)
+  const isOpen = isNear && !isShut && !isPaused
+  const d = useFileDiff(isOpen ? source.url(f, Boolean(opens)) : null, f.rev, beat)
   const last = useRef<{ data: Read; isFull: boolean } | null>(null)
   if (d.data) last.current = { data: d.data, isFull: Boolean(opens) }
   const shown = last.current
@@ -342,23 +410,24 @@ function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>;
     setOpens(null)
     say({ isOk: false, message: `${splitPath(f.path)[1]} is too big to show whole: its unchanged lines stay folded` })
   }, [d.data])
-  const whole = useFileDiff(isOpen && !opens && !f.binary ? source.url(f, true) : null, f.rev, source.beat)
+  const whole = useFileDiff(isOpen && !opens && !f.binary ? source.url(f, true) : null, f.rev, beat)
+  setIn(reads.near, f.path, isNear)
+  setIn(reads.behind, f.path, d.isBehind || whole.isBehind)
   const colors = useColors(f.path, opens ? d.data?.diff : whole.data?.diff, `${source.key}:${f.path}`)
   const parsed = useMemo(() => parseHunks(shown?.data.diff ?? ''), [shown?.data.diff])
   const isFull = Boolean(shown?.isFull)
-  const rows: Row[] = useMemo(() => (v.layout === 'split' ? splitRows(parsed, isFull, opens ?? undefined) : inlineRows(parsed, isFull, opens ?? undefined)), [parsed, v.layout, isFull, opens])
+  const rows: Row[] = useMemo(() => (layout === 'split' ? splitRows(parsed, isFull, opens ?? undefined) : inlineRows(parsed, isFull, opens ?? undefined)), [parsed, layout, isFull, opens])
   const marked = useMemo(() => markRows(rows, f.review), [rows, f.review])
   const starts = useMemo(() => changeStarts(rows), [rows])
   const isRead = shown !== null
   useEffect(() => {
     if (!isRead || isShut) return
-    v.setStarts(f.path, starts)
-    return () => v.setStarts(f.path, null)
+    acts.current.setStarts(f.path, starts)
+    return () => acts.current.setStarts(f.path, null)
   }, [isRead, isShut, starts])
   useLayoutEffect(() => {
-    if (isRead && !isShut) v.land(f.path, starts)
+    if (isRead && !isShut) acts.current.land(f.path, starts)
   }, [isRead, isShut, starts])
-  const cur = v.cur?.path === f.path ? v.cur.row : -1
   const lineAt = (): number => {
     for (let k = cur >= 0 ? cur : (starts[0] ?? 0); k < rows.length; k++) {
       const l = noteLine(rows[k])
@@ -370,18 +439,15 @@ function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>;
     if (isTooBig) return say({ isOk: false, message: `${splitPath(f.path)[1]} is too big to show whole: its unchanged lines stay folded` })
     setOpens(o => new Set([...(o ?? []), key]))
   }
-  const stops: readonly FlagStop[] = v.stops
-  const flagId = stops[v.flagAt]?.flag.id
-  const flagRow = [...marked.notes].find(([, flags]) => flags.some(x => x.id === flagId))?.[0]
-  const noteRow = line ? rows.findIndex(r => line.after(f.path, r)) : -1
-  const note = line && noteRow >= 0 ? { row: noteRow, form: line.after(f.path, rows[noteRow]) } : null
+  const flagRow = [...marked.notes].find(([, flags]) => flags.some(x => x.id === flagAt))?.[0]
+  const noteRow = note ? rows.findIndex(note.isAt) : -1
   const [dir, name] = splitPath(f.path)
   const [, tone, statusName] = statusOf(f)
   const lines = (f.add ?? 0) + (f.del ?? 0)
   return (
     <section ref={box} class="ap-file" data-diff-file={f.path} aria-label={f.path}>
       <div class="cd-head ap-fhead">
-        <button type="button" class="ap-fold" aria-expanded={!isShut} onClick={() => v.toggleShut(f.path)} title={f.old ? `${f.old} → ${f.path}` : f.path}>
+        <button type="button" class="ap-fold" aria-expanded={!isShut} onClick={() => acts.current.toggleShut(f.path)} title={f.old ? `${f.old} → ${f.path}` : f.path}>
           <Chevron isShut={isShut} />
           <span class="mono ellipsis">
             <span class="muted">{dir}</span>
@@ -392,9 +458,9 @@ function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>;
           <Ink tone={tone}>{statusName}</Ink>
         </Tag>
         <LineCount add={f.add ?? 0} del={f.del ?? 0} />
-        <FileFlagChips review={f.review} checkedAt={v.o.review?.checkedAt ?? null} />
+        <FileFlagChips review={f.review} checkedAt={checkedAt} />
         <span class="grow" />
-        <Check on={v.o.isViewed(f)} onChange={on => v.markViewed(f.path, on)}>
+        <Check on={isDone} onChange={on => acts.current.markViewed(f.path, on)}>
           Viewed
         </Check>
         {actions?.(f, lineAt)}
@@ -415,15 +481,15 @@ function FileView<F extends ViewerFile>({ v, f, line, actions }: { v: Viewer<F>;
             <LongRows
               scroller={scroller}
               held={[cur, flagRow ?? -1]}
-              note={note}
+              note={note && noteRow >= 0 ? { row: noteRow, form: note.form() } : null}
               rows={rows}
               colors={colors}
               cur={cur}
               onGap={openGap}
-              plus={line && (l => line.plus(f.path, l))}
+              plus={plus && (l => plus(f.path, l))}
               marks={{
                 cls: i => marked.cls.get(i) ?? '',
-                before: i => marked.notes.get(i)?.map(x => <FlagNote key={x.id} flag={x} n={stops.findIndex(s => s.flag.id === x.id) + 1} of={stops.length} mark={on => v.markFlag(x.id, on)} />),
+                before: i => marked.notes.get(i)?.map(x => <FlagNote key={x.id} flag={x} n={flagIds.indexOf(x.id) + 1} of={flagIds.length} mark={on => acts.current.markFlag(x.id, on)} />),
               }}
             />
           )}

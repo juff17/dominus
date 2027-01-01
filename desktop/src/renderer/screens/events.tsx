@@ -1,7 +1,6 @@
 import { useState } from 'preact/hooks'
-import { ago } from '../api.ts'
 import { STATE, type Tone } from '../states.ts'
-import { Ink } from '../parts.tsx'
+import { Ago, Ink } from '../parts.tsx'
 import { Chevron, Glyph, Marked } from '../icons.tsx'
 import type { Mark } from '../marks.ts'
 import { Empty } from '../ui.tsx'
@@ -55,7 +54,7 @@ function Checks({ g, isOpen, onToggle }: { g: CheckGroup; isOpen: boolean; onTog
   return (
     <li data-row>
       <button type="button" class="link event" aria-expanded={isOpen} onClick={onToggle}>
-        <span class="age">{ago(g.at)}</span>
+        <span class="age"><Ago at={g.at} /></span>
         <EventTag tag="stage" />
         <span class="event-checks">
           <span class="event-head">
@@ -75,7 +74,7 @@ function Checks({ g, isOpen, onToggle }: { g: CheckGroup; isOpen: boolean; onTog
         <ul class="event-updates">
           {g.events.map(e => (
             <li key={e.key}>
-              <span class="age">{ago(e.at)}</span>
+              <span class="age"><Ago at={e.at} /></span>
               <span>{checkText(e.text)}</span>
             </li>
           ))}
@@ -109,11 +108,11 @@ export function Events({ rows }: { rows: EventRow[] }) {
             <Checks key={r.key} g={r} isOpen={open.has(r.key)} onToggle={() => toggle(r.key)} />
           ) : r.kind === 'run' ? (
             <li key={r.key} data-row class="sub event-run">
-              Run {r.run} · {r.reason} {ago(r.at)} ago
+              Run {r.run} · {r.reason} <Ago at={r.at} /> ago
             </li>
           ) : (
             <li key={r.key} data-row class="event">
-              <span class="age">{ago(r.at)}</span>
+              <span class="age"><Ago at={r.at} /></span>
               <EventTag tag={r.tag} text={r.text} />
               <span>
                 <Marked>{r.text.replaceAll('⏳', STATE.working.glyph)}</Marked>

@@ -3,7 +3,7 @@ import type { Streaming } from './watch/logs-stream.ts'
 import { type Found, type LogsAsk, allowed, chooseFollowed, isChosen, kubeLogsAll, kubeLogsPod, kubeStatus, lastEnd, onePod, pods, readError, shortPod, splitPrefix, workload } from './kube.ts'
 import { type Place, nameOf, placeText } from '../../core/log-place.ts'
 import { readStamp, splitStamp } from './stamp.ts'
-import type { Origin, Sink, Status, Unit } from './types.ts'
+import { type Origin, type Sink, type Status, Tone, type Unit } from './types.ts'
 import { LogProblem, type LogWorld, finished, pause } from './world.ts'
 
 const ALL = '*'
@@ -39,6 +39,8 @@ export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: 
   let isUnsureTold = false
   let wake: (() => void) | null = null
   let woke = false
+  let looked = ''
+  let changedAt = w.now()
 
   const drop = (key: string) => {
     const entry = live.get(key)
@@ -187,6 +189,14 @@ export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: 
     sink.status(status.rollout && newestHash ? { ...status, rollout: { ...status.rollout, startedAt: now - oldestNew * 1000 } } : status)
   }
 
+  const nextLook = (): number => {
+    const now = [found?.print, found?.version, ...units.map(u => `${u.pod} ${printOf(u)} ${u.say}`)].join('\n')
+    const isWell = !found?.rollout && refused === null && unsure === null && units.every(u => u.tone === Tone.Ok || u.tone === Tone.Off) && [...live.values()].every(l => !l.error)
+    if (woke || now !== looked || !isWell) changedAt = w.now()
+    looked = now
+    return w.now() - changedAt >= w.timing.quietAfter ? Math.max(w.timing.poll, w.timing.quietPoll) : w.timing.poll
+  }
+
   while (!signal.aborted) {
     try {
       if (!listedAt) await allowed(w, context)
@@ -208,6 +218,7 @@ export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: 
         listedAt = w.now()
         reconcile()
       } else if (woke) reconcile()
+      const look = nextLook()
       woke = false
       report()
       const isSteady = live.size > 0 && [...live.values()].every(l => !l.error && w.now() - l.at > w.timing.steady)
@@ -224,11 +235,12 @@ export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: 
       })
       const nap = new AbortController()
       const both = AbortSignal.any([signal, nap.signal])
-      await Promise.race([pause(w.timing.poll, both), woken.then(() => pause(rest, both))])
+      await Promise.race([pause(look, both), woken.then(() => pause(rest, both))])
       nap.abort()
       wake = null
     } catch (err) {
       if (signal.aborted) return
+      looked = ''
       sink.problem(errorMessage(err))
       await pause(wait, signal)
       wait = Math.min(wait * 2, w.timing.retryMost)

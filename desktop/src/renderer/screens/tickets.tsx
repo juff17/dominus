@@ -1,24 +1,26 @@
 import type { ComponentChildren } from 'preact'
-import { useRef, useState } from 'preact/hooks'
+import { memo } from 'preact/compat'
+import { useMemo, useRef, useState } from 'preact/hooks'
 import { BoardPicker } from './boardpicker.tsx'
 import { useBoardRefresh } from './board-refresh.ts'
 import { CreateTicket, Drafts, useDrafts } from './drafts.tsx'
 import { TICKET_ROLE } from './role-model.ts'
 import { RoleTag } from './roles.tsx'
 import { type Column, Phase, ROLE_NAME, type Role } from './ticket-model.ts'
-import { type Agent, Screen, State, ago, go, useLive, useNav } from '../api.ts'
+import { type Agent, Screen, State, go, useLive, useNav } from '../api.ts'
 import type { Ticket, Tickets as Board } from '../../../../backend/services/tickets/api.ts'
 import { actOn, useGot, useGotCurrent } from '../endpoints.ts'
-import { Badge, Banner, Ink, Pill, Tabs } from '../parts.tsx'
+import { Ago, Badge, Banner, Ink, Pill, Tabs } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
+import { useSameList } from '../samelist.ts'
 import { type Look, STATE, Tone, lookOf } from '../states.ts'
 import { Glyph, ICON, Marked } from '../icons.tsx'
 import { Empty, Search, useClickAway } from '../ui.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
-import { statusLine } from './ticket-pr.tsx'
+import { useStatusLine } from './ticket-pr.tsx'
 import type { Line } from './ticket-trail.ts'
-import { type EpicColors, epicColors } from './epic-colors.ts'
-import { Epic, JiraIcon, TicketKey, TypeIcon } from './ticket-marks.tsx'
+import { epicColors } from './epic-colors.ts'
+import { Epic, JiraIcon, TicketTop } from './ticket-marks.tsx'
 import { TicketSheet, failedWhy } from './ticket-sheet.tsx'
 import { DraftState } from './draft-model.ts'
 import { PopPageButton } from './popout.tsx'
@@ -33,7 +35,7 @@ const CheckState = { Idle: 'idle', Running: 'running', Ok: 'ok', Failed: 'failed
 export const FetchState = { Idle: 'idle', Loading: 'loading', Failed: 'failed' } as const
 export const columnName = (v: Board, t: Ticket): string => v.board?.columns.find(c => c.id === t.column)?.name ?? ''
 type Lead = readonly [Role, Agent | undefined]
-type CardDrag = ReturnType<ReturnType<typeof useTicketMoves>['cardProps']>
+const NONE: readonly Ticket[] = []
 export function leadOf(t: Ticket, agentOf: (id: string | null) => Agent | undefined): Lead | undefined {
   const agents = (Object.keys(t.agents) as Role[]).map(r => [r, agentOf(t.agents[r])] as const).filter(([, a]) => a)
   return agents.find(([, a]) => a?.state === State.Needs) ?? agents.find(([, a]) => a?.state === State.Working) ?? agents[0]
@@ -53,16 +55,17 @@ export function Tickets() {
   const openDrafts = listed?.drafts.filter(d => d.state !== DraftState.Filed).length ?? 0
   const tab = route.tab === 'drafts' || route.tab === 'history' ? route.tab : 'board'
   useBoardRefresh(!!data?.board && tab === 'board', data?.fetchedAt ?? 0)
+  const tickets = useSameList(data?.tickets ?? NONE, t => t.key)
+  const colors = useMemo(() => epicColors(tickets), [tickets])
   if (!data) return error ? <ReadError what="the board" why={error} /> : <Empty>Reading the board…</Empty>
   const inDrafts = tab === 'drafts' || tab === 'history'
   const agentOf = (id: string | null) => (id ? snapshot?.agents.find(a => a.id === id) : undefined)
-  const chosen = tab === 'board' ? data.tickets.find(t => t.key === route.id) : undefined
+  const chosen = tab === 'board' ? tickets.find(t => t.key === route.id) : undefined
   const closeTicket = () => void go({ screen: Screen.Tickets })
-  const matching = data.tickets.filter(t => onBoard(t, statusOf(columnOf(t), data.board?.columns ?? []), q))
+  const matching = tickets.filter(t => onBoard(t, statusOf(columnOf(t), data.board?.columns ?? []), q))
   const ends = data.board?.sprint?.ends ? ` · ends ${new Date(data.board.sprint.ends).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : ''
   const menu: MoreAction[] = [{ label: 'Choose a board', short: 'Choose a board', icon: ICON.board, onClick: () => setPicking(true) }]
   const isReading = data.fetch.state === FetchState.Loading
-  const colors = epicColors(data.tickets)
   const isSetup = !data.board && data.missing.length > 0
   return (
     <div class="page">
@@ -76,7 +79,13 @@ export function Tickets() {
           )}
           <span class="grow" />
           <span class="said ticket-read">
-            {isReading ? 'reading…' : data.fetchedAt ? `read ${ago(data.fetchedAt)} ago` : ''}
+            {isReading ? (
+              'reading…'
+            ) : data.fetchedAt ? (
+              <>
+                read <Ago at={data.fetchedAt} /> ago
+              </>
+            ) : null}
             <IconButton icon={ICON.refresh} label="Refresh" disabled={isReading} onClick={() => void actOn('POST /v1/tickets/refresh')} />
           </span>
           {data.board && !inDrafts && <Search label="Filter tickets" value={q} onInput={setQ} width={210} />}
@@ -126,7 +135,10 @@ export function Tickets() {
                             </span>
                             <Pill>{cards.length}</Pill>
                           </h3>
-                          {c.phase !== Phase.Done || data.showDone ? cards.map(t => <TicketCard key={t.key} t={t} lead={leadOf(t, agentOf)} isOn={t.key === chosen?.key} isMoving={isMoving(t)} drag={cardProps(t)} colors={colors} />) : cards.length > 0 && <span class="said">{cards.length} done</span>}
+                          {c.phase !== Phase.Done || data.showDone ? cards.map(t => {
+                                const [role, agent] = leadOf(t, agentOf) ?? []
+                                return <TicketCard key={t.key} t={t} role={role} agent={agent} isOn={t.key === chosen?.key} isMoving={isMoving(t)} cardProps={cardProps} color={colors.get(t.parent ?? '')} />
+                              }) : cards.length > 0 && <span class="said">{cards.length} done</span>}
                         </div>
                       )
                     })}
@@ -177,18 +189,16 @@ function StatusLine({ line }: { line: Line }) {
   )
 }
 
-function TicketCard({ t, lead, isOn, isMoving, drag, colors }: { t: Ticket; colors: EpicColors; lead: Lead | undefined; isOn: boolean; isMoving: boolean; drag: CardDrag }) {
-  const line = statusLine(t, lead)
+export type TicketCardProps = { t: Ticket; role: Role | undefined; agent: Agent | undefined; isOn: boolean; isMoving: boolean; cardProps: ReturnType<typeof useTicketMoves<Lane>>['cardProps']; color: string | undefined }
+const TicketCard = memo(({ t, role, agent, isOn, isMoving, cardProps, color }: TicketCardProps) => {
+  const line = useStatusLine(t, role, agent)
   return (
-    <button type="button" class={`card lifted ticket-card${isOn ? ' sel' : ''}`} data-ticket={t.key} data-moving={isMoving || undefined} data-tone={lead?.[1]?.state === State.Needs ? Tone.Warn : undefined} {...drag} onClick={() => go({ screen: Screen.Tickets, id: t.key })}>
+    <button type="button" class={`card lifted ticket-card${isOn ? ' sel' : ''}`} data-ticket={t.key} data-moving={isMoving || undefined} data-tone={agent?.state === State.Needs ? Tone.Warn : undefined} {...cardProps(t)} onClick={() => go({ screen: Screen.Tickets, id: t.key })}>
       <span class="ticket-row">
-        <TypeIcon t={t} />
-        <TicketKey of={t.key} />
-        <span class="grow" />
-        {t.points !== undefined && <span class="sub">{t.points} pts</span>}
+        <TicketTop t={t} unit=" pts" />
       </span>
       <span class="ticket-title">{t.title}</span>
-      <Epic name={t.parent} colors={colors} />
+      <Epic name={t.parent} color={color} />
       {(isMoving || line.text) && (
         <span data-status-line class="ticket-line" title={isMoving ? undefined : line.role ? `${line.text} · ${ROLE_NAME[line.role]}` : line.text}>
           {isMoving ? (
@@ -206,7 +216,7 @@ function TicketCard({ t, lead, isOn, isMoving, drag, colors }: { t: Ticket; colo
       )}
     </button>
   )
-}
+})
 
 const JIRA_KEYS = ['JIRA_SITE', 'JIRA_EMAIL', 'JIRA_API_TOKEN'] as const
 const JIRA_NAME: Record<(typeof JIRA_KEYS)[number], string> = { JIRA_SITE: 'Jira site', JIRA_EMAIL: 'Jira email', JIRA_API_TOKEN: 'Jira API token' }

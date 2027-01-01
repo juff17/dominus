@@ -1,6 +1,6 @@
 import { closeSync, existsSync, fstatSync, openSync, readSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { isRecord, readJsonFile, str } from '../core/json.ts'
+import { readJsonFile, rec, str } from '../core/json.ts'
 import { logger, onceLogger, warnOnce } from '../core/log.ts'
 import { type Transcript, addEntry, emptyTranscript } from './transcript.ts'
 import type { HookedId } from './coders/coder.ts'
@@ -31,9 +31,9 @@ export function findTranscript(projects: string, s: SessionRef): string | null {
 }
 
 type Tail = { path: string; offset: number; rest: Buffer; t: Transcript; file: string; coder?: HookedId }
-type SessionTail = Tail & { subs: Map<string, Tail>; finished: Set<string> }
+type SessionTail = Tail & { subs: Map<string, Tail>; finished: Map<string, { call: string; size: number }> }
 
-export type Subagent = { description: string; t: Transcript }
+export type Subagent = { description: string; t: Transcript; pausedAt?: number }
 
 export type TranscriptReader = {
   read(s: SessionRef): Transcript
@@ -83,6 +83,8 @@ function tail(tr: Tail, buf: Buffer): Transcript {
   return tr.t
 }
 
+const sizeOf = (path: string): number => statSync(path, { throwIfNoEntry: false })?.size ?? 0
+
 function readSubagents(tr: SessionTail, buf: Buffer): Subagent[] {
   const dir = join(tr.path.replace(/\.jsonl$/, ''), 'subagents')
   let files: string[] = []
@@ -94,20 +96,24 @@ function readSubagents(tr: SessionTail, buf: Buffer): Subagent[] {
   }
   const out: Subagent[] = []
   for (const f of files) {
-    if (tr.finished.has(f)) continue
     const path = join(dir, f)
-    const meta = readJsonFile(path.replace(/\.jsonl$/, '.meta.json'), onceLogger(log), 'subagent meta unreadable')
-    if (isRecord(meta) && meta.finished) {
+    const was = tr.finished.get(f)
+    if (was && tr.t.paused[was.call] === undefined && was.size === sizeOf(path)) continue
+    const meta = rec(readJsonFile(path.replace(/\.jsonl$/, '.meta.json'), onceLogger(log), 'subagent meta unreadable'))
+    const call = str(meta.toolUseId)
+    const pausedAt = tr.t.paused[call]
+    if (meta.finished && pausedAt === undefined) {
       tr.subs.delete(f)
-      tr.finished.add(f)
+      tr.finished.set(f, { call, size: sizeOf(path) })
       continue
     }
+    tr.finished.delete(f)
     let sub = tr.subs.get(f)
     if (!sub) {
       sub = newTail(path)
       tr.subs.set(f, sub)
     }
-    out.push({ description: (isRecord(meta) && str(meta.description)) || '', t: tail(sub, buf) })
+    out.push({ description: str(meta.description), t: tail(sub, buf), pausedAt })
   }
   return out
 }
@@ -131,7 +137,7 @@ export function transcriptReader(projects: string, chunk = 1 << 20, now: () => n
       if (!tr) {
         const path = find(s)
         if (!path) return emptyTranscript()
-        tr = { ...newTail(path), coder: s.coder, subs: new Map(), finished: new Set() }
+        tr = { ...newTail(path), coder: s.coder, subs: new Map(), finished: new Map() }
         transcripts.set(s.sessionId, tr)
       } else if (!existsSync(tr.path)) {
         const path = find(s)
@@ -155,7 +161,7 @@ export function transcriptReader(projects: string, chunk = 1 << 20, now: () => n
   }
 }
 
-const WANTED = ['"type":"assistant"', '"type":"user"', '"queue-operation"', '-title"', '"type":"agent-name"', '"subtype":"compact_boundary"', '"subtype":"away_summary"']
+const WANTED = ['"type":"assistant"', '"type":"user"', '"queue-operation"', '-title"', '"type":"agent-name"', '"subtype":"compact_boundary"', '"subtype":"away_summary"', '"subtype":"turn_duration"']
 
 const isWanted = (line: string): boolean => !line.startsWith('{"type":"api-request') && WANTED.some(w => line.includes(w))
 

@@ -56,6 +56,11 @@
 .term { flex: 1; min-height: 0; margin: 12px 16px 16px; padding: 12px 14px; border-radius: var(--radius-lg); background: var(--sunken); overflow: hidden; box-sizing: content-box; isolation: isolate; }
 .term .xterm-viewport { background-color: transparent; }
 .term .xterm { height: 100%; }
+.term .xterm-cursor-blink { animation: none !important; }
+.term .xterm-cursor-blink.xterm-cursor-block { background-color: var(--text) !important; color: var(--well) !important; }
+.term.cursor-off .xterm-cursor-blink.xterm-cursor-block { background-color: inherit !important; color: var(--text) !important; }
+.term.cursor-off .xterm-cursor-blink.xterm-cursor-bar { box-shadow: none !important; }
+.term.cursor-off .xterm-cursor-blink.xterm-cursor-underline { border-bottom-style: hidden !important; }
 .pop-msg { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .pop-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .shell > .col > .banner { margin: 0 8px 8px 0; border-radius: var(--radius-md); }

@@ -1,20 +1,25 @@
 #!/usr/bin/env bash
 set -euo pipefail
 unset WAYLAND_DISPLAY
+# shellcheck source=../../tests/run-folder.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../tests/run-folder.sh"
+trap end_run EXIT
+begin_run
 
 if ! command -v Xvfb >/dev/null || { [[ ! -w /tmp ]] && [[ $EUID -ne 0 ]]; }; then
   echo "xvfb.sh: no Xvfb here; running headless, without screenshots" >&2
   unset DISPLAY
-  exec "$@"
+  (owned "$@")
+  exit
 fi
 
 x=
 n=
 chosen=$(mktemp)
-trap 'rm -f "$chosen"; [[ -z $x ]] || kill "$x" 2>/dev/null || true' EXIT
+trap 'rm -f "$chosen"; [[ -z $x ]] || kill "$x" 2>/dev/null || true; end_run' EXIT
 for _ in $(seq 5); do
   : >"$chosen"
-  Xvfb -displayfd 5 -nolisten unix -listen tcp -ac -screen 0 1600x1000x24 5>"$chosen" >/dev/null 2>&1 &
+  owned Xvfb -displayfd 5 -nolisten unix -listen tcp -ac -screen 0 1600x1000x24 5>"$chosen" >/dev/null 2>&1 &
   x=$!
   for _ in $(seq 100); do
     n=$(<"$chosen")
@@ -29,6 +34,8 @@ if [[ -z $x ]]; then
   echo "xvfb.sh: Xvfb would not start; running headless, without screenshots" >&2
   rm -f "$chosen"
   unset DISPLAY
-  exec "$@"
+  (owned "$@")
+  exit
 fi
-DISPLAY="localhost:$n" "$@"
+export DISPLAY=localhost:$n
+(owned "$@")

@@ -167,7 +167,7 @@ export const FEATURES = [
     does: 'One agent: its live terminal, a shell in its folder, its changes against a base with review flags, and its details.',
     code: ['desktop/src/renderer/screens/session.tsx', 'desktop/src/renderer/screens/changes.tsx', 'backend/services/agents/routes.ts'],
     routes: ['/v1/agents/{agentId}/terminal', '/v1/agents/{agentId}/changes', '/v1/agents/{agentId}/changes/diff', '/v1/history'],
-    tests: ['desktop/tests/tasks.test.mjs', 'desktop/tests/app.test.mjs', 'desktop/tests/sessiondetails.test.mjs', 'desktop/tests/changes-color.test.mjs', 'desktop/tests/popout.test.mjs', 'tests/e2e/sessions.test.mjs'],
+    tests: ['desktop/tests/tasks.test.mjs', 'desktop/tests/app.test.mjs', 'desktop/tests/sessiondetails.test.mjs', 'desktop/tests/changes-color.test.mjs', 'desktop/tests/changes-reads.test.mjs', 'desktop/tests/popout.test.mjs', 'tests/e2e/sessions.test.mjs'],
     tasks: [
       { does: 'Answer an agent', file: 'desktop/tests/tasks.test.mjs', test: 'answer an agent: open the one that needs you from the Board, type, and it gets the words' },
       { does: 'Read an agent’s changes and send it a note on a line', file: 'desktop/tests/app.test.mjs', test: 'Changes: the files against main, side by side or inline, another base, keys, a note typed into the agent' },

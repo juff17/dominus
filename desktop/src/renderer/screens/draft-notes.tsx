@@ -1,9 +1,9 @@
 import { useState } from 'preact/hooks'
-import { ago } from '../api.ts'
 import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
 import { Prose } from './draft-markdown.tsx'
 import type { Said, Thread } from './draft-threads.ts'
 import { Button } from '../button.tsx'
+import { Ago } from '../parts.tsx'
 
 type Show = (n: number) => void
 
@@ -14,7 +14,7 @@ function Comment({ x, isFlashed, show }: { x: Said; isFlashed: boolean; show: Sh
       <span class="comment-by">
         <b>{x.who}</b>
         <span class="age">
-          {ago(x.at)}
+          <Ago at={x.at} />
           {x.tail ? ` · ${x.tail}` : ''}
           {made && (
             <>

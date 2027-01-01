@@ -39,6 +39,12 @@ export function useWhileShown<A extends unknown[]>(run: (...a: A) => void, onceG
   }
 }
 
+export function useSteady<A extends unknown[], R>(run: (...a: A) => R): (...a: A) => R {
+  const latest = useRef(run)
+  latest.current = run
+  return useRef((...a: A): R => latest.current(...a)).current
+}
+
 type Answer<T> = { data: T | null; confirmed: () => Promise<T | null> }
 export function useFill<T>({ data, confirmed }: Answer<T>, fill: (from: T) => void): void {
   const filled = useRef<T | null>(null)

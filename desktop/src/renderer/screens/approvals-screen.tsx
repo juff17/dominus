@@ -1,7 +1,8 @@
-import { type Note, type ProposalSummary, Screen, ago, go, openAgent, useLive, useNav, usePinned, useSetting } from '../api.ts'
+import { memo } from 'preact/compat'
+import { type Note, type ProposalSummary, Screen, go, openAgent, useLive, useNav, usePinned, useSetting } from '../api.ts'
 import { actOn } from '../endpoints.ts'
 import { plainText } from '../markdown.ts'
-import { GlyphBox, Row } from '../parts.tsx'
+import { Ago, GlyphBox, Row } from '../parts.tsx'
 import { Tone } from '../states.ts'
 import { ICON } from '../icons.tsx'
 import { Empty } from '../ui.tsx'
@@ -102,24 +103,24 @@ function Waiting() {
   )
 }
 
-function ProposalRow({ p, isOn }: { p: ProposalSummary; isOn: boolean }) {
+const ProposalRow = memo(({ p, isOn }: { p: ProposalSummary; isOn: boolean }) => {
   const isFailed = hasFailed(p)
   const sub = isFailed ? (p.result?.message ?? 'failed') : p.isRunning ? doingOf(p) : (isOffItsWork(p) ? [actionLine(p), p.work.agent] : [p.work.agent, p.kind]).filter(Boolean).join(' · ')
   return (
     <Row class="ap-row" isOn={isOn} data-proposal={p.id} onClick={() => go({ screen: Screen.Approvals, id: p.id })}>
       <GlyphBox look={lookOfApproval(p)} />
       <RowText top={rowTop(p)} title={`${aboutOf(p)}\n${actionLine(p)}`} sub={sub} isFailed={isFailed} isRunning={p.isRunning} />
-      <span class="age">{ago(p.at)}</span>
+      <span class="age"><Ago at={p.at} /></span>
     </Row>
   )
-}
+})
 
-function NoteRow({ n, from, isOn }: { n: Note; from?: string; isOn: boolean }) {
+const NoteRow = memo(({ n, from, isOn }: { n: Note; from?: string; isOn: boolean }) => {
   return (
     <Row class="ap-row" isOn={isOn} data-note={n.file} onClick={() => go({ screen: Screen.Approvals, id: noteId(n) })}>
       <IconBox icon={ICON.note} tone={Tone.Note} />
       <RowText top={plainText(n.message)} sub={[n.title, from].filter(Boolean).join(' · ')} isTall />
-      <span class="age">{ago(n.at)}</span>
+      <span class="age"><Ago at={n.at} /></span>
     </Row>
   )
-}
+})

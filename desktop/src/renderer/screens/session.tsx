@@ -1,19 +1,22 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { modelName } from '../../../../backend/settings/models.ts'
-import { type Agent, First, ago, home, messageOf, Need, pin, popped, useLive, useNav, useOnce, usePinned } from '../api.ts'
+import { type Agent, First, home, messageOf, Need, pin, popped, useLive, useNav, useOnce, usePinned } from '../api.ts'
 import { useAdjust, useRetry, useSync } from '../effects.ts'
-import { Check, Tabs } from '../parts.tsx'
-import { STATE } from '../states.ts'
+import { Ages, Check, Tabs } from '../parts.tsx'
+import { STATE, stateLook } from '../states.ts'
 import { Empty, HIGH_CONTEXT, useEscape } from '../ui.tsx'
 import { ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { type ChangeView, ChangesTab, seenAs } from './changes.tsx'
 import { type Got, actOn, send, useGotCurrent, useGotFirst, useGotOn } from '../endpoints.ts'
 import { isAgentView } from '../agentview.ts'
 import { mainTab, tabAt, useAgentView } from '../agentpane.ts'
+import { useChangesBeat } from '../changesbeat.ts'
+import { everySeen } from '../sight.ts'
 import { AgentView } from '../../../../backend/settings/agent-view.ts'
 import { Chat } from './chat/chat.tsx'
 import { chatTyper } from './chat/talk.ts'
 import { PopTab } from '../../main/popaddress.ts'
+import { towardDiagrams } from '../ahead.ts'
 import { claimTab, popAgent, setTyper, shellOf, typerElsewhere, useHold } from '../windows.ts'
 import { Elsewhere, PopButton } from './popout.tsx'
 import { Term, type Typer } from './terminal.tsx'
@@ -78,10 +81,10 @@ export function useChangesPane(a: Agent, isShown: boolean, ended = false) {
   const [tick, setTick] = useState(0)
   useEffect(() => {
     if (!isShown) return
-    const t = setInterval(() => setTick(n => n + 1), CHANGES_EVERY_MS)
-    return () => clearInterval(t)
+    return everySeen(() => setTick(n => n + 1), CHANGES_EVERY_MS)
   }, [isShown])
-  const changes = useGotOn([a.cmd, a.state, tick], !ended, 'GET /v1/agents/{agentId}/changes', { agentId: a.id, ...seenAs(view) })
+  const beat = useChangesBeat(a, isShown)
+  const changes = useGotOn([beat, tick], !ended, 'GET /v1/agents/{agentId}/changes', { agentId: a.id, ...seenAs(view) })
   const [changesOpened, setChangesOpened] = useState(isShown)
   if (isShown && !changesOpened) setChangesOpened(true)
   const typer = useRef<Typer | null>(null)
@@ -129,7 +132,7 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
   useAdjust(() => setDetails(false), [tab])
   const isDocked = tab !== 'changes' && tab !== 'diagrams'
   const diagrams = useGotFirst(First.Current, !ended, 'GET /v1/diagrams', { agentId: a.id })
-  const s = a.isStopped ? STATE.stopped : ended ? STATE.ended : STATE[a.state]
+  const s = ended && !a.isStopped ? STATE.ended : stateLook(a)
   const drawnLast = useRef<Diagram[] | null>(null)
   const now = diagrams.data ? diagrams.data.sessions.flatMap(x => x.diagrams) : null
   if (now) drawnLast.current = now
@@ -143,7 +146,7 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
           <SessionHead
             look={s}
             a={a}
-            sub={ended ? 'This agent has ended. Its shell stays open until you leave it.' : [a.isStopped ? '' : whereOf(a), ago(ageOf(a))].filter(Boolean).join(' · ')}
+            sub={ended ? 'This agent has ended. Its shell stays open until you leave it.' : <Ages say={ago => [a.isStopped ? '' : whereOf(a), ago(ageOf(a))].filter(Boolean).join(' · ')} />}
             isDocked={isDocked}
             isOpen={details}
             onDetails={() => setDetails(d => !d)}
@@ -158,7 +161,7 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
             { id: main, name: 'Chat' },
             { id: PopTab.Shell, name: 'Shell' },
             { id: PopTab.Changes, name: 'Changes', count: changes.data?.files.length, isOff: ended, title: ended ? 'This agent has ended. Its changes are in its folder.' : undefined },
-            { id: PopTab.Diagrams, name: 'Diagrams', count: drawn?.length, isOff: hasNone, title: hasNone ? `${nameOf(a)} hasn’t drawn a diagram` : undefined },
+            { id: PopTab.Diagrams, name: 'Diagrams', count: drawn?.length, isOff: hasNone, going: towardDiagrams, title: hasNone ? `${nameOf(a)} hasn’t drawn a diagram` : undefined },
           ]}
           onPick={setTab}
         />

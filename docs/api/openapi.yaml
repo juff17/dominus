@@ -262,7 +262,6 @@ paths:
       x-scope: read
       summary: Every agent dominusd knows, live or stopped
       tags: [ Agents ]
-      parameters: [ { $ref: '#/components/parameters/Caller' } ]
       responses:
         '200':
           description: The agents
@@ -834,10 +833,29 @@ paths:
       operationId: stopTurn
       x-scope: act
       summary: Interrupt what the agent is doing now, as Esc does
+      description: Stopped before its first word, the agent hands your last message back. That message then leaves the conversation and the terminal, and comes in `unsent`
       tags: [ Chat ]
       parameters: [ { in: path, name: agentId, required: true, description: The agent’s session id, schema: { type: string } } ]
       responses:
-        '200': { $ref: '#/components/responses/Result' }
+        '200':
+          description: How it went
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  isOk: { type: boolean }
+                  message: { type: string }
+                  unsent:
+                    anyOf:
+                      - type: object
+                        properties: { text: { type: string }, images: { type: array, items: { type: string }, description: 'The paths of its images, in order' } }
+                        required: [ text, images ]
+                        additionalProperties: false
+                      - { type: 'null' }
+                    description: The message it handed back, for you to send again or drop, or null
+                required: [ isOk, message, unsent ]
+                additionalProperties: false
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -4831,6 +4849,9 @@ components:
           additionalProperties: false
           description: A watcher's last watch, once none runs; left out otherwise
         isStarting: { type: boolean, description: Its process runs but has opened no session yet; left out otherwise }
+        isFree:
+          type: boolean
+          description: 'Working only through its subagents: its own turn is over, so it can take a message now; left out otherwise'
         failed: { type: boolean, description: 'Its background job died mid-turn, so closing it removes it; left out otherwise' }
         lane:
           anyOf: [ { type: string, enum: [ needs, working, done, idle ] }, { type: 'null' } ]
@@ -5370,10 +5391,13 @@ components:
         id: { type: string, description: Give it as subagent to read its own conversation }
         name: { type: string, description: 'What it was asked to do, in a few words' }
         type: { type: string, description: 'The kind of agent, such as Explore' }
-        state: { type: string, enum: [ working, done, failed, stopped ] }
-        doing: { type: string, description: 'Its last tool call while it works, then the first line of its report' }
+        state:
+          type: string
+          enum: [ working, waiting, done, failed, stopped ]
+          description: 'waiting: it paused until its own background work ends, and then carries on by itself'
+        doing: { type: string, description: 'Its last tool call until it ends, then the first line of its report' }
         startedAt: { type: number }
-        endedAt: { type: number, description: 0 while it works }
+        endedAt: { type: number, description: 0 until it ends }
       required: [ id, name, type, state, doing, startedAt, endedAt ]
       additionalProperties: false
     ChatTask:
@@ -7458,7 +7482,7 @@ components:
           description: The repos you have PRs or clones in, as host/owner/repo
       required: [ apps, rules, savedAt, board, people, repos ]
       additionalProperties: false
-    AutomationApp: { type: string, enum: [ jira, github, gitlab, sessions ] }
+    AutomationApp: { type: string, enum: [ jira, github, gitlab ] }
     AutomationTopic:
       type: object
       properties:

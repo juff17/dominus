@@ -8,10 +8,10 @@ import { JIRA_KEYS, type JiraKey, KeyringMove, jiraLogin, moveToKeyring } from '
 import { SaveRefusal, saveLogin } from '../../clients/jira/login.ts'
 import { load as settings } from '../../settings/settings.ts'
 import type { BoardChoice } from '../../clients/jira/tracker.ts'
-import { STARTING_MS, agentsOf, missing, relinked, ticketOf } from './board.ts'
+import { STARTING_MS, agentOf, agentsOf, missing, relinked, ticketOf } from './board.ts'
 import { endedOf, liveOf, pastOf, prView } from './trail.ts'
 import { ticketTexts } from '../../clients/jira/ticket-text.ts'
-import { actionBody, agentsPart, type Context } from '../../server/context.ts'
+import { actionBody, type Context } from '../../server/context.ts'
 import { Problem, conflict, invalid, notFound } from '../../server/http.ts'
 import { serving } from '../../server/serve.ts'
 import { type Part, resource } from '../../server/module.ts'
@@ -33,7 +33,10 @@ const loginView = (file: string) => {
 
 export function ticketRoutes(ctx: Context, k: Tickets, src: Omit<TicketNeeds, 'closeWriter'>): Part {
   const found = new Map<string, BoardChoice>()
-  const agentsShown = agentsPart(ctx, a => [a.id, a.kind, a.title, a.state])
+  const agentsShown = () => {
+    k.svc.agents()
+    return Object.keys(k.m.links).map(key => [key, ROLES.map(role => agentOf(k.m, key, role)?.id ?? null), k.svc.chips(key, Role.Review)])
+  }
   const columns = () => (k.m.board ? [...k.m.board.unassigned, ...k.m.board.mine].map(x => x.column) : [])
   const pasts = pastsMemo(src.past)
   const trail = () => {

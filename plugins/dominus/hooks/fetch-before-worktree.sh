@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 input=$(cat)
+maybe='worktree[[:space:]\\]|"EnterWorktree"|\\u'
+[[ $input =~ $maybe ]] || exit 0
 
 settings=${AGENT_HUB_SETTINGS:-${XDG_STATE_HOME:-$HOME/.local/state}/agent-hub/settings.json}
 on=$(jq -r 'if has("worktree.fetch") then ."worktree.fetch" != false else true end' "$settings" 2>/dev/null)

@@ -1,7 +1,7 @@
 import { type Agent, AgentState, MonitorState } from './classify.ts'
 import { watches } from './board.ts'
 import { markReviewed } from './client.ts'
-import { respawnOnce } from './respawn.ts'
+import { respawnIn, respawnOnce } from './respawn.ts'
 import type { Host } from './coders/host.ts'
 import { type Again, holdRestart } from './holds.ts'
 import { type LaunchPlan, type LaunchSpec, SpecKind, type TaskSpec, launch, slug, worktreeRepo } from './launch.ts'
@@ -147,7 +147,7 @@ export function agentServices(w: AgentWorld): AgentServices {
 
   async function respawn(a: Agent): Promise<RunResult> {
     const jobId = a.jobId as string
-    const r = await respawnOnce(jobId, () => (w.host?.has(jobId) ? w.host.restart(jobId) : w.run([w.claude(), 'respawn', jobId], { timeout: RESPAWN_MS })))
+    const r = await respawnIn(a.cwd, jobId, () => respawnOnce(jobId, () => (w.host?.has(jobId) ? w.host.restart(jobId) : w.run([w.claude(), 'respawn', jobId], { timeout: RESPAWN_MS }))))
     w.log.info('agent restarted', { id: a.jobId, title: a.title, ok: r.ok, ...(r.ok ? {} : { err: r.err }) })
     return r
   }

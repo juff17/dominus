@@ -13,6 +13,7 @@ after(() => rmSync(own, { recursive: true, force: true }))
 Object.assign(process.env, { CLAUDE_CONFIG_DIR: own, XDG_STATE_HOME: own, XDG_RUNTIME_DIR: own })
 delete process.env.PLAYWRIGHT_MCP_SECRETS_FILE
 const { starter } = await import('./start.ts')
+const { leaveFolder } = await import('./folders.ts')
 
 const again = async () => ({ isOk: true, message: '' })
 const log = { info: () => {}, error: () => {} }
@@ -76,4 +77,18 @@ test('an agent that can take an environment starts with an empty place for one, 
   assert.deepEqual(sent[1], argv.slice(1))
   await starter({ ...w, spawn: (_: string, args: string[]) => (sent.push(args), child(1, 'no')) })(plan({ argv, takesEnvironment: true }), '/p', { id: 'a', kind: 'agent', again })
   assert.equal(existsSync(JSON.parse(sent[2][2]).env.PLAYWRIGHT_MCP_SECRETS_FILE), false, 'an agent that did not start leaves nothing')
+})
+
+test('nothing starts in a worktree while it is deleted', async () => {
+  const path = join(own, '.claude', 'worktrees', 'AB-9')
+  const done = leaveFolder(path)
+  const start = (cwd: string) => starter({ spawn: () => child(0, 'backgrounded · job1\n'), claude: '/bin/claude', log })(plan({}), cwd, { id: 'a', kind: 'agent', again })
+  const said = `Its worktree ${join(path, 'src')} is being deleted`
+  const refused = await start(join(path, 'src'))
+  assert.deepEqual([refused.ran, refused.refused, refused.jobId], [false, said, ''])
+  assert.equal((await start(join(path, '..', '.removing-abc123-AB-9'))).ran, false)
+  assert.equal((await start(`${path}-2`)).jobId, 'job1')
+  done?.()
+  assert.equal((await start(join(path, 'src'))).jobId, 'job1')
+  assert.equal(leaveFolder(path), null, 'the agent that just started may not be listed yet')
 })

@@ -1,4 +1,4 @@
-import { mkdirSync, renameSync, rmdirSync, statSync, unlinkSync } from 'node:fs'
+import { mkdirSync, renameSync, rmdirSync, statSync, unlinkSync, utimesSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 import { type Logger, errCode, logger } from './log.ts'
@@ -139,6 +139,22 @@ export function withLockSync<T>(path: string, opts: LockOptions, fn: () => T): T
   const release = lockSync(path, opts)
   try {
     return fn()
+  } finally {
+    release()
+  }
+}
+
+export async function withLock<T>(path: string, opts: LockOptions, fn: (keep: () => void) => Promise<T>): Promise<T> {
+  const release = await lock(path, opts)
+  const keep = (): void => {
+    try {
+      utimesSync(path, new Date(), new Date())
+    } catch (err) {
+      ;(opts.log ?? sharedLog).warn('lock not kept fresh', { path, err })
+    }
+  }
+  try {
+    return await fn(keep)
   } finally {
     release()
   }

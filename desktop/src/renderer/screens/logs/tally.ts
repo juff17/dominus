@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import type { LogSpan } from '../../../../../backend/services/workspace/hub/layout.ts'
 import { messageOf } from '../../api.ts'
 import { send } from '../../endpoints.ts'
+import { everySeen } from '../../sight.ts'
 import type { Stream } from './stream.ts'
 import { type Count, SPAN_MS, Tally } from './tally-model.ts'
 
@@ -55,8 +56,7 @@ export function useTally(place: string, s: Stream, span: LogSpan): Tallied {
 
   useEffect(() => {
     retryAt.current = 0
-    const id = setInterval(() => tick(x => x + 1), Math.min(SLOWEST_MS, ms / TICKS))
-    return () => clearInterval(id)
+    return everySeen(() => tick(x => x + 1), Math.min(SLOWEST_MS, ms / TICKS))
   }, [ms])
 
   useEffect(() => {

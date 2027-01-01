@@ -19,7 +19,6 @@ export const BOUND_ROUTES: ReadonlySet<string> = new Set([
   UNWATCHED_ROUTE,
   'GET /v1/health',
   'GET /v1/snapshot',
-  'GET /v1/agents',
   'GET /v1/monitors',
   'GET /v1/prs',
   'POST /v1/prs/refresh',

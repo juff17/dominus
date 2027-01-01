@@ -187,7 +187,6 @@ export const OLD_SCOPES = {
 }
 
 export const AGENTS_MAY = [
-  'GET /v1/agents',
   'GET /v1/approval-history',
   'GET /v1/automations',
   'GET /v1/environments',

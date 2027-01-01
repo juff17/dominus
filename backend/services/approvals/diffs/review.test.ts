@@ -18,12 +18,14 @@ const temp = (prefix: string) => {
   return d
 }
 
+const gitIn = (dir: string) => (...a: string[]) => {
+  const r = spawnSync('git', ['-C', dir, '-c', 'user.name=Test', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' })
+  if (r.status !== 0) throw new Error(`git ${a.join(' ')}: ${r.stderr}`)
+}
+
 function repo() {
   const dir = temp('review-')
-  const git = (...a: string[]) => {
-    const r = spawnSync('git', ['-C', dir, '-c', 'user.name=Test', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' })
-    if (r.status !== 0) throw new Error(`git ${a.join(' ')}: ${r.stderr}`)
-  }
+  const git = gitIn(dir)
   git('init', '-q', '-b', 'main')
   writeFileSync(join(dir, 'a.txt'), 'one\n')
   git('add', '.')
@@ -64,30 +66,114 @@ test('a finished agent has every changed file to review until each is viewed as 
   assert.equal((await check(2))?.left, 2)
 })
 
-test('a resting agent’s changes are read once a minute, and at once when it works again or a file is viewed', async () => {
-  const cwd = repo()
+function counted(cwd: string) {
   const marks = temp('viewed-')
   let clock = 1000
-  let reads = 0
+  let calls = 0
   const git: typeof gitAsync = (...args) => {
-    reads++
+    calls++
     return gitAsync(...args)
   }
   const checker = reviewChecker({ dir: marks, git, now: () => clock })
-  const readsAt = async (at: number, since = 1): Promise<boolean> => {
-    clock = at
-    const before = reads
-    checker.refresh([{ id: 's1', cwd, since }], clock)
+  const after = async (ms: number, { since = 1, isMoving = false } = {}): Promise<number> => {
+    clock += ms
+    const before = calls
+    checker.refresh([{ id: 's1', cwd, since, isMoving }], clock)
     await checker.settled()
-    return reads > before
+    return calls - before
   }
-  assert.equal(await readsAt(1000), true)
-  assert.equal(await readsAt(60_999), false, 'each read runs several git commands, and with many resting agents that is most of what Dominus spends')
-  assert.equal(await readsAt(61_000), true)
-  assert.equal(await readsAt(62_000, 2), true, 'it worked again')
-  markAllViewed(marks, 's1', new Map([['a.txt', 'x']]))
-  assert.equal(await readsAt(63_000, 2), true, 'a file was viewed')
-  assert.equal(await readsAt(64_000, 2), false)
+  return { marks, after, left: () => checker.get('s1')?.left }
+}
+const MINUTE = 60_000
+
+test('a resting agent whose repo stays as it is runs git every five minutes, not every minute', async () => {
+  const { after, left } = counted(repo())
+  const first = await after(0)
+  assert.ok(first >= 10, `one read of the changes is ${first} git commands`)
+  const minutes: number[] = []
+  // ast-grep-ignore: await-in-loop
+  for (let i = 0; i < 10; i++) minutes.push(await after(MINUTE))
+  assert.deepEqual(minutes, [0, 0, 0, 0, first, 0, 0, 0, 0, first], 'with many resting agents these git commands are most of what Dominus spends')
+  assert.equal(left(), 2)
+})
+
+test('an agent that worked again is read at once, and a viewed file counts at once without git', async () => {
+  const cwd = repo()
+  const { marks, after, left } = counted(cwd)
+  await after(0)
+  writeFileSync(join(cwd, 'more.txt'), 'more\n')
+  assert.ok((await after(1000, { since: 2 })) > 0)
+  assert.equal(left(), 3)
+  markAllViewed(marks, 's1', new Map([['a.txt', await sigOf(cwd, 'a.txt')]]))
+  assert.equal(await after(1000, { since: 2 }), 0)
+  assert.equal(left(), 2)
+})
+
+test('whatever moves the repo of a resting agent is read within the minute', async () => {
+  const main = repo()
+  const cwd = join(temp('linked-'), 'tree')
+  gitIn(main)('worktree', 'add', '-q', '-b', 'side', cwd, 'main')
+  const inMain = gitIn(main)
+  const inTree = gitIn(cwd)
+  inMain('update-ref', 'refs/remotes/origin/main', 'main')
+  for (const at of [main, cwd]) {
+    const git = gitIn(at)
+    const trunk = at === main ? 'trunk' : 'next'
+    const { after } = counted(at)
+    // ast-grep-ignore: await-in-loop
+    await after(0)
+    const moves: [string, () => void][] = [
+      ['a file staged', () => (writeFileSync(join(at, 'b.txt'), 'b\n'), git('add', 'b.txt'))],
+      ['a commit', () => git('commit', '-qm', 'B')],
+      ['a branch with the same files', () => git('switch', '-qc', at === main ? 'other' : 'another')],
+      ['main moved', () => git('update-ref', 'refs/heads/main', 'HEAD')],
+      ['origin’s main moved', () => git('update-ref', 'refs/remotes/origin/main', 'HEAD')],
+      ['the branch moved from another worktree', () => (at === main ? inTree : inMain)('update-ref', `refs/heads/${at === main ? 'other' : 'another'}`, 'feature~1')],
+      ['the refs packed', () => git('pack-refs', '--all')],
+      ['a filter set', () => git('config', 'core.autocrlf', at === main ? 'input' : 'false')],
+      ['a path ignored', () => writeFileSync(join(main, '.git/info/exclude'), at === main ? 'new.txt\n' : 'b.txt\n')],
+      ['origin’s main branch is another', () => (git('update-ref', `refs/remotes/origin/${trunk}`, 'HEAD'), git('symbolic-ref', 'refs/remotes/origin/HEAD', `refs/remotes/origin/${trunk}`))],
+      ['that other branch moved', () => git('update-ref', `refs/remotes/origin/${trunk}`, 'HEAD~1')],
+    ]
+    for (const [what, move] of moves) {
+      move()
+      // ast-grep-ignore: await-in-loop
+      assert.ok((await after(MINUTE)) > 0, `${what} in ${at === main ? 'the checkout' : 'a worktree'}`)
+      // ast-grep-ignore: await-in-loop
+      assert.equal(await after(MINUTE), 0, `once after ${what}`)
+    }
+    git('symbolic-ref', '--delete', 'refs/remotes/origin/HEAD')
+  }
+})
+
+test('a file changed by hand counts within the minute when it was listed, and within five minutes when it is new', async () => {
+  const cwd = repo()
+  const { marks, after, left } = counted(cwd)
+  markAllViewed(marks, 's1', new Map([['a.txt', await sigOf(cwd, 'a.txt')], ['new.txt', await sigOf(cwd, 'new.txt')]]))
+  await after(0)
+  assert.equal(left(), 0)
+  writeFileSync(join(cwd, 'a.txt'), 'by hand\n')
+  writeFileSync(join(cwd, 'hand.txt'), 'by hand\n')
+  await after(MINUTE)
+  assert.equal(left(), 1)
+  await after(4 * MINUTE)
+  assert.equal(left(), 2)
+})
+
+test('while another agent works in the same folder, and once after it stops, the changes are read every minute', async () => {
+  const cwd = repo()
+  const { after, left } = counted(cwd)
+  await after(0)
+  assert.ok((await after(MINUTE, { isMoving: true })) > 0)
+  assert.ok((await after(MINUTE, { isMoving: true })) > 0)
+  writeFileSync(join(cwd, 'theirs.txt'), 'x\n')
+  assert.ok((await after(MINUTE)) > 0)
+  assert.equal(left(), 3)
+  assert.equal(await after(MINUTE), 0)
+  await after(1000, { isMoving: true })
+  writeFileSync(join(cwd, 'short.txt'), 'x\n')
+  await after(MINUTE)
+  assert.equal(left(), 4, 'it worked for a moment between two checks')
 })
 
 test('a read that failed is tried again after 10 seconds, not a minute', async () => {

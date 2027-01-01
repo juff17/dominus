@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'preact/compat'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { HOME, PageId } from '../../../backend/settings/pages.ts'
 import { PopKind, popOfHash } from '../main/popaddress.ts'
@@ -9,6 +10,7 @@ import { followOlder, isFromOlder } from '../older/state.ts'
 import { backTo, sessionLeft } from './lastsession.ts'
 import { CallOutcome, outcomeOf } from './outcome.ts'
 import { sends } from './sends.ts'
+import { onceSeen } from './sight.ts'
 import { type Toast, toasts } from './toasts.ts'
 import { wholeState } from './wholestate.ts'
 import { watchesWithSession } from '../../../backend/agents/coders/coder.ts'
@@ -48,9 +50,16 @@ export type Result = { isOk: boolean; message: string }
 type Live = { snapshot: Snapshot | null; isUp: boolean; isDown: boolean; tick: number }
 let live: Live = { snapshot: null, isUp: false, isDown: false, tick: 0 }
 const liveChanges = changes()
+const redraws = changes()
+const moments = changes()
+const countOn = (): void => onceSeen(moments.tell)
 const emit = (next: Partial<Live>) => {
+  const { isUp, isDown } = live
   live = { ...live, ...next, tick: live.tick + 1 }
   liveChanges.tell()
+  if (live.isUp === isUp && live.isDown === isDown) onceSeen(redraws.tell)
+  else redraws.tell()
+  countOn()
 }
 
 const sent = sends()
@@ -125,11 +134,12 @@ export function startLive(): void {
   void following.ask()
 }
 
-export const currentLive = (): Live => live
 export function useLive(): Live {
-  liveChanges.useChanges()
+  redraws.useChanges()
   return live
 }
+export const useLiveNow = <T>(pick: (now: Live) => T): T => useSyncExternalStore(liveChanges.listen, () => pick(live))
+const useIsUp = (): boolean => useLiveNow(now => now.isUp)
 
 export type IdempotencyKey = { key: string; heard: (status: number) => void }
 export function useIdempotencyKey(): (body: unknown) => IdempotencyKey {
@@ -258,13 +268,16 @@ type OnScreen = { path: string; again: () => void; hear: (body: unknown) => void
 const onScreen = new Set<OnScreen>()
 function again(isStale: (path: string) => boolean): void {
   pages.changed(isStale)
-  for (const r of [...onScreen]) if (isStale(r.path)) r.again()
+  for (const r of [...onScreen]) if (isStale(r.path)) onceSeen(r.again)
 }
 const readAgain = (stale: Stale): void => again(path => stale === 'all' || stale.some(read => covers(read, path)))
 export function useReadAgain(path: string | null, read: () => void, hear: OnScreen['hear'] = () => {}): void {
   useSync(() => {
     if (!path) return null
-    const mine: OnScreen = { path, again: read, hear }
+    const again = () => {
+      if (onScreen.has(mine)) read()
+    }
+    const mine: OnScreen = { path, again, hear }
     onScreen.add(mine)
     return () => void onScreen.delete(mine)
   }, [path])
@@ -315,6 +328,7 @@ function sharedGet<T>(path: string, first: First): Promise<Reply<T>> {
   }, 0)
   void mine.reply.then(() => {
     if (flights.get(path) === mine) flights.delete(path)
+    countOn()
   })
   return mine.reply as Promise<Reply<T>>
 }
@@ -338,7 +352,8 @@ function firstSeen<T>(path: string | null, first: First): Seen<T> {
   return { path, data: body as T | null, error: null, notApplicable: null, isLoading: body === null }
 }
 
-export function useApi<T>(path: string | null, deps: unknown[] = [], first: First = First.Reply): Read<T> & { heardAt: number; reload: () => void; confirmed: () => Promise<T | null> } {
+type Api<T> = Read<T> & { heardAt: number; reload: () => void; confirmed: () => Promise<T | null> }
+export function useApi<T>(path: string | null, deps: unknown[] = [], first: First = First.Reply): Api<T> {
   const owner = useRef(Symbol('useApi')).current
   const [state, setState] = useState(() => firstSeen<T>(path, first))
   const [n, setN] = useState(0)
@@ -346,7 +361,7 @@ export function useApi<T>(path: string | null, deps: unknown[] = [], first: Firs
   const heard = useRef<{ path: string; data: T | null; at: number } | null>(null)
   const isAsking = useRef(false)
   const waiting = useRef<((data: T | null) => void)[]>([])
-  const { isUp } = useLive()
+  const isUp = useIsUp()
   const at = state.path === path ? state : firstSeen<T>(path, first)
   if (at !== state) setState(at)
   const settle = (data: T | null) => {
@@ -500,7 +515,8 @@ export function whenListed(isIt: (a: Agent) => boolean, isStillWanted: () => boo
   look()
 }
 
-export function ago(ms: number | undefined | null, now = Date.now()): string {
+export type AgoOf = (ms: number | undefined | null, now?: number) => string
+const ago: AgoOf = (ms, now = Date.now()) => {
   if (!ms) return ''
   const s = Math.max(0, Math.round((now - ms) / 1000))
   if (s < 60) return `${s}s`
@@ -510,5 +526,6 @@ export function ago(ms: number | undefined | null, now = Date.now()): string {
   if (h < 24) return m % 60 ? `${h}h ${m % 60}m` : `${h}h`
   return `${Math.floor(h / 24)}d`
 }
+export const useAges = (say: (ago: AgoOf) => string): string => useSyncExternalStore(moments.listen, () => say(ago))
 
 export const home = (p: string): string => p.replace(/^\/home\/[^/]+/, '~')

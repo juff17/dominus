@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events'
 import { mkdtempSync, rmSync, writeFileSync, chmodSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { after, test } from 'node:test'
+import { type TestContext, after, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { LogLine } from '../../core/logline.ts'
 import { logger } from '../../core/log.ts'
@@ -17,8 +17,10 @@ import { stays } from '../../../tests/stays.ts'
 
 const bin = mkdtempSync(join(tmpdir(), 'stream-bin-'))
 after(() => rmSync(bin, { recursive: true, force: true }))
-writeFileSync(join(bin, 'docker'), '#!/bin/sh\nexit 99\n')
-chmodSync(join(bin, 'docker'), 0o755)
+for (const name of ['docker', 'kubectl']) {
+  writeFileSync(join(bin, name), '#!/bin/sh\nexit 99\n')
+  chmodSync(join(bin, name), 0o755)
+}
 process.env.PATH = `${bin}:${process.env.PATH}`
 
 const ID = 'a1'.padEnd(64, '0')
@@ -90,6 +92,112 @@ test('a line left in a stopped process’s pipe is dropped, because the next pro
   } finally {
     s.close()
   }
+})
+
+const SECOND = 1000
+function kubeWorld(t: TestContext) {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let clock = Date.UTC(2026, 11, 31, 12)
+  const pod = (name: string) => ({ name, ready: '1/1', status: 'Running', restarts: 0 })
+  const cluster = { pods: [pod('web-a')], generation: 1, updated: 1, isDown: false }
+  const gets: number[] = []
+  const ends: (() => void)[] = []
+  const run = async (cmd: readonly string[]) => {
+    if (cmd.includes('get-contexts')) return { ok: true, out: 'prod-1\n', err: '', code: undefined }
+    gets.push(clock)
+    if (cluster.isDown) return { ok: false, out: '', err: 'i/o timeout', code: undefined }
+    const n = cluster.pods.length
+    const web = { kind: 'Deployment', metadata: { name: 'web', generation: cluster.generation }, spec: { replicas: n, selector: { matchLabels: { app: 'web' } } }, status: { observedGeneration: cluster.generation, replicas: n, updatedReplicas: n * cluster.updated, readyReplicas: n, availableReplicas: n } }
+    const pods = ['NAME    READY   STATUS             RESTARTS   AGE', ...cluster.pods.map(p => `${p.name.padEnd(8)}${p.ready.padEnd(8)}${p.status.padEnd(19)}${String(p.restarts).padEnd(11)}5h`)].join('\n')
+    return { ok: true, out: cmd.includes('json') ? JSON.stringify(web) : cmd.includes('pods') ? `${pods}\n` : '', err: '', code: undefined }
+  }
+  const start = (): Streaming => {
+    const exited = new Promise<number>(resolve => ends.push(() => resolve(0)))
+    return { proc: Object.assign(new EventEmitter(), { kill: () => true, stdout: null }), exited, ended: exited.then(() => {}), code: () => null, done: () => false } as unknown as Streaming
+  }
+  const s = new Stream(parsePlace(`${STORE}/web`), { run, start, now: () => clock, log: logger('logs'), kubeconfig: () => '', contexts: () => [], timing: TIMING } as never, () => null)
+  t.after(() => s.close())
+  const settle = async () => {
+    // ast-grep-ignore: await-in-loop
+    for (let i = 0; i < 10; i++) await new Promise(setImmediate)
+  }
+  const pass = async (seconds: number): Promise<number> => {
+    const before = gets.length
+    for (let i = 0; i < seconds; i++) {
+      clock += SECOND
+      t.mock.timers.tick(SECOND)
+      // ast-grep-ignore: await-in-loop
+      await settle()
+    }
+    return gets.length - before
+  }
+  const quieten = async () => {
+    await pass(120)
+    assert.equal(await pass(60), 4, 'a quiet service is looked at every 30 seconds')
+  }
+  return { s, cluster, pod, pass, quieten, settle, end: () => ends.at(-1)?.(), texts: () => s.lines.map(l => l.text), streams: () => ends.length }
+}
+
+test('a service where nothing happens is looked at every 30 seconds after a minute, not every 10', async t => {
+  const w = kubeWorld(t)
+  await w.settle()
+  assert.equal(await w.pass(60), 12)
+  assert.equal(await w.pass(600), 40, 'two kubectl gets a look, where every 10 seconds makes 120 in ten minutes')
+})
+
+test('a new pod, a restart or a rollout in a quiet service shows within 30 seconds, and it is looked at every 10 again', async t => {
+  const w = kubeWorld(t)
+  await w.settle()
+  const moves: [string, () => void, RegExp | null][] = [
+    ['a pod', () => void w.cluster.pods.push(w.pod('web-b')), /web-b|b was added/],
+    ['a restart', () => void (w.cluster.pods[0].restarts = 1), /a restarted/],
+    ['a new version', () => void w.cluster.generation++, null],
+  ]
+  for (const [what, move, said] of moves) {
+    // ast-grep-ignore: await-in-loop
+    await w.quieten()
+    move()
+    // ast-grep-ignore: await-in-loop
+    await w.pass(31)
+    if (said) assert.ok(w.texts().some(x => said.test(x)), what)
+    // ast-grep-ignore: await-in-loop
+    assert.ok((await w.pass(30)) >= 6, what)
+  }
+})
+
+test('a pod in trouble, a rollout under way and a cluster that is away keep the looks at every 10 seconds', async t => {
+  const w = kubeWorld(t)
+  await w.settle()
+  await w.quieten()
+  w.cluster.pods[0] = { ...w.cluster.pods[0], ready: '0/1', status: 'CrashLoopBackOff' }
+  await w.pass(180)
+  assert.equal(await w.pass(60), 12)
+  w.cluster.pods[0] = w.pod('web-a')
+  await w.quieten()
+  w.cluster.updated = 0
+  await w.pass(180)
+  assert.equal(await w.pass(60), 12)
+  w.cluster.updated = 1
+  await w.quieten()
+  w.cluster.isDown = true
+  await w.pass(60)
+  assert.ok(w.s.problem)
+  w.cluster.isDown = false
+  await w.pass(40)
+  assert.equal(w.s.problem, null)
+  assert.ok((await w.pass(30)) >= 6)
+})
+
+test('a log stream that ends in a quiet service leads to a look within seconds', async t => {
+  const w = kubeWorld(t)
+  await w.settle()
+  await w.quieten()
+  const before = w.streams()
+  w.end()
+  await w.settle()
+  assert.equal(await w.pass(3), 2)
+  assert.equal(w.streams(), before + 1)
+  assert.ok((await w.pass(30)) >= 6)
 })
 
 test('a dead stream that was replaced does not take its replacement with it when its last reader leaves', t => {

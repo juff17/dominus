@@ -9,7 +9,7 @@ backend/services/logs/stream.test.ts 14
 backend/services/monitors/agent-work.test.ts 29
 backend/services/monitors/watchers/fixtures/fake-forge.mjs 9
 backend/services/tickets/service.test.ts 42
-desktop/src/renderer/screens/board.tsx 14
+desktop/src/renderer/screens/board.tsx 10
 desktop/src/renderer/screens/draft-side.tsx 16
 desktop/src/renderer/screens/hub/frame.tsx 5
 desktop/src/renderer/screens/hub/panel.tsx 5

@@ -1,5 +1,5 @@
 import { RefWord, refWord } from '../../../../backend/core/pr-label.ts'
-import { type Agent, D, Screen, State, ago, asking, currentNav, go, openAgent, opened, whenListed } from '../api.ts'
+import { type AgoOf, type Agent, D, Screen, State, asking, currentNav, go, openAgent, opened, useAges, whenListed } from '../api.ts'
 import { actOn } from '../endpoints.ts'
 import { Badge } from '../parts.tsx'
 import { STATE, Tone } from '../states.ts'
@@ -11,18 +11,22 @@ import { Button } from '../button.tsx'
 
 type Shown = { priority?: string; priorityIcon?: string; pr?: TicketPr | null; ended?: Partial<Record<Role, Ended>> }
 
-export function statusLine(t: Shown, lead: readonly [Role, Agent | undefined] | undefined): Line {
-  const a = lead?.[1]
+function statusLine(t: Shown, role: Role | undefined, a: Agent | undefined, ago: AgoOf): Line {
   const agentLine = (r: Role, x: Agent): Line => ({ text: `${STATE[x.state].glyph} ${STATE[x.state].name}`, tone: STATE[x.state].tone, role: r })
-  if (lead && a && (a.state === State.Needs || a.state === State.Working)) return agentLine(lead[0], a)
+  if (role && a && (a.state === State.Needs || a.state === State.Working)) return agentLine(role, a)
   if (t.pr) return prLine(t.pr)
-  if (lead && a) return agentLine(lead[0], a)
+  if (role && a) return agentLine(role, a)
   const ended = lastEnded(t.ended ?? {})
   if (ended) return endedLine(ended[0], ended[1], ago)
   return { text: t.priority ?? '', tone: Tone.Quiet, icon: t.priorityIcon }
 }
 
-export function endedText(e: Ended): string {
+export function useStatusLine(t: Shown, role: Role | undefined, a: Agent | undefined): Line {
+  const text = useAges(ago => statusLine(t, role, a, ago).text)
+  return { ...statusLine(t, role, a, () => ''), text }
+}
+
+export function endedText(e: Ended, ago: AgoOf): string {
   const how = { finished: 'Finished', closed: 'Closed', failed: 'Failed' }[e.how]
   return [how, e.at ? `${ago(e.at)} ago` : '', e.branch ? `⑂ ${e.branch}` : ''].filter(Boolean).join(' · ')
 }
