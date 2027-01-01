@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ChatItem, Subagent, Task } from '../../../../../backend/services/chat/items.ts'
-import { NOTHING_PICKED, NO_TALK, type Page, type ToolItem, blocksOf, givenOf, halted, isArrived, isPicked, latestOf, merged, openGroup, summary, tasksShown, toggled, withOlder, withOther, workingFirst } from './model.ts'
+import { NOTHING_PICKED, NO_TALK, type Page, type ToolItem, blocksOf, givenOf, halted, isArrived, isPicked, isSameMessage, latestOf, merged, openGroup, summary, tasksShown, toggled, withOlder, withOther, workingFirst } from './model.ts'
 
 const you = (n: number, text: string, command = ''): ChatItem => ({ kind: 'you', n, at: 0, text, command, images: 0 })
 const agent = (n: number, text: string): ChatItem => ({ kind: 'agent', n, at: 0, text })
@@ -84,4 +84,12 @@ test('once the agent stops, none of its subagents still works, and an open one f
   const talk = { ...NO_TALK, items: [tool(1, 'Agent', '', { agent: helper('a') })], agents: [helper('b')] }
   const now = halted(talk)
   assert.deepEqual([latestOf(now, helper('a')).state, latestOf(now, helper('b')).state, latestOf(now, helper('c')).state], ['stopped', 'stopped', 'working'])
+})
+
+test('a message handed back is the one you sent, whatever number its images got, and never another', () => {
+  const back = { text: 'See [Image #1]\n\nThe prompt has images', images: 1 }
+  assert.equal(isSameMessage(back, 'See [Image #3]', 1), true)
+  assert.equal(isSameMessage(back, 'See [Image #3]', 2), false)
+  assert.equal(isSameMessage(back, 'Look at [Image #3]', 1), false)
+  assert.equal(isSameMessage({ text: 'Yes', images: 0 }, 'Yes', 0), true)
 })

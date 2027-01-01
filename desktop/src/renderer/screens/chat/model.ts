@@ -96,6 +96,12 @@ export type Sending = { id: number; text: string; images: number; after: number 
 export const isArrived = (s: Sending, talk: Talk): boolean =>
   talk.queued.some(q => q.text === s.text) || talk.items.some(i => i.kind === 'you' && i.n > s.after && [i.command, i.text].filter(Boolean).join(' ').trim() === s.text)
 
+export type Unsent = { text: string; images: number }
+
+const unnumbered = (text: string): string => text.replace(/\[Image #\d+\]/g, '[Image]')
+
+export const isSameMessage = (back: Unsent, text: string, images: number): boolean => back.images === images && unnumbered(back.text).startsWith(unnumbered(text))
+
 export type Picked = { picks: readonly number[]; other: string; isOther: boolean }
 export const NOTHING_PICKED: Picked = { picks: [], other: '', isOther: false }
 

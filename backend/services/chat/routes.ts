@@ -2,13 +2,13 @@ import { createHash } from 'node:crypto'
 import { type Agent, AgentState } from '../../agents/classify.ts'
 import { choicesOn, dialogOn, promptId, questionOn, showsWords, squash } from '../../agents/screen.ts'
 import { warnOnce } from '../../core/log.ts'
-import { imagesLine, renumber } from '../../core/images.ts'
+import { imagesLine, renumber, withoutImagesLine } from '../../core/images.ts'
 import { t } from '../../core/text.ts'
 import { type Ask, CHAT_API, type CommandList } from './api.ts'
 import { askClaude, commandLists } from './commands.ts'
 import { openFeeds } from './feed.ts'
 import { type Chat, type Done, type Given, chatHands } from './hands.ts'
-import type { ToolItem } from './hear.ts'
+import type { Prompt, ToolItem } from './hear.ts'
 import type { Question } from './items.ts'
 import { openChats } from './open-chats.ts'
 import { agentClients } from '../../agents/clients.ts'
@@ -121,8 +121,20 @@ export function chatRoutes(ctx: Context, { chat, lists }: ChatWorld = chatWorld(
 
     serve('POST /v1/agents/{agentId}/chat/stop', async ({ params, answer }) => {
       const a = live(params.agentId)
-      if (a.state !== AgentState.Working && a.state !== AgentState.Needs) return answer(200, { isOk: true, message: '' })
-      return answer(200, await does('stop turn', a, chat.stop(a)))
+      if (a.state !== AgentState.Working && a.state !== AgentState.Needs) return answer(200, { isOk: true, message: '', unsent: null })
+      const back: { prompt: Prompt | null } = { prompt: null }
+      const stopped = chat.stop(a, async () => {
+        const prompt = await feeds.unanswered(a)
+        back.prompt = prompt?.images ? null : prompt
+        return back.prompt !== null
+      })
+      const how = await does('stop turn', a, stopped)
+      const r = await stopped
+      if (!back.prompt || !r.ok || !r.isUnsent) return answer(200, { ...how, unsent: null })
+      const { n, text } = back.prompt
+      await feeds.unsend(a, n)
+      tell(a.id)
+      return answer(200, { ...how, unsent: { text, images: withoutImagesLine(text).images } })
     }),
 
     serve('GET /v1/agents/{agentId}/chat/ask', async ({ params, answer }) => answer(200, { ask: await askOnce(need(params.agentId)) })),
