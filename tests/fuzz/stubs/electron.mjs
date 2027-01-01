@@ -67,7 +67,7 @@ export const ipcMain = {
   handle: (channel, fn) => void seen.handlers.set(channel, fn),
   on: (channel, fn) => void seen.listeners.set(channel, fn),
 }
-export const app = Object.assign(new EventEmitter(), { getVersion: () => '1.2.3', requestSingleInstanceLock: () => true, isReady: () => true, whenReady: async () => {}, quit() {} })
+export const app = Object.assign(new EventEmitter(), { getVersion: () => '1.2.3', requestSingleInstanceLock: () => true, isReady: () => true, whenReady: async () => {}, quit() {}, commandLine: { appendSwitch() {} } })
 export const shell = {
   openPath: async path => {
     seen.opened.push(['path', path])
