@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -36,4 +36,20 @@ test('a commit holds the numbers its hook lowered, and leaves other changes out'
 
 test('nothing to lower touches nothing, even outside a repo', () => {
   lower('/nowhere', new Map())
+})
+
+test('the hook leaves the baselines alone when lowering would clash with unstaged work', t => {
+  const home = mkdtempSync(join(tmpdir(), 'may-lower-'))
+  t.after(() => rmSync(home, { recursive: true, force: true }))
+  const may = (index: string, pid = '42') => spawnSync(join(import.meta.dirname, 'may-lower.sh'), [pid], { env: { PATH: process.env.PATH, PRE_COMMIT_HOME: home, GIT_INDEX_FILE: index }, timeout: 60_000 }).status
+  const patch = (pid: string, path: string) => writeFileSync(join(home, `patch1798830761-${pid}`), `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n`)
+
+  assert.equal(may('.git/index'), 0)
+  assert.equal(may('/repo/.git/index.lock'), 0, 'git commit -a')
+  assert.equal(may('/repo/.git/next-index-4711.lock'), 1, 'git commit <path> keeps the old baseline staged')
+  patch('42', 'backend/core/own.ts')
+  assert.equal(may('.git/index'), 0, 'unstaged work elsewhere')
+  patch('42', 'scripts/ratchets/fallback-values.txt')
+  assert.equal(may('.git/index'), 1, 'an unstaged baseline')
+  assert.equal(may('.git/index', '7'), 0, 'the patch of another commit')
 })

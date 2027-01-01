@@ -17,7 +17,7 @@ if [[ ! -d node_modules || ! -d desktop/node_modules ]]; then
 fi
 
 lower=''
-[[ ${1:-} == --lower ]] && lower=' -- --lower'
+[[ ${1:-} == --lower ]] && scripts/ratchets/may-lower.sh "$PPID" && lower=' -- --lower'
 
 names=(types desktop-types ratchets knip oxlint ast-grep ast-grep-tests links constraints spec)
 commands=(
