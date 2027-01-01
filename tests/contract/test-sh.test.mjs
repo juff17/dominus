@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { availableParallelism, getPriority, tmpdir } from 'node:os'
+import { availableParallelism, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 
@@ -58,20 +58,35 @@ test('the tests see none of the user’s environment, home folder or settings', 
   for (const k of ['HOME', 'XDG_RUNTIME_DIR', 'AGENT_HUB_SETTINGS', 'AGENT_HUB_LOG_DIR']) assert.match(env[k], /\/agent-hub-test\.\w+\//, k)
 })
 
-test('on a computer someone uses, the tests give way to other programs and leave cores free, and CI runs them at full speed', () => {
+test('on a computer someone uses, a suite leaves cores free, and CI runs it at full speed', () => {
   const out = join(dir, 'load.json')
-  const text = `import { readFileSync, writeFileSync } from 'node:fs'\nimport { getPriority } from 'node:os'\nwriteFileSync(${JSON.stringify(out)}, JSON.stringify({ nice: getPriority(), runner: readFileSync(\`/proc/\${process.ppid}/cmdline\`, 'utf8').split('\\0') }))\n`
-  const load = (name, CI) => {
+  const text = `import { readFileSync, writeFileSync } from 'node:fs'\nwriteFileSync(${JSON.stringify(out)}, readFileSync(\`/proc/\${process.ppid}/cmdline\`, 'utf8'))\n`
+  const atOnce = (name, CI) => {
     const { status, said } = suite(name, text, { CI })
     assert.equal(status, 0, said)
-    const { nice, runner } = JSON.parse(readFileSync(out, 'utf8'))
-    return { nice, atOnce: runner.filter(a => a.startsWith('--test-concurrency=')).map(a => Number(a.split('=')[1])) }
+    return readFileSync(out, 'utf8').split('\0').filter(a => a.startsWith('--test-concurrency=')).map(a => Number(a.split('=')[1]))
   }
-  const here = load('load-here', '')
-  assert.ok(here.nice >= 10, `priority ${here.nice}`)
-  assert.equal(here.atOnce.length, 1)
-  assert.ok(here.atOnce[0] >= 2 && here.atOnce[0] <= Math.max(2, availableParallelism() / 4), `${here.atOnce[0]} at once`)
-  assert.deepEqual(load('load-ci', 'true'), { nice: getPriority(), atOnce: [] })
+  const here = atOnce('load-here', '')
+  assert.equal(here.length, 1)
+  assert.ok(here[0] >= 2 && here[0] <= Math.max(2, availableParallelism() / 4), `${here[0]} at once`)
+  assert.deepEqual(atOnce('load-ci', 'true'), [])
+})
+
+test('the tests and the checks give way to the programs someone uses, but not on CI', () => {
+  const { root } = suite('priority', '')
+  const bin = join(dir, 'bin')
+  const asked = join(dir, 'asked')
+  mkdirSync(bin)
+  writeFileSync(join(bin, 'renice'), `#!/bin/sh\necho "$1 $2 $(($3 == PPID))" >>'${asked}'\n`, { mode: 0o755 })
+  const lowered = (script, CI) => {
+    writeFileSync(asked, '')
+    spawnSync(join(root, script), ['unit'], { timeout: 60_000, env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, CI } })
+    return readFileSync(asked, 'utf8')
+  }
+  for (const script of ['test.sh', 'scripts/check.sh']) {
+    assert.equal(lowered(script, ''), '-n 10 1\n', script)
+    assert.equal(lowered(script, 'true'), '', script)
+  }
 })
 
 test('compiled test code is kept in the checkout for the next run, but not on CI, before setup or for a suite that runs code from a new folder each time', () => {
