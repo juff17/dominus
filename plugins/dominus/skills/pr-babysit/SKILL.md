@@ -220,16 +220,24 @@ one; it may be the user's or another babysitter's.
    `$HOME/.local/share/dominus/backend/bin/dominus-watch-pr <url> --set lease_sha=<head sha> --set worktree=<absolute worktree path> --set clone=<absolute clone path>`.
    It answers `[saved] ...` with what is now saved.
 7. Find the repo's checks in its CI config: lint, type check, unit tests and
-   any ratchet or quality scripts, plus which suites are slow. Every fix and
-   rebase is checked with the fast ones (see [references/rebase.md](references/rebase.md), step 6).
+   any ratchet or quality scripts, plus the slow suites. All of them run before
+   every push (see "Getting changes back to the PR").
 
 Then tell the user in 2 or 3 bullets: which PR, which worktree, what is watched.
 
 ### Getting changes back to the PR
 
 The babysit branch is local only. Fixes and rebases are committed there, one
-commit per fix. Once lint and tests pass on everything you'd push, propose
-the push (step 6). Approving it runs
+commit per fix.
+
+Before you propose any push, make sure nothing else is broken. Read every
+failed job, not only the one you were told about, and after a rebase, what the
+base changed in code the branch uses. Fix what you may, then run everything CI
+runs on the exact commit you'd push, slow suites too, but never a job that
+deploys or publishes. If one can't run here, or fails for a reason that isn't
+yours to fix, list it in `checks` as `isOk: false` with why.
+
+Then propose the push (step 6). Approving it runs
 
 ```
 git -C <worktree> push --force-with-lease=<branch>:<lease_sha> <remote> <head sha>:refs/heads/<branch>
@@ -363,7 +371,7 @@ tool takes `prUrl`, the PR link.
 | Kind | When | Tool and arguments |
 |------|------|--------------------|
 | `reply` | [references/feedback.md](references/feedback.md) says to answer a comment | `propose_reply`: `threadId` (the id from the `[comment]` event), `body` (the exact text), and optionally `commit` (the sha that addressed it), `briefing` (why it needs the user's call), `images` (screenshots to post in it) and, on GitLab, `files` |
-| `push` | Fix or rebase commits are ready and lint and tests pass | `propose_push`: `worktree` (its absolute path), `checks` such as `[{name: "lint", isOk: true}, {name: "unit tests 214", isOk: true}]`, `reason` (`ci` when the commits fix a failing pipeline, `review` when they address review comments, `work` otherwise), `comments` with `reason: "review"` (the id of every `[comment]` event these commits address), and optionally `body` (the PR's whole new description, when the commits make the current one wrong) and `commitNotes` such as `[{sha: "<sha>", note: "#8 @alice"}]` |
+| `push` | Fix or rebase commits are ready and everything CI runs has been run | `propose_push`: `worktree` (its absolute path), `checks` such as `[{name: "lint", isOk: true}, {name: "unit tests 214", isOk: true}]`, `reason` (`ci` when the commits fix a failing pipeline, `review` when they address review comments, `work` otherwise), `comments` with `reason: "review"` (the id of every `[comment]` event these commits address), and optionally `body` (the PR's whole new description, when the commits make the current one wrong) and `commitNotes` such as `[{sha: "<sha>", note: "#8 @alice"}]` |
 | `retry` | A failure looks flaky ([references/pipelines.md](references/pipelines.md)) | `propose_retry`: `jobId`, `jobName`, `reason` (why it looks flaky) |
 | `manual` | A `[manual]` job is waiting on GitLab | `propose_manual`: `jobId`, `jobName`, `jobStage` |
 | `deploy` | A `[manual]` deployment or workflow approval is waiting on GitHub | `propose_deploy`: `jobId`, `jobName` |
@@ -414,12 +422,12 @@ the push is handed back to you.
    the branch from `lease_sha` with the rest.
 2. Withdraw the handed-back push with `withdraw_proposal` (its id is on the
    `[approval]` line).
-3. Run lint and tests, then propose the push again.
+3. Run everything CI runs, then propose the push again.
 4. Show the dropped fix's comment again as a Reply in the briefing
    ([references/feedback.md](references/feedback.md)).
 
 **`move ... approved`**: do the rebase it names, then withdraw the move with
-`withdraw_proposal`. Run lint and tests, save the new `lease_sha`, then
+`withdraw_proposal`. Save the new `lease_sha`, run everything CI runs, then
 propose the push.
 
 **`... rejected`**: keep it for the briefing. Don't propose it again unless

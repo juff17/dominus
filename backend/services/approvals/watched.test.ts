@@ -19,3 +19,14 @@ test('a sweep skips a file not named for its id, so it never removes another pro
   assert.deepEqual(watched(fileStore(dir)).withdraw({ what: 'everything', pr: 'h/o/r#1' }), [], why)
   assert.equal(existsSync(join(dir, 'b.json')), true, why)
 })
+
+test('an approved move and a push handed back are told to run everything CI runs', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'watched-full-check-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const base = { title: 'T', session: 's', pr: { key: 'h/o/r#3' }, status: 'handed', local: 'babysit-PR3' }
+  writeFileSync(join(dir, 'a.json'), JSON.stringify({ ...base, id: 'a', kind: 'move', onto: 'abc', lease: 'def', result: { message: 'ok' } }))
+  writeFileSync(join(dir, 'b.json'), JSON.stringify({ ...base, id: 'b', kind: 'push', result: { message: 'ok', drop: ['1234567890'] } }))
+  const texts = watched(fileStore(dir)).outcomes('h/o/r#3', 's').map(o => o.text)
+  assert.equal(texts.length, 2)
+  for (const text of texts) assert.match(text, /run everything CI runs/)
+})
