@@ -35,12 +35,12 @@ function saidOf(p: Dict): Said | null {
   if (status !== 'handed') return null
   if (need(p, 'kind') === 'move') {
     const onto = show(need(p, 'onto'))
-    return { text: `${what} approved: rebase ${show(need(p, 'local'))} onto ${onto} (git rebase --onto ${onto} ${show(need(p, 'lease'))}), run lint and tests, save the new lease_sha, then propose the push`, ran: false }
+    return { text: `${what} approved: rebase ${show(need(p, 'local'))} onto ${onto} (git rebase --onto ${onto} ${show(need(p, 'lease'))}), run everything CI runs, save the new lease_sha, then propose the push`, ran: false }
   }
   const shas = items(opt(r, 'drop', []), 'drop')
     .map(s => textIn(s, 'a dropped commit').slice(0, 7))
     .join(' ')
-  return { text: `${what} approved without ${shas}: drop those commits from ${show(need(p, 'local'))}, run lint and tests, then propose the push again`, ran: false }
+  return { text: `${what} approved without ${shas}: drop those commits from ${show(need(p, 'local'))}, run everything CI runs, then propose the push again`, ran: false }
 }
 
 function afterFailure(p: Dict, r: unknown): string {
