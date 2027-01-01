@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PROJECT, pullUrl, REPO_NAME } from '../../tests/fixtures/names.ts'
 
@@ -25,6 +25,46 @@ const githubProof = async t => {
   writeFileSync(join(XDG_STATE_HOME, 'dominus', 'approvals', `${id}.json`), JSON.stringify({ id, kind: 'general', status: 'pending', at: Date.now() - 60_000, title: 'Comment on the PR', claude_session: 's-mon', session: 's-mon', key: 'general:0123456789ab', pr, body, images: [image], image_sources: [image], where: 'gizmo #77' }))
   await proposal(id)(t)
   await t.page.getByTestId('shots').locator('img').waitFor()
+}
+
+const videoProof = async t => {
+  const { XDG_STATE_HOME } = t.w.box.env
+  const id = '1014-general-gizmo'
+  const batch = join(XDG_STATE_HOME, 'agent-hub', 'images', 'proposals', '5-video')
+  for (const n of ['0', '1']) mkdirSync(join(batch, n), { recursive: true })
+  const image = join(batch, '0', 'saved.png')
+  const video = join(batch, '1', 'flow.webm')
+  copyFileSync(new URL('../../tests/fixtures/video/flow.webm', import.meta.url), video)
+  writeFileSync(image, await t.page.screenshot())
+  const pr = { key: 'github.com/jd/gizmo#77', url: pullUrl(77), host: 'github.com', project: PROJECT, number: 77, forge: 'github', repo: REPO_NAME, ref: '#77' }
+  const body = 'PASS 1/1, tested on `abc1234def56`.\n\n![Opening Approvals](flow.webm)'
+  writeFileSync(join(XDG_STATE_HOME, 'dominus', 'approvals', `${id}.json`), JSON.stringify({ id, kind: 'general', status: 'pending', at: Date.now() - 60_000, title: 'Comment on the PR', claude_session: 's-mon', session: 's-mon', key: 'general:0123456789ac', pr, body, images: [image, video], image_sources: [image, video], where: 'gizmo #77' }))
+  await proposal(id)(t)
+  await t.page.getByTestId('shots').locator('video').waitFor()
+}
+
+const unreadVideo = async t => {
+  const { XDG_STATE_HOME } = t.w.box.env
+  const id = '1015-general-gizmo'
+  const kept = join(XDG_STATE_HOME, 'agent-hub', 'images', 'proposals', '6-unread', '0')
+  mkdirSync(kept, { recursive: true })
+  const video = join(kept, 'unread.mp4')
+  writeFileSync(video, Buffer.from('\0\0\0\x20ftypisom\0\0\x02\0', 'latin1'))
+  const pr = { key: 'github.com/jd/gizmo#77', url: pullUrl(77), host: 'github.com', project: PROJECT, number: 77, forge: 'github', repo: REPO_NAME, ref: '#77' }
+  writeFileSync(join(XDG_STATE_HOME, 'dominus', 'approvals', `${id}.json`), JSON.stringify({ id, kind: 'general', status: 'pending', at: Date.now() - 60_000, title: 'Comment on the PR', claude_session: 's-mon', session: 's-mon', key: 'general:0123456789ad', pr, body: 'See the video.', images: [video], image_sources: [video], where: 'gizmo #77' }))
+  await proposal(id)(t)
+  await t.page.getByTestId('shots').getByTitle('This video can’t play here').waitFor()
+}
+
+const playedVideo = async t => {
+  await videoProof(t)
+  await t.page.getByRole('button', { name: 'Open video 2: flow.webm' }).click()
+  await t.page.getByTestId('shot-video').evaluate(async v => {
+    const moved = new Promise(done => v.addEventListener('timeupdate', done, { once: true }))
+    await v.play()
+    await moved
+    v.pause()
+  })
 }
 
 const openedWithShots = async t => {
@@ -195,11 +235,11 @@ export const FEATURES = [
     does: 'Everything agents want to send under the user’s name, whole, before it goes: pushes and new PRs with their diff and screenshots, replies, comments, jobs. Nothing is sent until the user approves or a rule allows it.',
     code: ['desktop/src/renderer/screens/approvals.tsx', 'backend/services/approvals/', 'backend/services/approvals/routes.ts'],
     routes: ['/v1/proposals', '/v1/proposals/{proposalId}/diff', '/v1/proposals/{proposalId}/approve', '/v1/proposals/{proposalId}/reject', '/v1/approval-history'],
-    tests: ['desktop/tests/app.test.mjs', 'desktop/tests/approval-description.test.mjs', 'tests/e2e/api.test.mjs', 'tests/e2e/attachments.test.mjs', 'tests/e2e/approval-history.test.mjs'],
+    tests: ['desktop/tests/app.test.mjs', 'desktop/tests/approval-description.test.mjs', 'desktop/tests/approval-video.test.mjs', 'tests/e2e/api.test.mjs', 'tests/e2e/attachments.test.mjs', 'tests/e2e/approval-history.test.mjs'],
     tasks: [
       { does: 'Approve a push, edit and send a reply, reject a comment', file: 'desktop/tests/app.test.mjs', test: 'approvals: a push is read whole before it runs, a reply is edited, one is rejected, a failed one dismissed' },
     ],
-    views: { approvals: proposal('1001-push-gizmo'), 'approvals-reply': proposal('1002-reply-ci'), 'approvals-comment': proposal('1007-comment-ci'), 'approvals-proof': githubProof, 'approvals-attachments': attachments, 'approvals-open': openedWithShots, 'approvals-push-description': describedPush },
+    views: { approvals: proposal('1001-push-gizmo'), 'approvals-reply': proposal('1002-reply-ci'), 'approvals-comment': proposal('1007-comment-ci'), 'approvals-proof': githubProof, 'approvals-video': videoProof, 'approvals-video-open': playedVideo, 'approvals-video-broken': unreadVideo, 'approvals-attachments': attachments, 'approvals-open': openedWithShots, 'approvals-push-description': describedPush },
   },
   {
     id: 'tickets',

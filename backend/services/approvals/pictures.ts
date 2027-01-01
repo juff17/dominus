@@ -7,8 +7,9 @@ import { isAbsolute, join, resolve, sep } from 'node:path'
 import { file } from '../../core/contract.ts'
 import { readPlainBytes } from '../../core/json.ts'
 import { errCode } from '../../core/log.ts'
+import { videoType } from '../../core/video.ts'
 import { ProposeError } from './types.ts'
-import { type Env, PictureError, attachment, isPicture, lastPart, picture, realPath, typeOf } from '../../core/pictures.ts'
+import { type Env, PictureError, attachment, isPicture, lastPart, realPath, shot, typeOf } from '../../core/pictures.ts'
 
 const MOST_SHOWN = 200_000
 
@@ -29,7 +30,7 @@ function copyOf(paths: unknown, n: number, env: Env): { bytes: Buffer; name: str
 
 export function shotOf(p: { images?: unknown }, n: number, env: Env = process.env): { bytes: Buffer; type: string; name: string } | null {
   const copy = copyOf(p.images, n, env)
-  return copy && isPicture(copy.bytes) ? { ...copy, type: typeOf(copy.bytes) } : null
+  return copy && (isPicture(copy.bytes) || videoType(copy.bytes)) ? { ...copy, type: typeOf(copy.bytes) } : null
 }
 
 export function fileOf(p: { files?: unknown }, n: number, env: Env = process.env): { name: string; bytes: number; text: string | null; isCut: boolean } | null {
@@ -78,7 +79,7 @@ function keep(given: unknown, env: Env, field: Field, read: (path: string) => Bu
 }
 
 export function keepShots(images: unknown, env: Env, mostMb?: number): Shots {
-  const { copies, sources } = keep(images, env, Field.Images, path => picture(path, env, mostMb))
+  const { copies, sources } = keep(images, env, Field.Images, path => shot(path, env, mostMb))
   return { images: copies, image_sources: sources }
 }
 

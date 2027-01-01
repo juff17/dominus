@@ -16,6 +16,9 @@ const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"'
 
 const attr = (open: string, name: string): string => new RegExp(`\\s${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(open)?.slice(1).find(v => v !== undefined) ?? ''
 
+const linked = (label: string, href: string): string => `[${label}](${href.replace(/[()\s]/g, encodeURIComponent)})`
+const IS_WEB = /^https?:\/\//i
+
 const oneLine = (html: string): string => html.replace(BLOCK_TAG, ' ').replace(/\s+/g, ' ').trim()
 
 function decode(text: string): string {
@@ -58,13 +61,17 @@ function prose(text: string, kept: string[]): string {
   let s = withoutComments(text.replace(CODE_SPAN, keep))
   s = s.replace(/<pre(?=[\s>])[^<>]*>([\s\S]*?)<\/pre>/gi, (_m, inner: string) => `\n\n${keep(`\`\`\`\n${decode(inner.replace(/<\/?code(?=[\s>])[^<>]*>/gi, '')).replace(/^\n|\n$/g, '')}\n\`\`\``)}\n\n`)
   s = s.replace(/<code(?=[\s>])[^<>]*>([\s\S]*?)<\/code>/gi, (_m, inner: string) => keep(`\`${decode(oneLine(inner))}\``))
+  s = s.replace(/<video(?=[\s/>])([^<>]*)>/gi, (_m, open: string) => {
+    const src = decode(attr(open, 'src'))
+    return IS_WEB.test(src) ? linked('Video', src) : 'Video'
+  })
   s = s.replace(/<table(?=[\s>])[^<>]*>([\s\S]*?)<\/table>/gi, (_m, inner: string) => table(inner))
   s = s.replace(/<h([1-6])(?=[\s>])[^<>]*>([\s\S]*?)<\/h\1>/gi, (_m, n: string, inner: string) => `\n\n${'#'.repeat(Number(n))} ${oneLine(inner)}\n\n`)
   s = s.replace(/<summary(?=[\s>])[^<>]*>([\s\S]*?)<\/summary>/gi, (_m, inner: string) => `\n\n**${oneLine(inner.replace(BOLD_TAG, ''))}**\n\n`)
   s = s.replace(/<a(?=[\s>])([^<>]*)>([\s\S]*?)<\/a>/gi, (_m, open: string, inner: string) => {
     const href = decode(attr(open, 'href'))
     const label = oneLine(inner)
-    return /^https?:\/\//i.test(href) && label ? `[${label}](${href.replace(/[()\s]/g, encodeURIComponent)})` : label
+    return IS_WEB.test(href) && label ? linked(label, href) : label
   })
   s = s.replace(/<img(?=[\s/>])([^<>]*)>/gi, (_m, open: string) => attr(open, 'alt') || 'Image')
   s = s.replace(/<(b|strong)(?=[\s>])[^<>]*>([\s\S]*?)<\/\1>/gi, (_m, _n, inner: string) => (inner.trim() ? `**${inner.trim()}**` : ''))

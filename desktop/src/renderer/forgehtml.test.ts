@@ -68,3 +68,10 @@ test('forgeMarkdown: a comment left open mid-line stays, and a picture with no w
   assert.equal(forgeMarkdown('a <!-- gone --> b <!-- kept\n  <!-- to the end\nhidden'), 'a  b <!-- kept')
   assert.equal(forgeMarkdown('<img src="https://x.test/a.png">'), 'Image')
 })
+
+test('forgeMarkdown: a video shows as a link, in a table too, because its tag alone would leave nothing', () => {
+  const video = '<video src="https://x.test/flow.mp4" controls></video>'
+  assert.equal(forgeMarkdown(`Saving ${video}`), 'Saving [Video](https://x.test/flow.mp4)')
+  assert.equal(forgeMarkdown(`<table><tr><td>${video}</td></tr></table>`), '| [Video](https://x.test/flow.mp4) |')
+  assert.equal(forgeMarkdown('<video src="javascript:alert(1)"></video>'), 'Video')
+})

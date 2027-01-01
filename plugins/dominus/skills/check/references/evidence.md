@@ -14,6 +14,7 @@ case.
 | `plan.md` | The cases, written before running, each with where it came from, its steps and the expected result |
 | `report.md` | The run's one report. The test half's section holds the env, and one row per case with its status, what was fixed, links to its evidence, and what the logs showed or why they weren't watched |
 | `screens/NN-*.png` | Frontend screenshots, in flow order |
+| `videos/NN-*.mp4` | Short videos of what a before and an after screenshot can't show (`video.md`) |
 | `terminal/NN-*.png` | Backend and eval output screenshots in order, beside the `.ansi` they came from |
 | `http/NN-*.http` | Each request, secrets blanked, and its response |
 | `logs.md` | What the backend logged during the run (`logs.md` in these references) |
@@ -92,7 +93,7 @@ result, then:
 - The screenshots in order with a caption each, every page of the terminal
   screenshots for backend and eval runs. Put each where it goes as
   `![caption](<its file name>)`. When two share a name, use the full path. One
-  the text doesn't place goes at the end.
+  the text doesn't place goes at the end. A video is placed the same way.
 - One line per fix with its commit. Fixes aren't pushed by this run, so on
   the PR say which commits it doesn't have yet.
 - When any case was deferred, a "Deferred" list with one line per case or
@@ -100,7 +101,7 @@ result, then:
   screenshots and output are never posted.
 
 GitHub takes pictures only from someone with write access to the repo, and
-never on Enterprise Server. The hub checks, and refuses a comment that places
+never on Enterprise Server. The same goes for videos. The hub checks, and refuses a comment that places
 one there. Then propose it again with every screenshot left out of the text
 and still in `images`: the user sees them beside the comment in Approvals, and
 they aren't posted. Quote the few lines of output that prove a backend or eval
@@ -113,7 +114,7 @@ case instead. Wherever the screenshots go, never push them to the repo.
 | Jira | `mcp__plugin_dominus_dominus__propose_jira` | `ticket`, the key, such as `ENG-412`, `body` and `images` |
 | PR | `mcp__plugin_dominus_dominus__propose_general_comment` | `prUrl`, `body` and `images` |
 
-`images` are the screenshots' absolute paths in the run folder, in the order
+`images` are the screenshots' and videos' absolute paths in the run folder, in the order
 the comment names them, up to 20 MB each, or 10 MB on GitHub.
 
 Each shows in the desktop app's Approvals, where the user posts, edits or

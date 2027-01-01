@@ -105,6 +105,20 @@ test('approving posts the approved text and its screenshots, from dominusd’s o
   assert.ok(fake.calls.every(c => c.redirect === 'manual'), 'a redirect is never followed')
 })
 
+test('a video goes on a ticket as a video, and the title counts it apart from the screenshots', async t => {
+  const b = box(t)
+  const video = join(b.runs, 'flow.mp4')
+  const MP4 = Buffer.from('\0\0\0\x20ftypisom\0\0\x02\0', 'latin1')
+  writeFileSync(video, MP4)
+  const p = await b.propose({ body: 'It saves:\n\n![Saving](flow.mp4)', images: [b.shot, video] })
+  assert.equal(p.title, 'ENG-412 · Jira comment: 1 screenshot, 1 video')
+  b.jira()
+  await b.approve(p)
+  const sent = b.calls.filter(c => c.url.endsWith('/attachments')).map(c => Buffer.from(c.body as Uint8Array))
+  assert.ok(sent[1].includes('filename="flow.mp4"') && sent[1].includes('Content-Type: video/mp4') && sent[1].includes(MP4))
+  assert.equal(JSON.parse(String(b.calls.at(-1)?.body)).body, 'It saves:\n\n!flow.mp4|thumbnail! _Saving_\n\n!01-upload.png|thumbnail!')
+})
+
 test('a comment the text names a screenshot in by the path the agent gave still places it', async t => {
   const b = box(t)
   const fake = b.jira()

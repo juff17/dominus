@@ -101,7 +101,8 @@ it in a file:
   sets the variables for that script alone and hides secrets in its output.
   Write `$PASSWORD` in the script, never the value.
 - In the browser, type the secret's name exactly and Playwright fills in the
-  value. Take no screenshot while a page shows a secret.
+  value. Take no screenshot and record no video while you type a secret or a
+  page shows one.
 
 If no account is named, or login fails, ask with AskUserQuestion, giving the
 URL and the account you tried. Options: "Use another env var", "I'll log in

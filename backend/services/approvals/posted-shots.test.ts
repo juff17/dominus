@@ -17,6 +17,7 @@ import { CLONE_URL, PROJECT, pullUrl } from '../../../tests/fixtures/names.ts'
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'proposals-posted-shots-'))
 
 const PNG = Buffer.from('89504e470d0a1a0a00', 'hex')
+const MP4 = Buffer.from('\0\0\0\x20ftypisom\0\0\x02\0', 'latin1')
 const ASSET = 'https://github.com/user-attachments/assets/1a2b'
 const GL_PROJ = 'projects/g%2Fgizmo'
 const HEADED = '\n\n## Why\n\n## What changed\n\n## Blast radius\n\n## Verification\n\nUnit tests.'
@@ -52,6 +53,10 @@ function box(t: TestContext, { routes = {}, url = CLONE_URL, onPush, clock }: Se
     writeFileSync(join(runs, name), PNG)
     return join(runs, name)
   }
+  const video = (name: string): string => {
+    writeFileSync(join(runs, name), MP4)
+    return join(runs, name)
+  }
   const env = { HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CACHE_HOME: join(root, 'cache') }
   const forge = fakeForge({ ...ROUTES, ...routes })
   const real = execWith(forge)
@@ -71,7 +76,7 @@ function box(t: TestContext, { routes = {}, url = CLONE_URL, onPush, clock }: Se
   const approve = (id: string, a?: Approval) => e.approve(id, a)
   const last = () => forge.posts().at(-1)
   const uploads = () => forge.posts().filter(c => c.path.includes('/uploads') || c.path.startsWith('https://uploads.')).length
-  return { clone, remote, forge, shot, propose, opening, approve, last, uploads }
+  return { clone, remote, forge, shot, video, propose, opening, approve, last, uploads }
 }
 
 test('approving a new PR uploads its screenshots into the description, where the text places them or at its end', async t => {
@@ -187,6 +192,21 @@ test('approving a push posts its screenshots in one comment on the PR, unless yo
     assert.equal((await c.approve(skipped.id, { skipImages: true })).ok, true)
     assert.deepEqual(c.forge.posts(), [])
   }
+})
+
+test('a video is called a video in the heading and the result, and leaving it out takes it from the text', async t => {
+  const tag = `<video src="${ASSET}"></video>`
+  const b = box(t)
+  assert.equal((await b.approve((await b.opening(`Board fits.${HEADED}`, [b.video('flow.mp4')])).id)).ok, true)
+  assert.equal(b.last()?.fields.body, `Board fits.${HEADED}\n\n## Videos\n\n${tag}`)
+  const c = box(t)
+  const p = await c.propose({ kind: 'push', prUrl: pullUrl(7), images: [c.shot('a.png'), c.video('flow.mp4')] })
+  assert.match((await c.approve(p.id)).message, /and posted its screenshots and videos$/)
+  assert.equal(c.last()?.fields.body, `Screenshots and videos of ${String(p.head).slice(0, 7)}:\n\n![a.png](${ASSET})\n\n${tag}`)
+  const d = box(t)
+  const skipped = await d.opening(`Board fits. ![After](flow.mp4)${HEADED}`, [d.video('flow.mp4')])
+  assert.equal((await d.approve(skipped.id, { skipImages: true })).ok, true)
+  assert.deepEqual([d.uploads(), d.last()?.fields.body], [0, `Board fits. ${HEADED}`])
 })
 
 test('a push that went out stays done when its screenshots can’t be posted, and says why', async t => {

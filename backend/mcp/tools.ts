@@ -8,7 +8,7 @@ import { FLAG_TOOLS } from './flag-tools.ts'
 import { LOG_TOOLS } from './log-tools.ts'
 import { op, proposed, sent } from './ops.ts'
 import { type Args, type Op, PIPELINE_URL, PR_URL, type Schema, type Tool, type ToolContext, type ToolResult, WAIT_MOST_S, apiTool, enc, obj, textOf, problemText, prop, reply, some } from './tool-kit.ts'
-import { OPEN_IMAGES, POSTED_FILES, POSTED_IMAGES, PR_BODY, PUSH_BODY, PUSH_IMAGES } from './posted.ts'
+import { OPEN_IMAGES, POSTED_FILES, POSTED_IMAGES, PR_BODY, PUSH_BODY, PUSH_IMAGES, WHEN_VIDEO } from './posted.ts'
 import { GET_PROPOSAL, waitFor } from './wait.ts'
 import { jsonSchema } from '../server/endpoint.ts'
 import type { Note } from '../services/workspace/notes.ts'
@@ -350,7 +350,7 @@ export const TOOLS: readonly Tool[] = [
       {
         ticket: prop('The ticket key', { pattern: '^[A-Z][A-Z0-9]+-[0-9]+$' }),
         body: prop('The comment'),
-        images: { type: 'array', items: { type: 'string' }, description: 'Absolute paths of screenshots, in order, each under ~/.local/state/agent-hub/runs/ or it is refused. Dominus keeps its own copies' },
+        images: { type: 'array', items: { type: 'string' }, description: `Absolute paths of screenshots and videos (MP4 or WebM, named .mp4 or .webm), in order, each under ~/.local/state/agent-hub/runs/ or it is refused. ${WHEN_VIDEO}. Dominus keeps its own copies` },
       },
       ['ticket', 'body'],
     ),

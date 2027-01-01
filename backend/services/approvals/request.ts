@@ -12,9 +12,9 @@ const Check = z.object({ name: z.string(), isOk: z.boolean().optional() })
 
 const PipelineLink = z.string().describe('A GitLab pipeline or GitHub Actions run link, for a pipeline outside a PR').meta({ format: 'uri',example: 'https://gitlab.example.com/acme/api/-/pipelines/90211' }).meta({ id: 'PipelineLink' })
 
-const PostedImages = z.array(z.string()).describe('Absolute paths of screenshot files, shown beside the comment in Approvals. Approving uploads them to the forge and shows them in the comment, where the body places each or at its end. GitHub takes them up to 10 MB and only from someone with write access to the repo. Without it, or on GitHub Enterprise Server, they are only shown to you, and a body that places one is refused. dominusd copies each into its images store, so the agent may delete its own').meta({ id: 'PostedImages' })
+const PostedImages = z.array(z.string()).describe('Absolute paths of screenshots and MP4 or WebM videos, shown beside the comment in Approvals. Approving uploads them to the forge and shows them in the comment, where the body places each or at its end. GitHub takes them up to 10 MB and only from someone with write access to the repo. Without it, or on GitHub Enterprise Server, they are only shown to you, and a body that places one is refused. dominusd copies each into its images store, so the agent may delete its own').meta({ id: 'PostedImages' })
 
-const PostedFiles = z.array(z.string()).describe('Absolute paths of other files, such as a log, for a GitLab comment. Approving uploads them and links them in the comment. Refused on GitHub, whose API takes only pictures. A proposal with one always asks. dominusd copies each into its images store').meta({ id: 'PostedFiles' })
+const PostedFiles = z.array(z.string()).describe('Absolute paths of other files, such as a log, for a GitLab comment. Approving uploads them and links them in the comment. Refused on GitHub, whose API takes only pictures and videos. A proposal with one always asks. dominusd copies each into its images store').meta({ id: 'PostedFiles' })
 
 const ReplyProposal = z.strictObject({
   kind: z.literal('reply'),
@@ -37,7 +37,7 @@ const PushProposal = z.strictObject({
   reason: z.enum(['ci', 'review', 'work', '']).default('work').describe('Why it pushes, shown in its title: Fix CI, Address review, or Push, and which rule in Automations it comes under. A rebase is told from git, as Rebase (or Rebase + ... with new commits)'),
   comments: z.array(z.string().min(1).meta({ pattern: '^(rc|ic|rv|note):[0-9]+$' })).max(50).describe('With reason review: the comments these commits address. Their authors are read from the PR, and the strictest of their rules counts. Left out, it goes by every comment rule, and asks when one of them fixes nothing').optional(),
   handoff: z.string().meta({ maxLength: 1200 }).describe("What differs from the session's earlier handoff, and why. Once pushed, the PR's monitor is told it. Never posted").optional(),
-  images: z.array(z.string()).meta({ maxItems: 20 }).describe("Absolute paths of screenshots that show what changed, shown beside the diff. Approving posts them in one comment on the PR, unless you leave them out or GitHub takes none from you. A push an automatic rule or an agent approves posts none. dominusd keeps its own copies. Refused without them, or `noShots`, when the diff touches a file that the base commit's package.json lists under `dominus.shots`").optional(),
+  images: z.array(z.string()).meta({ maxItems: 20 }).describe("Absolute paths of screenshots, and MP4 or WebM videos, that show what changed, shown beside the diff. Approving posts them in one comment on the PR, unless you leave them out or GitHub takes none from you. A push an automatic rule or an agent approves posts none. dominusd keeps its own copies. Refused without them, or `noShots`, when the diff touches a file that the base commit's package.json lists under `dominus.shots`").optional(),
   noShots: z.string().min(1).meta({ maxLength: 300 }).describe('Why there are no screenshots: shown to you in their place').optional(),
 }).meta({ id: 'PushProposal' })
 
@@ -46,7 +46,7 @@ const OpenProposal = z.strictObject({
   worktree: z.string().describe('Absolute path of the git worktree whose branch is pushed'),
   title: z.string().min(1).meta({ maxLength: 255 }).describe('The PR title, one line'),
   body: z.string().min(1).describe('The PR description, in Markdown. You may edit it before approving. Refused when it lacks one of the headings Why, What changed, Blast radius and Verification, unless the base commit or the GitLab project has a PR template'),
-  images: z.array(z.string()).meta({ maxItems: 20 }).describe("Absolute paths of screenshots that show what changed, shown beside the diff. Approving uploads them into the description, where `body` places them by file name or at its end, unless you leave them out or GitHub takes none from you. dominusd keeps its own copies. Refused without them, or `noShots`, when the diff touches a file that the base commit's package.json lists under `dominus.shots`").optional(),
+  images: z.array(z.string()).meta({ maxItems: 20 }).describe("Absolute paths of screenshots, and MP4 or WebM videos, that show what changed, shown beside the diff. Approving uploads them into the description, where `body` places them by file name or at its end, unless you leave them out or GitHub takes none from you. dominusd keeps its own copies. Refused without them, or `noShots`, when the diff touches a file that the base commit's package.json lists under `dominus.shots`").optional(),
   noShots: z.string().min(1).meta({ maxLength: 300 }).describe('Why there are no screenshots: shown to you in their place').optional(),
   handoff: z.string().meta({ maxLength: 4000 }).describe('What the agent that watches the PR should know about the work. Once the PR is open, its monitor starts with it. Never posted. The MCP tool requires it').optional(),
   remote: z.string().default('origin').describe('The remote to push to and open it on'),
@@ -112,7 +112,7 @@ const JiraProposal = z.strictObject({
   kind: z.literal('jira'),
   ticket: z.string().meta({ pattern: '^[A-Z][A-Z0-9]+-[0-9]+$', example: 'ENG-412' }),
   body: z.string().min(1),
-  images: z.array(z.string()).describe('Absolute paths of screenshot files, in order. dominusd copies each into its images store, so the agent may delete its own').optional(),
+  images: z.array(z.string()).describe('Absolute paths of screenshots and MP4 or WebM videos, in order. dominusd copies each into its images store, so the agent may delete its own').optional(),
 }).meta({ id: 'JiraProposal' })
 
 const NoticeProposal = z.strictObject({

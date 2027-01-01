@@ -6,7 +6,8 @@ import { join, sep } from 'node:path'
 import { file } from '../../core/contract.ts'
 import { type Shots, keepFiles, keepShots, placesOf } from './pictures.ts'
 import { ProposeError, type ProposeCx, type RunCx, type Stored } from './types.ts'
-import { attachment, lastPart, names, picture, realPath } from '../../core/pictures.ts'
+import { attachment, lastPart, names, realPath, shot } from '../../core/pictures.ts'
+import { shotsWord, videoType } from '../../core/video.ts'
 
 const invalid = (message: string, field: string): ProposeError => new ProposeError(422, 'invalid', message, field)
 
@@ -26,12 +27,14 @@ export const localPictures = (body: string, forge: string): string[] =>
 function deadPicture(body: string, places: Places, forge: string, isShownOnly: boolean): string {
   for (const ref of localPictures(body, forge)) {
     if (isShownOnly) return `GitHub takes no pictures from you on this repo, so it can’t show ${ref}: take it out of the text`
-    if (!placeOf(places, ref)) return `${ref} isn’t one of the screenshots given, or two share its name: name one by its file name or full path, or take it out`
+    if (!placeOf(places, ref)) return `${ref} isn’t one of the screenshots or videos given, or two share its name: name one by its file name or full path, or take it out`
   }
   return ''
 }
 
-type Sent = { url: string; isPicture: boolean }
+type Sent = { url: string; isPicture: boolean; isTagged: boolean }
+
+const shownAs = ({ url, isTagged }: Sent, caption: string): string => (isTagged ? `${caption ? `${caption} ` : ''}<video src="${url}"></video>` : `![${caption}](${url})`)
 
 function withoutPictures(body: string, places: Places): string {
   return body.replace(REFS, (all: string, _code: string | undefined, _alt: string | undefined, src: string | undefined, label: string | undefined, href: string | undefined) => {
@@ -51,9 +54,9 @@ function withUploads(body: string, places: Places, sent: ReadonlyMap<string, Sen
     const file = name === undefined ? undefined : sent.get(name)
     if (name === undefined || !file) return all
     if (src !== undefined || !file.isPicture) used.add(name)
-    return `${src !== undefined && file.isPicture ? '!' : ''}[${alt ?? label ?? ''}](${file.url})`
+    return src !== undefined && file.isPicture ? shownAs(file, alt ?? '') : `[${alt ?? label ?? ''}](${file.url})`
   })
-  const rest = [...sent].filter(([name]) => !used.has(name)).map(([name, file]) => `${file.isPicture ? '!' : ''}[${escaped(name)}](${file.url})`)
+  const rest = [...sent].filter(([name]) => !used.has(name)).map(([name, file]) => (file.isPicture ? shownAs(file, file.isTagged ? '' : escaped(name)) : `[${escaped(name)}](${file.url})`))
   return [text, ...(heading && rest.length ? [heading] : []), ...rest].filter(Boolean).join('\n\n')
 }
 
@@ -64,14 +67,14 @@ async function mayUpload(cx: Caller, f: Repo): Promise<boolean> {
   return rec(rec(await api(call(cx), f, `repos/${f.project}`)).permissions).push !== false
 }
 
-const texts = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : [])
+export const texts = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : [])
 
 export type Kept = Partial<Shots> & { files?: string[]; file_sources?: string[]; is_shown_only?: true }
 
 export async function attach(cx: Pick<ProposeCx, 'exec' | 'env'>, f: Repo, body: string, req: { images?: unknown; files?: unknown }): Promise<Kept> {
   const isGithub = f.kind === ForgeKind.Github
   const files = texts(req.files)
-  if (files.length && isGithub) throw invalid('GitHub’s API takes only pictures, so pass PNG, JPEG, GIF or WebP images, or quote the lines that matter in the body', 'files')
+  if (files.length && isGithub) throw invalid('GitHub’s API takes only pictures and videos, so pass PNG, JPEG, GIF or WebP images or MP4 or WebM videos as images, or quote the lines that matter in the body', 'files')
   const images = texts(req.images)
   const isShownOnly = isGithub && images.length > 0 && !(await mayUpload(cx, f))
   const given = [...images, ...files]
@@ -136,7 +139,7 @@ export async function uploaded(p: Stored, cx: RunCx, f: Repo, body = str(p.body)
   if (dead) throw new Error(dead)
   if (!paths.length || isShownOnly) return body
   const all = [
-    ...images.map(path => ({ path, data: picture(path, cx.env), isPicture: true })),
+    ...images.map(path => ({ path, data: shot(path, cx.env), isPicture: true })),
     ...files.map(path => ({ path, data: attachment(path, cx.env), isPicture: false })),
   ]
   const before = rec(p.uploads)
@@ -147,7 +150,7 @@ export async function uploaded(p: Stored, cx: RunCx, f: Repo, body = str(p.body)
     const name = named.get(path) as string
     const had = before[name]
     const url = typeof had === 'string' ? had : f.kind === ForgeKind.Github ? await uploadGithubPicture(cx, f, repoId, name, data) : await uploadFile(cx, f, name, data)
-    sent.set(name, { url, isPicture })
+    sent.set(name, { url, isPicture, isTagged: f.kind === ForgeKind.Github && videoType(data) !== null })
     p.uploads = { ...rec(p.uploads), [name]: url }
     if (typeof had !== 'string') log.info('attachment uploaded', { id: p.id, path, bytes: data.length })
   }
@@ -158,6 +161,7 @@ export type Illustrated = { body: string; hasPictures: boolean; refused: string 
 
 export async function illustrated(p: Stored, cx: RunCx, f: Repo, body: string, heading = ''): Promise<Illustrated> {
   const { images, places } = attachedTo(p)
+  const what = shotsWord(images)
   if (p.skip_images === true) {
     const text = withoutPictures(body, places)
     const dead = deadPicture(text, new Map(), f.kind, false)
@@ -167,9 +171,9 @@ export async function illustrated(p: Stored, cx: RunCx, f: Repo, body: string, h
   try {
     return { body: await uploaded(p, cx, f, body, heading), hasPictures: images.length > 0 && p.is_shown_only !== true, refused: '' }
   } catch (err) {
-    if (err instanceof ApiError) throw new Error(`The screenshots weren’t uploaded, so nothing was pushed (${err.message}). Try again, or untick posting them to go without`)
+    if (err instanceof ApiError) throw new Error(`The ${what.toLowerCase()} weren’t uploaded, so nothing was pushed (${err.message}). Try again, or untick posting them to go without`)
     if (!(err instanceof PictureRefused)) throw err
     log.warn('screenshots refused, so only the text goes out', { id: p.id, kind: p.kind, err })
-    return { body: withoutPictures(body, places), hasPictures: false, refused: ` without its screenshots: ${err.said}` }
+    return { body: withoutPictures(body, places), hasPictures: false, refused: ` without its ${what.toLowerCase()}: ${err.said}` }
   }
 }

@@ -11,6 +11,7 @@ import { t } from '../../core/text.ts'
 import type { Clock, Exec, PrInfo, Stored } from './types.ts'
 import { OnlyUserError, ProposeError } from './types.ts'
 import { multipart, typeOf } from '../../core/pictures.ts'
+import { videoType } from '../../core/video.ts'
 import { lines } from '../../core/plain.ts'
 
 export const log = logger('approvals')
@@ -169,7 +170,7 @@ export async function uploadGithubPicture(cx: Sender, f: Repo, repoId: unknown, 
   try {
     sent = await sendBody(cx, f, `https://uploads.${f.host}/user-attachments/assets?${query}`, data, 'application/octet-stream', 'POST')
   } catch (e) {
-    if (e instanceof ApiError && isRefusal(e)) throw new PictureRefused(name, e.http === 404 ? `a picture needs write access to ${f.project}` : e.message)
+    if (e instanceof ApiError && isRefusal(e)) throw new PictureRefused(name, e.http === 404 ? `a ${videoType(data) ? 'video' : 'picture'} needs write access to ${f.project}` : e.message)
     throw e
   }
   const url = rec(sent).url

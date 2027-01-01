@@ -50,7 +50,7 @@ The test half picks its tracks from the diff:
 
 | The diff changes | What it does |
 | --- | --- |
-| The frontend | Boots the app, logs in, clicks through the changed screens and controls in a browser against the acceptance criteria or what the user asked, and saves screenshots |
+| The frontend | Boots the app, logs in, clicks through the changed screens and controls in a browser against the acceptance criteria or what the user asked, and saves screenshots, with a short video only of what they can't show, such as motion |
 | The backend | Makes real calls to the running service, checks status codes, responses and the logs, and saves the output |
 | An agent's prompts or tool schemas | Runs the agent track |
 

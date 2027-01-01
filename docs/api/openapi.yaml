@@ -1313,20 +1313,22 @@ paths:
     get:
       operationId: getProposalImage
       x-scope: read
-      summary: One of a proposal's screenshots
-      description: "The `n`-th of the proposal's `images`, counted from 0 in the order they are attached: the copy dominusd keeps under `images/proposals/` of its state folder, which is what approving a Jira or PR comment uploads. A path in the proposal outside that folder, or a file that isn't a PNG, JPEG, GIF or WebP picture, is a 404, as is a proposal that has settled (its copies go with it)."
+      summary: One of a proposal's screenshots or videos
+      description: "The `n`-th of the proposal's `images`, counted from 0 in the order they are attached: the copy dominusd keeps under `images/proposals/` of its state folder, which is what approving a Jira or PR comment uploads. A path in the proposal outside that folder, or a file that isn't a PNG, JPEG, GIF or WebP picture or an MP4 or WebM video, is a 404, as is a proposal that has settled (its copies go with it)."
       tags: [ Proposals ]
       parameters:
         - { in: path, name: proposalId, required: true, schema: { type: string } }
         - { in: path, name: n, required: true, description: "Its place in the proposal's images, from 0", schema: { type: string } }
       responses:
         '200':
-          description: The screenshot
+          description: The screenshot or video
           content:
             image/png: { schema: { type: string, format: binary } }
             image/jpeg: { schema: { type: string, format: binary } }
             image/gif: { schema: { type: string, format: binary } }
             image/webp: { schema: { type: string, format: binary } }
+            video/mp4: { schema: { type: string, format: binary } }
+            video/webm: { schema: { type: string, format: binary } }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -5534,11 +5536,11 @@ components:
     PostedImages:
       type: array
       items: { type: string }
-      description: Absolute paths of screenshot files, shown beside the comment in Approvals. Approving uploads them to the forge and shows them in the comment, where the body places each or at its end. GitHub takes them up to 10 MB and only from someone with write access to the repo. Without it, or on GitHub Enterprise Server, they are only shown to you, and a body that places one is refused. dominusd copies each into its images store, so the agent may delete its own
+      description: Absolute paths of screenshots and MP4 or WebM videos, shown beside the comment in Approvals. Approving uploads them to the forge and shows them in the comment, where the body places each or at its end. GitHub takes them up to 10 MB and only from someone with write access to the repo. Without it, or on GitHub Enterprise Server, they are only shown to you, and a body that places one is refused. dominusd copies each into its images store, so the agent may delete its own
     PostedFiles:
       type: array
       items: { type: string }
-      description: Absolute paths of other files, such as a log, for a GitLab comment. Approving uploads them and links them in the comment. Refused on GitHub, whose API takes only pictures. A proposal with one always asks. dominusd copies each into its images store
+      description: Absolute paths of other files, such as a log, for a GitLab comment. Approving uploads them and links them in the comment. Refused on GitHub, whose API takes only pictures and videos. A proposal with one always asks. dominusd copies each into its images store
     PushProposal:
       type: object
       properties:
@@ -5578,7 +5580,7 @@ components:
           type: array
           items: { type: string }
           maxItems: 20
-          description: Absolute paths of screenshots that show what changed, shown beside the diff. Approving posts them in one comment on the PR, unless you leave them out or GitHub takes none from you. A push an automatic rule or an agent approves posts none. dominusd keeps its own copies. Refused without them, or `noShots`, when the diff touches a file that the base commit's package.json lists under `dominus.shots`
+          description: Absolute paths of screenshots, and MP4 or WebM videos, that show what changed, shown beside the diff. Approving posts them in one comment on the PR, unless you leave them out or GitHub takes none from you. A push an automatic rule or an agent approves posts none. dominusd keeps its own copies. Refused without them, or `noShots`, when the diff touches a file that the base commit's package.json lists under `dominus.shots`
         noShots: { type: string, minLength: 1, maxLength: 300, description: 'Why there are no screenshots: shown to you in their place' }
       required: [ kind, prUrl, worktree ]
       additionalProperties: false
@@ -5596,7 +5598,7 @@ components:
           type: array
           items: { type: string }
           maxItems: 20
-          description: Absolute paths of screenshots that show what changed, shown beside the diff. Approving uploads them into the description, where `body` places them by file name or at its end, unless you leave them out or GitHub takes none from you. dominusd keeps its own copies. Refused without them, or `noShots`, when the diff touches a file that the base commit's package.json lists under `dominus.shots`
+          description: Absolute paths of screenshots, and MP4 or WebM videos, that show what changed, shown beside the diff. Approving uploads them into the description, where `body` places them by file name or at its end, unless you leave them out or GitHub takes none from you. dominusd keeps its own copies. Refused without them, or `noShots`, when the diff touches a file that the base commit's package.json lists under `dominus.shots`
         noShots: { type: string, minLength: 1, maxLength: 300, description: 'Why there are no screenshots: shown to you in their place' }
         handoff:
           type: string
@@ -5706,7 +5708,7 @@ components:
         images:
           type: array
           items: { type: string }
-          description: Absolute paths of screenshot files, in order. dominusd copies each into its images store, so the agent may delete its own
+          description: Absolute paths of screenshots and MP4 or WebM videos, in order. dominusd copies each into its images store, so the agent may delete its own
       required: [ kind, ticket, body ]
       additionalProperties: false
     NoticeProposal:
@@ -5949,7 +5951,7 @@ components:
         images:
           type: array
           items: { type: string }
-          description: The proposal's screenshots, as the paths of dominusd's copies. Approving a Jira comment attaches them in this order, and a PR comment, a reply, a push or a new PR uploads them unless `isShownOnly` or `isSkippingImages`. Each is served by `GET /v1/proposals/{proposalId}/images/{n}`
+          description: The proposal's screenshots and videos, as the paths of dominusd's copies. Approving a Jira comment attaches them in this order, and a PR comment, a reply, a push or a new PR uploads them unless `isShownOnly` or `isSkippingImages`. Each is served by `GET /v1/proposals/{proposalId}/images/{n}`
         files:
           type: array
           items: { type: string }

@@ -478,3 +478,9 @@ test('an argument a tool doesn’t have is refused even when every object has on
   for (const name of ['constructor', 'toString', '__proto__']) assert.equal(argsProblem(schema, JSON.parse(`{"${name}":1}`)), `${name} is not one of this tool's arguments`)
   assert.equal(argsProblem(toolNamed('finish_todo')?.inputSchema ?? {}, { ids: ['a', {}] }), 'ids must hold only strings')
 })
+
+test('every tool that takes screenshots says when a video is right, so an agent that read no skill knows', () => {
+  const withImages = TOOLS.map(t => ({ name: t.name, schema: JSON.stringify(t.inputSchema) })).filter(t => t.schema.includes('"images":'))
+  assert.deepEqual(withImages.map(t => t.name).sort(), ['propose_comment', 'propose_general_comment', 'propose_jira', 'propose_open', 'propose_push', 'propose_reply'])
+  for (const t of withImages) assert.ok(t.schema.includes('Screenshots are the default: give a video only for'), t.name)
+})

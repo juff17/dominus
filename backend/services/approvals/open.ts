@@ -5,7 +5,8 @@ import { ForgeKind, type Repo, api, forHost, parseRemote, repoAt } from '../../c
 import { rec, str } from '../../core/json.ts'
 import { prWord } from '../../core/pr-label.ts'
 import { isDir } from '../../core/repos.ts'
-import { illustrated } from './attachments.ts'
+import { shotsWord } from '../../core/video.ts'
+import { illustrated, texts } from './attachments.ts'
 import { type CommitInfo, OPEN_HANDOFF_MOST, checksOf, commitInfo, handoffOf, lfsFirst, midRebase, pushArgs, pushCommand, pushesTo, remoteHead } from './babysit.ts'
 import { headed, subjectOf } from './headline.ts'
 import { checkHeadings } from './pr-body.ts'
@@ -176,7 +177,7 @@ async function runOpen(p: Stored, cx: RunCx): Promise<Ran> {
   const theirs = await remoteHead(cx, wt, remote, branch)
   const isPushed = theirs === head
   if (!isPushed && theirs !== text(p.lease)) throw new Error(`Someone pushed to ${branch} since the proposal (now ${theirs.slice(0, 7) || 'gone'}); nothing was pushed`)
-  const { body, refused } = await illustrated(p, cx, f, str(p.body), '## Screenshots')
+  const { body, refused } = await illustrated(p, cx, f, str(p.body), `## ${shotsWord(texts(p.images))}`)
   if (!isPushed) {
     await lfsFirst(cx, wt, p)
     cx.clock.inTime('the push')

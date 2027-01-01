@@ -8,7 +8,7 @@ import { clock, execWith, fakeForge } from '../../../tests/fixtures/proposals/fa
 import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 import { engine, fileStore, realClock } from './engine.ts'
 import { reply } from './babysit.ts'
-import { fileOf } from './pictures.ts'
+import { fileOf, shotOf } from './pictures.ts'
 import { comment, general } from './review.ts'
 import type { Fetch, Kind, ProposeCx, Stored } from './types.ts'
 import { ProposeError } from './types.ts'
@@ -68,6 +68,64 @@ function box(t: TestContext, routes: Record<string, unknown> = {}) {
 }
 
 const refused = (field: string, said: RegExp) => (e: unknown) => e instanceof ProposeError && e.field === field && said.test(e.message)
+
+const MP4 = Buffer.from('\0\0\0\x20ftypisom\0\0\x02\0isomiso2avc1mp41', 'latin1')
+const WEBM = Buffer.from('\x1aE\xdf\xa3\x9fB\x86\x81\x01B\xf7\x81\x01B\x82\x84webmB\x87', 'latin1')
+const videoUpload = (name: string, type: string) => `https://uploads.github.com/user-attachments/assets?name=${name}&content_type=video%2F${type}&repository_id=77`
+
+test('a video on GitHub is posted as a player, where the text places it or at its end, because image Markdown shows a broken picture', async t => {
+  const b = box(t)
+  const p = await b.propose(general, { prUrl: GH, body: 'Saving:\n\n![It saves](flow.mp4)', images: [b.write('flow.mp4', MP4), b.write('drag.webm', WEBM), b.write('a.png')] })
+  await b.approve(general, p)
+  const sent = b.forge.posts().map(c => c.path)
+  assert.deepEqual(sent.slice(0, 3), [videoUpload('flow.mp4', 'mp4'), videoUpload('drag.webm', 'webm'), upload('a.png')])
+  const tag = `<video src="${ASSET}"></video>`
+  assert.equal(b.forge.posts().at(-1)?.fields.body, `Saving:\n\nIt saves ${tag}\n\n${tag}\n\n![a.png](${ASSET})`)
+})
+
+test('trying a failed comment again still posts the video as a player, and uploads it once', async t => {
+  const b = box(t, { 'POST repos/jd/gizmo/issues/91/comments': { _exit: 1, _stderr: 'HTTP 422: Unprocessable' } })
+  const p = await b.propose(general, { prUrl: GH, body: '![It saves](flow.mp4)', images: [b.write('flow.mp4', MP4)] })
+  await assert.rejects(b.approve(general, p))
+  b.forge.serve({ 'POST repos/jd/gizmo/issues/91/comments': { html_url: GH } })
+  await b.approve(general, p)
+  assert.equal(b.forge.posts().filter(c => c.path === videoUpload('flow.mp4', 'mp4')).length, 1)
+  assert.equal(b.forge.posts().at(-1)?.fields.body, `It saves <video src="${ASSET}"></video>`)
+})
+
+test('a video GitHub refuses is called a video', async t => {
+  const b = box(t, { [`POST ${videoUpload('flow.mp4', 'mp4')}`]: { _exit: 1, _stderr: 'gh: Not Found (HTTP 404)' } })
+  const p = await b.propose(general, { prUrl: GH, body: 'x', images: [b.write('flow.mp4', MP4)] })
+  await assert.rejects(b.approve(general, p), /GitHub refused flow\.mp4, so nothing was posted: a video needs write access to jd\/gizmo/)
+})
+
+test('a video on GitLab keeps image Markdown, which GitLab plays, and is sent as a video', async t => {
+  const b = box(t)
+  const p = await b.propose(general, { prUrl: GL, body: '![It saves](flow.mp4)', images: [b.write('flow.mp4', MP4)] })
+  await b.approve(general, p)
+  assert.ok(b.sent[0].data.includes('Content-Type: video/mp4'))
+  assert.ok(b.sent[0].data.includes(MP4), 'the video is sent byte for byte')
+  assert.equal(b.forge.posts().at(-1)?.fields.body, '![It saves](/uploads/abc/flow.mp4)')
+})
+
+test('a video is known by its bytes, and its name has to match them', async t => {
+  const b = box(t)
+  const ask = (name: string, data: Uint8Array | string) => b.propose(general, { prUrl: GH, body: 'x', images: [b.write(name, data)] })
+  const brand = (name: string) => Buffer.from(`\0\0\0\x20ftyp${name}`, 'latin1')
+  await assert.rejects(ask('key.mp4', 'ssh-rsa AAAA'), refused('images', /Not a picture or an MP4 or WebM video/))
+  await Promise.all(['heic', 'avif', 'qt  '].map(other => assert.rejects(ask(`${other.trim()}.mp4`, brand(other)), refused('images', /Not a picture or an MP4/), other)))
+  await assert.rejects(ask('a.webm', Buffer.from('\x1aE\xdf\xa3\x9fB\x82\x88matroska', 'latin1')), refused('images', /Not a picture or an MP4/))
+  await assert.rejects(ask('flow.png', MP4), refused('images', /must end in \.mp4/))
+  await assert.rejects(ask('still.mp4', PNG), refused('images', /A picture named as a video/))
+  await assert.rejects(ask('long.mp4', Buffer.concat([MP4, Buffer.alloc(10 * 1024 * 1024)])), refused('images', /^Video over 10 MB/))
+  await assert.rejects(ask('flow.mp4', WEBM), refused('images', /must end in \.webm/))
+})
+
+test('Approvals serves a kept video with its own type, so the app can play it', async t => {
+  const b = box(t)
+  const p = await b.propose(general, { prUrl: GH, body: 'x', images: [b.write('flow.mp4', MP4), b.write('drag.webm', WEBM)] })
+  assert.deepEqual([0, 1, 2].map(n => shotOf({ images: p.images }, n, b.env)?.type), ['video/mp4', 'video/webm', undefined])
+})
 
 test('a picture on a GitHub inline comment is uploaded once you approve, and shown where the text places it', async t => {
   const b = box(t)

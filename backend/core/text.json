@@ -1107,7 +1107,7 @@
       "noDiff": "Only a push has a diff.",
       "noPrompt": "No prompt file called {id}.",
       "noSetting": "No setting called {key}.",
-      "shotGone": "That screenshot is gone.",
+      "shotGone": "That screenshot or video is gone.",
       "fileGone": "That file is gone.",
       "notAnImage": "Send a PNG, JPEG, GIF or WebP image.",
       "dictationOff": "Dictation is off in Settings › Dictation.",

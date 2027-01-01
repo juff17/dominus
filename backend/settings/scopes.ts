@@ -16,7 +16,7 @@ export const JIRA_SCOPES: readonly Scope[] = [
   { scope: 'read:issue-details:jira' },
   { scope: 'read:jql:jira' },
   { scope: 'write:comment:jira', why: 'the comments you approve' },
-  { scope: 'write:attachment:jira', why: 'their screenshots' },
+  { scope: 'write:attachment:jira', why: 'their screenshots and videos' },
   { scope: 'write:jira-work', why: 'moving a ticket you drag to another column' },
   { scope: 'write:sprint:jira-software', why: 'adding a ticket you submit to its sprint' },
 ]

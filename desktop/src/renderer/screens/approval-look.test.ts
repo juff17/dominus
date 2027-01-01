@@ -36,9 +36,11 @@ test('a message about an approval names its PR or ticket and what it does, once'
 })
 
 test('screenshots say whether approving posts them, because GitHub takes them only with write access', () => {
-  assert.equal(shotsLabel({ isShownOnly: false }), 'Screenshots it will attach')
-  assert.equal(shotsLabel({ isShownOnly: true }), 'Screenshots only you see, GitHub takes none from you here')
-  assert.equal(shotsLabel({ isShownOnly: false }, true), 'Screenshots only you see')
+  assert.equal(shotsLabel({ isShownOnly: false, images: ['a.png'] }), 'Screenshots it will attach')
+  assert.equal(shotsLabel({ isShownOnly: true, images: ['a.png'] }), 'Screenshots only you see, GitHub takes none from you here')
+  assert.equal(shotsLabel({ isShownOnly: false, images: ['a.png'] }, true), 'Screenshots only you see')
+  assert.equal(shotsLabel({ isShownOnly: false, images: ['flow.mp4'] }), 'Videos it will attach')
+  assert.equal(shotsLabel({ isShownOnly: false, images: ['a.png', 'flow.webm'] }), 'Screenshots and videos it will attach')
 })
 
 test('only a push or a new PR that would post screenshots lets you leave them out', () => {
