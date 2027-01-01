@@ -618,6 +618,29 @@ test('chat: back at the newest message the pages far above go, and scrolling up 
   assert.deepEqual(await flow.getByText(/^Mark \d+ of/).allInnerTexts(), Array.from({ length: 500 }, (_, i) => `Mark ${i} of the talk.`))
 })
 
+test('chat: what the agent asks is read once when its chat opens, and not at all while it asks nothing', async () => {
+  const reads = id => t.asked(`/v1/agents/${id}/chat/ask`)
+  chatIn(t.w, { id: 's-perm', job: 'job-perm', folder: 'api', status: 'waiting', entries: [said('Test it'), uses('b9', 'Bash', { command: 'npm test -- basket' })], permission: { id: 'b9', command: 'npm test -- basket', choices: CHOICES } })
+  chatIn(t.w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: [reply('Looking.')] })
+  await open('s-work')
+  await t.settled()
+  const [quiet, asking] = [await reads('s-work'), await reads('s-perm')]
+  const from = performance.now()
+  await open('s-perm')
+  await chat().getByRole('region', { name: 'Permission' }).getByText('npm test -- basket').waitFor()
+  const again = await reads('s-perm') - asking - 1
+  assert.ok(again >= 0 && again <= Math.floor((performance.now() - from) / 4000), `read ${again} times more than it should`)
+  await open('s-work')
+  for (const text of ['One step', 'Two steps']) {
+    // ast-grep-ignore: await-in-loop
+    appendFileSync(transcriptIn(t.w, 's-work', 'web'), linesOf([uses(text, 'Bash', { command: text })]))
+    // ast-grep-ignore: await-in-loop
+    await chat().getByRole('button', { name: new RegExp(text) }).waitFor()
+  }
+  await t.settled()
+  assert.equal(await reads('s-work'), quiet)
+})
+
 test('chat: a hidden window reads nothing, and shows what was said as soon as it is back', async () => {
   chatIn(t.w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: [reply('Before.')] })
   await open('s-work')
