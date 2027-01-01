@@ -38,6 +38,7 @@ export type Pr = {
   watched?: true
   gitlab?: { stamp: string; at: number; pipeline: string }
   mark?: string
+  sha?: string
 }
 
 export type HostResult = { forge: ForgeId; host: string; me: string; at: number; ms: number; prs: Pr[]; isPartial?: true } & ({ ok: true } | { ok: false; why: Why; err: string; until?: number })
@@ -99,6 +100,7 @@ function githubPr(n: JsonRecord, host: string): Pr | null {
     review: false,
     asked: false,
     mark: markOf(n),
+    sha: str(n.headRefOid),
   }
 }
 
@@ -382,7 +384,7 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
       if (!isRead) unread.push(q)
     }
     if (unread.length) isWhole = false
-    found.push(...(before?.prs ?? []).filter(p => p.watched && unread.some(q => covers(q, p))).map(p => ({ ...p, mark: '' })))
+    found.push(...(before?.prs ?? []).filter(p => p.watched && unread.some(q => covers(q, p))).map(p => ({ ...p, mark: '', sha: '' })))
     return { me: parsed.me, prs: withWatched(parsed.prs, found), ...(isWhole ? {} : { isPartial: true as const }) }
   }
 

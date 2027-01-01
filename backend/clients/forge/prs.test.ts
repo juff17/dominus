@@ -300,7 +300,7 @@ test('GitLab: PRs opened by a watched name are read per project, and a project t
 })
 
 test('GitHub: a watched search that fails keeps the PRs it found last, and says the read is partial', async () => {
-  const node = (n: number) => ({ number: n, url: pullUrl(n), title: 'Bump', author: { login: 'renovate' }, repository: { nameWithOwner: PROJECT }, createdAt: '2026-11-11T00:00:00Z' })
+  const node = (n: number) => ({ number: n, url: pullUrl(n), title: 'Bump', author: { login: 'renovate' }, repository: { nameWithOwner: PROJECT }, createdAt: '2026-11-11T00:00:00Z', headRefOid: 'abc' })
   let isDown = false
   const runner: Runner = async args => {
     if (!args.some(a => a.startsWith('q='))) return answer({ data: { viewer: { login: LOGIN }, mine: { nodes: [] }, review: { nodes: [] }, reviewed: { nodes: [] }, assigned: { nodes: [] } } })
@@ -309,10 +309,10 @@ test('GitHub: a watched search that fails keeps the PRs it found last, and says 
   const client = forgeClient({ run: runner, log: quiet })
   const watching = { authors: ['renovate[bot]'], repos: [PROJECT] }
   const before = await client.fetch('gh', 'github.com', undefined, watching)
-  assert.deepEqual([before.prs.map(p => p.number), before.isPartial], [[2], undefined])
+  assert.deepEqual([before.prs.map(p => [p.number, p.sha]), before.isPartial], [[[2, 'abc']], undefined])
   isDown = true
   const after = await client.fetch('gh', 'github.com', before, watching)
-  assert.deepEqual([after.ok, after.prs.map(p => [p.number, p.watched, p.mark]), after.isPartial], [true, [[2, true, '']], true])
+  assert.deepEqual([after.ok, after.prs.map(p => [p.number, p.watched, p.mark, p.sha]), after.isPartial], [true, [[2, true, '', '']], true])
 })
 
 test('GitLab: a watched project that can’t be read keeps the PRs it had, one that is gone doesn’t', async () => {
