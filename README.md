@@ -625,6 +625,10 @@ npm run check            # types, ratchets, knip, lint rules, links and constrai
 of them with `-- gnome` or `-- kde`. It skips a desktop that isn't installed, except on CI, which
 runs both. The tray tests there need `python3-gi`, and are skipped without it except on CI.
 
+On your own computer, `test.sh` and `npm run check` run at a low priority, so the programs you use come
+first. A suite runs one test file at once for every four cores, and at least two. Compiled code is kept in
+`node_modules/.cache/node-compile` for the next run. None of this holds on CI, which runs at full speed.
+
 Tests never see your own setup. `test.sh` gives them an empty home folder and settings, `TZ=UTC` and
 only the variables it lists, so a test that needs another one adds it there. CI also runs them beside
 a checkout `.env` ([`tests/fixtures/checkout.env`](tests/fixtures/checkout.env)). A failing run ends
@@ -845,7 +849,7 @@ pre-commit run --all-files   # every hook on every file, by hand
 | `shellcheck` | shell scripts, warnings and errors only | [`.shellcheckrc`](.shellcheckrc) |
 | `biome lint` | JS and TS | [`biome.json`](biome.json) |
 | `check` | `npm run check`: the types of `backend/`, `install/`, `desktop/` and the tests, and every check in [CI checks](#ci-checks) but the audit, side by side | [`scripts/check.sh`](scripts/check.sh) |
-| `test-unit` | `./test.sh unit hub`: every unit and hub test, about 30 seconds. `contract`, `api`, `mods` and `desktop` start tmux, dominusd or the `claude` CLI, or take minutes, so only CI runs them. Run the one that covers your change by hand before a PR | |
+| `test-unit` | `./test.sh unit hub`: every unit and hub test, about a minute. `contract`, `api`, `mods` and `desktop` start tmux, dominusd or the `claude` CLI, or take minutes, so only CI runs them. Run the one that covers your change by hand before a PR | |
 | `plugin-version` | a change in `plugins/` comes with a new plugin version | |
 
 The linter configs leave out rules the existing code breaks on purpose; each config says why. CI

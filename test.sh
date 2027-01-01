@@ -10,6 +10,12 @@ if NODE=$(usable_node); then
 else
   node_missing test.sh >&2
 fi
+at_once=()
+if [[ ${CI:-} != true ]]; then
+  renice -n 10 $$ >/dev/null 2>&1
+  workers=$(($(nproc) / 4))
+  at_once=(--test-concurrency=$((workers > 2 ? workers : 2)))
+fi
 
 while IFS= read -r name; do
   case $name in
@@ -29,9 +35,10 @@ export AGENT_HUB_PROMPTS=$WORK/prompts
 export AGENT_HUB_SETTINGS=$WORK/settings.json
 export DOMINUS_TEST_ENV_SLOTS=$WORK/test-env-slots
 export DOMINUS_FAILED_TESTS=$WORK/failed
+[[ ${CI:-} != true && -d $ROOT/node_modules ]] && export NODE_COMPILE_CACHE=$ROOT/node_modules/.cache/node-compile
 
 run_tests() {
-  node --test --test-timeout=60000 --test-reporter=spec --test-reporter-destination=stdout \
+  node --test "${at_once[@]}" --test-timeout=60000 --test-reporter=spec --test-reporter-destination=stdout \
     --test-reporter="$ROOT/scripts/failed-tests.ts" --test-reporter-destination="$DOMINUS_FAILED_TESTS" "$@"
 }
 suite_unit() { run_tests "backend/**/*.test.ts" "install/**/*.test.ts" "desktop/src/**/*.test.ts" "scripts/**/*.test.ts"; }
