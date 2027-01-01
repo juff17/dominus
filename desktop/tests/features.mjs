@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { PROJECT, pullUrl, REPO_NAME } from '../../tests/fixtures/names.ts'
 
@@ -34,10 +34,8 @@ const videoProof = async t => {
   for (const n of ['0', '1']) mkdirSync(join(batch, n), { recursive: true })
   const image = join(batch, '0', 'saved.png')
   const video = join(batch, '1', 'flow.webm')
-  await t.page.screencast.start({ path: video, size: { width: 1440, height: 900 } })
+  copyFileSync(new URL('../../tests/fixtures/video/flow.webm', import.meta.url), video)
   writeFileSync(image, await t.page.screenshot())
-  await t.nav('approvals')
-  await t.page.screencast.stop()
   const pr = { key: 'github.com/jd/gizmo#77', url: pullUrl(77), host: 'github.com', project: PROJECT, number: 77, forge: 'github', repo: REPO_NAME, ref: '#77' }
   const body = 'PASS 1/1, tested on `abc1234def56`.\n\n![Opening Approvals](flow.webm)'
   writeFileSync(join(XDG_STATE_HOME, 'dominus', 'approvals', `${id}.json`), JSON.stringify({ id, kind: 'general', status: 'pending', at: Date.now() - 60_000, title: 'Comment on the PR', claude_session: 's-mon', session: 's-mon', key: 'general:0123456789ac', pr, body, images: [image, video], image_sources: [image, video], where: 'gizmo #77' }))

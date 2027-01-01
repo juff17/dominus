@@ -14,7 +14,7 @@ case.
 | `plan.md` | The cases, written before running, each with where it came from, its steps and the expected result |
 | `report.md` | The run's one report. The test half's section holds the env, and one row per case with its status, what was fixed, links to its evidence, and what the logs showed or why they weren't watched |
 | `screens/NN-*.png` | Frontend screenshots, in flow order |
-| `videos/NN-*.mp4` | Short videos of a flow or motion a still can't show (`video.md`) |
+| `videos/NN-*.mp4` | Short videos of what a before and an after screenshot can't show (`video.md`) |
 | `terminal/NN-*.png` | Backend and eval output screenshots in order, beside the `.ansi` they came from |
 | `http/NN-*.http` | Each request, secrets blanked, and its response |
 | `logs.md` | What the backend logged during the run (`logs.md` in these references) |

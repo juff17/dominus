@@ -1,13 +1,17 @@
 # Videos
 
-A short video is proof of what a still can't show. Screenshots stay the
-default.
+Screenshots are the default. Record a video only when the answer to this is no:
+could a reviewer tell that it works, or how it fails, from a before and an
+after screenshot?
 
 | Record | Keep to screenshots |
 | --- | --- |
-| A flow of several steps, where the order matters | One screen or one state |
-| Motion: an animation, a drag, a loading state, live updates | Layout, text, color |
-| A bug that shows only while something happens | An error that stays on screen |
+| Motion: an animation, a drag, scrolling, live updates | Layout, text, color, one screen or one state, a loading state included |
+| A bug that shows only while something happens, such as a flicker or a jump | An error that stays on screen |
+| Steps where what happens between them is the point, such as focus moving or an undo | A form, a wizard or any other flow whose screens each show their own result |
+
+Many steps alone are no reason to record: take a screenshot of each. When in
+doubt, take screenshots. A video goes with the screenshots, never in their place.
 
 One video per flow, 30 seconds at most, and at most two in a proof.
 
@@ -39,8 +43,10 @@ Playwright's `_electron` gives. The repo's `docs/run-app.md` names that page.
 ffmpeg records with `-f x11grab -i $DISPLAY`. Never record the user's own
 screen. With no such display, take screenshots.
 
-When `page.screencast` isn't there, the repo's Playwright is too old. Take
-screenshots and say so in the report.
+Recording needs Playwright's own ffmpeg, which is not the system's. When it says
+"Executable doesn't exist", run `npx playwright install ffmpeg` in the repo and
+try once more. When that fails, or `page.screencast` isn't there because the
+repo's Playwright is too old, take screenshots and say so in the report.
 
 ## Make it ready to post
 

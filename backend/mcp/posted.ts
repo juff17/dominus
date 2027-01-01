@@ -1,10 +1,12 @@
 import { PR_HEADINGS } from '../core/pr-headings.ts'
 
+export const WHEN_VIDEO = "Screenshots are the default: give a video only for what a before and an after screenshot can't show, such as motion or a bug that shows only while something happens. Many steps alone need a screenshot each, not a video"
+
 export const POSTED_IMAGES = {
   type: 'array',
   items: { type: 'string' },
   description:
-    'Absolute paths of screenshots and videos (MP4 or WebM, named .mp4 or .webm), in order, each under ~/.local/state/agent-hub/runs/ or it is refused. The user sees them in Approvals, and approving uploads them and shows them in the comment: place one in the body as ![caption](file name), and the rest go at its end. On GitHub this needs write access to the repo and files up to 10 MB. Without that access, or on GitHub Enterprise Server, only the user sees them, and a body that places one is refused: leave them out of it',
+    `Absolute paths of screenshots and videos (MP4 or WebM, named .mp4 or .webm), in order, each under ~/.local/state/agent-hub/runs/ or it is refused. ${WHEN_VIDEO}. The user sees them in Approvals, and approving uploads them and shows them in the comment: place one in the body as ![caption](file name), and the rest go at its end. On GitHub this needs write access to the repo and files up to 10 MB. Without that access, or on GitHub Enterprise Server, only the user sees them, and a body that places one is refused: leave them out of it`,
 }
 export const POSTED_FILES = {
   type: 'array',
@@ -12,7 +14,7 @@ export const POSTED_FILES = {
   description: 'GitLab only, because GitHub takes only pictures and videos: absolute paths of other files to attach, such as a log, each under ~/.local/state/agent-hub/runs/ and up to 20 MB, with no secrets in them. Link one in the body as [words](file name), and the rest are linked at its end. A comment with a file always waits for the user',
 }
 
-const SHOTS = "Absolute paths of screenshots, and videos (MP4 or WebM, named .mp4 or .webm) of a flow or an animation, that show what changed, before and after in pairs, each under ~/.local/state/agent-hub/runs/ or it is refused. The user sees them in Approvals beside the diff and can leave them out. Needed when the repo's package.json lists the changed files under dominus.shots. On GitHub they need write access to the repo and are up to 10 MB each; without that access, or on GitHub Enterprise Server, only the user sees them"
+const SHOTS = `Absolute paths of screenshots and videos (MP4 or WebM, named .mp4 or .webm) that show what changed, before and after in pairs, each under ~/.local/state/agent-hub/runs/ or it is refused. ${WHEN_VIDEO}. The user sees them in Approvals beside the diff and can leave them out. Needed when the repo's package.json lists the changed files under dominus.shots. On GitHub they need write access to the repo and are up to 10 MB each; without that access, or on GitHub Enterprise Server, only the user sees them`
 export const OPEN_IMAGES = `${SHOTS}, and a body that places one is refused. Approving uploads them into the description: place each in the body as ![caption](file name), saying which is before and which is after, and the rest go at its end. Never push them to the repo`
 export const PUSH_IMAGES = `${SHOTS}. Approving posts them in one comment on the PR, each under its file name, so name them for what they show. A push that runs without the user's own approval posts none. Never push them to the repo`
 
