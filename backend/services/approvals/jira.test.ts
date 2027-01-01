@@ -116,6 +116,7 @@ test('a video goes on a ticket as a video, and the title counts it apart from th
   await b.approve(p)
   const sent = b.calls.filter(c => c.url.endsWith('/attachments')).map(c => Buffer.from(c.body as Uint8Array))
   assert.ok(sent[1].includes('filename="flow.mp4"') && sent[1].includes('Content-Type: video/mp4') && sent[1].includes(MP4))
+  assert.equal(JSON.parse(String(b.calls.at(-1)?.body)).body, 'It saves:\n\n!flow.mp4|thumbnail! _Saving_\n\n!01-upload.png|thumbnail!')
 })
 
 test('a comment the text names a screenshot in by the path the agent gave still places it', async t => {

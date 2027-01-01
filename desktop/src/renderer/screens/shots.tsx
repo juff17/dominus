@@ -10,12 +10,14 @@ type Shot = { url: string | null; name: string; why?: string }
 
 const wordOf = (name: string): string => (isVideoName(name) ? 'video' : 'screenshot')
 
-function Thumb({ url, name, why }: Shot) {
+type Shown = Shot & { onBroken: () => void }
+
+function Thumb({ url, name, why, onBroken }: Shown) {
   if (!url) return <span class="sub tiny">{why ? <Glyph mark="✗" /> : '…'}</span>
   if (!isVideoName(name)) return <img src={url} alt="" />
   return (
     <>
-      <video src={url} muted preload="metadata" />
+      <video src={url} muted preload="metadata" onError={onBroken} />
       <span class="thumb-play">
         <Glyph mark="▶" />
       </span>
@@ -23,9 +25,9 @@ function Thumb({ url, name, why }: Shot) {
   )
 }
 
-function FullShot({ url, name, why }: Shot) {
+function FullShot({ url, name, why, onBroken }: Shown) {
   if (!url) return <Empty>{why || `Reading the ${wordOf(name)}…`}</Empty>
-  if (isVideoName(name)) return <video src={url} controls muted aria-label={name} data-testid="shot-video" class="shot-image" />
+  if (isVideoName(name)) return <video src={url} controls muted controlsList="nofullscreen nodownload noremoteplayback" disablePictureInPicture tabIndex={0} onError={onBroken} aria-label={name} data-testid="shot-video" class="shot-image" />
   return <img src={url} alt={name} data-testid="shot-image" class="shot-image" />
 }
 
@@ -33,6 +35,7 @@ export function Shots({ paths, src, label }: { paths: string[]; src: (n: number)
   const [shots, setShots] = useState<Shot[]>(() => paths.map(path => ({ url: null, name: path.split('/').pop() ?? path })))
   const [open, setOpen] = useState<number | null>(null)
   const key = paths.join('\n')
+  const broke = (n: number) => setShots(list => list.map((s, i) => (i === n ? { ...s, url: null, why: 'This video can’t play here. Its format isn’t one the app reads.' } : s)))
   useEffect(() => {
     const made: string[] = []
     let gone = false
@@ -60,17 +63,17 @@ export function Shots({ paths, src, label }: { paths: string[]; src: (n: number)
         {shots.map((s, n) => (
           <div key={n} class="thumb">
             <button type="button" class="thumb-open" aria-label={`Open ${wordOf(s.name)} ${n + 1}: ${s.name}`} title={s.why || s.name} onClick={() => setOpen(n)}>
-              <Thumb {...s} />
+              <Thumb {...s} onBroken={() => broke(n)} />
             </button>
           </div>
         ))}
       </div>
-      {open !== null && shots[open] && <ShotView shots={shots} n={open} go={setOpen} close={() => setOpen(null)} />}
+      {open !== null && shots[open] && <ShotView shots={shots} n={open} broke={broke} go={setOpen} close={() => setOpen(null)} />}
     </section>
   )
 }
 
-function ShotView({ shots, n, go: to, close }: { shots: Shot[]; n: number; go: (n: number) => void; close: () => void }) {
+function ShotView({ shots, n, broke, go: to, close }: { shots: Shot[]; n: number; broke: (n: number) => void; go: (n: number) => void; close: () => void }) {
   const s = shots[n]
   const prev = n > 0 ? n - 1 : null
   const next = n < shots.length - 1 ? n + 1 : null
@@ -94,7 +97,7 @@ function ShotView({ shots, n, go: to, close }: { shots: Shot[]; n: number; go: (
       isCloseFocused
       aside={<Stepper prev={{ label: 'Previous', disabled: prev === null, onClick: () => prev !== null && to(prev) }} next={{ label: 'Next', disabled: next === null, onClick: () => next !== null && to(next) }} at={n + 1} of={shots.length} />}
     >
-      <FullShot {...s} />
+      <FullShot {...s} onBroken={() => broke(n)} />
     </Dialog>,
     document.body,
   )

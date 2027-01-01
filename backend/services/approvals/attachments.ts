@@ -7,7 +7,7 @@ import { file } from '../../core/contract.ts'
 import { type Shots, keepFiles, keepShots, placesOf } from './pictures.ts'
 import { ProposeError, type ProposeCx, type RunCx, type Stored } from './types.ts'
 import { attachment, lastPart, names, realPath, shot } from '../../core/pictures.ts'
-import { videoType } from '../../core/video.ts'
+import { shotsWord, videoType } from '../../core/video.ts'
 
 const invalid = (message: string, field: string): ProposeError => new ProposeError(422, 'invalid', message, field)
 
@@ -27,7 +27,7 @@ export const localPictures = (body: string, forge: string): string[] =>
 function deadPicture(body: string, places: Places, forge: string, isShownOnly: boolean): string {
   for (const ref of localPictures(body, forge)) {
     if (isShownOnly) return `GitHub takes no pictures from you on this repo, so it can’t show ${ref}: take it out of the text`
-    if (!placeOf(places, ref)) return `${ref} isn’t one of the screenshots given, or two share its name: name one by its file name or full path, or take it out`
+    if (!placeOf(places, ref)) return `${ref} isn’t one of the screenshots or videos given, or two share its name: name one by its file name or full path, or take it out`
   }
   return ''
 }
@@ -161,6 +161,7 @@ export type Illustrated = { body: string; hasPictures: boolean; refused: string 
 
 export async function illustrated(p: Stored, cx: RunCx, f: Repo, body: string, heading = ''): Promise<Illustrated> {
   const { images, places } = attachedTo(p)
+  const what = shotsWord(images)
   if (p.skip_images === true) {
     const text = withoutPictures(body, places)
     const dead = deadPicture(text, new Map(), f.kind, false)
@@ -170,9 +171,9 @@ export async function illustrated(p: Stored, cx: RunCx, f: Repo, body: string, h
   try {
     return { body: await uploaded(p, cx, f, body, heading), hasPictures: images.length > 0 && p.is_shown_only !== true, refused: '' }
   } catch (err) {
-    if (err instanceof ApiError) throw new Error(`The screenshots weren’t uploaded, so nothing was pushed (${err.message}). Try again, or untick posting them to go without`)
+    if (err instanceof ApiError) throw new Error(`The ${what.toLowerCase()} weren’t uploaded, so nothing was pushed (${err.message}). Try again, or untick posting them to go without`)
     if (!(err instanceof PictureRefused)) throw err
     log.warn('screenshots refused, so only the text goes out', { id: p.id, kind: p.kind, err })
-    return { body: withoutPictures(body, places), hasPictures: false, refused: ` without its screenshots: ${err.said}` }
+    return { body: withoutPictures(body, places), hasPictures: false, refused: ` without its ${what.toLowerCase()}: ${err.said}` }
   }
 }

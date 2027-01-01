@@ -83,6 +83,22 @@ test('a video on GitHub is posted as a player, where the text places it or at it
   assert.equal(b.forge.posts().at(-1)?.fields.body, `Saving:\n\nIt saves ${tag}\n\n${tag}\n\n![a.png](${ASSET})`)
 })
 
+test('trying a failed comment again still posts the video as a player, and uploads it once', async t => {
+  const b = box(t, { 'POST repos/jd/gizmo/issues/91/comments': { _exit: 1, _stderr: 'HTTP 422: Unprocessable' } })
+  const p = await b.propose(general, { prUrl: GH, body: '![It saves](flow.mp4)', images: [b.write('flow.mp4', MP4)] })
+  await assert.rejects(b.approve(general, p))
+  b.forge.serve({ 'POST repos/jd/gizmo/issues/91/comments': { html_url: GH } })
+  await b.approve(general, p)
+  assert.equal(b.forge.posts().filter(c => c.path === videoUpload('flow.mp4', 'mp4')).length, 1)
+  assert.equal(b.forge.posts().at(-1)?.fields.body, `It saves <video src="${ASSET}"></video>`)
+})
+
+test('a video GitHub refuses is called a video', async t => {
+  const b = box(t, { [`POST ${videoUpload('flow.mp4', 'mp4')}`]: { _exit: 1, _stderr: 'gh: Not Found (HTTP 404)' } })
+  const p = await b.propose(general, { prUrl: GH, body: 'x', images: [b.write('flow.mp4', MP4)] })
+  await assert.rejects(b.approve(general, p), /GitHub refused flow\.mp4, so nothing was posted: a video needs write access to jd\/gizmo/)
+})
+
 test('a video on GitLab keeps image Markdown, which GitLab plays, and is sent as a video', async t => {
   const b = box(t)
   const p = await b.propose(general, { prUrl: GL, body: '![It saves](flow.mp4)', images: [b.write('flow.mp4', MP4)] })
@@ -100,6 +116,8 @@ test('a video is known by its bytes, and its name has to match them', async t =>
   await Promise.all(['heic', 'avif', 'qt  '].map(other => assert.rejects(ask(`${other.trim()}.mp4`, brand(other)), refused('images', /Not a picture or an MP4/), other)))
   await assert.rejects(ask('a.webm', Buffer.from('\x1aE\xdf\xa3\x9fB\x82\x88matroska', 'latin1')), refused('images', /Not a picture or an MP4/))
   await assert.rejects(ask('flow.png', MP4), refused('images', /must end in \.mp4/))
+  await assert.rejects(ask('still.mp4', PNG), refused('images', /A picture named as a video/))
+  await assert.rejects(ask('long.mp4', Buffer.concat([MP4, Buffer.alloc(10 * 1024 * 1024)])), refused('images', /^Video over 10 MB/))
   await assert.rejects(ask('flow.mp4', WEBM), refused('images', /must end in \.webm/))
 })
 

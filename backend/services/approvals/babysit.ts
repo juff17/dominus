@@ -450,14 +450,15 @@ export async function lfsFirst(cx: Sender, wt: string, p: Stored): Promise<void>
 const AFTER_PUSH_S = 30
 
 async function postShots(p: Stored, cx: RunCx, body: string): Promise<string> {
+  const what = shotsWord(texts(p.images)).toLowerCase()
   const { repo: f, number } = forgeOf(p)
   const own = { exec: cx.exec, clock: { left: () => AFTER_PUSH_S, inTime: () => {} } }
   try {
     await send(own, f, f.kind === ForgeKind.Github ? `repos/${f.project}/issues/${number}/comments` : `${proj(f)}/merge_requests/${number}/notes`, 'POST', { body })
-    return ' and posted its screenshots'
+    return ` and posted its ${what}`
   } catch (err) {
     log.error('screenshots not posted after the push', { id: p.id, err })
-    return `, but its screenshots weren’t posted (${errorMessage(err)})`
+    return `, but its ${what} weren’t posted (${errorMessage(err)})`
   }
 }
 

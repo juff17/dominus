@@ -62,7 +62,7 @@ edits or rejects on its own. Each comment takes:
 - `context` is for the user only and is never posted. Give it on every
   comment. It shows under the comment in Approvals, so the user can judge it
   before approving.
-- `images` are screenshots that show the problem, when a picture says it
+- `images` are screenshots, or a short video (`video.md`), that show the problem, when a picture says it
   faster than words: absolute paths under `~/.local/state/agent-hub/runs/`.
   Approving posts them in the comment. Place one in `body` as
   `![caption](<its file name>)`.

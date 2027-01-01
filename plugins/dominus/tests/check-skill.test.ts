@@ -37,7 +37,7 @@ test('no other file of the check skill forbids what --proof asks for, or stops a
 
 test('the check skill records a video only after login, never the user’s own screen, and looks at it before posting', () => {
   const read = (name: string) => readFileSync(new URL(`../skills/check/references/${name}.md`, import.meta.url), 'utf8').replace(/\s+/g, ' ')
-  for (const rule of ['Log in before you start', 'Never record a page that shows a secret', "Never record the user's own screen", 'Look at it before it goes in the report']) assert.ok(read('video').includes(rule), `video.md no longer says: ${rule}`)
+  for (const rule of ['Log in before you start', 'Never record a page that shows a secret', "Never record the user's own screen", 'Look at it before it goes in the report', 'fps=1,scale=480:-1,tile=6x5', '30 seconds at most']) assert.ok(read('video').includes(rule), `video.md no longer says: ${rule}`)
   for (const name of ['frontend', 'evidence']) assert.ok(read(name).includes('`video.md`'), `${name}.md no longer points to video.md, so no agent would read it.`)
 })
 

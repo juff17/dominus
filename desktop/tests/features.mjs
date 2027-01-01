@@ -45,6 +45,19 @@ const videoProof = async t => {
   await t.page.getByTestId('shots').locator('video').waitFor()
 }
 
+const unreadVideo = async t => {
+  const { XDG_STATE_HOME } = t.w.box.env
+  const id = '1015-general-gizmo'
+  const kept = join(XDG_STATE_HOME, 'agent-hub', 'images', 'proposals', '6-unread', '0')
+  mkdirSync(kept, { recursive: true })
+  const video = join(kept, 'unread.mp4')
+  writeFileSync(video, Buffer.from('\0\0\0\x20ftypisom\0\0\x02\0', 'latin1'))
+  const pr = { key: 'github.com/jd/gizmo#77', url: pullUrl(77), host: 'github.com', project: PROJECT, number: 77, forge: 'github', repo: REPO_NAME, ref: '#77' }
+  writeFileSync(join(XDG_STATE_HOME, 'dominus', 'approvals', `${id}.json`), JSON.stringify({ id, kind: 'general', status: 'pending', at: Date.now() - 60_000, title: 'Comment on the PR', claude_session: 's-mon', session: 's-mon', key: 'general:0123456789ad', pr, body: 'See the video.', images: [video], image_sources: [video], where: 'gizmo #77' }))
+  await proposal(id)(t)
+  await t.page.getByTestId('shots').getByTitle('This video can’t play here').waitFor()
+}
+
 const playedVideo = async t => {
   await videoProof(t)
   await t.page.getByRole('button', { name: 'Open video 2: flow.webm' }).click()
@@ -228,7 +241,7 @@ export const FEATURES = [
     tasks: [
       { does: 'Approve a push, edit and send a reply, reject a comment', file: 'desktop/tests/app.test.mjs', test: 'approvals: a push is read whole before it runs, a reply is edited, one is rejected, a failed one dismissed' },
     ],
-    views: { approvals: proposal('1001-push-gizmo'), 'approvals-reply': proposal('1002-reply-ci'), 'approvals-comment': proposal('1007-comment-ci'), 'approvals-proof': githubProof, 'approvals-video': videoProof, 'approvals-video-open': playedVideo, 'approvals-attachments': attachments, 'approvals-open': openedWithShots, 'approvals-push-description': describedPush },
+    views: { approvals: proposal('1001-push-gizmo'), 'approvals-reply': proposal('1002-reply-ci'), 'approvals-comment': proposal('1007-comment-ci'), 'approvals-proof': githubProof, 'approvals-video': videoProof, 'approvals-video-open': playedVideo, 'approvals-video-broken': unreadVideo, 'approvals-attachments': attachments, 'approvals-open': openedWithShots, 'approvals-push-description': describedPush },
   },
   {
     id: 'tickets',

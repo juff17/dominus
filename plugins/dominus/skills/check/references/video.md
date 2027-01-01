@@ -9,7 +9,7 @@ default.
 | Motion: an animation, a drag, a loading state, live updates | Layout, text, color |
 | A bug that shows only while something happens | An error that stays on screen |
 
-One video per flow, under 30 seconds, and at most two in a proof.
+One video per flow, 30 seconds at most, and at most two in a proof.
 
 ## Record it
 
@@ -46,10 +46,10 @@ screenshots and say so in the report.
 
 1. With ffmpeg installed, turn it into an MP4, which every browser plays and is
    smaller: `ffmpeg -i NN-<flow>.webm -c:v libx264 -pix_fmt yuv420p -movflags +faststart NN-<flow>.mp4`.
-   Without it, post the WebM.
+   Without ffmpeg you can't do step 2 either, so take screenshots instead.
 2. Look at it before it goes in the report. You can't play it, so make a
-   sheet of its frames and read that:
-   `ffmpeg -i NN-<flow>.mp4 -vf "fps=1,scale=640:-1,tile=4x4" -frames:v 1 NN-<flow>-frames.png`.
+   sheet with a frame for each second, 30 at most, and read that:
+   `ffmpeg -i NN-<flow>.mp4 -vf "fps=1,scale=480:-1,tile=6x5" -frames:v 1 NN-<flow>-frames.png`.
    Record it again when it shows a secret, a blank page, a failure or the
    wrong thing.
 3. Keep it under 10 MB on GitHub and 20 MB elsewhere. Too big means too long.
