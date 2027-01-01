@@ -245,6 +245,15 @@
           "terminal": "Terminal"
         }
       },
+      "general.chatTextSize": {
+        "label": "Chat text size",
+        "sub": "For messages and the message box. Past chats keep their size.\n**Default**: 13 px, like the rest of the app\n**Medium**: 14 px, with more room between lines\n**Large**: 15 px, with the most room between lines",
+        "choices": {
+          "default": "Default",
+          "medium": "Medium",
+          "large": "Large"
+        }
+      },
       "general.terminalTextSize": {
         "label": "Terminal text size",
         "sub": "From 8 to 32, in every terminal in the desktop app. In a terminal, Ctrl and + or - changes it, and Ctrl+0 puts it back to 13",

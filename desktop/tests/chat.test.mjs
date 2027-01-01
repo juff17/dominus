@@ -299,14 +299,30 @@ test('chat: / filters the skills as you type, Tab picks one, and its hint shows 
   await box().fill('')
 })
 
-test('chat: messages, the message box and a skill’s hint share one text size, so the hint stays in line with what you type', async () => {
+test('chat: the text size setting changes messages, the message box and the skill’s hint together, at once', async () => {
   await open('s-work')
+  await box().fill('/')
+  await chat().getByRole('option').first().waitFor()
   await box().fill('/dominus:check ')
   const hint = chat().getByText('[ticket | PR | branch]')
-  const textOf = el => el.evaluate(x => `${getComputedStyle(x).fontSize}/${getComputedStyle(x).lineHeight}`)
-  const sizes = { hint, box: box(), agent: chat().getByRole('article', { name: 'Agent' }).first(), you: chat().locator('.chat-you').first() }
-  await Promise.all(Object.entries(sizes).map(async ([name, el]) => assert.equal(await textOf(el), '15px/24px', name)))
-  assert.equal(await box().evaluate(x => x.clientHeight), 24, 'one line of text is one row high')
+  const fontOf = el => el.evaluate(x => `${getComputedStyle(x).fontSize}/${getComputedStyle(x).lineHeight}`)
+  const sizes = async () => {
+    const [agent, you, typed, hinted] = await Promise.all([chat().getByRole('article', { name: 'Agent' }), chat().locator('.chat-you'), box(), hint].map(el => fontOf(el.first())))
+    return { agent, you, typed, hinted, row: await box().evaluate(x => x.clientHeight) }
+  }
+  const same = (font, row) => ({ agent: font, you: font, typed: font, hinted: font, row })
+  const choose = value => t.d.call('PATCH', '/v1/settings', { 'general.chatTextSize': value })
+  const shows = async want => {
+    await until(`the text at ${want.agent}`, async () => (await sizes()).agent === want.agent)
+    assert.deepEqual(await sizes(), want)
+  }
+  await shows({ ...same('13px/20px', 20), agent: '13px/21px' })
+  await choose('medium')
+  await shows(same('14px/22px', 22))
+  await choose('large')
+  await shows(same('15px/24px', 24))
+  await choose('default')
+  await shows({ ...same('13px/20px', 20), agent: '13px/21px' })
   await box().fill('')
 })
 

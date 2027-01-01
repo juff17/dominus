@@ -1,2 +1,2 @@
-### Improved
-- **Chats are easier to read.** Messages and the message box use larger text with more room between lines.
+### New
+- **Choose the text size in chats.** Settings › General › Chat text size has Default, Medium and Large, for messages and the message box.
