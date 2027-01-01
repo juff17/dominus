@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact'
 import { refWord } from '../../../../backend/core/pr-label.ts'
 import { type Agent, type AgentPr, D, MonitorState, type PastMonitor, type ProposalSummary, Screen, ago, go, openAgent, opened, stopMonitor, useLive } from '../api.ts'
 import { useGotLast } from '../endpoints.ts'
-import { Badge, Ink, Row } from '../parts.tsx'
+import { Badge, Ink, Row, Shimmer } from '../parts.tsx'
 import { STATE, Tone } from '../states.ts'
 import { Glyph, ICON, Icon, Marked } from '../icons.tsx'
 import type { Mark } from '../marks.ts'
@@ -74,9 +74,13 @@ function ApprovalLink({ p }: { p: ProposalSummary }) {
         <Glyph mark={look.glyph} />
       </span>
       <span class={classes('ellipsis grow', p.isRunning && 'sub')}>{top}</span>
-      <span class="tree-note in-tone" data-tone={isFailed ? Tone.Danger : Tone.Quiet}>
-        {p.isRunning ? doingOf(p) : isFailed ? 'failed' : ago(p.at)}
-      </span>
+      {p.isRunning ? (
+        <Shimmer class="tree-note sub">{doingOf(p)}</Shimmer>
+      ) : (
+        <span class="tree-note in-tone" data-tone={isFailed ? Tone.Danger : Tone.Quiet}>
+          {isFailed ? 'failed' : ago(p.at)}
+        </span>
+      )}
     </Row>
   )
 }

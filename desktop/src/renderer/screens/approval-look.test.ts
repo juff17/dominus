@@ -13,7 +13,7 @@ test('an approval that failed looks failed, and one that waits shows its kind an
 
 test('an approval being sent turns the grey working ring, also when it is tried again after a failure', () => {
   const sending = lookOfApproval({ kind: 'push', status: 'pending', isRunning: true })
-  assert.deepEqual([sending.glyph, sending.tone], [STATE.working.glyph, Tone.Quiet])
+  assert.deepEqual([sending.glyph, sending.tone], ['✻', Tone.Quiet])
   assert.deepEqual(lookOfApproval({ kind: 'push', status: 'failed', isRunning: true }), sending)
 })
 

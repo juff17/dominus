@@ -11,6 +11,7 @@ const COMMENT = '1007-comment-ci'
 const AGAIN = '2001-push-again'
 const TRIMMED = '2002-push-trimmed'
 const RETRY = '2003-retry-gizmo'
+const ALONE = '2004-reply-alone'
 const RUN = 'gh/repos_jd_gizmo_actions_runs_601.json'
 const LOST = { status: 0, type: '', body: { title: 'socket hang up' } }
 
@@ -34,6 +35,7 @@ before(async () => {
       assert.equal(made.status, 0, made.stderr)
       put({ id: AGAIN, title: 'Push 2 commits to jd/again', local: push.local, branch: 'jd/again' })
       put({ id: TRIMMED, title: 'Push 2 trimmed commits' })
+      writeFileSync(join(approvals, `${ALONE}.json`), JSON.stringify({ id: ALONE, kind: 'reply', status: 'pending', at: push.at, title: 'Reply to amy', body: 'Done.', claude_session: 's-perm', session: 's-perm' }))
       put({ id: RETRY, kind: 'retry', title: 'Retry build', key: 'retry:55', worktree: undefined, commits: undefined, pr: { ...push.pr, number: 77, key: 'github.com/jd/gizmo#77' }, job: { id: '55', name: 'build', run_id: '601' } })
     },
   })
@@ -62,9 +64,17 @@ const open = async id => {
 }
 const isOn = async id => (await rowOf(id).getAttribute('aria-current')) === 'page'
 const bar = () => page.getByRole('toolbar', { name: 'Actions' })
-const colorsOf = id => rowOf(id).evaluate(row => [row.querySelector('.glyph-box').dataset.tone, getComputedStyle(row.querySelector('b')).color === getComputedStyle(row.querySelector('.age')).color])
-const WAITING = ['warn', false]
-const SENDING = ['quiet', true]
+const looksOf = row =>
+  row.evaluate(el => {
+    const grey = document.createElement('i')
+    grey.className = 'sub'
+    el.append(grey)
+    const color = getComputedStyle(grey).color
+    grey.remove()
+    return { tone: el.querySelector('.glyph-box').dataset.tone, isGrey: getComputedStyle(el.querySelector('b')).color === color, shimmers: el.querySelector('.shimmer')?.innerText ?? null }
+  })
+const WAITING = { tone: 'warn', isGrey: false, shimmers: null }
+const sending = shimmers => ({ tone: 'quiet', isGrey: true, shimmers })
 const ready = async name => {
   const b = bar().getByRole('button', { name, exact: true })
   await b.and(page.locator(':enabled')).waitFor()
@@ -119,6 +129,25 @@ test('Approve always asks first, then sends that and moves on', async () => {
   await calls.release()
   await t.toast().filter({ hasText: 'failed' }).waitFor()
   assert.deepEqual((await calls.sent()).map(x => x.body.always), [true])
+})
+
+test('the Hub and the agent’s work say one is being sent too', async () => {
+  await t.nav('approvals')
+  await open(ALONE)
+  const calls = await holdApprove(LOST)
+  await (await ready('Post')).click()
+  await until('the next one open', async () => !(await isOn(ALONE)))
+  await t.nav('hub')
+  const hub = page.locator('[data-widget=approvals]')
+  await hub.getByRole('button', { name: /· Posting…$/ }).waitFor()
+  assert.equal(await hub.locator('.glyph.turns').count(), 1)
+  await t.nav('session')
+  await page.locator('aside[aria-label=Agents] [data-agent=s-perm]').click()
+  const kid = page.locator(`[data-approval="${ALONE}"]`)
+  await kid.locator('.shimmer').filter({ hasText: 'Posting…' }).waitFor()
+  assert.equal(await kid.locator('.glyph.turns').count(), 1)
+  await calls.release()
+  await t.toast().filter({ hasText: 'failed' }).waitFor()
 })
 
 test('one another window already sends is said to be on its way, not to have failed', async () => {
@@ -185,12 +214,12 @@ test('Approve moves on at once, is never sent twice, and a failure is told by na
   writeFileSync(held, '')
   writeFileSync(refused, '')
   await open(PUSH)
-  assert.deepEqual(await colorsOf(PUSH), WAITING)
+  assert.deepEqual(await looksOf(rowOf(PUSH)), WAITING)
   await (await ready('Push')).click()
   await until('the next one open', async () => !(await isOn(PUSH)) && (await page.getByTestId('proposal-title').count()) === 1)
   assert.ok(existsSync(held), 'the push still waits on the forge')
   await until('the row to say so', async () => /Pushing…/.test(await rowOf(PUSH).innerText()))
-  assert.deepEqual([await colorsOf(PUSH), await colorsOf(REPLY)], [SENDING, WAITING])
+  assert.deepEqual([await looksOf(rowOf(PUSH)), await looksOf(rowOf(REPLY))], [sending('Pushing…'), WAITING])
 
   await open(PUSH)
   assert.equal(await bar().getByRole('button', { name: 'Pushing…' }).isDisabled(), true)
@@ -302,6 +331,7 @@ test('with nothing else left, the screen says so, and the monitors’ list sends
   const row = page.locator(`[data-ask="${REPLY}"]`)
   await row.getByRole('button', { name: /^Post:/ }).click()
   await until('its row to say it runs', async () => /Posting…/.test(await row.innerText()))
+  assert.deepEqual(await looksOf(row), sending('Posting…'))
   assert.equal(await row.getByRole('button', { name: /^Post:/ }).isDisabled(), true)
   await calls.release()
   await t.toast().filter({ hasText: 'failed' }).waitFor()
