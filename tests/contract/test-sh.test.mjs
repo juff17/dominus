@@ -10,14 +10,16 @@ import { REPO } from '../harness.mjs'
 const dir = mkdtempSync(join(tmpdir(), 'test-sh-'))
 after(() => rmSync(dir, { recursive: true, force: true }))
 
-function suite(name, text, env = {}, { isSetUp = false } = {}) {
+function suite(name, text, env = {}, { isSetUp = false, runs = 'unit' } = {}) {
   const root = join(dir, name)
   if (isSetUp) mkdirSync(join(root, 'node_modules'), { recursive: true })
   for (const path of ['test.sh', 'scripts', 'backend/bin/lib']) cpSync(join(REPO, path), join(root, path), { recursive: true, filter: p => !p.endsWith('.test.ts') })
   mkdirSync(join(root, 'backend'), { recursive: true })
   writeFileSync(join(root, 'package.json'), '{"type":"module"}')
   writeFileSync(join(root, 'backend/a.test.ts'), text)
-  const r = spawnSync(join(root, 'test.sh'), ['unit'], { encoding: 'utf8', timeout: 60_000, env: { ...process.env, ...env } })
+  mkdirSync(join(root, 'tests/contract'), { recursive: true })
+  writeFileSync(join(root, 'tests/contract/a.test.mjs'), text)
+  const r = spawnSync(join(root, 'test.sh'), [runs], { encoding: 'utf8', timeout: 60_000, env: { ...process.env, ...env } })
   return { root, status: r.status, said: r.stdout + r.stderr }
 }
 
@@ -72,14 +74,15 @@ test('on a computer someone uses, the tests give way to other programs and leave
   assert.deepEqual(load('load-ci', 'true'), { nice: getPriority(), atOnce: [] })
 })
 
-test('compiled test code is kept in the checkout for the next run, but not on CI or before setup', () => {
+test('compiled test code is kept in the checkout for the next run, but not on CI, before setup or for a suite that runs code from a new folder each time', () => {
   const text = "import { test } from 'node:test'\ntest('it works', () => {})\n"
-  const kept = (name, CI, isSetUp) => {
-    const { root, status, said } = suite(name, text, { CI }, { isSetUp })
+  const kept = (name, CI, isSetUp, runs) => {
+    const { root, status, said } = suite(name, text, { CI }, { isSetUp, runs })
     assert.equal(status, 0, said)
     return { compiled: existsSync(join(root, 'node_modules/.cache/node-compile')), modules: existsSync(join(root, 'node_modules')) }
   }
   assert.deepEqual(kept('cache-here', '', true), { compiled: true, modules: true })
   assert.deepEqual(kept('cache-ci', 'true', true), { compiled: false, modules: true })
+  assert.deepEqual(kept('cache-contract', '', true, 'contract'), { compiled: false, modules: true }, 'the folder would grow with each run')
   assert.deepEqual(kept('cache-no-setup', '', false), { compiled: false, modules: false }, 'an empty node_modules would pass for a finished setup')
 })

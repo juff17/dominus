@@ -626,8 +626,9 @@ of them with `-- gnome` or `-- kde`. It skips a desktop that isn't installed, ex
 runs both. The tray tests there need `python3-gi`, and are skipped without it except on CI.
 
 On your own computer, `test.sh` and `npm run check` run at a low priority, so the programs you use come
-first. A suite runs one test file at once for every four cores, and at least two. Compiled code is kept in
-`node_modules/.cache/node-compile` for the next run. None of this holds on CI, which runs at full speed.
+first. A suite runs one test file at once for every four cores, and at least two. `unit`, `hub` and
+`changed` keep compiled code in `node_modules/.cache/node-compile` for the next run. None of this
+holds on CI, which runs at full speed.
 
 Tests never see your own setup. `test.sh` gives them an empty home folder and settings, `TZ=UTC` and
 only the variables it lists, so a test that needs another one adds it there. CI also runs them beside

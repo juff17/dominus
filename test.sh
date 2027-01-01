@@ -35,13 +35,18 @@ export AGENT_HUB_PROMPTS=$WORK/prompts
 export AGENT_HUB_SETTINGS=$WORK/settings.json
 export DOMINUS_TEST_ENV_SLOTS=$WORK/test-env-slots
 export DOMINUS_FAILED_TESTS=$WORK/failed
-[[ ${CI:-} != true && -d $ROOT/node_modules ]] && export NODE_COMPILE_CACHE=$ROOT/node_modules/.cache/node-compile
 
 run_tests() {
   node --test "${at_once[@]}" --test-timeout=60000 --test-reporter=spec --test-reporter-destination=stdout \
     --test-reporter="$ROOT/scripts/failed-tests.ts" --test-reporter-destination="$DOMINUS_FAILED_TESTS" "$@"
 }
-suite_unit() { run_tests "backend/**/*.test.ts" "install/**/*.test.ts" "desktop/src/**/*.test.ts" "scripts/**/*.test.ts"; }
+run_cached() {
+  if [[ ${CI:-} != true && -d $ROOT/node_modules ]]; then
+    local -x NODE_COMPILE_CACHE=$ROOT/node_modules/.cache/node-compile
+  fi
+  run_tests "$@"
+}
+suite_unit() { run_cached "backend/**/*.test.ts" "install/**/*.test.ts" "desktop/src/**/*.test.ts" "scripts/**/*.test.ts"; }
 suite_changed() {
   local tests
   tests=$(node scripts/affected/run.ts "${changed[@]}") || return 1
@@ -50,7 +55,7 @@ suite_changed() {
     return
   fi
   mapfile -t tests <<<"$tests"
-  run_tests "${tests[@]}"
+  run_cached "${tests[@]}"
 }
 suite_contract() { run_tests --test-concurrency=4 "$ROOT"/tests/contract/*.test.mjs; }
 suite_api() {
@@ -66,7 +71,7 @@ suite_desktop() {
   fi
   (cd "$ROOT/desktop" && npm test ${DESKTOP_SHARD:+-- --shard "$DESKTOP_SHARD"})
 }
-suite_hub() { run_tests "plugins/dominus/**/*.test.ts" "plugins/shared/**/*.test.ts"; }
+suite_hub() { run_cached "plugins/dominus/**/*.test.ts" "plugins/shared/**/*.test.ts"; }
 suite_fuzz() { run_tests --test-concurrency=2 "$ROOT"/tests/fuzz/*.test.mjs; }
 suite_property() { run_tests --test-timeout=600000 "{backend,desktop/src,scripts,plugins/dominus}/**/*.property.test.ts"; }
 suite_chaos() { run_tests --test-timeout=300000 "$ROOT"/tests/chaos/*.test.mjs; }
