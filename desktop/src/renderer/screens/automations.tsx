@@ -74,7 +74,6 @@ function Line({ v, app, o, isOpen, open }: { v: View; app: AppView; o: Topic; is
 }
 
 function Where({ app, board }: { app: AppView; board: View['board'] }) {
-  if (app.id === App.Sessions) return null
   const isOff = isForge(app.id) ? !app.where.length : !board
   const isUnread = app.id === App.Jira && !board && app.where.length > 0
   const what = app.id === App.Jira ? (board ? `${board.name} board` : isUnread ? 'The board hasn’t been read yet. Tickets reads it.' : 'Jira rules follow the columns of your Tickets board. Log in to Jira and pick a board first.') : isOff ? `${app.name} is off, so none of these run.` : app.where.join(', ')

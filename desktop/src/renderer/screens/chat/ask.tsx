@@ -85,7 +85,7 @@ function OneQuestion({ q, picked, onPick, onSubmit }: { q: Question; picked: Pic
   )
 }
 
-function Questions({ a, ask, settled, skip, toTerminal }: { a: Agent; ask: Extract<Ask, { kind: 'question' }>; settled: Settle; skip: () => Promise<void>; toTerminal: () => void }) {
+function Questions({ a, ask, settled, skip, toTerminal }: { a: Agent; ask: Extract<Ask, { kind: 'question' }>; settled: Settle; skip: () => Promise<unknown>; toTerminal: () => void }) {
   const { questions } = ask
   const [at, setAt] = useState(0)
   const [given, setGiven] = useState<readonly Picked[]>(() => questions.map(() => NOTHING_PICKED))
@@ -145,7 +145,7 @@ function Questions({ a, ask, settled, skip, toTerminal }: { a: Agent; ask: Extra
   )
 }
 
-export function AskCard({ a, ask, settled, skip, toTerminal }: { a: Agent; ask: Ask; settled: Settle; skip: () => Promise<void>; toTerminal: () => void }) {
+export function AskCard({ a, ask, settled, skip, toTerminal }: { a: Agent; ask: Ask; settled: Settle; skip: () => Promise<unknown>; toTerminal: () => void }) {
   if (ask.kind === 'permission') return <Permission a={a} ask={ask} settled={settled} />
   if (ask.kind === 'question') return <Questions key={ask.id} a={a} ask={ask} settled={settled} skip={skip} toTerminal={toTerminal} />
   return <TerminalOnly text="It waits for something that only its terminal can show." toTerminal={toTerminal} />

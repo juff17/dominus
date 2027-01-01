@@ -72,7 +72,7 @@ export function PromptBox({ label, value, onChange, rows = 1, id, placeholder, m
           onInput={e => onChange((e.target as HTMLTextAreaElement).value)}
           onKeyDown={onKeyDown}
           onPaste={pictures && (e => void pictures.paste(e))}
-          style={{ minHeight: rows * 20 }}
+          style={{ minHeight: `${rows}lh` }}
         />
         {children}
         {(hasMic || pictures || note || acts || send) && (

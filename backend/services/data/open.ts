@@ -6,6 +6,7 @@ import { isRecord, readJson, writeAtomic } from '../../core/json.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
 import { t } from '../../core/text.ts'
 import { type Backup, backupsIn, problemsOf } from './backups.ts'
+import { columnsAdded } from './columns.ts'
 import { type Imported, clearDatabase, dropHalfCopies, importFiles } from './import.ts'
 import type { Kind } from './kinds.ts'
 import { type Places, stampOf } from './places.ts'
@@ -175,7 +176,9 @@ async function openOrThrow({ at, kinds, log, now = Date.now, fsType = typeOf, wa
 
 export async function openData(w: OpenWorld): Promise<Opened> {
   try {
-    return await openOrThrow(w)
+    const o = await openOrThrow(w)
+    if (o.in === 'database') await columnsAdded(o.db, w.at, w.log, Boolean(o.imported ?? o.backup))
+    return o
   } catch (err) {
     w.log.error('data not opened', { path: w.at.database, err })
     return { in: 'nothing', why: t('data.why.closed', { path: w.at.database, err: errorMessage(err) }) }

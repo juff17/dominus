@@ -3,9 +3,10 @@ import { type Agent, D, Screen, ask, go, messageOf, openAgent, opened, say, useL
 import type { Diagram, DiagramSession } from '../../../../backend/services/workspace/diagrams/api.ts'
 import { actOn, send, useGotCurrent } from '../endpoints.ts'
 import { drawSource, pngOf } from '../drawing.ts'
-import { useRetry } from '../effects.ts'
+import { useDom, useRetry } from '../effects.ts'
 import { withFont } from '../fonts.ts'
 import { Banner, Row, Stepper } from '../parts.tsx'
+import { type ImageFile, pictures } from '../pictures.ts'
 import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
 import { ICON } from '../icons.tsx'
@@ -174,15 +175,27 @@ function ZoomControls({ zoom, setZoom }: { zoom: Zoom; setZoom: (z: Zoom | ((z: 
   )
 }
 
-async function pictureOf(session: string, d: Diagram): Promise<{ blob: Blob; width?: number }> {
+const MOST_KEPT = { entries: 50, size: 32_000_000 }
+
+const drawings = pictures(MOST_KEPT, async (kind, source) => {
+  const { svg, width } = await drawSource(kind, source)
+  return { blob: new Blob([withFont(svg)], { type: 'image/svg+xml' }), width }
+})
+const keyOf = (session: string, d: Diagram): string => `${session}/${d.id}`
+
+async function pictureOf(session: string, d: Diagram, onDrawing = () => {}): Promise<ImageFile> {
   const at = placeOf(session, d)
+  const key = keyOf(session, d)
   let drawErr = ''
   if (d.kind) {
     const src = await send('GET /v1/agents/{agentId}/diagrams/{diagramId}/source', at)
+    const last = src.status === 0 && drawings.last(key)
+    if (last) return last
     if (src.status === 200) {
       try {
-        const picture = await drawSource(src.body.kind, src.body.source)
-        return { blob: new Blob([withFont(picture.svg)], { type: 'image/svg+xml' }), width: picture.width }
+        const made = drawings.of(key, src.body.kind, src.body.source)
+        if (!drawings.last(key)) onDrawing()
+        return await made
       } catch (err) {
         drawErr = `Couldn’t draw it: ${err instanceof Error ? err.message : String(err)}`
       }
@@ -195,34 +208,42 @@ async function pictureOf(session: string, d: Diagram): Promise<{ blob: Blob; wid
 
 export function Canvas({ session, d, zoom, pad }: { session: string; d: Diagram; zoom: Zoom; pad: number }) {
   const { isUp } = useLive()
-  const [url, setUrl] = useState<string | null>(null)
-  const [width, setWidth] = useState(d.width ?? 800)
+  const [picture, setPicture] = useState(() => drawings.last(keyOf(session, d)))
   const [why, setWhy] = useState('')
   const [n, setN] = useState(0)
+  const img = useRef<HTMLImageElement>(null)
   useEffect(() => {
-    let made = ''
     let gone = false
     setWhy('')
-    pictureOf(session, d).then(
-      picture => {
+    setPicture(drawings.last(keyOf(session, d)))
+    pictureOf(session, d, () => !gone && setPicture(null)).then(
+      now => !gone && setPicture(now),
+      (err: unknown) => {
         if (gone) return
-        if (picture.width) setWidth(picture.width)
-        made = URL.createObjectURL(picture.blob)
-        setUrl(made)
+        setPicture(null)
+        setWhy(err instanceof Error ? err.message : String(err))
       },
-      (err: unknown) => !gone && setWhy(err instanceof Error ? err.message : String(err)),
     )
     return () => {
       gone = true
-      if (made) URL.revokeObjectURL(made)
     }
   }, [session, d.id, d.kind, n])
+  useDom(
+    img,
+    el => {
+      if (!picture) return
+      const { url, leave } = drawings.show(picture)
+      el.src = url
+      return leave
+    },
+    [picture],
+  )
   useRetry(isUp, why !== '', () => setN(x => x + 1))
   return (
     <div class={`dia-canvas${zoom === 'fit' ? ' fit' : ''}`} style={{ padding: pad }}>
       {why && <Banner tone={Tone.Danger}>{why}</Banner>}
-      {!why && !url && <span class="sub">Reading the diagram…</span>}
-      {url && <img src={url} alt={d.title} data-testid="diagram-image" style={zoom === 'fit' ? { maxWidth: '100%', maxHeight: '100%' } : { width: width * zoom }} />}
+      {!why && !picture && <span class="sub">Reading the diagram…</span>}
+      {picture && <img ref={img} alt={d.title} data-testid="diagram-image" style={zoom === 'fit' ? { maxWidth: '100%', maxHeight: '100%' } : { width: (picture.width ?? d.width ?? 800) * zoom }} />}
     </div>
   )
 }

@@ -479,6 +479,7 @@ do. An import and a rollback each make the new side whole first, and switch by r
 | The first start after the update | The old files are copied to `data-backups/`, taken in as one transaction and compared with it. They stay where they are, unchanged |
 | A file that can't be read | It is named in a note and copied to `data-unread/` when it is damaged. The rest goes in |
 | The import fails, the disk is full, or the folder is on a network drive | Dominus stays on the files, says so once, and tries again at the next start |
+| An update adds a column to the database | The database is backed up first. When that fails nothing changes, and the next start tries again. An older version still opens it |
 | An older watcher still runs | What it writes is taken in, and approvals are also written to their files, so it can tell its agent |
 | An older version ran without `dominus rollback` | What only it changed is taken in. What both changed, or a todo it removed, waits for you, and `dominus data keep` picks a side |
 | `dominus rollback`, or `dominus use` with a version that keeps files | Everything is written back to the files, and the database is set aside as `dominus.db.rolled-back-<time>`. It stops and changes nothing while an old file can't be read |
@@ -623,6 +624,11 @@ npm run check            # types, ratchets, knip, lint rules, links and constrai
 `npm run test:windows` in `desktop/` runs the window tests on a hidden GNOME and KDE desktop, or on one
 of them with `-- gnome` or `-- kde`. It skips a desktop that isn't installed, except on CI, which
 runs both. The tray tests there need `python3-gi`, and are skipped without it except on CI.
+
+On your own computer, `test.sh` and `npm run check` run at a low priority, so the programs you use come
+first. A suite with no number of its own in `test.sh` runs one test file at once for every four cores,
+and at least two. `unit`, `hub` and `changed` keep compiled code in `node_modules/.cache/node-compile`
+for the next run. None of this holds on CI, which runs at full speed.
 
 Tests never see your own setup. `test.sh` gives them an empty home folder and settings, `TZ=UTC` and
 only the variables it lists, so a test that needs another one adds it there. CI also runs them beside
@@ -844,7 +850,7 @@ pre-commit run --all-files   # every hook on every file, by hand
 | `shellcheck` | shell scripts, warnings and errors only | [`.shellcheckrc`](.shellcheckrc) |
 | `biome lint` | JS and TS | [`biome.json`](biome.json) |
 | `check` | `npm run check`: the types of `backend/`, `install/`, `desktop/` and the tests, and every check in [CI checks](#ci-checks) but the audit, side by side | [`scripts/check.sh`](scripts/check.sh) |
-| `test-unit` | `./test.sh unit hub`: every unit and hub test, about 30 seconds. `contract`, `api`, `mods` and `desktop` start tmux, dominusd or the `claude` CLI, or take minutes, so only CI runs them. Run the one that covers your change by hand before a PR | |
+| `test-unit` | `./test.sh unit hub`: every unit and hub test, about a minute. `contract`, `api`, `mods` and `desktop` start tmux, dominusd or the `claude` CLI, or take minutes, so only CI runs them. Run the one that covers your change by hand before a PR | |
 | `plugin-version` | a change in `plugins/` comes with a new plugin version | |
 
 The linter configs leave out rules the existing code breaks on purpose; each config says why. CI

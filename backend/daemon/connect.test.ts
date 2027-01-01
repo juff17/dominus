@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import type { Agent } from '../agents/classify.ts'
 import { type DaemonBox, daemonBox } from '../../tests/daemon-box.ts'
-import { pullUrl } from '../../tests/fixtures/names.ts'
+import { CLONE_URL, pullUrl } from '../../tests/fixtures/names.ts'
 
 const DEMO = 'jd/dot-demo'
 const SYNC = 's-perm'
@@ -23,7 +23,7 @@ const statusOf = async (id: string) => ((await d.ask('GET', `/v1/proposals/${id}
 
 before(async () => {
   d = await daemonBox({
-    rules: { 'sessions-ends-unsaved-remove': { isOn: true } },
+    rules: { 'github-ends-unsaved-remove': { isOn: true } },
     prepare: w => {
       const state = (path: string, content: unknown) => w.box.write(join(w.box.state, path), content)
       state('agent-hub/tickets/links.json', { 'ENG-1': { work: { name: 'sync', at: 1, jobId: 'job-perm' } }, 'ENG-2': { work: { name: 'lost-worktree', at: 1, jobId: 'job-lost' } } })
@@ -60,6 +60,7 @@ test('the snapshot puts each agent with its PRs, tickets and approvals, and each
 test('a closed agent’s worktree with unsaved work is only removed once you approve it, and never while another agent is in it', async () => {
   const repo = join(d.w.root, 'projects', 'gizmo')
   const tree = join(repo, '.claude', 'worktrees', 'ENG-9-limit')
+  execFileSync('git', ['-C', repo, 'remote', 'set-url', 'origin', CLONE_URL])
   execFileSync('git', ['-C', repo, 'worktree', 'add', '-q', '-b', 'ENG-9-limit', tree, 'HEAD'])
   writeFileSync(join(tree, 'unsaved.txt'), 'not committed\n')
   const writer = { ...agent('s-done'), cwd: tree }

@@ -300,6 +300,33 @@ test('chat: / filters the skills as you type, Tab picks one, and its hint shows 
   await box().fill('')
 })
 
+test('chat: the text size setting changes messages, the message box and the skill’s hint together, at once', async () => {
+  await open('s-work')
+  await box().fill('/')
+  await chat().getByRole('option').first().waitFor()
+  await box().fill('/dominus:check ')
+  const hint = chat().getByText('[ticket | PR | branch]')
+  const fontOf = el => el.evaluate(x => `${getComputedStyle(x).fontSize}/${getComputedStyle(x).lineHeight}`)
+  const sizes = async () => {
+    const [agent, you, typed, hinted] = await Promise.all([chat().getByRole('article', { name: 'Agent' }), chat().locator('.chat-you'), box(), hint].map(el => fontOf(el.first())))
+    return { agent, you, typed, hinted, row: await box().evaluate(x => x.clientHeight) }
+  }
+  const same = (font, row) => ({ agent: font, you: font, typed: font, hinted: font, row })
+  const choose = value => t.d.call('PATCH', '/v1/settings', { 'general.chatTextSize': value })
+  const shows = async want => {
+    await until(`the text at ${want.agent}`, async () => (await sizes()).agent === want.agent)
+    assert.deepEqual(await sizes(), want)
+  }
+  await shows({ ...same('13px/20px', 20), agent: '13px/21px' })
+  await choose('medium')
+  await shows(same('14px/22px', 22))
+  await choose('large')
+  await shows(same('15px/24px', 24))
+  await choose('default')
+  await shows({ ...same('13px/20px', 20), agent: '13px/21px' })
+  await box().fill('')
+})
+
 test('chat: Send shows once there is text, and Stop takes its place while the agent works', async () => {
   const send = () => chat().getByRole('button', { name: 'Send', exact: true })
   const stop = () => chat().getByRole('button', { name: 'Stop this turn' })
@@ -370,6 +397,46 @@ test('chat: an image goes out with no text, once, and comes back when it is refu
   await box().press('Enter')
   await until('the image in the talk', async () => (await chat().locator('.chat-you:not(.waits)').allInnerTexts()).join() === '1 image')
   assert.equal(await thumb().count(), 0)
+})
+
+test('chat: Esc before the answer starts puts the message and its image back in the box, and it shows once when sent again', async () => {
+  const thumb = () => chat().getByRole('button', { name: /^Open Image/ })
+  const bubbles = () => chat().locator('.chat-you').allInnerTexts()
+  chatIn(t.w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Shall I?')], isSlow: true })
+  await open('s-done')
+  await chat().getByText('Shall I?', { exact: true }).waitFor()
+  await chat().getByLabel('Images to attach').setInputFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') })
+  await thumb().waitFor()
+  await box().fill('Yes, as shown')
+  await box().press('Enter')
+  await until('the message in the talk', async () => (await chat().locator('.chat-you:not(.waits)').count()) === 1)
+  assert.equal(await box().inputValue(), '')
+  await chat().getByRole('button', { name: 'Stop this turn' }).waitFor()
+  await box().press('Escape')
+  await until('the message in the box', async () => (await box().inputValue()) === 'Yes, as shown')
+  await thumb().waitFor()
+  await until('it to leave the talk', async () => (await bubbles()).length === 0)
+  await box().press('Enter')
+  await until('the message in the talk again', async () => (await chat().locator('.chat-you:not(.waits)').count()) === 1)
+  assert.equal((await bubbles()).length, 1)
+  assert.equal(await chat().getByText(/^Not sent/).count(), 0)
+  assert.equal(await thumb().count(), 0)
+})
+
+test('chat: a message stopped after you left the chat and came back is in the box whole, its image as a path', async () => {
+  chatIn(t.w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('And now?')], isSlow: true })
+  await open('s-done')
+  await chat().getByText('And now?', { exact: true }).waitFor()
+  await chat().getByLabel('Images to attach').setInputFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') })
+  await chat().getByRole('button', { name: /^Open Image/ }).waitFor()
+  await box().fill('Yes, but keep the tests')
+  await box().press('Enter')
+  await until('the message in the talk', async () => (await chat().locator('.chat-you:not(.waits)').count()) === 1)
+  await open('s-work')
+  await open('s-done')
+  await chat().getByRole('button', { name: 'Stop this turn' }).click()
+  await until('the message in the box', async () => /^Yes, but keep the tests\n\[Image #1\] is \/.*\.png$/.test(await box().inputValue()))
+  await box().fill('')
 })
 
 test('chat: a refusal that comes after you left the chat is still told', async () => {

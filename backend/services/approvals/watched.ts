@@ -123,7 +123,7 @@ export function watched(store: Store = fileStore()): Watched {
 
   return {
     outcomes: (pr, session) =>
-      store.every().flatMap(p => {
+      store.every({ pr }).flatMap(p => {
         if (!isDict(p.pr) || p.pr.key !== pr || p.session !== session || runningNow(p.running)) return []
         if (!isGone(p)) return outcomeOf(p)
         tried(p.id, 'told outcome not removed', () => remove(p.id, isGone))

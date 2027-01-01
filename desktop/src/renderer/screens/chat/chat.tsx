@@ -70,7 +70,7 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
                 </Button>
               </div>
             ) : (
-              <Composer a={a} isShown={isShown && !opened} isBusy={isBusy} mode={talk.mode} placeholder={placeholder} onSend={(text, images) => chat.say(text, images, ask?.kind === 'permission' ? ask.id : ask?.kind === 'question' ? ask.prompt : undefined)} onStop={() => void chat.stop()} />
+              <Composer a={a} isShown={isShown && !opened} isBusy={isBusy} mode={talk.mode} placeholder={placeholder} onSend={(text, images) => chat.say(text, images, ask?.kind === 'permission' ? ask.id : ask?.kind === 'question' ? ask.prompt : undefined)} onStop={chat.stop} />
             )}
           </div>
         </div>

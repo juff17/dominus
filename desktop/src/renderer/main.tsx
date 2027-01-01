@@ -4,6 +4,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { pageOf } from '../../../backend/settings/pages.ts'
 import { PopKind, type PopAddress, routeOfHash } from '../main/popaddress.ts'
 import { D, Dialog, Screen, closeToast, currentNav, go, holdToast, openDialog, pin, popped, say, startLive, useFailures, useLive, useNav, useQuestion, useSetting, useToast } from './api.ts'
+import { ChatText } from '../../../backend/settings/chat-text.ts'
 import { schemeOf } from './codecolors.ts'
 import { showCodeColors } from './codethemes.ts'
 import { Approvals } from './screens/approvals-screen.tsx'
@@ -123,10 +124,19 @@ function useCodeColors(): void {
   useEffect(() => showCodeColors(schemeOf(codeColors)), [codeColors])
 }
 
+function useChatText(): void {
+  const size = useSetting('general.chatTextSize')
+  useSync(() => {
+    document.documentElement.dataset.chatText = typeof size === 'string' ? size : ChatText.Default
+    return null
+  }, [size])
+}
+
 function PopOut({ at }: { at: PopAddress }) {
   const { dialog } = useNav()
   const question = useQuestion()
   useCodeColors()
+  useChatText()
   useTerminalTextSize()
   const Screen = at.kind === PopKind.Page ? SCREENS[at.page] : null
   return (
@@ -148,6 +158,7 @@ function PopOut({ at }: { at: PopAddress }) {
 function App() {
   const { route, dialog } = useNav()
   useCodeColors()
+  useChatText()
   useTerminalTextSize()
   const question = useQuestion()
   const { update, warning } = useNotices()
