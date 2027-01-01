@@ -20,7 +20,7 @@ import { type Dismiss, orphanSweeper } from './orphans.ts'
 import { watches } from './board.ts'
 import { type Job, allJobs, headOf, isFinished, jobPlacer, shown, stoppedAgent, stoppedJobs } from './stopped.ts'
 import { type AgainResult, holdRestart } from './holds.ts'
-import { claimRestart, respawnOnce, restartedDir } from './respawn.ts'
+import { claimRestart, respawnIn, respawnOnce, restartedDir } from './respawn.ts'
 import { type JobRoles, jobFacts } from './roles.ts'
 import { createHost, mergeJobs } from './coders/host.ts'
 import { quietReader } from './watching/quiet.ts'
@@ -297,8 +297,10 @@ export function createAgentd({
     if (!readOnly && !stopping && settings()['hub.restartStopped']) restartStopped(stopped)
   }
 
+  const restartAt = ({ cwd, jobId }: Agent) => respawnIn(cwd, jobId!, () => restartJob(jobId!))
+
   async function restartAgain(a: Agent): Promise<AgainResult> {
-    const r = await restartJob(a.jobId!)
+    const r = await restartAt(a)
     const untrusted = r.ok ? null : holdRestart(a, r.err, true, () => restartAgain(a))
     return { isOk: r.ok, message: r.ok ? t('hub.notes.restarted', { title: a.title }) : (untrusted ?? t('hub.notes.restartFailed', { title: a.title, err: r.err })) }
   }
@@ -313,7 +315,7 @@ export function createAgentd({
       }
       const started = now()
       log.info('agent restarting', { id: a.jobId, title: a.title })
-      restartJob(a.jobId!)
+      restartAt(a)
         .then(r => {
           const fields = { id: a.jobId, ms: now() - started }
           if (r.ok) log.info('agent restarted', fields)

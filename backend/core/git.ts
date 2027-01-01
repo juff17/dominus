@@ -1,4 +1,4 @@
-import { type RunResult, runSync } from './proc.ts'
+import { type RunResult, run } from './proc.ts'
 
 export const NO_FSMONITOR = ['-c', 'core.fsmonitor=']
 export const SAFE_GIT = [...NO_FSMONITOR, '-c', 'core.hooksPath=/dev/null', '-c', 'protocol.ext.allow=never']
@@ -16,9 +16,13 @@ export function withoutRepoFilters(listed: string): string[] {
   return [...drivers].flatMap(d => ['clean', 'smudge', 'process'].flatMap(k => ['-c', `filter.${d}.${k}=`]).concat('-c', `filter.${d}.required=false`))
 }
 
-const GIT_MS = 30_000
-export function gitSync(cwd: string, args: string[]): RunResult {
-  const listed = runSync(['git', ...SAFE_GIT, '-C', cwd, ...LIST_FILTERS], { timeout: GIT_MS })
+const LIMIT_MS = 120_000
+export const GIT_STALE_MS = LIMIT_MS + 30_000
+const LIMITS = { timeout: LIMIT_MS, maxBuffer: 64 * 1024 * 1024 }
+export type Git = (cwd: string, args: string[]) => Promise<RunResult>
+
+export const git: Git = async (cwd, args) => {
+  const listed = await run(['git', ...SAFE_GIT, '-C', cwd, ...LIST_FILTERS], LIMITS)
   if (!listed.ok && listed.exit !== 1) return listed
-  return runSync(['git', ...SAFE_GIT, ...withoutRepoFilters(listed.out), '-C', cwd, ...args], { timeout: GIT_MS })
+  return run(['git', ...SAFE_GIT, ...withoutRepoFilters(listed.out), '-C', cwd, ...args], LIMITS)
 }

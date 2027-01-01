@@ -44,8 +44,10 @@ export function box(name = 'watchers'): Box {
     writeFileSync(join(bin, cli), fake)
     chmodSync(join(bin, cli), 0o755)
   }
-  const git = which('git')
-  if (git) symlinkSync(git, join(tools, 'git'))
+  for (const tool of ['git', 'rm']) {
+    const path = which(tool)
+    if (path) symlinkSync(path, join(tools, tool))
+  }
   const log = join(root, 'calls.jsonl')
   const routesFile = join(root, 'routes.json')
   const settings = join(root, 'settings.json')

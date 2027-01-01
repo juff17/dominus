@@ -10,7 +10,7 @@ import { historyRoutes, openHistory, reopenWorld } from './history-routes.ts'
 import { type ReopenRefusal, Where, reopen, reopenRefusal } from './history.ts'
 import { openCarryOn } from './open-carry-on.ts'
 import { type SessionLinkNeeds, openSessionLinks } from './open-session-links.ts'
-import { type Propose, openAgentServices } from './open.ts'
+import { type Propose, openAgentServices, removalJob } from './open.ts'
 import { recordUsage } from './record-usage.ts'
 import { agentRoutes } from './routes.ts'
 import type { SessionLinks } from './session-links.ts'
@@ -38,7 +38,7 @@ export function openAgentsModule(ctx: Context, needs: AgentNeeds): AgentsModule 
   const links = openSessionLinks(ctx, needs)
   const reopening = { ...reopenWorld(ctx), onReopen: links.carry }
   return {
-    ...joined(agentRoutes(ctx, control, past, needs.lastSaid), carrying, links, recordUsage(ctx), historyRoutes(ctx, past, { of: links.of, version: links.version, ticketUrl: needs.ticketUrl }, reopening)),
+    ...joined(agentRoutes(ctx, control, past, needs.lastSaid), carrying, links, recordUsage(ctx), { jobs: [removalJob(ctx)] }, historyRoutes(ctx, past, { of: links.of, version: links.version, ticketUrl: needs.ticketUrl }, reopening)),
     control,
     past,
     carryOn,

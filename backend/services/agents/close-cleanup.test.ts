@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 
 import type { Agent } from '../../agents/classify.ts'
-import { runSync } from '../../core/proc.ts'
+import { git } from '../../core/git.ts'
 import type { Settings } from '../../settings/catalog.ts'
-import { type CloseWorld, agentsIn, cleanSessionTree, closeWithTree, sessionTree } from './close-cleanup.ts'
+import { agentsIn, sessionTree } from '../../agents/folders.ts'
+import { type CloseWorld, type TreeOutcome, cleanSessionTree, closeWithTree } from './close-cleanup.ts'
 import { ok } from '../../core/result.ts'
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'close-cleanup-')))
@@ -41,12 +42,19 @@ function world(on: boolean | { saved: boolean; unsaved: boolean }, agents: Agent
   const proposed: { req: Record<string, unknown>; session: string }[] = []
   const w: CloseWorld = {
     settings: () => ({ automations: rulesWith({ 'sessions-ends-saved-remove': { isOn: saved }, 'sessions-ends-unsaved-remove': { isOn: unsaved } }) }) as unknown as Settings,
-    git: (cwd, args) => runSync(['git', '-C', cwd, ...args]),
+    git,
+    removals: join(root, 'removals'),
     agents: () => agents,
     propose: async (req, session) => void proposed.push({ req, session }),
     log: quiet,
   }
   return { w, proposed }
+}
+
+const plain = (o: TreeOutcome) => {
+  if (o.kind !== 'removed') return o
+  const { rest: _, ...said } = o
+  return said
 }
 
 test('finds the session worktree from a folder inside it', () => {
@@ -66,7 +74,7 @@ test('a clean worktree and its branch are deleted when the session closes', asyn
   const { repo, path } = checkout()
   sh(path, 'push', '-q', 'origin', 'HEAD:refs/heads/AB-9-fix')
   const { w, proposed } = world(true)
-  assert.deepEqual(await cleanSessionTree(agent('a', path), w), { kind: 'removed', path, branch: 'AB-9-fix' })
+  assert.deepEqual(plain(await cleanSessionTree(agent('a', path), w)), { kind: 'removed', path, branch: 'AB-9-fix' })
   assert.ok(!existsSync(path))
   assert.equal(sh(repo, 'branch', '--list', 'AB-9-fix'), '')
   assert.equal(proposed.length, 0)
@@ -112,12 +120,12 @@ test('the main checkout, and a worktree another session still uses, are never to
 })
 
 test('when git cannot check or remove the worktree, or Approvals refuses the question, nothing is deleted', async () => {
-  for (const broken of ['status', 'remove', 'propose']) {
+  for (const broken of ['status', 'move', 'remove', 'propose']) {
     const { repo, path } = checkout()
     if (broken === 'propose') writeFileSync(join(path, 'c.txt'), 'c\n')
     else sh(path, 'push', '-q', 'origin', 'HEAD:refs/heads/AB-9-fix')
     const { w } = world(true)
-    const git: CloseWorld['git'] = (cwd, args) => (args.includes(broken) ? { ok: false, out: '', err: 'locked\n', exit: 128 } : w.git(cwd, args))
+    const git: CloseWorld['git'] = async (cwd, args) => (args.includes(broken) ? { ok: false, out: '', err: 'locked\n', exit: 128 } : w.git(cwd, args))
     const propose = async () => {
       if (broken === 'propose') throw new Error('locked')
     }
@@ -142,7 +150,7 @@ test('a worktree nested under its branch name is the one deleted, never the fold
   assert.equal(sessionTree(join(repo, '.claude', 'worktrees', 'feature')), null)
   assert.deepEqual(agentsIn(path, [agent('b', beside), agent('c', join(path, 'src'))]).map(a => a.id), ['c'])
   const { w } = world(true, [agent('a', path), agent('b', beside)])
-  assert.deepEqual(await cleanSessionTree(agent('a', path), w), { kind: 'removed', path, branch: 'feature/AB-10-new' })
+  assert.deepEqual(plain(await cleanSessionTree(agent('a', path), w)), { kind: 'removed', path, branch: 'feature/AB-10-new' })
   assert.deepEqual([existsSync(path), existsSync(beside)], [false, true])
 })
 
@@ -154,12 +162,57 @@ test('a worktree that holds another worktree stays', async () => {
   assert.ok(existsSync(inner))
 })
 
+test('work that lands while its worktree goes is asked about, and one opened again meanwhile stays', async () => {
+  for (const reopened of [false, true]) {
+    const { path } = checkout()
+    sh(path, 'push', '-q', 'origin', 'HEAD:refs/heads/AB-9-fix')
+    const agents = [agent('a', path, { pid: 41 })]
+    const { w, proposed } = world(true, agents)
+    const git: CloseWorld['git'] = async (cwd, args) => {
+      if (args.includes('move') && reopened) agents[0] = agent('a', path, { pid: 42 })
+      else if (args.includes('move')) writeFileSync(join(path, 'late.txt'), 'late\n')
+      return w.git(cwd, args)
+    }
+    // ast-grep-ignore: await-in-loop
+    const o = await cleanSessionTree(agent('a', path, { pid: 41 }), { ...w, git })
+    assert.deepEqual(o, reopened ? { kind: 'shared' } : { kind: 'asked', path, lost: ['1 uncommitted change'] })
+    assert.equal(proposed.length, reopened ? 0 : 1)
+    assert.ok(existsSync(join(path, 'a.txt')))
+    assert.equal(existsSync(join(path, 'late.txt')), !reopened)
+  }
+})
+
+test('untracked files count as unsaved work, also where git is told to hide them', async () => {
+  const { repo, path } = checkout()
+  sh(path, 'push', '-q', 'origin', 'HEAD:refs/heads/AB-9-fix')
+  sh(repo, 'config', 'status.showUntrackedFiles', 'no')
+  writeFileSync(join(path, 'c.txt'), 'c\n')
+  assert.deepEqual(await cleanSessionTree(agent('a', path), world(true).w), { kind: 'asked', path, lost: ['1 uncommitted change'] })
+})
+
+test('files left behind after the close was answered leave a note', async t => {
+  const { path } = checkout()
+  sh(path, 'push', '-q', 'origin', 'HEAD:refs/heads/AB-9-fix')
+  writeFileSync(join(path, '..', '..', '..', '.git', 'info', 'exclude'), 'shut/\n')
+  const shut = join(path, 'shut')
+  mkdirSync(shut)
+  writeFileSync(join(shut, 'x'), '')
+  chmodSync(shut, 0o500)
+  const { promise, resolve } = Promise.withResolvers<string[]>()
+  const r = await closeWithTree(agent('a', path), async () => ok('Closed'), true, { ...world(true).w, note: (...said) => resolve(said) })
+  assert.equal(r.message, `Closed Deleted its worktree ${path} and branch`)
+  const [title, said] = await promise
+  assert.ok(title === 'a' && said.startsWith(`Couldn’t delete its worktree ${path}: rm: `), said)
+  const trees = join(path, '..')
+  t.after(() => chmodSync(join(trees, readdirSync(trees)[0], 'shut'), 0o700))
+})
+
 test('a close whose worktree could not be deleted says so, and one nobody asked for leaves a note', async () => {
   const { path } = checkout()
   sh(path, 'push', '-q', 'origin', 'HEAD:refs/heads/AB-9-fix')
   const { w } = world(true)
   const notes: string[][] = []
-  const failing = { ...w, git: ((cwd, args) => (args.includes('remove') ? { ok: false, out: '', err: 'it is locked\n', exit: 128 } : w.git(cwd, args))) as CloseWorld['git'], note: (...said: string[]) => void notes.push(said) }
+  const failing = { ...w, git: (async (cwd, args) => (args.includes('move') ? { ok: false, out: '', err: 'it is locked\n', exit: 128 } : w.git(cwd, args))) as CloseWorld['git'], note: (...said: string[]) => void notes.push(said) }
   const said = `Couldn’t delete its worktree ${path}: it is locked`
   const asked = await closeWithTree(agent('a', path), async () => ok('Closed'), true, failing)
   assert.deepEqual([asked.isOk, asked.tone, asked.message, notes], [true, 'warn', `Closed ${said}`, []])

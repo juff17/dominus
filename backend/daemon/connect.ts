@@ -25,7 +25,8 @@ import { openWorkspaceModule } from '../services/workspace/module.ts'
 import { writeNote } from '../services/workspace/public.ts'
 import { openDataModule } from '../services/data/module.ts'
 import type { Data } from '../services/data/public.ts'
-import { type CarryOn, agentsIn } from '../services/agents/public.ts'
+import type { CarryOn } from '../services/agents/public.ts'
+import { agentsIn } from '../agents/folders.ts'
 
 type Outside = {
   log: Logger

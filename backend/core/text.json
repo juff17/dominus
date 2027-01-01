@@ -798,6 +798,8 @@
       "stopped": "stopped, with no process"
     },
     "worktreeFailed": "Couldn’t make a worktree for the agent in {path}: {err}",
+    "worktreeLeaving": "Its worktree {path} is being deleted",
+    "worktreeKeptAt": "its files are safe in {path}: {err}",
     "antigravity": {
       "readOnly": "AGY can’t run read-only: it doesn’t follow the rules that stop an agent writing files. Set Settings › General › Coding agent to Claude for reviews."
     },
