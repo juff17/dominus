@@ -19,14 +19,12 @@ export async function waitFor(args: Args, cx: ToolContext): Promise<ToolResult> 
   const end = cx.now() + most
   const path = `/v1/proposals/${enc(id)}`
   for (;;) {
-    // ast-grep-ignore: await-in-loop
     const r = await cx.api.call('GET', path)
     if (r.status === 404) return goneOr(id, cx)
     if (r.status !== 200) return reply(r, GET_PROPOSAL)
     const p = r.body as { status?: string; isRunning?: boolean }
     if (p.status !== 'pending' && !p.isRunning) return { text: textOf(r.body) }
     if (cx.now() + POLL_MS > end) return { text: `Still ${p.isRunning ? 'being approved' : 'waiting for the user'} after ${Math.round(most / 1000)} s:\n${textOf(r.body)}` }
-    // ast-grep-ignore: await-in-loop
     await cx.sleep(POLL_MS)
   }
 }

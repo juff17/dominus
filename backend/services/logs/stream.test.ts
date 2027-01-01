@@ -118,7 +118,6 @@ function kubeWorld(t: TestContext) {
   const s = new Stream(parsePlace(`${STORE}/web`), { run, start, now: () => clock, log: logger('logs'), kubeconfig: () => '', contexts: () => [], timing: TIMING } as never, () => null)
   t.after(() => s.close())
   const settle = async () => {
-    // ast-grep-ignore: await-in-loop
     for (let i = 0; i < 10; i++) await new Promise(setImmediate)
   }
   const pass = async (seconds: number): Promise<number> => {
@@ -126,7 +125,6 @@ function kubeWorld(t: TestContext) {
     for (let i = 0; i < seconds; i++) {
       clock += SECOND
       t.mock.timers.tick(SECOND)
-      // ast-grep-ignore: await-in-loop
       await settle()
     }
     return gets.length - before
@@ -154,13 +152,10 @@ test('a new pod, a restart or a rollout in a quiet service shows within 30 secon
     ['a new version', () => void w.cluster.generation++, null],
   ]
   for (const [what, move, said] of moves) {
-    // ast-grep-ignore: await-in-loop
     await w.quieten()
     move()
-    // ast-grep-ignore: await-in-loop
     await w.pass(31)
     if (said) assert.ok(w.texts().some(x => said.test(x)), what)
-    // ast-grep-ignore: await-in-loop
     assert.ok((await w.pass(30)) >= 6, what)
   }
 })

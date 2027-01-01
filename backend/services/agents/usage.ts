@@ -146,7 +146,6 @@ export function usageRecorder(w: UsageWorld): { record: () => Promise<UsageRecor
     const use: Partial<Record<Group, Use>> = {}
     const useOf = (group: Group): Use => (use[group] ??= { processes: 0, memoryMB: 0, swapMB: 0, cpuS: 0 })
     for (const [pid, group] of groupsOf(procs, roots)) {
-      // ast-grep-ignore: await-in-loop
       const memory = await w.memoryOf(pid)
       const u = useOf(group)
       u.processes++

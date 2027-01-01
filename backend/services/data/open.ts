@@ -71,7 +71,6 @@ async function openWhenFree(path: string, waitMs: number): Promise<Database> {
     } catch (err) {
       if (!isBusy(err) || Date.now() > until) throw err
     }
-    // ast-grep-ignore: await-in-loop
     await sleep(BUSY_EVERY_MS)
   }
 }

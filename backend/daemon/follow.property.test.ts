@@ -93,7 +93,6 @@ function world() {
     hub.publish()
     for (let left = 200; (queue.length || asked.length) && left > 0; left--) {
       while (queue.length) hear(queue.shift())
-      // ast-grep-ignore: await-in-loop
       await answer(() => wire(hub.whole()))
     }
     assert.deepEqual([queue.length, asked.length], [0, 0], 'the app never stops asking for the whole state')
@@ -116,7 +115,6 @@ function world() {
 async function play(steps: readonly Step[]) {
   const w = world()
   for (const s of steps) {
-    // ast-grep-ignore: await-in-loop
     await w.run(s)
   }
   await w.calmDown()

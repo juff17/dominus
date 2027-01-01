@@ -322,7 +322,6 @@ async function mark(command: keyof typeof MARKED, ids: string[], { book, out }: 
   if (!ids.length) fail(`${command} needs an id`)
   const said: string[] = []
   for (const id of ids) {
-    // ast-grep-ignore: await-in-loop
     const item = await book.change(command === 'rm' ? { change: 'remove', id } : { change: 'edit', id, fields: { done: command === 'done' ? Date.now() : null } })
     if (command === 'rm' && item?.filing?.pid && todo.filerAlive(item.filing.pid)) stopFiler(item.filing.pid)
     if (!item) {

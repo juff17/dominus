@@ -46,7 +46,6 @@ const started = []
 async function until(what, isSo) {
   for (let i = 0; i < 400; i++) {
     if (isSo()) return
-    // ast-grep-ignore: await-in-loop
     await sleep(50)
   }
   assert.fail(`timed out waiting for ${what}`)

@@ -43,11 +43,9 @@ test('behind the chat, the changes are read when the agent stops and not on each
 
   for (const step of STEPS) {
     turn(w, 'busy', uses(step, 'Bash', { command: `npm run ${step}` }))
-    // ast-grep-ignore: await-in-loop
     await does(`npm run ${step}`)
     writeFileSync(join(repoOf(w), `${step}.txt`), step)
     turn(w, 'busy', got(step, 'ok'))
-    // ast-grep-ignore: await-in-loop
     await does('Thinking…')
   }
   turn(w, 'idle', reply('Fixed.'))

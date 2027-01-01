@@ -84,7 +84,6 @@ function claudeJobs(t: TestContext, { first }: { first: Listed[] }) {
     ended: (id: string) => rmSync(join(claude, 'sessions', `${id}.json`)),
     pass: async (seconds: number) => {
       for (let i = 0; i < seconds; i++) {
-        // ast-grep-ignore: await-in-loop
         await step()
       }
     },
@@ -95,7 +94,6 @@ function claudeJobs(t: TestContext, { first }: { first: Listed[] }) {
     },
     secondsUntil: async (isSo: (agents: Agent[]) => boolean) => {
       for (let n = 1; n <= 60; n++) {
-        // ast-grep-ignore: await-in-loop
         if (isSo(await step())) return n
       }
       return Number.POSITIVE_INFINITY
@@ -124,15 +122,12 @@ test('a job that is stopped, fails, starts, is renamed or is removed outside Dom
   const w = claudeJobs(t, { first: [WAITING, DONE] })
   await w.pass(7)
   for (let wait = 0; wait < 8; wait++) {
-    // ast-grep-ignore: await-in-loop
     await w.pass(wait)
     assert.equal(w.recorded('j1')?.state, 'blocked')
     w.job({ ...WAITING, state: 'stopped' })
-    // ast-grep-ignore: await-in-loop
     isShownIn(await w.secondsUntil(isStopped('s1', false)), 4, `a stop after ${wait} quiet seconds`)
     assert.equal(w.recorded('j1')?.state, 'stopped')
     w.job(WAITING)
-    // ast-grep-ignore: await-in-loop
     isShownIn(await w.secondsUntil(isStopped('s1')), 4, 'a job that is back')
   }
   w.job({ ...DONE, state: 'failed' })
@@ -174,7 +169,6 @@ test('a working agent whose own turns change its file has claude asked no more t
   let asked = w.list.asked
   for (let i = 0; i < 60; i++) {
     w.job({ ...WAITING, state: i % 2 ? 'working' : 'done', pid: process.pid })
-    // ast-grep-ignore: await-in-loop
     await w.pass(1)
   }
   assert.ok(w.list.asked - asked >= 8 && w.list.asked - asked <= 12, `asked ${w.list.asked - asked} times in a minute of turns`)
@@ -182,7 +176,6 @@ test('a working agent whose own turns change its file has claude asked no more t
   asked = w.list.asked
   for (let i = 0; i < 60; i++) {
     w.job({ ...WAITING, state: 'working', pid: process.pid })
-    // ast-grep-ignore: await-in-loop
     await w.pass(1)
   }
   assert.ok(w.list.asked - asked <= 2, `asked ${w.list.asked - asked} times in a minute of words`)

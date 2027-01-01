@@ -212,7 +212,6 @@ test('work that lands while its worktree goes is asked about, and one opened aga
       else if (args.includes('move')) writeFileSync(join(path, 'late.txt'), 'late\n')
       return w.git(cwd, args)
     }
-    // ast-grep-ignore: await-in-loop
     const o = await cleanSessionTree(agent('a', path, { pid: 41 }), { ...w, git })
     assert.deepEqual(o, reopened ? { kind: 'shared' } : { kind: 'asked', path, lost: ['1 uncommitted change'] })
     assert.equal(proposed.length, reopened ? 0 : 1)

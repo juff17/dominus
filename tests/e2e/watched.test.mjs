@@ -109,9 +109,7 @@ test('the command itself tells its agent what was approved, through dominusd', a
     b.cleanup()
   })
   let line = ''
-  // ast-grep-ignore: await-in-loop
   for await (const l of createInterface({ input: child.stdout })) if ((line = l).startsWith('[approval]')) break
   assert.equal(line, '[approval] reply 2-reply-done (Reply to @alice) approved: Posted the reply')
-  // ast-grep-ignore: await-in-loop
   while ((await call('GET', `/v1/proposals/${done.id}`)).status !== 404) await sleep(50)
 })

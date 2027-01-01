@@ -1,10 +1,11 @@
 import { execFile } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { ROOT as root, trackedFiles } from '../files.ts'
 import { copies } from './copies.ts'
-import { compare, type Context, failed, formatBaseline, parseBaseline, prune, type Ratchet, RATCHETS, report, worseFiles } from './ratchets.ts'
+import { lower } from './lower.ts'
+import { compare, type Context, type Counts, failed, parseBaseline, prune, type Ratchet, RATCHETS, report, worseFiles } from './ratchets.ts'
 
 const start = (bin: string, args: string[]): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -23,21 +24,21 @@ function tool(bin: string, args: string[]): Promise<string> {
   return run
 }
 
-const pruning = process.argv.includes('--prune')
+const lowering = process.argv.includes('--lower')
 const annotate = process.env.GITHUB_ACTIONS === 'true'
 const ctx: Context = { files: trackedFiles(), tool }
 
-async function check(ratchet: Ratchet): Promise<{ isOk: boolean; lines: string[] }> {
+async function check(ratchet: Ratchet): Promise<{ isOk: boolean; lines: string[]; lowered?: [string, Counts] }> {
   const current = await ratchet.collect(ctx)
   const file = join(root, ratchet.baseline)
   const baseline = parseBaseline(existsSync(file) ? readFileSync(file, 'utf8') : '')
-  const kept = pruning ? prune(current, baseline) : baseline
-  if (pruning) writeFileSync(file, formatBaseline(kept))
-  const diff = compare(current, kept)
-  if (!failed(diff)) return { isOk: true, lines: [`${ratchet.name}: ok, ${kept.size} grandfathered`] }
+  const diff = compare(current, baseline)
   const worse = worseFiles(diff)
   const places = worse.length > 0 ? await ratchet.places?.(ctx, worse) : []
-  return { isOk: false, lines: report(ratchet, diff, places) }
+  const lines = report(ratchet, diff, places)
+  if (failed(diff)) return { isOk: false, lines }
+  const ok = { isOk: true, lines: [...lines, `${ratchet.name}: ok, ${baseline.size} grandfathered`] }
+  return diff.stale.length > 0 ? { ...ok, lowered: [ratchet.baseline, prune(current, baseline)] } : ok
 }
 
 const results = await Promise.all([...RATCHETS, copies].map(check))
@@ -48,4 +49,6 @@ for (const { isOk, lines } of results) {
   }
 }
 
-process.exit(results.every(r => r.isOk) ? 0 : 1)
+const isOk = results.every(r => r.isOk)
+if (isOk && lowering) lower(root, new Map(results.flatMap(r => (r.lowered ? [r.lowered] : []))))
+process.exit(isOk ? 0 : 1)

@@ -52,7 +52,6 @@ export async function* linesFrom(file: number, from: number, to: number, piece =
   let rest: Buffer[] = []
   let done = from
   for (let at = from; at < to; ) {
-    // ast-grep-ignore: await-in-loop
     const data = await bytesSoon(file, at, Math.min(piece, to - at))
     if (!data.length) return
     at += data.length
@@ -73,7 +72,6 @@ export async function* linesBefore(file: number, to: number): AsyncGenerator<Lin
   let end = to
   for (let size = FIRST_BACK; end > 0; size = Math.min(size * 2, MOST_BACK)) {
     const from = Math.max(0, end - size)
-    // ast-grep-ignore: await-in-loop
     const data = to - from <= IN_ONE_GO ? bytesNow(file, from, end - from) : await bytesSoon(file, from, end - from)
     const first = from === 0 ? 0 : data.indexOf(LINE_END) + 1
     end = from

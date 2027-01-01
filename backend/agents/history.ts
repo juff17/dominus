@@ -143,7 +143,6 @@ export function history(w: HistoryWorld): History {
   async function readAhead(onBoard: ReadonlySet<string>): Promise<void> {
     for (const k of listable(read(), onBoard)) {
       pastOf(k)
-      // ast-grep-ignore: await-in-loop
       await othersTurn()
     }
   }

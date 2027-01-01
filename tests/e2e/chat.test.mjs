@@ -192,7 +192,6 @@ test('a message to an agent that asks permission denies the prompt you saw, and 
   await asks(perm())
   const { id } = await askOf('s-perm')
   for (const denies of [undefined, 'another'])
-    // ast-grep-ignore: await-in-loop
     assert.equal((await call('POST', '/v1/agents/s-perm/chat', { text: 'Too early', ...(denies ? { denies } : {}) })).body.isOk, false)
   assert.equal((await items('s-perm')).at(-1).state, 'running', 'nothing was denied')
   assert.equal((await call('POST', '/v1/agents/s-perm/chat', { text: 'Run only one test', denies: id })).body.isOk, true)

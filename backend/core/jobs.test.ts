@@ -136,7 +136,6 @@ test('two errors that take turns are each an error once a minute, and both are n
   let isBroken = true
   const b = bench(t, [{ name: 'reads', everyMs: 10_000, run: () => { if (isBroken) throw new Error(run++ % 2 ? 'no login' : 'no network') } }])
   b.runner.start()
-  // ast-grep-ignore: await-in-loop
   for (let i = 0; i < 6; i++) await b.pass(10_000)
   assert.deepEqual(failures(b.lines), [['error', 'no network'], ['error', 'no login'], ['debug', 'no network'], ['debug', 'no login'], ['debug', 'no network'], ['debug', 'no login']])
   await b.pass(10_000)
@@ -159,7 +158,6 @@ test('a job whose every error is new keeps only the newest of them in mind', asy
     await b.pass(100)
     return failures(b.lines).at(-1)?.[0]
   }
-  // ast-grep-ignore: await-in-loop
   for (let i = 0; i <= 50; i++) assert.equal(await failsWith(i), 'error')
   assert.equal(await failsWith(50), 'debug')
   assert.equal(await failsWith(1), 'debug')

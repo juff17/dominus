@@ -17,7 +17,6 @@ after(() => rmSync(TMP, { recursive: true, force: true }))
 const until = async (ok: () => boolean, ms = 3000) => {
   for (const end = Date.now() + ms; Date.now() < end; ) {
     if (ok()) return true
-    // ast-grep-ignore: await-in-loop
     await new Promise(r => setTimeout(r, 20))
   }
   return ok()

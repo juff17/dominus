@@ -382,7 +382,6 @@ test('Check again asks for the Atlassian MCP again, set up or not', async t => {
     for (const ok of [false, true]) {
       s.board = null
       w.run = async () => ({ ok, out: '', err: '', exit: ok ? 0 : 1 })
-      // ast-grep-ignore: await-in-loop
       await again().then(() => new Promise(r => setImmediate(r)))
       assert.equal(s.setup.mcp, ok)
     }

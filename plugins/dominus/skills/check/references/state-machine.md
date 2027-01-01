@@ -37,6 +37,10 @@ a few lines, not the whole method.
 | Not cleaned up on failure or unmount | A timer or subscription keeps firing after the view closes |
 | An unhandled stored value | A DB status this change adds is missing from a `switch` elsewhere |
 | Rehydration | State restored from storage or the URL lands where no event can reach |
+| No answer is read as "no" or "done" | A request times out and is treated as an empty list, so records that still exist are removed |
+| A fact is dropped and a default fills in | An order's currency isn't passed on, and the receipt falls back to USD |
+| State that must outlive a restart is kept where a restart erases it | Queued emails are held only in memory, and a deploy loses them |
+| Two paths to the same action follow different rules | The web form checks that a coupon is still valid, but the API doesn't |
 
 ## What the report shows
 

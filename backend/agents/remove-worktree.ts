@@ -131,7 +131,6 @@ async function restoreMoved(repo: string, w: RemovalWorld): Promise<void> {
     const moved = join(treesOf(repo), name)
     try {
       const path = join(treesOf(repo), decodeURIComponent(MOVED.exec(name)?.[1] ?? ''))
-      // ast-grep-ignore: await-in-loop
       const err = isSessionTree(repo, path) ? await putBack(repo, moved, path, w) : 'its name holds no worktree'
       if (err) w.log.warn('worktree not put back', { path: moved, err })
       else w.log.info('worktree put back', { path })
@@ -150,7 +149,6 @@ async function forgetMissing(repo: string, w: RemovalWorld): Promise<void> {
     .map(l => l.slice('worktree '.length))
     .filter(path => MOVED.test(basename(path)) && !existsSync(path))
   for (const path of missing) {
-    // ast-grep-ignore: await-in-loop
     const r = await w.git(repo, ['worktree', 'remove', path])
     if (r.ok) w.log.info('missing worktree forgotten', { path })
     else w.log.warn('missing worktree not forgotten', { path, err: said(r) })
@@ -163,7 +161,6 @@ async function finishIn(repo: string, w: RemovalWorld, finished: () => void): Pr
     await restoreMoved(repo, kept)
     await forgetMissing(repo, kept)
   })
-  // ast-grep-ignore: await-in-loop
   for (const name of leftIn(repo, EMPTIED)) await deleteRest(join(treesOf(repo), name), w.log)
   await inTurn(repo, w, async () => {
     if (!leftIn(repo, MOVED).length && !leftIn(repo, EMPTIED).length) finished()
@@ -181,7 +178,6 @@ export async function finishRemovals(w: RemovalWorld): Promise<void> {
       if (!read.found) throw read.err
       const repo = str(rec(read.value).repo)
       const finished = (): void => void notes.remove(name)
-      // ast-grep-ignore: await-in-loop
       if (`${keyOf(repo)}.json` === name) await finishIn(repo, w, finished)
       else finished()
     } catch (err) {

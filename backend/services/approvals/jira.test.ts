@@ -229,7 +229,6 @@ test('a comment Jira may have taken before it failed to answer says to check fir
   const p = await b.propose({ body: 'Tested.' })
   for (const [status, isUnsure] of [[504, true], [400, false]] as const) {
     b.jira({ '/rest/api/2/issue/ENG-412/comment': status })
-    // ast-grep-ignore: await-in-loop
     await assert.rejects(b.approve(p), (e: unknown) => (e instanceof OnlyUserError) === isUnsure, String(status))
   }
 })

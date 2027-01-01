@@ -114,7 +114,6 @@ const inBatches = async (n: number, work: (i: number) => Promise<void>): Promise
   let next = 1
   await Promise.all(Array.from({ length: 6 }, async () => {
     for (let i = next++; i <= n; i = next++) {
-      // ast-grep-ignore: await-in-loop
       await work(i)
     }
   }))

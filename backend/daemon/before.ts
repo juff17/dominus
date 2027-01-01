@@ -33,7 +33,6 @@ export const stillSending = (): Sender | undefined => [sender() ?? [], sendersIn
 async function gone(who: Sender, mostMs: number): Promise<boolean> {
   const end = performance.now() + mostMs
   while (isStill(who) && performance.now() < end) {
-    // ast-grep-ignore: await-in-loop
     await sleep(LOOK_EVERY_MS)
   }
   return !isStill(who)

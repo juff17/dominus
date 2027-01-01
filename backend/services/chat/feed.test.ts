@@ -299,7 +299,6 @@ test('a long chat that grows while it is read keeps its numbers and version, and
   const older = backFrom(c, first.items)
   for (let i = 400; i < 430; i++) {
     c.add(...step(i))
-    // ast-grep-ignore: await-in-loop
     known = await c.page(known.version)
     assert.equal(known.isWhole, false)
     const changed = new Map(known.items.map(x => [x.n, x]))
@@ -624,7 +623,6 @@ test('a waiting subagent that fails, is stopped or outlives its agent’s proces
     const a = setA(t)
     a.write({ finished: true }, says(2, 'Waiting.'))
     a.c.add(said(3, PAUSE), said(4, summary, status))
-    // ast-grep-ignore: await-in-loop
     assert.equal(await a.state(), state)
   }
   const { c, write, state } = setA(t)

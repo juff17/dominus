@@ -158,7 +158,6 @@ describe('babysit worktree', () => {
       const b = babysat()
       const { w } = world({ worktree: true })
       const failing = async (cwd: string, args: string[]) => (args.includes(broken) ? { ok: false, out: '', err: 'locked\n', exit: 128 } : git(cwd, args))
-      // ast-grep-ignore: await-in-loop
       const o = await cleaned(PR, b.path, { ...w, git: failing })
       assert.equal(o.kind, 'failed', broken)
       if (err) assert.equal(o.kind === 'failed' && o.err, err)

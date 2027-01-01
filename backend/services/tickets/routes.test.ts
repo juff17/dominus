@@ -171,7 +171,6 @@ test('an agent makes the ticket board out of date exactly when it shows somethin
   let was = await read()
   for (const [what, change, wanted] of steps) {
     change()
-    // ast-grep-ignore: await-in-loop
     const now = await read()
     assert.deepEqual([now[0] !== was[0], now[1] !== was[1]], [wanted, wanted], `${what}: the answer and its version`)
     was = now

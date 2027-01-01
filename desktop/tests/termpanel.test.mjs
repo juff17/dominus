@@ -71,7 +71,6 @@ test('the cursor of a terminal with the focus blinks by turning on and off, with
       const cursor = document.querySelector('[data-testid=panel-terminal] .xterm-cursor-blink')
       const look = cursor ? `${getComputedStyle(cursor).backgroundColor} ${cursor.getAnimations().length}` : ''
       if (look && look !== seen.at(-1)?.look) seen.push({ look, at: performance.now() })
-      // ast-grep-ignore: await-in-loop
       await new Promise(done => setTimeout(done, 20))
     }
     return seen

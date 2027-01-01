@@ -106,7 +106,6 @@ test('a ticket Jira can’t be asked about is neither assigned nor moved, and th
   await fx.refresh()
   for (const standing of [async () => ({ ok: false, why: 'limited', err: 'HTTP 429' }) as const, async () => Promise.reject(new Error('HTTP 429'))]) {
     tr.standing = standing
-    // ast-grep-ignore: await-in-loop
     const r = await fx.start(BOARD.unassigned[0], 'work', false)
     assert.deepEqual([r.isOk, r.tone], [true, 'warn'])
     assert.match(r.message, /wasn’t assigned to you or moved: HTTP 429/)

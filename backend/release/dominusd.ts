@@ -64,7 +64,6 @@ export async function stopFrom(pidFile: string, isIt: (cmdline: string) => boole
       log.info('process still busy', { id: name, pid, ms: limit })
       busy.say()
     }
-    // ast-grep-ignore: await-in-loop
     await sleep(100)
   }
   log.info('process stopped', { id: name, pid, isAsked, ms: Date.now() - started })
@@ -112,9 +111,7 @@ export async function startDaemon(inUse: () => string | null, say: Say, by: Star
     }
     why = ''
     startAfresh()
-    // ast-grep-ignore: await-in-loop
     if (!(await ensureApi(by, { waitMs: START_MS, slowestMs: SLOWEST_START_MS, dominusd }))) break
-    // ast-grep-ignore: await-in-loop
     const { said } = await statusOf('GET', '/v1/health')
     const runs = str(said.build)
     const refused = str(said.refused)
@@ -124,7 +121,6 @@ export async function startDaemon(inUse: () => string | null, say: Say, by: Star
     }
     why = refused ? `it runs, but can’t open your data yet: ${refused}` : `Dominus ${runs || 'of an unknown version'} runs instead of ${want}. Something starts it again, such as a watcher from before the update. Run dominus restart to try again.`
     log.warn('not the dominusd that was wanted', { id: runs, want, refused, n: i })
-    // ast-grep-ignore: await-in-loop
     if (i < START_TRIES) await stopDominusd(say, by)
   }
   say(`  dominusd: ${why || `it didn’t start. Look in ${file('logs')} to see why, then run dominus restart.`}`)

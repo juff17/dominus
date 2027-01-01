@@ -58,7 +58,6 @@ test('an approval that starts while it closes is waited for, before the data is 
   let asked = 0
   const b = bench({ engine: { settled: async () => (++asked > 1 ? sending.promise : undefined), saveUnsaved: () => {}, underWay: () => [] } })
   const done = b.stops.finish('app')
-  // ast-grep-ignore: await-in-loop
   while (!b.did.includes('agents left')) await turn()
   await turn()
   assert.equal(b.did.includes('data closed'), false)

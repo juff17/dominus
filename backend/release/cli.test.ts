@@ -35,7 +35,6 @@ async function written(path: string): Promise<string> {
     const text = existsSync(path) ? readFileSync(path, 'utf8') : ''
     if (text) return text
     if (Date.now() > end) assert.fail(`${path} was never written`)
-    // ast-grep-ignore: await-in-loop
     await new Promise(r => setTimeout(r, 50))
   }
 }
