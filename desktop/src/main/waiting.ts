@@ -1,23 +1,22 @@
 import type { ApiEvent } from '../../../backend/core/api.ts'
 import { num, rec, records } from '../../../backend/core/json.ts'
 
-const asksIn = (counts: unknown): number => num(rec(counts).needs) + num(rec(counts).proposals)
-
 export function waitingWatch(): (ev: ApiEvent) => boolean {
-  let asks = 0
-  let untrusted = 0
+  const waits = { needs: 0, proposals: 0, untrusted: 0 }
   return ({ type, data }) => {
     const said = rec(data)
     if (type === 'snapshot') {
-      asks = asksIn(said.counts)
-      untrusted = records(said.untrusted).length
+      waits.needs = num(rec(said.counts).needs)
+      for (const list of ['proposals', 'untrusted'] as const) waits[list] = records(said[list]).length
     }
     if (type === 'changes') {
       const { counts } = rec(said.rest)
-      const repos = rec(said.lists).untrusted
-      if (counts) asks = asksIn(counts)
-      if (repos) untrusted = 'all' in rec(repos) ? records(rec(repos).all).length : num(rec(repos).n)
+      if (counts) waits.needs = num(rec(counts).needs)
+      for (const list of ['proposals', 'untrusted'] as const) {
+        const change = rec(said.lists)[list]
+        if (change) waits[list] = 'all' in rec(change) ? records(rec(change).all).length : num(rec(change).n)
+      }
     }
-    return asks + untrusted > 0
+    return waits.needs + waits.proposals + waits.untrusted > 0
   }
 }

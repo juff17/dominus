@@ -108,7 +108,7 @@ test('the icon has an orange dot until no approval waits and no agent needs you'
     const { proposals } = (await t.d.get('/v1/snapshot')).body
     const replies = await Promise.all(proposals.map(p => t.d.post(`/v1/proposals/${p.id}/reject`)))
     assert.ok(replies.length && replies.every(r => r.status === 200))
-    await until('only the agent to be left', async () => (await t.d.get('/v1/snapshot')).body.counts.proposals === 0)
+    await t.page.locator('[data-screen=monitors] .nav-count[data-tone=warn]').waitFor({ state: 'detached' })
     assert.equal(await hasDot(), true)
     const session = join(t.w.box.claude, 'sessions', 's-perm.json')
     t.w.box.write(session, { ...JSON.parse(readFileSync(session, 'utf8')), status: 'busy', statusUpdatedAt: Date.now() })
