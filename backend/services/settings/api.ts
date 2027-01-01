@@ -146,7 +146,7 @@ export const SETTINGS_API = {
   'POST /v1/logins/check': {
     id: 'checkLogins', scope: 'act', tag: 'Forge',
     summary: 'Check the gh or glab login of one host again, or of every host',
-    query: z.object({ cli: z.enum(['gh', 'glab']).optional().describe('gh or glab; name it with host, or neither for every host'), host: z.string().regex(/^[a-z0-9.-]+(:\d{1,5})?$/i, { error: 'host is a hostname' }).optional() }),
+    query: z.object({ cli: z.enum(['gh', 'glab']).optional().describe('gh or glab; name it with host, or neither for every host'), host: z.string().regex(/^[A-Za-z0-9.-]+(:\d{1,5})?$/, { error: 'host is a hostname' }).optional() }),
     replies: { 200: RESULT, 202: ACCEPTED },
   },
   'GET /v1/settings': {

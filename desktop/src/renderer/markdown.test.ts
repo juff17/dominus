@@ -128,6 +128,12 @@ test('a numbered list that carries on after a gap keeps its number', () => {
   assert.deepEqual(lists.map(l => l.items[0].item.n), [undefined, 2])
 })
 
+test('a number too long for a list starts a paragraph, so an item’s number is never Infinity', () => {
+  for (const long of ['1234567890', '9'.repeat(400)]) assert.deepEqual(blocks(`${long}. one`).map(b => b.t), ['p'], long)
+  const [list] = blocks('1. \n\n999999999. two').slice(-1)
+  assert.equal(list.t === 'list' && list.items[0].n, 999_999_999)
+})
+
 test('stars and underscores that hold no word side to side stay as written', () => {
   for (const said of ['2 ** 3 ** 4', 'my__dunder__name', 'call(**kwargs) then **opts)']) assert.deepEqual(inline(said), [{ t: 'text', v: said }])
 })

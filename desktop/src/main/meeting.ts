@@ -1,4 +1,4 @@
-import { compareVersions, isNewer } from '../../../backend/release/layout.ts'
+import { compareVersions, isNewer, parseVersion } from '../../../backend/release/layout.ts'
 
 export const Meeting = { Same: 'same', Replace: 'replace', Differs: 'differs', Newer: 'newer', NewCode: 'newCode' } as const
 export type Meeting = (typeof Meeting)[keyof typeof Meeting]
@@ -18,7 +18,7 @@ const TABLE: readonly Row[] = [
   [Meeting.Differs, isBackendNewer],
   [Meeting.NewCode, (app, backend) => app.isCheckout && (isBackendOlder(app, backend) || hasCodeMoved(app, backend))],
   [Meeting.Newer, app => !app.isCheckout && isNewer(app.inUse, app.build)],
-  [Meeting.Replace, (app, backend) => isBackendOlder(app, backend) && app.inUse === app.build && !app.hasReplaced],
+  [Meeting.Replace, (app, backend) => parseVersion(backend.build) !== null && isBackendOlder(app, backend) && app.inUse === app.build && !app.hasReplaced],
   [Meeting.Differs, isBackendOlder],
 ]
 
