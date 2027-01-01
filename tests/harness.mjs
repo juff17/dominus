@@ -1,10 +1,10 @@
-import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { endServers, tie, untie } from './leftovers.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 export const REPO = join(HERE, '..')
@@ -13,7 +13,6 @@ export const BIN = join(CONF, 'bin')
 
 export const failure = (fix, found) => `${fix}\n${found.map(f => `  ${f}`).join('\n')}`
 
-let serial = 0
 let socketProbe
 
 export function socketsBlocked() {
@@ -48,7 +47,8 @@ async function probeSockets() {
 }
 
 export function sandbox(name = 'test') {
-  const root = mkdtempSync(join(tmpdir(), `agent-hub-${name}-`))
+  const root = mkdtempSync(join(tmpdir(), `ah-${name}-`))
+  tie(root)
   const dir = sub => {
     const p = join(root, sub)
     mkdirSync(p, { recursive: true })
@@ -60,7 +60,7 @@ export function sandbox(name = 'test') {
   const cache = dir('cache')
   const config = dir('config')
   const claude = dir('claude')
-  const tag = `${process.pid}-${++serial}-${randomBytes(3).toString('hex')}`
+  const tag = randomBytes(3).toString('hex')
   const env = {
     HOME: home,
     XDG_RUNTIME_DIR: runtime,
@@ -104,9 +104,9 @@ export function sandbox(name = 'test') {
       writeFileSync(env.AGENT_HUB_SETTINGS, `${JSON.stringify(values, null, 2)}\n`)
     },
     cleanup() {
-      for (const socket of [env.AGENT_HUB_TABS_SOCKET, env.DOMINUS_JOBS_SOCKET])
-        spawnSync('tmux', ['-L', socket, 'kill-server'], { stdio: 'ignore', env })
+      endServers(root, env)
       rmSync(root, { recursive: true, force: true, maxRetries: 3 })
+      untie(root)
     },
   }
 }
