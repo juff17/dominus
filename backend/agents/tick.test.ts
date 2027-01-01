@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 
 import type { Runner } from '../core/proc.ts'
 import type { Agent } from './classify.ts'
 import type { Job } from './stopped.ts'
 import type { AgentdState } from './tick.ts'
+import { PROJECT, pullUrl } from '../../tests/fixtures/names.ts'
 
 type Box = { root: string; claude: string; env: Record<string, string>; cleanup(): void }
 type World = { runner: number; panePid: number; pane: string; deadPid: number; monitorCmd: string; goneCmd: string }
@@ -21,6 +22,7 @@ process.env.AGENT_HUB_SETTINGS = box.env.AGENT_HUB_SETTINGS
 process.env.AGENT_HUB_LOG_DIR ??= join(box.root, 'logs')
 const { createAgentd } = await import('./tick.ts')
 const { lanes } = await import('./lanes-fixture.test.ts')
+const { prBase, saveState } = await import('./watching/shared.ts')
 
 const BASE = Date.UTC(2026, 10, 10, 12, 0, 0)
 const MONITOR = `node -e watching-${process.pid}`
@@ -316,6 +318,33 @@ test('a monitor that started after the last process scan is unknown to it, not g
     ['t2', 'stale'],
     ['t3', 'ended'],
   ])
+})
+
+test('a stage that passed shows on its monitor at the next tick, though the agent was never told', async t => {
+  const cache = process.env.XDG_CACHE_HOME
+  process.env.XDG_CACHE_HOME = join(box.root, 'cache')
+  const session = join(box.claude, 'sessions', 'quiet.json')
+  const transcript = join(box.claude, 'projects', box.root.replace(/[^a-zA-Z0-9]/g, '-'), 'quiet.jsonl')
+  t.after(() => {
+    if (cache === undefined) delete process.env.XDG_CACHE_HOME
+    else process.env.XDG_CACHE_HOME = cache
+    for (const path of [session, transcript]) rmSync(path, { force: true })
+  })
+  writeFileSync(session, JSON.stringify({ sessionId: 'quiet', pid: process.pid, cwd: box.root, kind: 'bg', status: 'idle', startedAt: BASE - 9000 }))
+  mkdirSync(dirname(transcript), { recursive: true })
+  const at = (ms: number) => new Date(BASE + ms).toISOString()
+  const use = { type: 'tool_use', id: 'm1', name: 'Monitor', input: { description: 'PR', command: `dominus-watch-pr ${pullUrl(91)} -C /p` } }
+  const entries = [
+    { type: 'assistant', timestamp: at(-8000), message: { content: [use] } },
+    { type: 'user', timestamp: at(-7000), message: { content: [{ type: 'tool_result', tool_use_id: 'm1', content: 'Monitor started (task t91, expires in 30m)' }] } },
+  ]
+  writeFileSync(transcript, entries.map(e => `${JSON.stringify(e)}\n`).join(''))
+  const { d } = agentd()
+  const shown = async () => (await d.tick()).find(a => a.id === 'quiet')?.monitors.map(m => [m.event?.line, m.history.map(r => r.events.length)])
+  assert.deepEqual(await shown(), [[undefined, [0]]])
+  const line = '[stage] lint passed for aaaaaaaa | lint ✓ · unit ⏳'
+  saveState(`${prBase({ host: 'github.com', project: PROJECT }, 91)}.quiet.json`, { events: new Set(), quiet: [{ at: BASE - 1000, line }] })
+  assert.deepEqual(await shown(), [[line, [1]]])
 })
 
 test('step hands on the state and marks the tab, then only what changed', async () => {

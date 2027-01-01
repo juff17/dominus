@@ -39,11 +39,15 @@ are handled together and can go out in one push.
   state, reviews, and comments, and prints one line per new event. Given a
   pipeline target instead, it watches that pipeline
   ([references/pipeline.md](references/pipeline.md)). It
-  remembers what it reported, so re-arming it never repeats an event.
+  remembers what it reported, so re-arming it never repeats an event, and
+  a re-arm with nothing new prints nothing at all.
 - `$HOME/.local/share/dominus/backend/bin/dominus-watch-pr <url> --set KEY=VALUE ...`: saves a fact this babysit
-  must not lose (`lease_sha`, `worktree`, `clone`) and exits. The watcher
-  prints the saved facts on its `[watch]` line, so they come back on every
-  re-arm.
+  must not lose (`lease_sha`, `worktree`, `clone`, `options`) and exits.
+- `$HOME/.local/share/dominus/backend/bin/dominus-watch-pr <url> --recall`: prints the saved facts
+  (`[saved]`) and the user's rules (`[settings]`), and exits. The watcher
+  doesn't repeat them. Run it whenever this conversation was summarized,
+  before you handle the next event, and go by what it prints, not by what
+  you remember.
 
 Dominus's MCP tools, named `mcp__plugin_dominus_dominus__<tool>`, do the rest:
 
@@ -105,7 +109,9 @@ Brief:
 e2e:checkout is flaky, retry it once
 ```
 
-Honour it for the whole babysit, and keep it through re-arms and summaries:
+Honour it for the whole babysit, and keep it through re-arms and summaries.
+Save the `Attach options` line and the brief before you start the watcher, with
+`--set options='<both, as they are>'`, so `--recall` brings them back:
 
 - `skip pipeline`: don't handle `[failed]`, `[manual]`, `[stuck]`, `[stage]`
   or `[pipeline]` events (no proposals, no notes); mention them only in a
@@ -175,7 +181,7 @@ Monitor(
   Automations let you do on your own: whose comments to address and reply to
   ([references/feedback.md](references/feedback.md)), clean and conflicted
   rebases, CI fixes, and any of retries, moves and manual jobs that are off.
-  It comes again whenever the user changes them; the latest one holds.
+  It comes again only when the user changes them; the latest one holds.
 - Options: `--interval` (seconds between polls) and `--stuck-after` (minutes
   a job may wait for a runner). Leave them off: their defaults (60 and 30)
   come from the desktop app's Settings, under PR babysit.
@@ -244,7 +250,7 @@ so the push lists only the branch's own commits.
 | `[failed]` | A job or check failed | [references/pipelines.md](references/pipelines.md) |
 | `[manual]` | A blocking manual job, environment approval, or workflow approval is waiting | Propose it (step 6); the proposal is the notification. With `manual jobs off` in `[settings]`, notify instead |
 | `[stuck]` | A job has waited for a runner longer than `--stuck-after` | One chat line. The desktop app already shows the stuck job, so no notification |
-| `[stage]` | Every job in one stage finished. On GitLab a stage; on GitHub the part of the check name before ` / ` | Chat line only, no desktop notification |
+| `[stage]` | A stage ended with a job canceled and none failed. On GitLab a stage; on GitHub the part of the check name before ` / `. A stage that passed isn't told: the desktop app shows it | Chat line only, no desktop notification |
 | `[pipeline]` | All checks for the head commit finished: passed, failed, or canceled (none failed, at least one canceled) | Notify with the result |
 | `[behind]` | The base branch moved ahead; may say the host requires a rebase. Comes again while it stays behind and falls further behind | [references/rebase.md](references/rebase.md) |
 | `[conflict]` | The branch conflicts with the base | [references/rebase.md](references/rebase.md) |
@@ -433,10 +439,12 @@ something changes.
 - Monitor stops after 30 minutes. Re-arm as the shared rules say, until the
   PR merges or closes (or `[done]`, when an `[after]` line followed the
   merge), `[unwatched]`, or the user says stop.
-- The `[watch] resumed` line ends with `| saved: lease_sha <sha>, worktree
-  <path>, clone <path>`. Those saved values are the truth: use them, not what
-  you remember, since a long babysit's conversation may have been summarized.
-  If `| saved:` is missing or lacks a value, check the worktree
+- After a re-arm the watcher is silent until something happens. A `[watch]
+  resumed` line comes only when the branch, the base, the remote or the
+  interval changed.
+- The saved facts that `--recall` prints are the truth: use them, not what
+  you remember, since a long babysit's conversation is summarized now and
+  then. If `[saved]` lacks a value, check the worktree
   (`git -C <worktree> log`) before using it, and save it again with `--set`.
 - To stop: TaskStop on the monitor, then a short summary of what happened and
   what is still open.

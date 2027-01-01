@@ -3,6 +3,7 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import { file } from '../../../core/contract.ts'
+import { records } from '../../../core/json.ts'
 import { rulesWith } from '../../../settings/rule-fixtures.test.ts'
 import { openEngine } from '../../approvals/kinds.ts'
 import { loadNotes, notesPath, prBase } from './babysit.ts'
@@ -10,7 +11,7 @@ import { type Box, box, capture } from './fixtures/box.ts'
 import { localDesk, proposals } from './fixtures/desk.ts'
 import type { MergeRun } from './pr-after.ts'
 import type { PrForge, Snap } from './pr-forge.ts'
-import { type PrDeps, main } from './pr.ts'
+import { type PrDeps, loadPrState, main } from './pr.ts'
 import type { Job } from './forge.ts'
 import { PROJECT, pullUrl } from '../../../../tests/fixtures/names.ts'
 
@@ -61,6 +62,7 @@ async function watch(runs: (MergeRun | Error)[], deps: Partial<PrDeps> = {}, tic
   return [code, c.lines.filter(l => !/^\[(watch|settings)\]/.test(l)), asked]
 }
 
+const kept = () => records(loadPrState(`${prBase({ host: 'github.com', project: PROJECT }, 91)}.${session}.json`)?.quiet).map(e => e.line)
 const notes = () => loadNotes(notesPath(prBase({ host: 'github.com', project: PROJECT }, 91), session))
 
 test('off, the watch ends at the merge as before', async () => {
@@ -76,10 +78,10 @@ test('on, the same watch goes on to the merge commit’s pipeline and ends when 
   assert.deepEqual(lines, [
     `[merged] ${URL}`,
     '[after] following main for cccccccc until it finishes',
-    '[stage] lint passed for cccccccc | unit ⏳ · lint ✓',
     '[pipeline] passed for cccccccc, 0 of 2 checks failed | unit ✓ · lint ✓',
     '[done] the pipeline on main passed for cccccccc, so the watch ends',
   ])
+  assert.deepEqual(kept(), ['[stage] lint passed for cccccccc | unit ⏳ · lint ✓'])
   assert.equal(asked[0], 'cccc@main')
   assert.equal(notes().follows, MERGE)
 })

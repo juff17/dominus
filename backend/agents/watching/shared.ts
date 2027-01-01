@@ -53,6 +53,7 @@ const pause = (ms: number): void => void Atomics.wait(new Int32Array(new SharedA
 
 export type Write = (line: string) => void
 export type Emit = (tag: string, msg: unknown) => void
+export type Say = { emit: Emit; quiet: Emit }
 
 export function stdoutWriter(log: Logger): Write {
   return line => {
@@ -144,6 +145,8 @@ export function cacheBase(skill: string, name: string, safe = 'A-Za-z0-9_.-'): s
   const root = process.env.XDG_CACHE_HOME ?? join(process.env.HOME ?? homedir(), '.cache')
   return join(root, skill, name.replace(new RegExp(`[^${safe}]`, 'gu'), '_'))
 }
+
+export const prBase = (pr: { host: string; project: string }, n: number): string => cacheBase('pr-babysit', `${pr.host}_${pr.project}_${n}`)
 
 export function stateFiles(base: string): string[] {
   const name = basename(base)

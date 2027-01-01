@@ -8,7 +8,7 @@ import { type Desk, withdrawn } from './desk.ts'
 import type { Job } from './forge.ts'
 import { blockingOf, reportChecks } from './pr-checks.ts'
 import { filled, isDict, show } from '../../../agents/watching/reply.ts'
-import { type Emit, type State, settings } from '../../../agents/watching/shared.ts'
+import { type Say, type State, settings } from '../../../agents/watching/shared.ts'
 
 const Phase = { Ask: 'ask', Follow: 'follow', Over: 'over' } as const
 type Phase = (typeof Phase)[keyof typeof Phase]
@@ -22,7 +22,7 @@ export type After = { sha: string; base: string; until: FollowUntil; phase: Phas
 export type Merged = { url: string; branch: string; base: string; sha: string }
 export type MergeRun = { checks: Job[]; runs_open: boolean; url: string }
 
-export type AfterCx = { state: State; emit: Emit; log: Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>; now: () => number; stuckAfter: number; desk: Desk }
+export type AfterCx = Say & { state: State; log: Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>; now: () => number; stuckAfter: number; desk: Desk }
 
 const isPhase = (v: unknown): v is Phase => Object.values(Phase).some(p => p === v)
 const isUntil = (v: unknown): v is FollowUntil => Object.values(FollowUntil).some(u => u === v)
@@ -106,7 +106,7 @@ export async function stepAfter(cx: AfterCx, read: (sha: string, base: string) =
     cx.state.after = { ...a, isSeen: true }
     if (run.url) cx.emit('after', `its pipeline ${show(run.url)}`)
   }
-  const result = reportChecks({ sha: a.sha, checks: run.checks, runs_open: run.runs_open, isFresh: !a.isSeen }, cx.state, cx.stuckAfter, cx.emit)
+  const result = reportChecks({ sha: a.sha, checks: run.checks, runs_open: run.runs_open, isFresh: !a.isSeen }, cx.state, cx.stuckAfter, cx)
   const now = { ...a, isSeen: true }
   const failed = blockingOf(run.checks).find(c => c.status === 'failed')
   if (a.until === FollowUntil.Fails && failed) return over(cx, now, `${failed.name} failed on ${a.base}`)

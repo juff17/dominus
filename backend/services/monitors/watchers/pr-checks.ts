@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { type Job, UNFINISHED, duration, progress, stages } from './forge.ts'
 import { filled, show } from '../../../agents/watching/reply.ts'
-import { type Emit, type State, once } from '../../../agents/watching/shared.ts'
+import { type Say, type State, once } from '../../../agents/watching/shared.ts'
 
 const Result = { Passed: 'passed', Failed: 'failed', Canceled: 'canceled' } as const
 type Result = (typeof Result)[keyof typeof Result]
@@ -26,7 +26,7 @@ export const runsOf = (blocking: readonly Job[]): string =>
     .digest('hex')
     .slice(0, 12)
 
-export function reportChecks({ sha, checks, runs_open, isFresh }: Seen, state: State, stuckAfter: number, emit: Emit, onStage: (name: string, progress: string) => void = () => {}): Result | null {
+export function reportChecks({ sha, checks, runs_open, isFresh }: Seen, state: State, stuckAfter: number, { emit, quiet }: Say, onStage: (name: string, progress: string) => void = () => {}): Result | null {
   const sh = sha.slice(0, 8)
   const groups = stages(checks)
   const line = progress(groups)
@@ -48,7 +48,8 @@ export function reportChecks({ sha, checks, runs_open, isFresh }: Seen, state: S
   const isFinished = blocking.length > 0 && !blocking.some(c => UNFINISHED.has(c.status)) && !filled(runs_open)
   for (const g of groups) {
     if (g.done && once(state, `${sha}:stage:${g.name}`) && !(isFresh || isFinished)) {
-      emit('stage', `${g.name} ${g.status} for ${sh} | ${progress(groups, g.name)}`)
+      const say = g.status === Result.Canceled ? emit : quiet
+      say('stage', `${g.name} ${g.status} for ${sh} | ${progress(groups, g.name)}`)
       onStage(`${g.name} ${g.status}`, progress(groups, g.name))
     }
   }

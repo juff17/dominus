@@ -333,7 +333,7 @@
       },
       "prBabysit.notifyStage": {
         "label": "Notify on stage finished",
-        "sub": "[stage] events as notes in Approvals, not just chat"
+        "sub": "A note in Approvals when every job in a pipeline stage has finished"
       },
       "approvals.groupBy": {
         "label": "Name groups by",

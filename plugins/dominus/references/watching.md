@@ -27,8 +27,8 @@ session starts clean and tells everything again.
 
 Monitor ends a command after 30 minutes (`timeout_ms: 1800000`). When it
 does, re-arm the same command. The watcher picks up where it stopped, so
-nothing is lost or told twice. Say nothing in the chat about the re-arm or
-its `[watch] resumed` line.
+nothing is lost or told twice. It may print a `[watch] resumed` line, or
+nothing until there is news. Say nothing in the chat about either.
 
 Keep re-arming until the skill's own last event, `[unwatched]`, or the user
 says stop. A watch that runs for hours is fine. After `[unwatched]`, never

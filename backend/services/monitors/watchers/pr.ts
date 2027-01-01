@@ -2,13 +2,14 @@ import { resolve } from 'node:path'
 
 import { ApiError, AuthError, CLI, ForgeKind, loginHint } from '../../../core/forge.ts'
 import { Level, errorMessage } from '../../../core/log.ts'
+import { rec } from '../../../core/json.ts'
 import type { Git } from '../merge-cleanup.ts'
 import type { HostResult } from '../../../clients/forge/prs.ts'
 import { type Spec, OptKind, fail, parse } from '../../../agents/watching/args.ts'
 import { type Notes, NotesError, loadNotes, notesPath, prBase, prKey, setNotes, showNotes } from './babysit.ts'
 import { type Desk, type Tell, Unreachable, apiDesk, leaveNote, tellOutcomes, withdrawn } from './desk.ts'
 import { sessionOr } from '../../../agents/watching/cli.ts'
-import { type AfterCx, afterOf, answerAfter, askAgain, startAfter, stepAfter } from './pr-after.ts'
+import { type After, type AfterCx, afterOf, answerAfter, askAgain, startAfter, stepAfter } from './pr-after.ts'
 import { reportChecks } from './pr-checks.ts'
 import { cleanedWorktree } from './pr-cleanup.ts'
 import { type PrForge, type Snap, LOG, prUrl } from './pr-forge.ts'
@@ -17,8 +18,9 @@ import { supersedeOlder, tellHandoffs } from './pr-pushes.ts'
 import { findRemote } from './pr-remote.ts'
 import { babysitSettings } from './pr-settings.ts'
 import { filled, show, textIn } from '../../../agents/watching/reply.ts'
+import { keepQuiet } from '../../../agents/watching/quiet.ts'
 import { type Shared, cachedHosts, sharedMark } from './shared-read.ts'
-import { type Emit, Exit, FIRST_CALL_WAITS, type Held, type Sleep, type State, type Write, emitter, errFields, firstCall, flat, isRetryable, isShape, loadState, once, pollFailed, saveState, sessionState, settings, sleepS, stoppedByUser } from '../../../agents/watching/shared.ts'
+import { type Emit, Exit, FIRST_CALL_WAITS, type Held, type Say, type Sleep, type State, type Write, emitter, errFields, firstCall, flat, isRetryable, isShape, loadState, once, pollFailed, saveState, sessionState, settings, sleepS, stoppedByUser } from '../../../agents/watching/shared.ts'
 
 const COMMAND = 'dominus-watch-pr'
 
@@ -42,7 +44,8 @@ export function savePrState(path: string, state: PrState): void {
 
 export type Note = (title: string, message: string) => void
 
-export function report(snap: Snap, state: PrState, me: string, stuckAfter: number, emit: Emit, note: Note): void {
+export function report(snap: Snap, state: PrState, me: string, stuckAfter: number, say: Say, note: Note): void {
+  const { emit } = say
   const sha = textIn(snap.sha, 'the head sha')
   const sh = sha.slice(0, 8)
   const fresh = (state.sha ?? null) !== sha
@@ -70,7 +73,7 @@ export function report(snap: Snap, state: PrState, me: string, stuckAfter: numbe
     state.lagging = [lagging, rebase, behind, sha]
   }
 
-  reportChecks({ sha, checks: snap.checks, runs_open: snap.runs_open, isFresh: fresh }, state, stuckAfter, emit, (what, line) => {
+  reportChecks({ sha, checks: snap.checks, runs_open: snap.runs_open, isFresh: fresh }, state, stuckAfter, say, (what, line) => {
     if (settings()['prBabysit.notifyStage']) note(`${show(snap.branch)}: ${what}`, line)
   })
 
@@ -104,7 +107,7 @@ export function report(snap: Snap, state: PrState, me: string, stuckAfter: numbe
 
 const APPROVAL_CHECK = 2
 const FULL_READ_S = 300
-type PrArgs = { url: string; cwd: string; interval: number; stuckAfter: number; session: string | null; once: boolean; set: string[] | null }
+type PrArgs = { url: string; cwd: string; interval: number; stuckAfter: number; session: string | null; once: boolean; set: string[] | null; isRecalling: boolean }
 
 export type PrDeps = {
   write: Write
@@ -132,13 +135,13 @@ class Watch {
   notes: Notes
   failures = 0
   attached = false
-  said: string | null = null
   mark: string | null = null
   readAt = 0
   how: string | null = null
   readonly errorAfter: number
   readonly log: typeof LOG
   readonly emit: Emit
+  readonly quiet: Emit
   readonly deps: PrDeps
   readonly desk: Desk
   readonly note: Note
@@ -151,6 +154,7 @@ class Watch {
     this.remote = remote
     this.me = me
     this.emit = emit
+    this.quiet = emitter(LOG.child({ isQuiet: true }), line => keepQuiet(this.state, line, this.now()))
     this.deps = deps
     this.desk = deps.desk ?? apiDesk
     this.note = deps.note ?? ((title, message) => leaveNote(this.desk, title, message, LOG))
@@ -170,10 +174,10 @@ class Watch {
     const fork = filled(snap.fork) ? ' (from a fork)' : ''
     const open = snap.comments.filter(c => !filled(c.resolved) && c.author !== this.me).length
     const saved = Object.keys(notes).length ? ` | saved: ${showNotes(notes)}` : ''
-    this.emit(
-      'watch',
-      `${filled(this.state.sha) ? 'resumed' : 'attached'} ${show(snap.url)} "${flat(snap.title, 80)}", branch ${show(snap.branch)}${fork} -> ${show(snap.base)}, head ${show(snap.sha)}, remote ${this.remote}, ${open} open comment(s), polling every ${this.args.interval}s${saved}`,
-    )
+    const where = `branch ${show(snap.branch)}${fork} -> ${show(snap.base)}`
+    const pace = `polling every ${this.args.interval}s`
+    const say = this.remember('watch', `${where}, remote ${this.remote}, ${pace}`) ? this.emit : this.quiet
+    say('watch', `${filled(this.state.sha) ? 'resumed' : 'attached'} ${show(snap.url)} "${flat(snap.title, 80)}", ${where}, head ${show(snap.sha)}, remote ${this.remote}, ${open} open comment(s), ${pace}${saved}`)
     this.attached = true
     const base = snap.base || ''
     const facts = [snap.branch, this.remote, base, upstream]
@@ -203,11 +207,18 @@ class Watch {
     if (this.path && (await tellHandoffs(this.desk, url, this.state, this.args.session ?? '', this.emit, this.log))) savePrState(this.path, this.state)
   }
 
-  tellSettings(): void {
-    const now = babysitSettings(this.forge.cli === CLI.gh ? ForgeKind.Github : ForgeKind.Gitlab)
-    if (this.args.once || now === this.said) return
-    this.said = now
+  remember(tag: 'watch' | 'settings', what: string): boolean {
+    const said = rec(this.state.said)
+    if (said[tag] === what) return false
+    this.state.said = { ...said, [tag]: what }
+    return true
+  }
+
+  tellSettings(): boolean {
+    const now = settingsText(this.forge)
+    if (this.args.once || !this.remember('settings', now)) return false
     this.emit('settings', now)
+    return true
   }
 
   async pollOnce(): Promise<number | null> {
@@ -215,7 +226,7 @@ class Watch {
     const shared = this.args.once ? null : this.sharedRead()
     const mark = shared && 'mark' in shared ? shared.mark : null
     if (this.attached && mark !== null && mark === this.mark && this.now() - this.readAt < FULL_READ_S * 1000) {
-      this.tellSettings()
+      if (this.tellSettings()) this.save()
       await this.tellHandoffs(this.args.url)
       if (this.log.enabled(Level.Debug)) this.log.debug('poll skipped', { mark })
       return null
@@ -227,7 +238,7 @@ class Watch {
       if (!this.attached) this.attach(snap)
       this.tellSettings()
       const was = this.state.sha ?? null
-      report(snap, this.state, this.me, this.args.stuckAfter, this.emit, this.note)
+      report(snap, this.state, this.me, this.args.stuckAfter, this, this.note)
       if (snap.state === 'open' && filled(was) && was !== snap.sha) await supersedeOlder(this.desk, prKey(this.forge, this.n), textIn(snap.sha, 'the head sha'), this.emit, this.log)
       this.save()
       await this.tellHandoffs(this.args.url)
@@ -259,16 +270,23 @@ class Watch {
   }
 
   afterCx(): AfterCx {
-    return { state: this.state, emit: this.emit, log: this.log, now: () => this.now(), stuckAfter: this.args.stuckAfter, desk: this.desk }
+    return { state: this.state, emit: this.emit, quiet: this.quiet, log: this.log, now: () => this.now(), stuckAfter: this.args.stuckAfter, desk: this.desk }
   }
 
   save(): void {
     if (this.path) savePrState(this.path, this.state)
   }
 
+  afterMerge(a: After): string {
+    return `${a.base} at ${a.sha} after the merge, polling every ${this.args.interval}s`
+  }
+
   async follow(): Promise<number | null> {
     const a = afterOf(this.state)
-    if (!this.attached && a) this.emit('watch', `resumed ${this.args.url}, merged, watching ${a.base} at ${a.sha} after the merge, polling every ${this.args.interval}s`)
+    if (!this.attached && a) {
+      const say = this.remember('watch', this.afterMerge(a)) ? this.emit : this.quiet
+      say('watch', `resumed ${this.args.url}, merged, watching ${this.afterMerge(a)}`)
+    }
     this.attached = true
     try {
       await askAgain(this.afterCx(), { url: this.args.url, branch: this.notes.branch ?? '' }, this.args.session ?? '')
@@ -287,6 +305,8 @@ class Watch {
     const pr = { url: this.args.url, branch: show(snap.branch), base: show(snap.base), sha: show(snap.merged_sha) }
     const isOn = await startAfter(this.afterCx(), pr, this.forge.cli === CLI.gh ? ForgeKind.Github : ForgeKind.Gitlab, session)
     if (!isOn) return false
+    const a = afterOf(this.state)
+    if (a) this.remember('watch', this.afterMerge(a))
     setNotes(notesPath(this.base, session), [`follows=${pr.sha}`])
     this.save()
     return true
@@ -328,6 +348,8 @@ class Watch {
   }
 }
 
+const settingsText = (forge: PrForge): string => babysitSettings(forge.cli === CLI.gh ? ForgeKind.Github : ForgeKind.Gitlab)
+
 function spec(): Spec {
   const s = settings()
   const interval = s['prBabysit.interval']
@@ -342,7 +364,8 @@ function spec(): Spec {
       { flags: ['--stuck-after'], dest: 'stuck_after', int: true, dflt: stuck, help: `minutes a job may wait for a runner before [stuck] (default ${stuck}, from Settings)` },
       { flags: ['--session'], dest: 'session', help: 'babysit session id; reuse it on every re-arm (default: $CLAUDE_CODE_SESSION_ID; required unless --once)' },
       { flags: ['--once'], dest: 'once', kind: OptKind.Flag, help: 'poll once and print events; no lock, state not saved' },
-      { flags: ['--set'], dest: 'set', kind: OptKind.Append, metavar: 'KEY=VALUE', help: 'save a fact for this session (lease_sha, worktree, clone, branch, remote, base, base_remote, cleanup, follows; empty VALUE clears it), print what is saved, and exit; repeatable' },
+      { flags: ['--set'], dest: 'set', kind: OptKind.Append, metavar: 'KEY=VALUE', help: 'save a fact for this session (lease_sha, worktree, clone, branch, remote, base, base_remote, cleanup, follows, options; empty VALUE clears it), print what is saved, and exit; repeatable' },
+      { flags: ['--recall'], dest: 'recall', kind: OptKind.Flag, help: 'print what is saved for this session and the settings it goes by, and exit' },
     ],
   }
 }
@@ -376,6 +399,7 @@ export async function main(argv: readonly string[], deps: PrDeps): Promise<numbe
     session: sessionOr(parsed.session),
     once: parsed.once as boolean,
     set: parsed.set as string[] | null,
+    isRecalling: parsed.recall as boolean,
   }
   if (!args.once && !args.session) throw fail(sp, '--session is required unless --once')
   try {
@@ -395,6 +419,11 @@ export async function main(argv: readonly string[], deps: PrDeps): Promise<numbe
         throw err
       }
       emit('saved', showNotes(notes) || 'nothing')
+      return 0
+    }
+    if (args.isRecalling) {
+      emit('saved', showNotes(loadNotes(notesPath(prBase(forge, n), args.session ?? ''))) || 'nothing')
+      emit('settings', settingsText(forge))
       return 0
     }
     if (!args.once && stoppedByUser([COMMAND, ...argv], LOG)) {

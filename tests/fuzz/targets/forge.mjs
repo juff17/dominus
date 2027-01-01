@@ -133,10 +133,12 @@ export async function open() {
     const forge = isGh ? new PrGitHub('github.com', PROJECT, quietLog, call) : new PrGitLab(GITLAB_HOST, 'a/b', quietLog, call)
     const lines = []
     try {
+      const write = emitter(quietLog, line => void lines.push(line))
+      const say = { emit: write, quiet: write }
       const state = /** @type {any} */ ({ comments: new Set(), events: new Set(), resolved: new Set() })
       for (let i = 0; i < 2; i++) {
         const snap = await forge.snapshot(1)
-        report(snap, state, LOGIN, 30, emitter(quietLog, line => void lines.push(line)), () => {})
+        report(snap, state, LOGIN, 30, say, () => {})
         const groups = stages(snap.checks)
         progress(groups)
         duration(snap.checks)

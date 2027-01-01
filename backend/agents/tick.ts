@@ -23,6 +23,7 @@ import { type AgainResult, holdRestart } from './holds.ts'
 import { claimRestart, respawnOnce, restartedDir } from './respawn.ts'
 import { type JobRoles, jobFacts } from './roles.ts'
 import { createHost, mergeJobs } from './coders/host.ts'
+import { quietReader } from './watching/quiet.ts'
 import { type JobLook, LOOK_MS, jobChanges } from './job-changes.ts'
 import { type HostJob, listHostJobs, updateHostJob } from './coders/jobs.ts'
 
@@ -137,6 +138,7 @@ export function createAgentd({
   const RESTARTED = restartedDir(run)
   const orphans = orphanSweeper({ dir: approvals, sessionsDir: SESSIONS, dismiss })
   const transcripts = transcriptReader(join(claudeDir, 'projects'), undefined, now)
+  const quiet = quietReader()
   const place = jobPlacer(claudeDir)
   const changes = jobChanges(claudeDir)
   const facts = jobFacts(claudeDir, jobsDir)
@@ -215,7 +217,7 @@ export function createAgentd({
   function agentOf({ session: raw, viewer }: Paired, panes: Map<string, Pane>, seen: Map<string, number>, stopped: Map<string, Set<string>>, hostIds: Map<string, string>, hostPrompts: Map<string, string>, at: number, byFiles: boolean): Agent {
     const hostId = raw.jobId ? undefined : hostIds.get(raw.sessionId)
     const s = hostId ? { ...raw, jobId: hostId, kind: 'bg' } : raw
-    const t = transcripts.read(s)
+    const t = quiet.withQuiet(transcripts.read(s), s.sessionId)
     const launched = t.startPrompt ? '' : launchPrompt(claudeDir, s.jobId) || hostPrompts.get(s.jobId ?? '') || ''
     const subs = s.status === 'waiting' ? transcripts.subagents(s) : []
     const pane = paneOf(viewer ?? s, panes)
@@ -418,6 +420,7 @@ export function createAgentd({
     refreshStopped(list, live, at)
     agents.push(...stopped.filter(a => !live.has(a.id)))
     transcripts.keep(live)
+    quiet.keep(live)
     for (const id of resumedNames.keys()) if (!live.has(id)) resumedNames.delete(id)
     refreshProcs(agents, at)
     return oneEach(agents)
