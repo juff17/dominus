@@ -6,8 +6,9 @@ import { isRecord, readPlain, rec, str } from '../../core/json.ts'
 import { errCode, errorMessage } from '../../core/log.ts'
 import { prRef } from '../../core/pr-label.ts'
 import { isDir } from '../../core/repos.ts'
+import { shotsWord } from '../../core/video.ts'
 import { ForgeKind, type Repo, api, pages, parseRemote } from '../../core/forge.ts'
-import { attach, hasFiles, illustrated, uploaded } from './attachments.ts'
+import { attach, hasFiles, illustrated, texts, uploaded } from './attachments.ts'
 import { describe, newDescription } from './description.ts'
 import { type Caller, GitError, type Sender, call, forgeOf, git, isDirty, log, parseUrl, posting, prInfo, prUrlOf, proj, proposing, running, send, text, words } from './forge.ts'
 import { PUSH_REASONS, PushReason, headed, prFacts, pushHeadline, subjectOf } from './headline.ts'
@@ -475,8 +476,8 @@ async function runPush(p: Stored, cx: RunCx): Promise<Ran> {
   const { removes } = await pushShape(cx, wt, lease, head, await baseRefs(cx, wt, { base: str(p.base), base_remote: str(p.base_remote) }))
   const shown = (Array.isArray(p.removes) ? p.removes : []).map(c => str(rec(c).sha))
   if (removes.length !== shown.length || removes.some((sha, i) => sha !== shown[i])) throw new Error('The commits this push would take off the branch changed; propose it again')
-  const hasShots = Array.isArray(p.images) && p.images.length > 0
-  const shots = hasShots ? await illustrated(p, cx, forgeOf(p).repo, `Screenshots of ${head.slice(0, 7)}:`) : null
+  const images = texts(p.images)
+  const shots = images.length ? await illustrated(p, cx, forgeOf(p).repo, `${shotsWord(images)} of ${head.slice(0, 7)}:`) : null
   if (!isPushed) await lfsFirst(cx, wt, p)
   cx.clock.inTime('the push')
   const isDescribed = await describe(cx, p)

@@ -82,7 +82,7 @@ test('call sends JSON and reads JSON back', sockets, async () => {
   }
 })
 
-test('call sends bytes of their own type, and reads a picture back as bytes', sockets, async () => {
+test('call sends bytes of their own type, and reads a picture or a video back as bytes', sockets, async () => {
   const sock = join(TMP, 'bytes.sock')
   let got = { type: '', bytes: 0 }
   const server = createServer((req, res) => {
@@ -90,7 +90,7 @@ test('call sends bytes of their own type, and reads a picture back as bytes', so
     req.on('data', (d: Buffer) => parts.push(d))
     req.on('end', () => {
       got = { type: String(req.headers['content-type']), bytes: Buffer.concat(parts).length }
-      res.writeHead(200, { 'content-type': 'image/png' })
+      res.writeHead(200, { 'content-type': req.url === '/video' ? 'video/mp4' : 'image/png' })
       res.end(Buffer.from([0x89, 0x50, 0x4e, 0x47]))
     })
   })
@@ -100,6 +100,7 @@ test('call sends bytes of their own type, and reads a picture back as bytes', so
     assert.deepEqual(got, { type: 'image/jpeg', bytes: 3 })
     assert.equal(r.type, 'image/png')
     assert.deepEqual(r.body, new Uint8Array([0x89, 0x50, 0x4e, 0x47]))
+    assert.deepEqual((await call('GET', '/video', undefined, sock)).body, new Uint8Array([0x89, 0x50, 0x4e, 0x47]))
   } finally {
     await new Promise<void>(r => server.close(() => r()))
   }

@@ -35,6 +35,12 @@ test('no other file of the check skill forbids what --proof asks for, or stops a
   assert.ok(read('backend').includes('With `--feedback`, keep the script in the run folder'), 'backend.md asks to commit a script in a run that may change no code.')
 })
 
+test('the check skill records a video only after login, never the user’s own screen, and looks at it before posting', () => {
+  const read = (name: string) => readFileSync(new URL(`../skills/check/references/${name}.md`, import.meta.url), 'utf8').replace(/\s+/g, ' ')
+  for (const rule of ['Log in before you start', 'Never record a page that shows a secret', "Never record the user's own screen", 'Look at it before it goes in the report']) assert.ok(read('video').includes(rule), `video.md no longer says: ${rule}`)
+  for (const name of ['frontend', 'evidence']) assert.ok(read(name).includes('`video.md`'), `${name}.md no longer points to video.md, so no agent would read it.`)
+})
+
 test('the review looks for the five kinds of test that prove nothing, each with what to do and when it is fine', () => {
   const read = (name: string) => readFileSync(new URL(`../skills/check/references/${name}.md`, import.meta.url), 'utf8')
   assert.ok(read('review').includes('| Tests that prove nothing | The diff adds or changes a test, or a helper tests use | `tests.md` |'), 'review.md no longer sends the reviewer to tests.md.')

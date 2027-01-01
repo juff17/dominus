@@ -1,4 +1,5 @@
 import { named } from '../../../../backend/core/pr-label.ts'
+import { shotsWord } from '../../../../backend/core/video.ts'
 import type { ProposalSummary } from '../api.ts'
 import type { Mark } from '../marks.ts'
 import { type Look, STATE, Tone, lookOf } from '../states.ts'
@@ -67,7 +68,8 @@ export const takesPaste = (p: { kind: string; isEditable: boolean; isShownOnly: 
 const SKIPS_SHOTS = new Set(['open', 'push'])
 export const maySkipShots = (p: { kind: string; isShownOnly: boolean; images: readonly string[]; status: string }): boolean => SKIPS_SHOTS.has(p.kind) && p.images.length > 0 && !p.isShownOnly && (p.status === 'pending' || p.status === 'failed')
 
-export function shotsLabel(p: { isShownOnly: boolean }, isSkipping = false): string {
-  if (isSkipping) return 'Screenshots only you see'
-  return p.isShownOnly ? 'Screenshots only you see, GitHub takes none from you here' : 'Screenshots it will attach'
+export function shotsLabel(p: { isShownOnly: boolean; images: readonly string[] }, isSkipping = false): string {
+  const what = shotsWord(p.images)
+  if (isSkipping) return `${what} only you see`
+  return p.isShownOnly ? `${what} only you see, GitHub takes none from you here` : `${what} it will attach`
 }

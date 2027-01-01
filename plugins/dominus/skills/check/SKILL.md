@@ -206,10 +206,10 @@ through it" (the findings, then the cases, one by one) and "Done".
   `--feedback`, change no code in either half. Nothing reaches the PR except
   comments the user approved, or let you approve in Automations.
 - Never push, open a PR, or post a review yourself.
-- Never post the screenshots or output of a failing run, except a failed
+- Never post the screenshots, videos or output of a failing run, except a failed
   test's own evidence with `--proof`.
 - Never print a token, password or auth header. Blank them in every file
-  and screenshot.
+  and screenshot, and never record one in a video.
 - Never drive a live terminal, a tmux pane or the user's hub. Capture output
   from files (`references/terminal-capture.md`).
 - Call pr-review-toolkit and the Playwright plugin as installed. Never copy

@@ -9,7 +9,8 @@ import { keepShots, placesOf } from './pictures.ts'
 import type { Clock, Kind, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
 import { OnlyUserError, ProposeError } from './types.ts'
 import { Why } from '../../clients/jira/tracker.ts'
-import { names, picture } from '../../core/pictures.ts'
+import { names, shot } from '../../core/pictures.ts'
+import { isVideoName } from '../../core/video.ts'
 import { wiki } from '../../clients/jira/wiki.ts'
 import { attachment } from '../../clients/jira/attachment.ts'
 
@@ -94,7 +95,7 @@ async function comment(cx: RunCx, url: string, body: string, images: readonly st
   const c = config(cx.env)
   const key = ticketKey(url, c)
   const root = await base(cx, c)
-  const pictures = images.map(path => [path, picture(path, cx.env)] as const)
+  const pictures = images.map(path => [path, shot(path, cx.env)] as const)
   const attached = names(pictures.map(([path]) => path))
   if (pictures.length) {
     const issue = rec(await call(cx, c, `${root}/rest/api/2/issue/${key}?fields=attachment`))
@@ -152,10 +153,12 @@ async function buildJira(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
   } catch (err) {
     log.warn('ticket title unread', { id: ticket, err })
   }
-  const n = shots.images.length
+  const videos = shots.images.filter(isVideoName).length
+  const stills = shots.images.length - videos
+  const counted = (n: number, what: string): string[] => (n ? [`${n} ${what}${n !== 1 ? 's' : ''}`] : [])
   return {
     kind: 'jira',
-    ...headed({ subject: String(pr.number), action: 'Jira comment', detail: n ? `${n} screenshot${n !== 1 ? 's' : ''}` : '' }),
+    ...headed({ subject: String(pr.number), action: 'Jira comment', detail: [...counted(stills, 'screenshot'), ...counted(videos, 'video')].join(', ') }),
     key: `jira:${who.session}`,
     pr,
     body,

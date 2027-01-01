@@ -22,6 +22,8 @@ installed it", "Stop".
    time.
    For a case the plan marks for both versions, shoot the same step on each,
    at the same window size.
+   For a flow, motion or a bug that a still can't show, record a short video
+   too (`video.md`).
 2. Run the checks from `ui-qa-checklist.md` that fit what the change
    touched.
 3. If the ticket links a Figma frame and the Figma MCP is connected, compare

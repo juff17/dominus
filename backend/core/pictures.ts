@@ -4,6 +4,7 @@ import { randomBytes } from 'node:crypto'
 import { dir, file } from './contract.ts'
 import { readPlainBytes } from './json.ts'
 import { errCode, errorMessage, logger, warnOnce } from './log.ts'
+import { videoType } from './video.ts'
 
 const log = logger('approvals')
 
@@ -63,8 +64,22 @@ export function picture(path: string, env: Env, mostMb = MOST_MB): Buffer {
   return data
 }
 
+export function shot(path: string, env: Env, mostMb = MOST_MB): Buffer {
+  const data = attachment(path, env, mostMb, What.Screenshot)
+  if (isPicture(data)) return data
+  const type = videoType(data)
+  if (!type) throw new PictureError(`Not a picture or an MP4 or WebM video, so not used: ${path}`)
+  const suffix = type === 'video/mp4' ? '.mp4' : '.webm'
+  if (extname(path).toLowerCase() !== suffix) throw new PictureError(`This video’s name must end in ${suffix}, or it won’t play where it’s posted: ${path}`)
+  return data
+}
+
 export const lastPart = (p: string): string => p.slice(p.lastIndexOf('/') + 1)
-export const typeOf = (data: Uint8Array): string => (startsWith(data, PICTURES[0]) ? 'image/png' : startsWith(data, PICTURES[1]) ? 'image/jpeg' : data[0] === 0x47 ? 'image/gif' : 'image/webp')
+export function typeOf(data: Uint8Array): string {
+  const video = videoType(data)
+  if (video) return video
+  return startsWith(data, PICTURES[0]) ? 'image/png' : startsWith(data, PICTURES[1]) ? 'image/jpeg' : data[0] === 0x47 ? 'image/gif' : 'image/webp'
+}
 
 export function names(paths: readonly string[]): Map<string, string> {
   const out = new Map<string, string>()
@@ -81,7 +96,7 @@ export function names(paths: readonly string[]): Map<string, string> {
   return out
 }
 
-const MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp' }
+const MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp', '.mp4': 'video/mp4', '.webm': 'video/webm' }
 
 export function multipart(name: string, data: Uint8Array): { body: Uint8Array; type: string } {
   const boundary = randomBytes(16).toString('hex')

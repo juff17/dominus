@@ -36,8 +36,9 @@ export function call(method: string, path: string, body?: unknown, socketPath = 
           heard.set(socketPath, Date.now())
           const bytes = Buffer.concat(parts)
           const type = String(res.headers['content-type'] ?? '')
-          const text = type.startsWith('image/') ? '' : bytes.toString('utf8')
-          let parsed: unknown = type.startsWith('image/') ? new Uint8Array(bytes) : text
+          const isMedia = /^(?:image|video)\//.test(type)
+          const text = isMedia ? '' : bytes.toString('utf8')
+          let parsed: unknown = isMedia ? new Uint8Array(bytes) : text
           if (type.includes('json') && text) {
             try {
               parsed = JSON.parse(text)

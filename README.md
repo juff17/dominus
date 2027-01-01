@@ -226,7 +226,7 @@ read:sprint:jira-software
 read:issue-details:jira
 read:jql:jira
 write:comment:jira                     # the comments you approve
-write:attachment:jira                  # their screenshots
+write:attachment:jira                  # their screenshots and videos
 write:jira-work                        # moving a ticket, and assigning it when its worker starts
 write:sprint:jira-software             # adding a ticket you submit to its sprint
 ```
@@ -318,7 +318,7 @@ Approvals and the ticket board keep working:
 - An agent that finds a line comment Dominus posted is wrong proposes deleting it, if nobody has
   replied, reacted or resolved it. One that no longer applies gets a reply and its thread resolved.
   Both always wait in Approvals.
-  Screenshots, saved under `~/.local/state/agent-hub/runs/`, are attached on Jira and uploaded on
+  Screenshots and short videos, saved under `~/.local/state/agent-hub/runs/`, are attached on Jira and uploaded on
   GitLab and GitHub. GitHub takes them only from someone with write access to the repo, and never on
   Enterprise Server: there the comment is text only, and you see its screenshots in Approvals.
 
@@ -822,7 +822,7 @@ The pictures, the API calls each view made and the logs go to
 isn't in it.
 
 An agent whose diff touches a file listed under `dominus.shots` in `package.json` has to pass
-screenshots to `propose_open` or `propose_push`, or say why nothing looks different. Approvals shows
+screenshots or videos to `propose_open` or `propose_push`, or say why nothing looks different. Approvals shows
 them beside the diff, and approving posts them on the PR unless you untick that. Any repo can ask for the same with that field in its own root `package.json`.
 
 ### Pre-commit

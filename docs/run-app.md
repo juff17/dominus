@@ -41,6 +41,7 @@ try {
 
 Run it from `desktop/` with `tests/xvfb.sh node <script> <checkout> <run folder>`.
 
+- To record a video, call `await t.page.screencast.start({ path: join(out, 'flow.webm'), size: { width: 1440, height: 900 } })` before the steps and `await t.page.screencast.stop()` after them. `t.page.screencast.showActions()` adds the cursor and a label for each click.
 - `t.page` is a Playwright page, `t.nav('<screen>')` opens a screen by its name in the sidebar's `data-screen`, and `t.d` calls the API with `get`, `post` and `call`.
 - For the API alone, use `const w = await world()`, then `const d = await w.dominusd()`, and `await w.close()` at the end.
 - `gh`, `glab`, `claude` and Jira are fakes. `w.calls('forge-calls')` and `w.calls('claude-calls')` list what they were asked to do.
