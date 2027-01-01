@@ -6,7 +6,7 @@ import { type Database, openCache } from '../../core/database.ts'
 import { wordsOf } from '../../core/find.ts'
 import { type Logger, errCode, warnOnce } from '../../core/log.ts'
 
-const VERSION = 1
+const VERSION = 2
 const CHUNK = 1 << 20
 const BUSY_MS = 500
 const BEFORE = 50

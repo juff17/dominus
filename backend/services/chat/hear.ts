@@ -3,7 +3,7 @@ import type { HookedId } from '../../agents/coders/coder.ts'
 import type { Line } from '../../agents/lines.ts'
 import { plainScreen } from '../../agents/screen.ts'
 import { entriesOf } from '../../agents/tail.ts'
-import { parseNotification, typedText, withoutPasteTags } from '../../agents/transcript.ts'
+import { isCommand, parseNotification, typedText, withoutPasteTags } from '../../agents/transcript.ts'
 import { list, time } from '../../core/coerce.ts'
 import { withoutImagesLine } from '../../core/images.ts'
 import { type JsonRecord, isRecord, maybeNum, rec, records, str } from '../../core/json.ts'
@@ -52,9 +52,9 @@ const CALL_ID = /<tool-use-id>([^<]+)<\/tool-use-id>/
 const STATUS = /<status>(\w+)<\/status>/
 const BASH = /^<bash-input>([\s\S]*?)<\/bash-input>/
 
-function you(f: Feed, at: number, text: string, images: number, isCommand = false): void {
+function you(f: Feed, at: number, text: string, images: number, isSkill = false): void {
   const sent = withoutImagesLine(text)
-  const command = isCommand ? COMMAND.exec(sent.text) : null
+  const command = isSkill ? COMMAND.exec(sent.text) : null
   if (!text && !images) return
   push(f, { kind: ItemKind.You, at, text: command ? (command[2] ?? '') : sent.text, command: command?.[1] ?? '', images: images || sent.images })
 }
@@ -82,7 +82,7 @@ function hearText(f: Feed, at: number, text: string, images = 0): void {
     return
   }
   const typed = typedText(text)
-  if (typed !== null) you(f, at, typed.trim(), images, said.includes('<command-name>'))
+  if (typed !== null) you(f, at, typed.trim(), images, isCommand(said))
 }
 
 function questionsOf(input: JsonRecord): Question[] {
@@ -215,7 +215,7 @@ function hearUser(f: Feed, e: JsonRecord, at: number): void {
   if (texts.some(s => s.startsWith('[Request interrupted'))) closeTools(f)
   const images = blocks.filter(b => b.type === 'image').length
   const typed = texts.flatMap(s => typedText(s) ?? [])
-  if (typed.length || images) you(f, at, typed.join('\n').trim(), images, texts.some(s => s.includes('<command-name>')))
+  if (typed.length || images) you(f, at, typed.join('\n').trim(), images, texts.some(isCommand))
   else for (const s of texts) hearText(f, at, s)
 }
 
@@ -248,7 +248,7 @@ function hearSystem(f: Feed, e: JsonRecord, at: number): void {
 
 function sentText(f: Feed, text: string): void {
   const said = withoutPasteTags(text).trim()
-  const i = f.queued.findIndex(q => q.trim() === said)
+  const i = f.queued.findIndex(q => withoutPasteTags(q).trim() === said)
   if (i < 0) return
   f.queued.splice(i, 1)
   f.rev++

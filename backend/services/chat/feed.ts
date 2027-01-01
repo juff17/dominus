@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import type { Agent } from '../../agents/classify.ts'
 import { IN_BACKGROUND, IN_ONE_GO, lineAt, lineStart, linesFrom, withFile } from '../../agents/lines.ts'
 import { findTranscript } from '../../agents/tail.ts'
-import { typedText } from '../../agents/transcript.ts'
+import { typedText, withoutPasteTags } from '../../agents/transcript.ts'
 import { withoutImagesLine } from '../../core/images.ts'
 import { errorMessage, logger, warnOnce } from '../../core/log.ts'
 import { CLAUDE_DIR } from '../../core/paths.ts'
@@ -114,7 +114,7 @@ async function replace(talk: Talk, now: Feed): Promise<boolean> {
 }
 
 function pageOf({ run, isAll, feed: f, problem }: Talk): Omit<Page, 'items' | 'isWhole'> {
-  const queued = f.queued.filter(q => typedText(q) !== null).map(withoutImagesLine)
+  const queued = f.queued.filter(q => typedText(q) !== null).map(q => withoutImagesLine(withoutPasteTags(q).trim()))
   return { version: `${run}:${f.rev}`, hasOlder: !isAll, running: [...f.started.values()], queued, tasks: taskList(f.tasks), agents: agentsNow(f), mode: f.mode, problem }
 }
 

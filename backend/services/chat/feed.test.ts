@@ -134,9 +134,10 @@ test('pasted words show as you sent them, with no tags', async t => {
     user([text('<command-name>/check</command-name>\n<command-args>ENG-1</command-args>'), { type: 'image' }]),
     user(`<command-name>/check</command-name>\n<command-args>ENG-1 a < b${pasted('the log')}</command-args>`),
     user('<pasted_content id="1">\nnever closed'),
+    user(pasted('A log:\n<command-name>/check</command-name>\nend')),
   )
   const said = (await c.page()).items.map(i => i.kind === 'you' && [i.command, i.text, i.images])
-  assert.deepEqual(said, [['', 'one\ntwo', 0], ['', 'Look:a log<b>more</b> what broke?', 0], ['', 'with a picture', 1], ['/check', 'ENG-1', 1], ['/check', 'ENG-1 a < bthe log', 0], ['', '<pasted_content id="1">\nnever closed', 0]])
+  assert.deepEqual(said, [['', 'one\ntwo', 0], ['', 'Look:a log<b>more</b> what broke?', 0], ['', 'with a picture', 1], ['/check', 'ENG-1', 1], ['/check', 'ENG-1 a < bthe log', 0], ['', '<pasted_content id="1">\nnever closed', 0], ['', 'A log:\n<command-name>/check</command-name>\nend', 0]])
 })
 
 test('pasted words that waited leave the queue when they join the talk', async t => {
@@ -145,6 +146,15 @@ test('pasted words that waited leave the queue when they join the talk', async t
   c.add({ type: 'attachment', timestamp: at, attachment: { type: 'queued_command', prompt: pasted('one\ntwo') } })
   const now = await c.page()
   assert.deepEqual([now.queued, brief(now.items)], [[], [['you', 'Go'], ['you', 'one\ntwo']]])
+})
+
+test('words recorded with paste tags wait without them, and leave the queue too', async t => {
+  const content = `${pasted('a log')}\nwhy?`
+  const images = pasted(`Look\n\n${imagesPrompt('[Image #1] is /tmp/a.png')}`)
+  const c = talk(t, { type: 'queue-operation', operation: 'enqueue', timestamp: at, content }, { type: 'queue-operation', operation: 'enqueue', timestamp: at, content: images })
+  assert.deepEqual((await c.page()).queued, [{ text: 'a logwhy?', images: 0 }, { text: 'Look', images: 1 }])
+  c.add({ type: 'attachment', timestamp: at, attachment: { type: 'queued_command', prompt: content } }, user(images))
+  assert.deepEqual((await c.page()).queued, [])
 })
 
 test('a message from another agent never waits as one of yours', async t => {
