@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'preact/compat'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { HOME, PageId } from '../../../backend/settings/pages.ts'
 import { PopKind, popOfHash } from '../main/popaddress.ts'
@@ -130,6 +131,7 @@ export function useLive(): Live {
   liveChanges.useChanges()
   return live
 }
+const useIsUp = (): boolean => useSyncExternalStore(liveChanges.listen, () => live.isUp)
 
 export type IdempotencyKey = { key: string; heard: (status: number) => void }
 export function useIdempotencyKey(): (body: unknown) => IdempotencyKey {
@@ -338,7 +340,13 @@ function firstSeen<T>(path: string | null, first: First): Seen<T> {
   return { path, data: body as T | null, error: null, notApplicable: null, isLoading: body === null }
 }
 
-export function useApi<T>(path: string | null, deps: unknown[] = [], first: First = First.Reply): Read<T> & { heardAt: number; reload: () => void; confirmed: () => Promise<T | null> } {
+type Api<T> = Read<T> & { heardAt: number; reload: () => void; confirmed: () => Promise<T | null> }
+export function useApi<T>(path: string | null, deps: unknown[] = [], first: First = First.Reply): Api<T> {
+  useLive()
+  return useQuietApi<T>(path, deps, first)
+}
+
+export function useQuietApi<T>(path: string | null, deps: unknown[] = [], first: First = First.Reply): Api<T> {
   const owner = useRef(Symbol('useApi')).current
   const [state, setState] = useState(() => firstSeen<T>(path, first))
   const [n, setN] = useState(0)
@@ -346,7 +354,7 @@ export function useApi<T>(path: string | null, deps: unknown[] = [], first: Firs
   const heard = useRef<{ path: string; data: T | null; at: number } | null>(null)
   const isAsking = useRef(false)
   const waiting = useRef<((data: T | null) => void)[]>([])
-  const { isUp } = useLive()
+  const isUp = useIsUp()
   const at = state.path === path ? state : firstSeen<T>(path, first)
   if (at !== state) setState(at)
   const settle = (data: T | null) => {

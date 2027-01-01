@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { memo } from 'preact/compat'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { type Agent, D, ago, home, messageOf, opened, say } from '../api.ts'
 import { send, urlOf } from '../endpoints.ts'
 import type { Changes } from '../../../../backend/services/approvals/diffs/api.ts'
 import { type DiffSource, DiffTools, FileList, FileTree, type ViewerFile, useChangesViewer } from '../changesviewer.tsx'
-import { type InlineRow, type Line, type SplitRow, noteLine, noteText } from '../diffrows.ts'
+import { type Line, noteLine, noteText } from '../diffrows.ts'
 import { splitPath as split } from '../diffview.tsx'
 import { useAdjust } from '../effects.ts'
 import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
@@ -22,7 +23,11 @@ const NO_FILES: readonly ChangeFile[] = []
 
 export const seenAs = (v: ChangeView) => ({ base: v.base || undefined, space: v.space || undefined })
 
-export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type, noteBlock }: { a: Agent; list: { data: Changes | null; error: string | null; notApplicable: string | null }; view: ChangeView; setView: (v: ChangeView) => void; tick: number; reload: () => void; isShown: boolean; type: (text: string) => Promise<void>; noteBlock: string }) {
+type TabProps = { a: Agent; list: { data: Changes | null; error: string | null; notApplicable: string | null }; view: ChangeView; setView: (v: ChangeView) => void; tick: number; reload: () => void; isShown: boolean; type: (text: string) => Promise<void>; noteBlock: string }
+
+export const ChangesTab = memo(OpenTab, (was, now) => !was.isShown && !now.isShown)
+
+function OpenTab({ a, list, view, setView, tick, reload, isShown, type, noteBlock }: TabProps) {
   const c = list.data
   const [picker, setPicker] = useState(false)
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
@@ -50,8 +55,8 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
     })
   }
   const urlFor = ({ path, rev }: ViewerFile, full: boolean) => urlOf('GET /v1/agents/{agentId}/changes/diff', { agentId: a.id, path, ...seenAs(view), full: full || undefined, rev: rev || undefined })
-  const source = useMemo<DiffSource>(() => ({ key: `${a.id}\0${view.base ?? ''}\0${c?.base ?? ''}\0${view.space}`, url: urlFor, beat: tick }), [a.id, c?.base, view.base, view.space, tick])
-  const v = useChangesViewer({ files: c?.files ?? NO_FILES, source, isViewed, setViewed, marks: { of: a.id, mark: (flagId, isOn) => send('PUT /v1/agents/{agentId}/marks', { agentId: a.id }, { reviewed: { flagId, isOn } }), reload }, scroller, review: c?.review, isActive: isShown })
+  const source = useMemo<DiffSource>(() => ({ key: `${a.id}\0${view.base ?? ''}\0${c?.base ?? ''}\0${view.space}`, url: urlFor }), [a.id, c?.base, view.base, view.space])
+  const v = useChangesViewer({ files: c?.files ?? NO_FILES, source, beat: tick, isViewed, setViewed, marks: { of: a.id, mark: (flagId, isOn) => send('PUT /v1/agents/{agentId}/marks', { agentId: a.id }, { reviewed: { flagId, isOn } }), reload }, scroller, review: c?.review, isActive: isShown })
 
   const menu = useRef<HTMLDivElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
@@ -72,6 +77,24 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
   }, [picker])
 
   const name = nameOf(a)
+  const plus = useCallback(
+    (path: string, l: Line | null) =>
+      l ? (
+        <button type="button" class="cd-plus" aria-label={`Note to ${name} on line ${l.n}`} onClick={() => setNote(n => ({ path, line: l, text: n?.path === path && n.line.n === l.n ? n.text : '' }))}>
+          <Icon d={ICON.plus} size={12} width={2.2} />
+        </button>
+      ) : null,
+    [name],
+  )
+  const root = c?.root
+  const actions = useCallback(
+    (f: ChangeFile, lineAt: () => number) => (
+      <Button size="small" disabled={f.status === 'D'} title={f.status === 'D' ? 'Deleted: nothing to open' : undefined} onClick={() => void D().open.file(`${root}/${f.path}`, lineAt()).then(opened)}>
+        Open in editor
+      </Button>
+    ),
+    [root],
+  )
   const sendNote = async () => {
     if (!note || !note.text.trim() || sending || noteBlock) return
     setSending(true)
@@ -95,12 +118,6 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
     setPicker(false)
   }
   const files = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`
-  const plus = (path: string, l: Line | null) =>
-    l ? (
-      <button type="button" class="cd-plus" aria-label={`Note to ${name} on line ${l.n}`} onClick={() => setNote({ path, line: l, text: note?.path === path && note.line.n === l.n ? note.text : '' })}>
-        <Icon d={ICON.plus} size={12} width={2.2} />
-      </button>
-    ) : null
   const noteForm = () =>
     note && (
       <div class="cd-note">
@@ -129,7 +146,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
         </form>
       </div>
     )
-  const isNoteRow = (path: string, r: SplitRow | InlineRow) => note !== null && note.path === path && noteLine(r)?.n === note.line.n
+  const noteAt = note && { path: note.path, isAt: (r: Parameters<typeof noteLine>[0]) => noteLine(r)?.n === note.line.n, form: noteForm }
   return (
     <div class="cd" hidden={!isShown} data-testid="changes">
       <div class="cd-bar">
@@ -195,15 +212,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
           <FileTree v={v} />
           <div ref={setScroller} class="cd-list" data-testid="diff-body">
             <div ref={v.setBox} class="cd-list-in">
-              <FileList
-                v={v}
-                line={{ plus, after: (path, r) => isNoteRow(path, r) && noteForm() }}
-                actions={(f, lineAt) => (
-                  <Button size="small" disabled={f.status === 'D'} title={f.status === 'D' ? 'Deleted: nothing to open' : undefined} onClick={() => void D().open.file(`${c.root}/${f.path}`, lineAt()).then(opened)}>
-                    Open in editor
-                  </Button>
-                )}
-              />
+              <FileList v={v} line={{ plus, note: noteAt }} actions={actions} />
             </div>
           </div>
         </div>

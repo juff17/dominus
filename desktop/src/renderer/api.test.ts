@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { h, options, render } from 'preact'
-import type { First as FirstOf, Reply, saveSettings as SaveSettings, useApi as UseApi } from './api.ts'
+import type { First as FirstOf, Reply, saveSettings as SaveSettings, useApi as UseApi, useQuietApi as UseQuietApi } from './api.ts'
 
 const TODOS = '/v1/todos'
 const SETTINGS = '/v1/settings'
@@ -28,7 +28,7 @@ const dominus = {
   state: { unread: () => {}, differed: () => {} },
 }
 Object.assign(globalThis, { window: { dominus } })
-const { First, call, saveSettings, startLive, useApi }: { saveSettings: typeof SaveSettings; First: typeof FirstOf; call: (method: string, path: string) => Promise<Reply>; startLive: () => void; useApi: typeof UseApi } = await import('./api.ts')
+const { First, call, saveSettings, startLive, useApi, useQuietApi }: { saveSettings: typeof SaveSettings; First: typeof FirstOf; call: (method: string, path: string) => Promise<Reply>; startLive: () => void; useApi: typeof UseApi; useQuietApi: typeof UseQuietApi } = await import('./api.ts')
 
 const counts = { needs: 0, working: 0, done: 0, idle: 0, watching: 0, monitors: 0, proposals: 0, notes: 0 }
 const state = { at: 1, agents: [], families: [], proposals: [], handed: [], notes: [], untrusted: [], stale: '', counts }
@@ -39,22 +39,23 @@ const connected = async () => {
   tell({ type: 'snapshot', data: { ...state, run, seq } })
   await settle()
 }
-const changed = async (...reads: string[]) => {
+const changedState = async (rest: object, reads: string[] = []) => {
   seq++
-  tell({ type: 'changes', data: { run, seq, lists: {}, rest: {}, reads } })
+  tell({ type: 'changes', data: { run, seq, lists: {}, rest, reads } })
   await settle()
 }
+const changed = (...reads: string[]) => changedState({}, reads)
 startLive()
 await connected()
 
 type Drawn = { data: unknown; error: string | null; isLoading: boolean }
 const shown: (() => void)[] = []
-function open(path: string, first: FirstOf) {
+function open(path: string, first: FirstOf, useIt: typeof UseApi = useApi) {
   const drawn: Drawn[] = []
   let confirmed: () => Promise<unknown> = () => Promise.resolve(null)
   let heardAt = 0
   const Page = () => {
-    const read = useApi<unknown>(path, [], first)
+    const read = useIt<unknown>(path, [], first)
     ;({ confirmed, heardAt } = read)
     drawn.push({ data: read.data, error: read.error, isLoading: read.isLoading })
     return null
@@ -132,6 +133,22 @@ test('after a lost connection, or with another backend, nothing from before is s
   seq = 0
   await connected()
   assert.equal(open(TODOS, First.Last).drawn[0]?.data, null)
+})
+
+test('a read is drawn with every change, so the ages beside it keep up, and a quiet one only for its own answer or the connection', async () => {
+  const [loud, quiet] = [useApi, useQuietApi].map(use => open(TODOS, First.Current, use))
+  await settle()
+  await lastAsk(TODOS).answer({ todos: ['one'] })
+  const was = [loud.drawn.length, quiet.drawn.length]
+  await changedState({ stale: 'another agent works' })
+  assert.deepEqual([loud.drawn.length, quiet.drawn.length], [was[0] + 1, was[1]])
+  await changed(TODOS)
+  await lastAsk(TODOS).answer({ todos: ['two'] })
+  assert.deepEqual([loud, quiet].map(x => x.drawn.at(-1)?.data), [{ todos: ['two'] }, { todos: ['two'] }])
+  tell({ type: 'connection', data: { isUp: false } })
+  const seen = quiet.drawn.length
+  await settle()
+  assert.equal(quiet.drawn.length, seen + 1)
 })
 
 test('settings are read once, whoever uses them, and again only when they changed', async () => {
