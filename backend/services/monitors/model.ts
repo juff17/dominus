@@ -129,7 +129,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     const p = d.pipes
     const v = w.settings()
     if (isSignedIn()) p.sources = pipeFrom(v['monitors.pipelines.show'])
-    const queries = pipeQueries(v, inUse(d.hosts, v), running(), d.checkouts.keys()).filter(q => !paused(d.hosts.find(h => sameHost(h, q))))
+    const queries = pipeQueries(v, inUse(d.hosts, v), running(), d.checkouts.keys(), w.now()).filter(q => !paused(d.hosts.find(h => sameHost(h, q))))
     p.refreshing = true
     const started = w.now()
     try {

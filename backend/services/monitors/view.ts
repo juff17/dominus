@@ -44,7 +44,7 @@ export function prsView(m: Monitors) {
     isRefreshing: d.refreshing,
     attach: { ...attachDefaults(v), models: [...MODEL_IDS], efforts: effortChoices() },
     prs: hosts.flatMap(h =>
-      h.prs.map(({ gitlab: _, mark: _mark, ...pr }) => {
+      h.prs.map(({ gitlab: _, mark: _mark, sha: _sha, ...pr }) => {
         const monitorKey = watched.get(sameUrl(pr.url)) ?? null
         return { ...pr, asked: pr.asked === true, monitorKey, clone: d.checkouts.get(repoKey(pr.host, pr.repo)) ?? null, autoStartWaits: waits(pr.url, monitorKey), reviewAgent: reviews.get(pr.url) ?? null }
       }),

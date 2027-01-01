@@ -40,7 +40,7 @@ export type Monitor = {
 type MonitorRun = { task: string; startedAt: number; ended: Ended | null; events: MonitorEvent[] }
 
 export type Review = { left: number; at: number }
-export type ToReview = { id: string; cwd: string; since: number }
+export type ToReview = { id: string; cwd: string; since: number; isMoving?: boolean }
 export type ReviewChecker = {
   get(id: string): Review | null
   refresh(agents: readonly ToReview[], at: number): void

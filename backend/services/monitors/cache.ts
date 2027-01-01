@@ -50,8 +50,11 @@ export function writeCache(file: string, s: Cached): void {
 }
 
 export const MOST_PRS = 40
+const HEAD_KEEPS_MS = 30_000
 
-function prSources(prHosts: readonly HostResult[], running: readonly RunRow[], show: ReadonlySet<PipeFrom>): PrSource[] {
+const wasJustRead = (h: HostResult, now: number): boolean => h.ok && now - (h.at - h.ms) < HEAD_KEEPS_MS
+
+function prSources(prHosts: readonly HostResult[], running: readonly RunRow[], show: ReadonlySet<PipeFrom>, now: number): PrSource[] {
   const out = new Map<string, PrSource>()
   const add = (from: PipeFrom, p: Omit<PrSource, 'from'>) => {
     if (!show.has(from)) return
@@ -60,6 +63,7 @@ function prSources(prHosts: readonly HostResult[], running: readonly RunRow[], s
     else out.set(sameUrl(p.url), { ...p, from: [from] })
   }
   const listed = prHosts.flatMap(h => h.prs).sort((a, b) => b.createdAt - a.createdAt)
+  const heads = new Map(prHosts.filter(h => wasJustRead(h, now)).flatMap(h => h.prs.flatMap(pr => (pr.sha ? [[sameUrl(pr.url), pr.sha] as const] : []))))
   const source = (pr: Pr) => ({ forge: pr.forge, host: pr.host, project: pr.repo, number: pr.number, url: pr.url })
   for (const r of running) {
     const ref = r.kind === MonitorKind.Pr && r.m.state !== MonitorState.Ended && !r.standIn && r.url ? parsePrUrl(r.url) : null
@@ -67,7 +71,10 @@ function prSources(prHosts: readonly HostResult[], running: readonly RunRow[], s
   }
   for (const pr of listed) if (pr.mine) add(PipeFrom.Mine, source(pr))
   for (const pr of listed) if (pr.review) add(PipeFrom.Review, source(pr))
-  return [...out.values()]
+  return [...out].map(([url, p]) => {
+    const sha = heads.get(url)
+    return sha ? { ...p, sha } : p
+  })
 }
 
 function openPrs(prs: readonly Pr[]): OpenPr[] {
@@ -80,11 +87,12 @@ export function pipeQueries(
   prHosts: readonly HostResult[],
   running: readonly RunRow[],
   checkouts: Iterable<string> = [],
+  now = Date.now(),
 ): PipeQuery[] {
   const show = new Set(pipeFrom(v['monitors.pipelines.show']))
   const configured = v['monitors.pipelines.projects']
   const clones = [...checkouts]
-  const sources = prSources(prHosts, running, show)
+  const sources = prSources(prHosts, running, show, now)
   return configuredHosts(v).flatMap(({ forge, host }) => {
     const read = prHosts.find(h => h.forge === forge && h.host === host)
     const me = read?.me ?? ''

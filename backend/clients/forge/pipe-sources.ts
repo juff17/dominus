@@ -91,7 +91,7 @@ export async function onPr(c: Client, host: string, pr: PrSource): Promise<Found
     return latest ? [found(pr.project, pr.from, latest, { pr: pr.url, prRef: `!${pr.number}`, isBrief: true })] : []
   }
   const r = `repos/${pr.project}`
-  const sha = str(rec(rec(await c.call(ForgeId.Gh, host, `${r}/pulls/${pr.number}`)).head).sha)
+  const sha = pr.sha || str(rec(rec(await c.call(ForgeId.Gh, host, `${r}/pulls/${pr.number}`)).head).sha)
   if (!sha) return []
   const runs = list(rec(await c.call(ForgeId.Gh, host, `${r}/actions/runs?head_sha=${sha}&per_page=10`)).workflow_runs)
   return latestPerRef(runs, x => str(x.head_branch) || sha, x => str(x.name), () => true).map(x => found(pr.project, pr.from, x, { pr: pr.url, prRef: `#${pr.number}` }))
