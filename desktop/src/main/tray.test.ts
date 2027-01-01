@@ -4,13 +4,14 @@ import { iconPixels } from '../gear.ts'
 import { hasTrayHost, trayHolder } from './tray.ts'
 
 function desk({ isOn = true, hasHost = true, isBroken = false } = {}) {
-  const at = { isOn, hasHost, isBroken, made: 0, shown: 0 }
+  const at = { isOn, hasHost, isBroken, made: 0, shown: 0, isMarked: false }
   const tray = trayHolder({
     make: () => {
       if (at.isBroken) throw new Error('no tray')
       at.made++
       at.shown++
-      return { destroy: () => void at.shown-- }
+      at.isMarked = false
+      return { destroy: () => void at.shown--, mark: on => void (at.isMarked = on) }
     },
     isOn: () => at.isOn,
     hasHost: async () => at.hasHost,
@@ -28,6 +29,18 @@ test('one icon shows while the setting is on, and turning it off takes it away o
   assert.equal(tray.sync(), true)
   assert.equal(tray.sync(), false)
   assert.equal(at.shown, 0)
+})
+
+test('the dot comes and goes, and an icon made later still has it', async () => {
+  const { at, tray } = desk({ hasHost: false })
+  tray.mark(true)
+  tray.sync()
+  assert.equal(at.isMarked, true)
+  at.hasHost = true
+  await tray.keepsRunning()
+  assert.deepEqual([at.made, at.isMarked], [2, true])
+  tray.mark(false)
+  assert.equal(at.isMarked, false)
 })
 
 test('closing the last window keeps the app only with the setting on and a tray to sit in', async () => {
@@ -68,4 +81,16 @@ test('the icon is the gear on its tile, with clear corners', () => {
   assert.deepEqual(at(0, 0), [0, 0, 0, 0])
   assert.deepEqual(at(size / 2, 0), [6, 5, 4, 255])
   assert.deepEqual(at(size / 2, 4), [3, 2, 1, 255])
+})
+
+test('the dot sits in the top right corner with a clear ring around it', () => {
+  const colors = { gear: '#010203', tile: '#040506' }
+  const plain = iconPixels(colors)
+  const { bgra, size } = iconPixels({ ...colors, dot: '#070809' })
+  const at = (x: number, y: number) => [...bgra.slice((y * size + x) * 4, (y * size + x) * 4 + 4)]
+  assert.deepEqual(at(size - 11, 11), [9, 8, 7, 255])
+  assert.deepEqual(at(size - 11, 24), [0, 0, 0, 0])
+  assert.deepEqual(at(0, size / 2), [6, 5, 4, 255])
+  const half = size * (size / 2) * 4
+  assert.deepEqual(bgra.slice(half), plain.bgra.slice(half))
 })

@@ -9,7 +9,7 @@ export async function hasTrayHost(run: Runner = realRun): Promise<boolean> {
   return r.ok && r.out.includes('true')
 }
 
-type Icon = { destroy: () => void }
+type Icon = { destroy: () => void; mark: (isMarked: boolean) => void }
 type Deps = {
   make: () => Icon
   isOn: () => boolean
@@ -20,11 +20,13 @@ type Deps = {
 export function trayHolder({ make, isOn, hasHost, log }: Deps) {
   let icon: Icon | null = null
   let hadHost = Promise.resolve(false)
+  let isMarked = false
 
   function add(): void {
     hadHost = hasHost()
     try {
       icon = make()
+      if (isMarked) icon.mark(true)
       log.info('tray icon added', {})
     } catch (err) {
       log.warn('tray icon not added', { err: errorMessage(err) })
@@ -37,6 +39,12 @@ export function trayHolder({ make, isOn, hasHost, log }: Deps) {
   }
 
   return {
+    mark(isWaiting: boolean): void {
+      if (isWaiting === isMarked) return
+      isMarked = isWaiting
+      icon?.mark(isMarked)
+      log.info('tray dot changed', { on: isMarked })
+    },
     sync(): boolean {
       if (isOn()) {
         if (!icon) add()

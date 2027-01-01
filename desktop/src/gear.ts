@@ -23,8 +23,9 @@ export function iconSvg(colors: { gear: string; tile: string; edge: string }): s
 
 const PX = 2
 const CORNER = 6 * PX
+const DOT = { r: 11, gap: 4 }
 
-export function iconPixels(colors: { gear: string; tile: string }): { bgra: Uint8Array; size: number } {
+export function iconPixels(colors: { gear: string; tile: string; dot?: string }): { bgra: Uint8Array; size: number } {
   const size = (GEAR.length + 4) * PX
   const bgra = new Uint8Array(size * size * 4)
   const isTile = (x: number, y: number) => {
@@ -32,10 +33,17 @@ export function iconPixels(colors: { gear: string; tile: string }): { bgra: Uint
     return Math.hypot(inset(x), inset(y)) <= CORNER
   }
   const isGear = (x: number, y: number) => GEAR[Math.floor(y / PX) - 2]?.[Math.floor(x / PX) - 2] === '#'
+  const fromDot = (x: number, y: number) => (colors.dot ? Math.hypot(x + 0.5 - (size - DOT.r), y + 0.5 - DOT.r) : Infinity)
+  const colorAt = (x: number, y: number) => {
+    const far = fromDot(x, y)
+    if (far <= DOT.r) return colors.dot
+    if (far <= DOT.r + DOT.gap || !isTile(x, y)) return undefined
+    return isGear(x, y) ? colors.gear : colors.tile
+  }
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      if (!isTile(x, y)) continue
-      const color = isGear(x, y) ? colors.gear : colors.tile
+      const color = colorAt(x, y)
+      if (!color) continue
       bgra.set([...[5, 3, 1].map(i => Number.parseInt(color.slice(i, i + 2), 16)), 255], (y * size + x) * 4)
     }
   }

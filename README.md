@@ -105,7 +105,8 @@ Your answers are kept:
 Claude Code sends no desktop notifications. What needs you shows in the desktop app.
 
 **The tray icon.** Dominus keeps running in the system tray after you close its last window. Click the
-icon to bring it to the desktop you're on, and right-click it to quit.
+icon to bring it to the desktop you're on, and right-click it to quit. An orange dot on it means an
+agent needs you or an approval is waiting.
 
 - It's the standard tray protocol (StatusNotifierItem), so it needs no widget for each desktop. KDE
   shows it as is. GNOME needs the AppIndicator extension, which Ubuntu includes. There a double-click
