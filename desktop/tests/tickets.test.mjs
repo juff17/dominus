@@ -564,8 +564,10 @@ test('a ticket’s agent says it is starting until it is listed, also after the 
   assert.match(said.at(-1) ?? '', /^Working/)
   assert.deepEqual(said.filter(x => /Not started/.test(x)), [], 'it went back to Not started before the agent was listed')
 
-  const id = (await t.d.get('/v1/tickets')).body.tickets.find(x => x.key === 'ENG-3').agents.work
+  const listed = async () => (await t.d.get('/v1/tickets')).body.tickets.find(x => x.key === 'ENG-3')
+  const id = (await listed()).agents.work
   assert.equal((await t.d.call('POST', `/v1/agents/${encodeURIComponent(id)}/close`)).status, 200)
+  await until('the worker among the past agents', async () => (await listed()).ended?.work?.hasFolder)
   const reopen = card.getByRole('button', { name: 'Reopen', exact: true })
   await reopen.and(page.locator(':enabled')).waitFor()
   assert.equal(await field.count(), 0, 'details that were sent are back in the box')
@@ -573,5 +575,5 @@ test('a ticket’s agent says it is starting until it is listed, also after the 
   await reopen.click()
   await card.locator('.shimmer', { hasText: 'Reopening…' }).waitFor()
   await again.release()
-  await until('the worker back', async () => (await t.d.get('/v1/tickets')).body.tickets.find(x => x.key === 'ENG-3').agents.work)
+  await until('the worker back', async () => (await listed()).agents.work)
 })
