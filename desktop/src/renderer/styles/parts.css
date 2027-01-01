@@ -183,7 +183,7 @@ table.grid .pr-cell { min-width: 170px; white-space: normal; }
   }
 }
 .sel { background: var(--selected); }
-.scrim { position: fixed; inset: 0; border: 0; padding: 0; cursor: default; background: color-mix(in srgb, var(--sunken) 65%, transparent); backdrop-filter: blur(2px); z-index: var(--layer-dialog) }
+.scrim { position: fixed; inset: 0; border: 0; padding: 0; cursor: default; background: color-mix(in srgb, var(--sunken) 65%, transparent); z-index: var(--layer-dialog) }
 .dialog { position: fixed; left: 50%; z-index: var(--layer-dialog); display: flex; flex-direction: column; border-radius: var(--radius-2xl); background: var(--float); box-shadow: var(--shadow-dialog); overflow: hidden; }
 .dialog > .pal-foot { padding: 10px 16px; color: var(--sub); font-size: var(--text-sm); }
 .dialog > header, .dialog > footer { display: flex; align-items: center; gap: 10px; padding: 14px 20px; }
