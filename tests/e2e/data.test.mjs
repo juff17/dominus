@@ -132,7 +132,8 @@ test('a watcher from before the update hears what became of its approval, and wh
   assert.equal((await d.call('POST', '/v1/proposals/1003-retry/reject')).body.isOk, true)
   await until('its file to say rejected', () => readJson(approval('1003-retry')).status === 'rejected')
   rmSync(approval('1003-retry'))
-  await until('it to be gone', async () => (await d.get('/v1/proposals/1003-retry')).status === 404)
+  await until('it to be gone', async () => (await w.saved('approvals/1003-retry.json')) === undefined)
+  assert.deepEqual((await d.get('/v1/approval-history?q=1003-retry')).body.approvals.map(a => a.outcome), ['rejected'])
 })
 
 test('records that two versions changed are asked about, and the pick is kept', async t => {

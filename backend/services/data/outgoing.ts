@@ -1,4 +1,5 @@
-import { type JsonRecord, isRecord } from '../../core/json.ts'
+import { withTries } from '../../agents/proposals.ts'
+import { type JsonRecord, isRecord, records } from '../../core/json.ts'
 import { t } from '../../core/text.ts'
 import { MAY_EXIST } from '../tickets/public.ts'
 import type { Kind } from './kinds.ts'
@@ -25,6 +26,9 @@ function draftSent(d: JsonRecord): Sent {
   if (d.state === 'filed') return Sent.Yes
   return d.state === 'filing' || (isRecord(d.refused) && MAY_EXIST.has(d.refused.by)) ? Sent.Maybe : Sent.No
 }
+
+export const hasTries = (body: string | null): boolean => records(recordIn(body).tries).length > 0
+export const keepingTries = (body: string | null, other: string | null | undefined): string | null => (other && hasTries(other) ? JSON.stringify(withTries(recordIn(body), records(recordIn(other).tries))) : body)
 
 export const goesOut = (kind: Pick<Kind, 'name'>): boolean => kind.name === 'approvals' || kind.name === 'drafts'
 

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Rule } from '../../settings/automations.ts'
@@ -35,7 +35,9 @@ export function fakeKind(over: Partial<Kind> = {}): Kind & { ran: Stored[] } {
 export const manual = { isOn: true }
 
 export function world(kind: Kind, rules: () => readonly Rule[] = () => rulesWith()) {
-  const dir = mkdtempSync(join(tmpdir(), 'approvals-'))
+  const root = mkdtempSync(join(tmpdir(), 'approvals-'))
+  const dir = join(root, 'approvals')
+  mkdirSync(dir)
   const w: World = {
     store: fileStore(dir),
     kind: name => (kind.kinds.includes(name) ? kind : undefined),
@@ -47,5 +49,5 @@ export function world(kind: Kind, rules: () => readonly Rule[] = () => rulesWith
     now: () => 1000,
     clock: s => realClock(s),
   }
-  return { w, dir, done: () => rmSync(dir, { recursive: true, force: true }) }
+  return { w, dir, done: () => rmSync(root, { recursive: true, force: true }) }
 }

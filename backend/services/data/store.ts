@@ -168,6 +168,7 @@ export function savedStore(db: Database, all: readonly Kind[], { now = Date.now,
       return at === undefined ? undefined : Number(at)
     }),
     versions: guarded(() => new Map(db.all('SELECT id, rev FROM records WHERE kind = ? ORDER BY id', kind.name).map(r => [String(r.id), String(r.rev)]))),
+    version: () => versionOf(kind),
   })
 
   const linesOf = (kind: Kind): Lines => ({

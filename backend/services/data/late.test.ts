@@ -179,7 +179,7 @@ test('for an older watcher, an approval is written to its file as it changes, an
   const s = await stand(t)
   const kind = s.kinds.find(k => k.name === 'approvals')
   assert.ok(kind)
-  const done = { ...push(s), status: 'done', result: { message: 'Pushed' } }
+  const done = { ...push(s), status: 'done', result: { message: 'Pushed' }, tries: [{ outcome: 'done', settledAt: 1 }] }
   folder(s, 'dominus/approvals').write('1001-push.json', done)
   folder(s, 'dominus/approvals').write('3001-new.json', { id: '3001-new', kind: 'reply', status: 'pending' })
   s.late.giveBack(kind, '1001-push.json')
@@ -190,6 +190,17 @@ test('for an older watcher, an approval is written to its file as it changes, an
   rmSync(s.path('dominus/approvals/1001-push.json'))
   assert.equal(s.late.sweep({ isThorough: true }).removed, 1, 'the watcher told it, so it is over')
   assert.equal(valueIn(s, 'dominus/approvals', '1001-push.json'), undefined)
+  assert.deepEqual(valueIn(s, 'dominus/approvals-settled', '1001-push.json'), done, 'it is not in the history any more')
+})
+
+test('a try made here stays when an older version’s file takes the place of its approval', async t => {
+  const s = await stand(t)
+  const was = push(s)
+  const tries = [{ outcome: 'failed', settledAt: 1, body: 'First' }]
+  folder(s, 'dominus/approvals').write('1001-push.json', { ...was, status: 'failed', tries })
+  s.write('dominus/approvals/1001-push.json', { ...was, status: 'done' })
+  s.late.sweep()
+  assert.deepEqual(valueIn(s, 'dominus/approvals', '1001-push.json'), { ...was, status: 'done', tries })
 })
 
 test('an approval one version has sent is never made to look unsent by the other, whichever side is kept', async t => {

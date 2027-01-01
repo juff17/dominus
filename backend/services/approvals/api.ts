@@ -157,11 +157,12 @@ export const APPROVAL_API = {
     id: 'listApprovalHistory', scope: 'read', tag,
     dependsOn: ['approval history'],
     summary: 'What was approved, rejected, failed or handed back, newest first',
-    description: "One entry each time a proposal settles, so one that failed and was tried again has two. Kept for 90 days across restarts, with the names of its PR, ticket, branch and agent as they were then. A proposal its agent withdrew or replaced, and a notice, leave no entry. A caller-bound token gets only its own agent's.",
+    description: "One entry each time a proposal settles, so one that failed and was tried again has two. Kept for good, with the names of its PR, ticket, branch and agent as they were then. A proposal its agent withdrew or replaced, and a notice, leave no entry. A caller-bound token gets only its own agent's.",
     query: z.object({
       q: z.string().optional().describe('Only those whose title, result, text, commits, repo, PR, ticket, branch or agent holds this, case ignored, or whose id is this'),
       limit: whole(500, 5000),
       whole: flag(false).describe('Past the limit, also give the older ones for the same PR, branch, ticket or agent as one within it, so no piece of work is cut'),
+      before: z.string().regex(/^.+:[0-9.-]+$/, 'must be an entry, as id:settledAt').optional().describe('The next page: only those older than this entry, given as its `id`, a colon and its `settledAt`. `total` still counts them all'),
     }),
     replies: {
       200: { says: 'The settled approvals', schema: z.object({ approvals: z.array(SettledApproval), total: z.int().describe('How many match, before the limit') }) },
@@ -171,7 +172,7 @@ export const APPROVAL_API = {
     id: 'listPostedComments', scope: 'read', tag,
     dependsOn: [],
     summary: 'The line comments Dominus posted on a PR, as they are on the forge now',
-    description: "Those the approval history holds, so 90 days back, whichever session proposed them. A comment is matched by its author and text: one edited on the forge since is the user's now, and left out.",
+    description: "Those the approval history holds, whichever session proposed them. A comment is matched by its author and text: one edited on the forge since is the user's now, and left out.",
     query: z.object({ prUrl: PrLink }),
     replies: { 200: { says: 'The comments', schema: z.object({ comments: z.array(PostedComment) }) } },
   },

@@ -9,7 +9,7 @@ import type { Gate } from '../../settings/automations.ts'
 import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 import { fakeKind, manual, pr, who, world } from './engine-fixture.test.ts'
 
-const { engine, realClock, DEADLINE_S, SEND_S } = await import('./engine.ts')
+const { engine, fileStore, realClock, DEADLINE_S, SEND_S } = await import('./engine.ts')
 const { MAX_S } = await import('./forge.ts')
 const { WAIT_MS } = await import('../../core/api.ts')
 const { SEND_MS } = await import('../../release/dominusd.ts')
@@ -17,7 +17,10 @@ const { FINISH_MS } = await import('../../daemon/stopping.ts')
 type Stored = import('./types.ts').Stored
 const { LockHeld } = await import('../../core/lock.ts')
 const { OnlyUserError, OutdatedError } = await import('./types.ts')
-const { readProposalFile, readProposals } = await import('../../agents/proposals.ts')
+const { readProposalFile, readProposals, settledIn } = await import('../../agents/proposals.ts')
+const { entryFrom, triesOf } = await import('./tries.ts')
+
+const noted = (p: Stored, by: string) => ({ ...entryFrom({ id: p.id, kind: p.kind, outcome: p.status, by, settledAt: (p.result as { at: number }).at, body: p.body, agentId: p.claude_session })[0] })
 
 test('propose stores it pending with who proposed it, replacing an older one by the same agent about the same thing', async () => {
   const { w, done } = world(fakeKind())
@@ -231,6 +234,28 @@ test('an outcome saved late never overwrites what you decided meanwhile', async 
     done()
   }
 })
+
+for (const then of ['rejected', 'taken out'] as const)
+  test(`a try that could not be saved is in the history later, with the text it went out with, when the approval is ${then} meanwhile`, async () => {
+    const { w, done } = world(fakeKind())
+    const { save } = w.store
+    w.tryOf = noted
+    try {
+      const e = engine(w)
+      const { p } = await e.propose({ kind: 'reply', body: 'As proposed' }, who)
+      w.store.save = x => (x.running ? save(x) : assert.fail('ENOSPC'))
+      await e.approve(p.id, { body: 'As edited' })
+      w.store.save = save
+      if (then === 'rejected') save({ ...p, status: 'rejected', result: { ok: true, message: 'Rejected', at: 2000 }, tries: [{ outcome: 'rejected', settledAt: 2000 }] })
+      else rmSync(join(w.store.dir, `${p.id}.json`))
+      await e.tick()
+      const kept = w.store.load(p.id) ?? fileStore(settledIn(w.store.dir)).load(p.id)
+      assert.ok(kept)
+      assert.deepEqual(triesOf(kept).map(({ entry: x }) => [x.outcome, x.body]), [['done', 'As edited'], ...(then === 'rejected' ? [['rejected', 'As proposed']] : [])])
+    } finally {
+      done()
+    }
+  })
 
 test('an outcome that can’t be saved is still told, never sent again, and saved by a later tick; a reject that can’t be saved is refused', async () => {
   const kind = fakeKind()
@@ -683,7 +708,86 @@ test('a post that got no answer is sent again only by you, also after a try that
   }
 })
 
-test('a settled proposal is forgotten after a week, and one that failed or waits is not', async () => {
+test('each try keeps the text it went out with, in the one record of its approval', async () => {
+  const { w, done } = world(fakeKind())
+  let now = 1000
+  w.now = () => ++now
+  w.tryOf = noted
+  try {
+    const e = engine(w)
+    const { id } = (await e.propose({ kind: 'reply', body: 'fail' }, who)).p
+    await e.approve(id)
+    assert.match(JSON.stringify(w.store.load(id)?.tries), /"body":"fail"/, 'a version that edits the text would change what was sent')
+    await e.approve(id, { body: 'Better now' })
+    const p = w.store.load(id)
+    assert.ok(p)
+    assert.deepEqual(triesOf(p).map(({ entry: x }) => [x.outcome, x.by, x.body]), [['failed', 'user', 'fail'], ['done', 'user', 'Better now']])
+    assert.equal(JSON.stringify(p).split('Better now').length, 2, 'the text is stored twice')
+  } finally {
+    done()
+  }
+})
+
+test('one that failed is kept when it is dismissed, withdrawn or proposed anew; one that never settled is not', async () => {
+  const { w, done } = world(fakeKind())
+  w.tryOf = noted
+  const kept = () => fileStore(settledIn(w.store.dir)).every().map(p => p.id).sort()
+  try {
+    const e = engine(w)
+    const failed = async (thing: number) => {
+      const { id } = (await e.propose({ kind: 'reply', body: 'fail', thing }, who)).p
+      await e.approve(id)
+      return id
+    }
+    const [dismissed, withdrawn, replaced] = [await failed(1), await failed(2), await failed(3)]
+    await e.dismiss(dismissed)
+    e.withdraw(withdrawn)
+    const { p: waiting } = await e.propose({ kind: 'reply', thing: 3 }, who)
+    assert.deepEqual(kept(), [dismissed, withdrawn, replaced].sort())
+    await e.dismiss(waiting.id)
+    assert.deepEqual([w.store.every(), kept().length], [[], 3])
+  } finally {
+    done()
+  }
+})
+
+test('an old try moved into a record while its approval runs stays in it', async () => {
+  const old = { outcome: 'failed', settledAt: 5, body: 'Long ago' }
+  const { w, done } = world(fakeKind({ run: async p => {
+    const now = w.store.load(p.id)
+    assert.ok(now)
+    w.store.save({ ...now, tries: [old] })
+    return { message: 'Did it' }
+  } }))
+  w.tryOf = noted
+  try {
+    const e = engine(w)
+    const { id } = (await e.propose({ kind: 'reply', body: 'Now' }, who)).p
+    await e.approve(id)
+    const p = w.store.load(id)
+    assert.ok(p)
+    assert.deepEqual(triesOf(p).map(({ entry: x }) => x.body), ['Long ago', 'Now'])
+  } finally {
+    done()
+  }
+})
+
+test('an outcome whose try can’t be noted is settled all the same', async () => {
+  const { w, done } = world(fakeKind())
+  w.tryOf = () => {
+    throw new Error('no summary')
+  }
+  try {
+    const e = engine(w)
+    const { id } = (await e.propose({ kind: 'reply' }, who)).p
+    assert.equal((await e.approve(id)).ok, true)
+    assert.equal(w.store.load(id)?.status, 'done')
+  } finally {
+    done()
+  }
+})
+
+test('a settled proposal is put away after a week, and one that failed or waits is not', async () => {
   const { w, done } = world(fakeKind())
   let now = 1000
   w.now = () => now

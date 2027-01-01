@@ -1166,7 +1166,7 @@ paths:
       operationId: listApprovalHistory
       x-scope: read
       summary: What was approved, rejected, failed or handed back, newest first
-      description: One entry each time a proposal settles, so one that failed and was tried again has two. Kept for 90 days across restarts, with the names of its PR, ticket, branch and agent as they were then. A proposal its agent withdrew or replaced, and a notice, leave no entry. A caller-bound token gets only its own agent's.
+      description: One entry each time a proposal settles, so one that failed and was tried again has two. Kept for good, with the names of its PR, ticket, branch and agent as they were then. A proposal its agent withdrew or replaced, and a notice, leave no entry. A caller-bound token gets only its own agent's.
       tags: [ Proposals ]
       x-depends-on: [ approval history ]
       parameters:
@@ -1179,6 +1179,10 @@ paths:
           name: whole
           description: Past the limit, also give the older ones for the same PR, branch, ticket or agent as one within it, so no piece of work is cut
           schema: { default: false, type: boolean }
+        - in: query
+          name: before
+          description: 'The next page: only those older than this entry, given as its `id`, a colon and its `settledAt`. `total` still counts them all'
+          schema: { type: string, pattern: '^.+:[0-9.-]+$' }
         - { $ref: '#/components/parameters/Caller' }
       responses:
         '200':
@@ -1200,7 +1204,7 @@ paths:
       operationId: listPostedComments
       x-scope: read
       summary: The line comments Dominus posted on a PR, as they are on the forge now
-      description: "Those the approval history holds, so 90 days back, whichever session proposed them. A comment is matched by its author and text: one edited on the forge since is the user's now, and left out."
+      description: "Those the approval history holds, whichever session proposed them. A comment is matched by its author and text: one edited on the forge since is the user's now, and left out."
       tags: [ Proposals ]
       parameters: [ { in: query, name: prUrl, required: true, schema: { $ref: '#/components/schemas/PrLink' } }, { $ref: '#/components/parameters/Caller' } ]
       responses:

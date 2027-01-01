@@ -1,14 +1,17 @@
-import { useState } from 'preact/hooks'
+import { useRef, useState } from 'preact/hooks'
 import { Screen, go, openAgent, useLive, useNav, useSetting } from '../api.ts'
-import { type Got, urlOf, useGotIf, useGotLast } from '../endpoints.ts'
+import { useWhileShown } from '../effects.ts'
+import { type Got, send, urlOf, useGotIf, useGotLast } from '../endpoints.ts'
+import { PAGE } from '../fold.ts'
 import { GlyphBox, Row, Tabs } from '../parts.tsx'
-import { ShowOlder, usePaged } from '../paging.tsx'
+import { ShowOlder, useSearch } from '../paging.tsx'
 import { ReadError } from '../readerror.tsx'
 import { type Look, STATE, Tone, lookOf } from '../states.ts'
 import { Chevron, ICON } from '../icons.tsx'
 import { Empty, Search } from '../ui.tsx'
 import { orderOf } from '../worknames.ts'
 import { By, Outcome, type SettledApproval, type Timeline, eventKey, resultOf, timelines, verdictOf, whenOf } from './approval-history-model.ts'
+import { type Pages, firstPage, olderPage } from './approval-history-pages.ts'
 import { HANDED } from './approval-look.ts'
 import { CommitRow, DetailHead, IconBox, Thread } from './approval-parts.tsx'
 import { ForgeText, TicketMarkdown } from './draft-markdown.tsx'
@@ -49,12 +52,37 @@ export function ApprovalsHead({ tab, children }: { tab: ApprovalsTab; children?:
   )
 }
 
+function useHistoryPages(typed: string) {
+  const asking = (q: string) => ({ limit: PAGE, q: q || undefined, whole: true })
+  const { asked, data, error } = useSearch<Got<'GET /v1/approval-history'>>(typed, q => urlOf('GET /v1/approval-history', asking(q)))
+  const [paging, setPaging] = useState({ q: '', isLoading: false, hasFailed: false })
+  const paged = useWhileShown(setPaging)
+  const taken = useRef<typeof data>(null)
+  const pages = useRef<Pages | null>(null)
+  if (data && data !== taken.current) {
+    taken.current = data
+    pages.current = firstPage(pages.current, asked, data, PAGE)
+  }
+  const load = async () => {
+    const from = pages.current
+    if (!from || paging.isLoading) return
+    setPaging({ q: from.q, isLoading: true, hasFailed: false })
+    const r = await send('GET /v1/approval-history', { ...asking(from.q), before: from.end })
+    const now = pages.current
+    if (r.status === 200 && now?.q === from.q && now.end === from.end) pages.current = olderPage(now, r.body, PAGE)
+    paged({ q: from.q, isLoading: false, hasFailed: r.status !== 200 })
+  }
+  const shown = pages.current
+  return { pages: shown, error, older: shown && shown.q === asked && !shown.isEnd ? { isLoading: paging.isLoading, hasFailed: paging.hasFailed && paging.q === shown.q, loaded: shown.rows.size, load } : null }
+}
+
 export function ApprovalHistory() {
   const { route } = useNav()
   const [q, setQ] = useState('')
-  const { page, q: needle, error, older } = usePaged<Got<'GET /v1/approval-history'>>(page => urlOf('GET /v1/approval-history', { ...page, whole: true }), q.trim(), p => p.approvals)
+  const { pages, error, older } = useHistoryPages(q.trim())
+  const needle = pages?.q ?? ''
   const order = orderOf(useSetting('approvals.groupBy'))
-  const list = timelines(page?.approvals ?? [], order)
+  const list = timelines([...(pages?.rows.values() ?? [])], order)
   const chosen = list.find(t => t.key === route.id) ?? list[0]
   return (
     <div class="page">
@@ -73,7 +101,7 @@ export function ApprovalHistory() {
       ) : error ? (
         <ReadError what="the history" why={error} />
       ) : (
-        <Empty>{!page ? 'Reading the history…' : needle ? `No history matches “${needle}”.` : 'Nothing settled yet. What you approve or reject shows here for 90 days.'}</Empty>
+        <Empty>{!pages ? 'Reading the history…' : needle ? `No history matches “${needle}”.` : 'Nothing settled yet. What you approve or reject shows here.'}</Empty>
       )}
     </div>
   )

@@ -299,28 +299,57 @@ test('the side of the files the user keeps stays when the ticket drafts or saved
   assert.deepEqual([drafts.get('dabc123')?.ask, draftStore(b.path('agent-hub/tickets/drafts')).get('dabc123')?.ask], ['Theirs', 'Theirs'])
 })
 
-test('an approval whose record could not be saved is in the history once when it is saved later', async t => {
+test('a move of the old approval history that is cut off leaves nothing half done, and the next start finishes it', async t => {
   const b = box(t)
-  const store = savedStore((await opened(t, b)).db, b.kinds)
+  const first = await opened(t, b)
+  const store = savedStore(first.db, b.kinds)
   t.after(() => keepStateIn(null))
-  let isFull = true
   keepStateIn({
     ...store,
     together: fn =>
       store.together(() => {
-        const done = fn()
-        if (isFull) throw new Error('disk is full')
-        return done
+        fn()
+        throw new Error('disk is full')
       }),
   })
-  const past = approvalHistory({ file: b.path('agent-hub/approval-history.json'), log: quiet().log })
-  const had = past.list().total
-  const entry = { id: 'n1', kind: 'push', outcome: 'done', by: 'user', proposedAt: Date.now(), settledAt: Date.now(), title: 'Push', message: '', url: '', body: '', isEdited: false, thread: null, commits: [], agentId: '', work: null } as unknown as Parameters<typeof past.add>[0][number]
-  assert.throws(() => past.add([entry]), /disk is full/)
-  assert.equal(past.list().total, had, 'one that is not saved is shown as if it were')
-  isFull = false
-  past.add([{ ...entry, id: 'n2' }])
-  assert.deepEqual(past.list().approvals.map(x => x.id).sort().slice(0, had + 2).filter(id => id.startsWith('n')), ['n1', 'n2'])
+  const open = () => approvalHistory({ dir: b.path('dominus/approvals'), old: b.path('agent-hub/approval-history.json'), log: quiet().log })
+  assert.equal(open().list().total, 0)
+  assert.equal(store.counts().get('settled'), 1)
+  first.db.close()
+  const { db } = await opened(t, b)
+  const again = savedStore(db, b.kinds)
+  keepStateIn(again)
+  const was = (b.read('agent-hub/approval-history.json') as { approvals: object[] }).approvals
+  for (const past of [open(), open()]) assert.deepEqual(past.list().approvals, was)
+  assert.equal(again.counts().get('settled'), 3, 'an approval has more than one record')
+})
+
+test('the version before the settled approvals takes none of them away: what it deletes comes back with the next update', async t => {
+  const b = box(t)
+  t.after(() => keepStateIn(null))
+  const past = () => approvalHistory({ dir: b.path('dominus/approvals'), old: b.path('agent-hub/approval-history.json'), log: quiet().log })
+  const list = b.read('agent-hub/approval-history.json') as { approvals: { id: string }[] }
+  b.write('agent-hub/approval-history.json', { ...list, approvals: [...list.approvals, { ...list.approvals[0], id: '1002-reply', settledAt: 5 }] })
+  const now = await opened(t, b)
+  const store = savedStore(now.db, b.kinds)
+  keepStateIn(store)
+  const was = past().list()
+  assert.deepEqual([was.total, was.approvals.at(-1)?.id, store.folder(b.path('dominus/approvals-settled'))?.read('1002-reply.json').found], [4, '1002-reply', false])
+  now.db.close()
+  const before = b.kinds.filter(k => k.name !== 'settled')
+  const older = await opened(t, { ...b, kinds: before })
+  const old = savedStore(older.db, before)
+  const shown = old.whole(b.path('agent-hub/approval-history.json'))
+  const r = shown?.read()
+  assert.ok(r?.found)
+  const { approvals } = r.value as typeof list
+  assert.equal(approvals.length, 4, 'it shows less than before the update')
+  shown?.write({ v: 1, approvals: approvals.filter(a => a.id === '1002-reply') })
+  old.folder(b.path('dominus/approvals'))?.remove('1002-reply.json')
+  older.db.close()
+  const again = await opened(t, b)
+  keepStateIn(savedStore(again.db, b.kinds))
+  assert.deepEqual(past().list(), was)
 })
 
 test('what is handed over to a monitor is written to its file too while an older watcher runs', async t => {

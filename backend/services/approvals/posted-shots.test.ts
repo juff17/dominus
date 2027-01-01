@@ -7,11 +7,11 @@ import { type TestContext, test } from 'node:test'
 import { execWith, fakeForge, git, gitRepo } from '../../../tests/fixtures/proposals/fake-forge.ts'
 import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 import { push } from './babysit.ts'
-import { type Approval, By, engine, fileStore, realClock } from './engine.ts'
+import { type Approval, engine, fileStore, realClock } from './engine.ts'
 import { SAFE_GIT } from '../../core/git.ts'
 import { open } from './open.ts'
 import { comment } from './review.ts'
-import type { Clock, Exec, Fetch } from './types.ts'
+import { By, type Clock, type Exec, type Fetch } from './types.ts'
 import { CLONE_URL, PROJECT, pullUrl } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'proposals-posted-shots-'))

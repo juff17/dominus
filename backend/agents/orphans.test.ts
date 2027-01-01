@@ -109,9 +109,11 @@ test("on its own the sweep removes the file and runs no approval.py; one being a
   const sweeper = orphanSweeper({ dir, sessionsDir })
   writeFileSync(join(dir, 'p1.json'), JSON.stringify({ id: 'p1', kind: 'retry', status: 'pending', claude_session: 'gone', script }))
   writeFileSync(join(dir, 'p2.json'), JSON.stringify({ id: 'p2', kind: 'push', status: 'pending', claude_session: 'gone', script, running: { pid: 1, at: T0 } }))
+  writeFileSync(join(dir, 'p3.json'), JSON.stringify({ id: 'p3', kind: 'push', status: 'failed', claude_session: 'gone', script, tries: [{ outcome: 'failed', settledAt: T0 }] }))
   await sweeper.sweep(new Set(), T0)
   await sweeper.sweep(new Set(), T0 + ORPHAN_GRACE_MS)
   assert.deepEqual(readdirSync(dir).sort(), ['p2.json'])
+  assert.deepEqual(readdirSync(`${dir}-settled`), ['p3.json'], 'one that failed is not in the history any more')
   assert.equal(existsSync(join(base, 'ran')), false)
 })
 

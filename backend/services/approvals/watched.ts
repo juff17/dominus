@@ -89,7 +89,7 @@ export function watched(store: Store = fileStore()): Watched {
     store.locked(id, () => {
       const now = store.load(id)
       if (!now || runningNow(now.running) || !isWanted(now)) return false
-      return store.unlink(id)
+      return store.takeOut(id)
     })
 
   function tried(id: string, message: string, act: () => boolean): boolean {
@@ -106,7 +106,7 @@ export function watched(store: Store = fileStore()): Watched {
     const now = store.load(id)
     if (!now || runningNow(now.running) || filled(now.reported) || seenOf(now) !== seen) return false
     if (now.status === 'scheduled' || (now.status === 'failed' && !isFinal(now))) store.save({ ...now, reported: true })
-    else store.unlink(id)
+    else store.takeOut(id)
     return true
   }
 
