@@ -193,6 +193,16 @@ test('for an older watcher, an approval is written to its file as it changes, an
   assert.deepEqual(valueIn(s, 'dominus/approvals-settled', '1001-push.json'), done, 'it is not in the history any more')
 })
 
+test('a try made here stays when an older version’s file takes the place of its approval', async t => {
+  const s = await stand(t)
+  const was = push(s)
+  const tries = [{ outcome: 'failed', settledAt: 1, body: 'First' }]
+  folder(s, 'dominus/approvals').write('1001-push.json', { ...was, status: 'failed', tries })
+  s.write('dominus/approvals/1001-push.json', { ...was, status: 'done' })
+  s.late.sweep()
+  assert.deepEqual(valueIn(s, 'dominus/approvals', '1001-push.json'), { ...was, status: 'done', tries })
+})
+
 test('an approval one version has sent is never made to look unsent by the other, whichever side is kept', async t => {
   const s = await stand(t)
   const was = push(s)

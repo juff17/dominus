@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -56,6 +56,7 @@ function store() {
   const files = fileStore(dir)
   return {
     dir,
+    old,
     files,
     open: () => approvalHistory({ dir, old, log: quiet().log }),
     settle: (...all: Stored[]) => {
@@ -70,8 +71,9 @@ function store() {
   }
 }
 type Store = ReturnType<typeof store>
-function holding(name: string, run: (s: Store) => void): void {
-  test(name, () => {
+const isRoot = process.getuid?.() === 0
+function holding(name: string, run: (s: Store) => void, skip = false): void {
+  test(name, { skip }, () => {
     const s = store()
     try {
       run(s)
@@ -196,6 +198,8 @@ holding('a whole page brings the older approvals of the work it shows, and leave
   assert.deepEqual(ids(1, true), ['1', '3'])
   assert.deepEqual(ids(2, true), ['1', '2', '3'])
   assert.equal(s.open().list({ limit: 1, isWhole: true }).total, 3)
+  assert.deepEqual(idsOf(s.open().list({ limit: 1, isWhole: true, before: `1:${NOW}` })), ['2'])
+  assert.deepEqual(idsOf(s.open().list({ limit: 1, isWhole: true, before: `2:${NOW - 10}` })), ['3'])
 })
 
 holding('the comments posted on a PR are the line comments that went out there, whatever ending its link has', s => {
@@ -242,16 +246,47 @@ holding('what an older version adds to the old list, or takes out of both, loses
   for (const h of [past, s.open()]) assert.deepEqual(h.list().approvals, [later, ...was])
 })
 
-holding('a move that fails part way is finished by the next start', s => {
-  s.writeOld(oldList())
-  writeFileSync(settledIn(s.dir), 'in the way')
-  const { log, said } = quiet()
-  const past = approvalHistory({ dir: s.dir, old: join(s.dir, '..', 'approval-history.json'), log })
-  assert.equal(past.list().total, 0)
-  rmSync(settledIn(s.dir))
-  assert.deepEqual(s.open().list().approvals, oldList())
-  assert.ok(said.some(([level, message]) => level === 'error' && message === 'approval history not moved'))
+holding('an approval that can’t be moved holds up none of the others, and is moved a minute later', s => {
+  const was = oldList()
+  s.writeOld(was)
+  const inTheWay = join(settledIn(s.dir), '4-push.json')
+  mkdirSync(inTheWay, { recursive: true })
+  let now = NOW
+  const past = approvalHistory({ dir: s.dir, old: s.old, log: quiet().log, now: () => now })
+  assert.deepEqual(past.list().approvals, was.slice(1))
+  rmSync(inTheWay, { recursive: true })
+  now += 61_000
+  for (const h of [past, s.open()]) assert.deepEqual(h.list().approvals, was)
 })
+
+holding('an old list that can’t be read for a while is moved once it can', s => {
+  s.writeOld(oldList())
+  chmodSync(s.old, 0o000)
+  let now = NOW
+  const past = approvalHistory({ dir: s.dir, old: s.old, log: quiet().log, now: () => now })
+  assert.equal(past.list().total, 0)
+  chmodSync(s.old, 0o600)
+  now += 61_000
+  assert.deepEqual(past.list().approvals, oldList())
+}, isRoot)
+
+holding('a settled approval that can’t be read for a while is shown again once it can, and is never written over or deleted', s => {
+  s.settle(stored())
+  s.files.takeOut('1-push')
+  const path = join(settledIn(s.dir), '1-push.json')
+  const text = readFileSync(path, 'utf8')
+  let now = NOW
+  const past = approvalHistory({ dir: s.dir, old: s.old, log: quiet().log, now: () => now })
+  chmodSync(path, 0o000)
+  assert.equal(past.list().total, 0)
+  s.writeOld([settled({ id: '1-push', ...failed(10) })])
+  past.list()
+  assert.throws(() => fileStore(settledIn(s.dir)).takeOut('1-push'), /EACCES/)
+  chmodSync(path, 0o600)
+  assert.equal(readFileSync(path, 'utf8'), text)
+  now += 61_000
+  assert.deepEqual(past.list().approvals.map(e => e.outcome), ['done', 'failed'])
+}, isRoot)
 
 holding('without an old list, what settled before there was a history is in it', s => {
   s.files.save(stored())

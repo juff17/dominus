@@ -20,6 +20,8 @@ const { OnlyUserError, OutdatedError } = await import('./types.ts')
 const { readProposalFile, readProposals, settledIn } = await import('../../agents/proposals.ts')
 const { entryFrom, triesOf } = await import('./tries.ts')
 
+const noted = (p: Stored, by: string) => ({ ...entryFrom({ id: p.id, kind: p.kind, outcome: p.status, by, settledAt: (p.result as { at: number }).at, body: p.body, agentId: p.claude_session })[0] })
+
 test('propose stores it pending with who proposed it, replacing an older one by the same agent about the same thing', async () => {
   const { w, done } = world(fakeKind())
   try {
@@ -232,6 +234,28 @@ test('an outcome saved late never overwrites what you decided meanwhile', async 
     done()
   }
 })
+
+for (const then of ['rejected', 'taken out'] as const)
+  test(`a try that could not be saved is in the history later, with the text it went out with, when the approval is ${then} meanwhile`, async () => {
+    const { w, done } = world(fakeKind())
+    const { save } = w.store
+    w.tryOf = noted
+    try {
+      const e = engine(w)
+      const { p } = await e.propose({ kind: 'reply', body: 'As proposed' }, who)
+      w.store.save = x => (x.running ? save(x) : assert.fail('ENOSPC'))
+      await e.approve(p.id, { body: 'As edited' })
+      w.store.save = save
+      if (then === 'rejected') save({ ...p, status: 'rejected', result: { ok: true, message: 'Rejected', at: 2000 }, tries: [{ outcome: 'rejected', settledAt: 2000 }] })
+      else rmSync(join(w.store.dir, `${p.id}.json`))
+      await e.tick()
+      const kept = w.store.load(p.id) ?? fileStore(settledIn(w.store.dir)).load(p.id)
+      assert.ok(kept)
+      assert.deepEqual(triesOf(kept).map(({ entry: x }) => [x.outcome, x.body]), [['done', 'As edited'], ...(then === 'rejected' ? [['rejected', 'As proposed']] : [])])
+    } finally {
+      done()
+    }
+  })
 
 test('an outcome that can’t be saved is still told, never sent again, and saved by a later tick; a reject that can’t be saved is refused', async () => {
   const kind = fakeKind()
@@ -684,8 +708,6 @@ test('a post that got no answer is sent again only by you, also after a try that
   }
 })
 
-const noted = (p: Stored, by: string) => ({ ...entryFrom({ id: p.id, kind: p.kind, outcome: p.status, by, settledAt: (p.result as { at: number }).at, body: p.body, agentId: p.claude_session })[0] })
-
 test('each try keeps the text it went out with, in the one record of its approval', async () => {
   const { w, done } = world(fakeKind())
   let now = 1000
@@ -695,6 +717,7 @@ test('each try keeps the text it went out with, in the one record of its approva
     const e = engine(w)
     const { id } = (await e.propose({ kind: 'reply', body: 'fail' }, who)).p
     await e.approve(id)
+    assert.match(JSON.stringify(w.store.load(id)?.tries), /"body":"fail"/, 'a version that edits the text would change what was sent')
     await e.approve(id, { body: 'Better now' })
     const p = w.store.load(id)
     assert.ok(p)
@@ -723,6 +746,27 @@ test('one that failed is kept when it is dismissed, withdrawn or proposed anew; 
     assert.deepEqual(kept(), [dismissed, withdrawn, replaced].sort())
     await e.dismiss(waiting.id)
     assert.deepEqual([w.store.every(), kept().length], [[], 3])
+  } finally {
+    done()
+  }
+})
+
+test('an old try moved into a record while its approval runs stays in it', async () => {
+  const old = { outcome: 'failed', settledAt: 5, body: 'Long ago' }
+  const { w, done } = world(fakeKind({ run: async p => {
+    const now = w.store.load(p.id)
+    assert.ok(now)
+    w.store.save({ ...now, tries: [old] })
+    return { message: 'Did it' }
+  } }))
+  w.tryOf = noted
+  try {
+    const e = engine(w)
+    const { id } = (await e.propose({ kind: 'reply', body: 'Now' }, who)).p
+    await e.approve(id)
+    const p = w.store.load(id)
+    assert.ok(p)
+    assert.deepEqual(triesOf(p).map(({ entry: x }) => x.body), ['Long ago', 'Now'])
   } finally {
     done()
   }

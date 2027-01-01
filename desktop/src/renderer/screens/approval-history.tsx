@@ -55,7 +55,7 @@ export function ApprovalsHead({ tab, children }: { tab: ApprovalsTab; children?:
 function useHistoryPages(typed: string) {
   const asking = (q: string) => ({ limit: PAGE, q: q || undefined, whole: true })
   const { asked, data, error } = useSearch<Got<'GET /v1/approval-history'>>(typed, q => urlOf('GET /v1/approval-history', asking(q)))
-  const [paging, setPaging] = useState({ isLoading: false, hasFailed: false })
+  const [paging, setPaging] = useState({ q: '', isLoading: false, hasFailed: false })
   const paged = useWhileShown(setPaging)
   const taken = useRef<typeof data>(null)
   const pages = useRef<Pages | null>(null)
@@ -66,14 +66,14 @@ function useHistoryPages(typed: string) {
   const load = async () => {
     const from = pages.current
     if (!from || paging.isLoading) return
-    setPaging({ isLoading: true, hasFailed: false })
+    setPaging({ q: from.q, isLoading: true, hasFailed: false })
     const r = await send('GET /v1/approval-history', { ...asking(from.q), before: from.end })
     const now = pages.current
     if (r.status === 200 && now?.q === from.q && now.end === from.end) pages.current = olderPage(now, r.body, PAGE)
-    paged({ isLoading: false, hasFailed: r.status !== 200 })
+    paged({ q: from.q, isLoading: false, hasFailed: r.status !== 200 })
   }
   const shown = pages.current
-  return { pages: shown, error, older: shown && shown.q === asked && !shown.isEnd ? { ...paging, loaded: shown.rows.size, load } : null }
+  return { pages: shown, error, older: shown && shown.q === asked && !shown.isEnd ? { isLoading: paging.isLoading, hasFailed: paging.hasFailed && paging.q === shown.q, loaded: shown.rows.size, load } : null }
 }
 
 export function ApprovalHistory() {

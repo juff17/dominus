@@ -3,23 +3,23 @@ import { join } from 'node:path'
 import { settledIn, withProposalLock, withTries } from '../../agents/proposals.ts'
 import type { LinkedPr, Opened, Opener } from '../../clients/forge/opened.ts'
 import { parsePrUrl } from '../../core/forge.ts'
-import { type JsonRecord, isRecord, rec, records } from '../../core/json.ts'
+import { type JsonRead, type JsonRecord, isRecord, rec, records } from '../../core/json.ts'
 import { type Logger, warnOnce } from '../../core/log.ts'
 import { STATE } from '../../core/paths.ts'
 import { prLabel, sameUrl } from '../../core/pr-label.ts'
 import { type Folder, hasStateFile, mayReadLater, readStateFile, stateFolder, stateVersion, withFileLock } from '../../core/state-file.ts'
 import { plainBody } from './retract.ts'
-import { Outcome, type SettledApproval, type Tried, entryFrom, recordFrom, slimTries, triesOf } from './tries.ts'
+import { Outcome, type SettledApproval, type Tried, entryFrom, recordFrom, settleTries, triesOf } from './tries.ts'
 import type { Stored } from './types.ts'
 
 export const OLD_HISTORY = join(STATE, 'approval-history.json')
 const MOST_LISTED = 5000
-const MOVE_AGAIN_MS = 60_000
+const AGAIN_MS = 60_000
 const JSON_END = '.json'
 const FILE_ID = /^[A-Za-z0-9_-]{1,100}$/
 
 type Row = Omit<SettledApproval, 'body' | 'postedBody' | 'thread' | 'commits'> & { keys: string[]; tie: number; n: number; name: string; from: Source }
-type Source = { folder: () => Folder; version: string; files: Map<string, { version: string; rows: Row[] }> }
+type Source = { folder: () => Folder; version: string; againAt: number; files: Map<string, { version: string; rows: Row[] }> }
 
 const nameOf = (id: string): string => `${FILE_ID.test(id) ? id : `x-${createHash('sha256').update(id).digest('hex').slice(0, 32)}`}${JSON_END}`
 const keyOf = (e: Pick<SettledApproval, 'id' | 'settledAt' | 'outcome'>): string => JSON.stringify([e.id, e.settledAt, e.outcome])
@@ -102,7 +102,7 @@ export type ApprovalHistory = {
 }
 
 export function approvalHistory({ dir, old, log, now = Date.now, tryOf = () => null }: HistoryWorld): ApprovalHistory {
-  const sourceAt = (path: string): Source => ({ folder: () => stateFolder(path, { pretty: true }), version: '', files: new Map() })
+  const sourceAt = (path: string): Source => ({ folder: () => stateFolder(path, { pretty: true }), version: '', againAt: 0, files: new Map() })
   const open = sourceAt(dir)
   const settled = sourceAt(settledIn(dir))
   const started = now().toString(36)
@@ -112,28 +112,36 @@ export function approvalHistory({ dir, old, log, now = Date.now, tryOf = () => n
   let moveAgainAt = 0
   let isLater = false
 
-  function readRows(from: Source, name: string): Row[] {
-    const r = from.folder().read(name)
-    if (r.found) return isRecord(r.value) ? triesOf(r.value as Stored).map((tried, n) => rowOf(tried, n, name, from)) : []
-    if (!r.missing) warnOnce(log, 'settled approval unreadable', r.err, { name })
-    return []
-  }
-
-  function namesIn(from: Source): Map<string, string> {
+  function recordAt(from: Source, name: string): JsonRead {
     try {
-      return from.folder().versions()
+      const r = from.folder().read(name)
+      if (!r.found && !r.missing) warnOnce(log, 'settled approval unreadable', r.err, { name })
+      return r
     } catch (err) {
-      warnOnce(log, 'settled approvals unreadable', err, { from: from === open ? 'open' : 'settled' })
-      return new Map([...from.files].map(([name, f]) => [name, f.version]))
+      warnOnce(log, 'settled approval unreadable', err, { name })
+      return { found: false, missing: false, err }
     }
+  }
+  const triesAt = (from: Source, name: string): Tried[] => {
+    const r = recordAt(from, name)
+    return r.found && isRecord(r.value) ? triesOf(r.value as Stored) : []
   }
 
   function readAgain(from: Source): { gone: Row[]; came: Row[] } | null {
     const version = from.folder().version()
-    if (version === from.version) return null
+    if (version === from.version && now() < from.againAt) return null
+    from.version = version
+    from.againAt = Number.POSITIVE_INFINITY
+    const again = (): void => void (from.againAt = now() + AGAIN_MS)
+    let there = new Map([...from.files].map(([name, f]) => [name, f.version]))
+    try {
+      there = from.folder().versions()
+    } catch (err) {
+      warnOnce(log, 'settled approvals unreadable', err, { from: from === open ? 'open' : 'settled' })
+      again()
+    }
     const gone: Row[] = []
     const came: Row[] = []
-    const there = namesIn(from)
     for (const [name, had] of from.files) {
       if (there.has(name)) continue
       gone.push(...had.rows)
@@ -142,12 +150,16 @@ export function approvalHistory({ dir, old, log, now = Date.now, tryOf = () => n
     for (const [name, v] of there) {
       const had = from.files.get(name)
       if (had?.version === v || !name.endsWith(JSON_END)) continue
-      const rows = readRows(from, name)
+      const r = recordAt(from, name)
+      if (!r.found) {
+        again()
+        continue
+      }
+      const rows = isRecord(r.value) ? triesOf(r.value as Stored).map((tried, n) => rowOf(tried, n, name, from)) : []
       gone.push(...(had?.rows ?? []))
       came.push(...rows)
       from.files.set(name, { version: v, rows })
     }
-    from.version = version
     return { gone, came }
   }
 
@@ -168,12 +180,24 @@ export function approvalHistory({ dir, old, log, now = Date.now, tryOf = () => n
       if (!r.found && !r.missing) throw r.err
       if (from === open && !(r.found && isRecord(r.value))) return false
       const p: Stored = withTries(r.found && isRecord(r.value) ? (r.value as Stored) : recordFrom(entries[0]), entries)
-      slimTries(p)
+      settleTries(p)
       from.folder().write(name, p)
       return true
     }
     const isOpen = open.files.has(name) && withProposalLock(dir, name.slice(0, -JSON_END.length), () => add(open))
     if (!isOpen) add(settled)
+  }
+
+  function moveEach(byName: ReadonlyMap<string, readonly (SettledApproval & { tie?: number })[]>): boolean {
+    let isAll = true
+    for (const [name, entries] of byName)
+      try {
+        addTries(name, entries)
+      } catch (err) {
+        isAll = false
+        warnOnce(log, 'settled approval not moved', err, { name })
+      }
+    return isAll
   }
 
   function inOrder(entries: readonly SettledApproval[]): (SettledApproval & { tie?: number })[] {
@@ -189,7 +213,7 @@ export function approvalHistory({ dir, old, log, now = Date.now, tryOf = () => n
   function firstTries(): SettledApproval[] {
     if (hasStateFile(old)) return []
     return [...open.files].flatMap(([name, { rows }]) => {
-      const r = rows.length ? null : open.folder().read(name)
+      const r = rows.length ? null : recordAt(open, name)
       return r?.found && isRecord(r.value) ? (tryOf(r.value as Stored) ?? []) : []
     })
   }
@@ -205,14 +229,15 @@ export function approvalHistory({ dir, old, log, now = Date.now, tryOf = () => n
       const known = new Set(held.all.map(keyOf))
       const missing = [...inOrder(entries), ...firstTries()].filter(e => !known.has(keyOf(e)))
       const byName = Map.groupBy(missing, e => nameOf(e.id))
+      let isAll = true
       if (byName.size) {
-        withFileLock(old, () => byName.forEach((list, name) => addTries(name, list)))
-        log.info('approval history moved', { n: missing.length, ms: Math.round(performance.now() - started) })
+        isAll = withFileLock(old, () => moveEach(byName))
+        log.info('approval history moved', { n: missing.length, isAll, ms: Math.round(performance.now() - started) })
       }
-      if (isLater) moveAgainAt = now() + MOVE_AGAIN_MS
+      if (isLater || !isAll) moveAgainAt = now() + AGAIN_MS
       else moved = version
     } catch (err) {
-      moveAgainAt = now() + MOVE_AGAIN_MS
+      moveAgainAt = now() + AGAIN_MS
       log.error('approval history not moved', { path: old, err })
     }
   }
@@ -225,7 +250,7 @@ export function approvalHistory({ dir, old, log, now = Date.now, tryOf = () => n
   }
 
   function matchesText(row: Row, q: string): boolean {
-    const r = row.from.folder().read(row.name)
+    const r = recordAt(row.from, row.name)
     if (!r.found || !isRecord(r.value) || ![r.value, ...records(r.value.tries)].some(v => holdsText(v, q))) return false
     const entry = triesOf(r.value as Stored)[row.n]?.entry
     return entry !== undefined && holdsText(entry, q)
@@ -236,8 +261,8 @@ export function approvalHistory({ dir, old, log, now = Date.now, tryOf = () => n
     return rows.flatMap(({ from, name, n }) => {
       let tries = read.get(name)
       if (!tries) {
-        const r = from.folder().read(name)
-        read.set(name, (tries = r.found && isRecord(r.value) ? triesOf(r.value as Stored) : []))
+        tries = triesAt(from, name)
+        read.set(name, tries)
       }
       return tries[n]?.entry ?? []
     })

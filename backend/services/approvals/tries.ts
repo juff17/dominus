@@ -1,4 +1,4 @@
-import { type Proposal, cleanProposal } from '../../agents/proposals.ts'
+import { type Proposal, ProposalStatus, cleanProposal, isFinal, withTries } from '../../agents/proposals.ts'
 import { type JsonRecord, isRecord, num, rec, records, str } from '../../core/json.ts'
 import { parsePrUrl } from '../../core/forge.ts'
 import { named, prRef } from '../../core/pr-label.ts'
@@ -123,15 +123,28 @@ export function pinTries(p: Stored): void {
   p.tries = tries.map(t => ({ ...shared, ...t }))
 }
 
-export function slimTries(p: Stored): void {
+function slimTries(p: Stored): void {
   const shared = new Map(Object.entries(fromRecord(p)).map(([k, v]) => [k, JSON.stringify(v)]))
   p.tries = records(p.tries).map(t => Object.fromEntries(Object.entries(t).filter(([k, v]) => shared.get(k) !== JSON.stringify(v))))
+}
+
+export function settleTries(p: Stored): void {
+  if (p.status === ProposalStatus.Failed && !isFinal(p)) pinTries(p)
+  else slimTries(p)
+}
+
+export function withLateTries(now: Stored, late: Stored): Stored {
+  pinTries(now)
+  pinTries(late)
+  const p: Stored = withTries(now, records(late.tries))
+  settleTries(p)
+  return p
 }
 
 export function addTry(p: Stored, entry: SettledApproval | null): void {
   if (!entry && !records(p.tries).length) return
   p.tries = [...records(p.tries), ...(entry ? [entry] : [])]
-  slimTries(p)
+  settleTries(p)
 }
 
 export function recordFrom(e: SettledApproval): Stored {

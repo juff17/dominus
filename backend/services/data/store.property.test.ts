@@ -14,7 +14,7 @@ delete process.env.TODO_FILE
 const { createDatabase } = await import('../../core/database.ts')
 const { jsonNames, keepStateIn, stateFolder, stateLines, stateVersion, writeStateFile } = await import('../../core/state-file.ts')
 const { history } = await import('../../agents/history.ts')
-const { readProposals } = await import('../../agents/proposals.ts')
+const { readProposals, settledIn } = await import('../../agents/proposals.ts')
 const { fileStore } = await import('../approvals/engine.ts')
 const { watched } = await import('../approvals/watched.ts')
 const { approvalHistory } = await import('../approvals/history.ts')
@@ -128,15 +128,18 @@ holds('the approval history too, with one record for each approval', fc.property
   const entry = (e: { id: string; at: number; text: string }): SettledApproval => ({ id: e.id, kind: 'push', outcome: 'done', by: 'user', proposedAt: 1, settledAt: e.at, title: e.text, message: '', url: '', body: e.text, isEdited: false, thread: null, commits: [], agentId: null, work: { repo: '', forge: '', mr: null, ticket: '', branch: '', base: '', worktree: '', agent: '' } })
   let tries = 10
   return op => {
+    const isPutAway = !store.load(op.id) && stateFolder(settledIn(path('approvals'))).read(`${op.id}.json`).found
     if (op.do === 'take out') store.takeOut(op.id)
     else if (op.do === 'old list') writeStateFile(old, { v: 1, approvals: [entry(op)] })
-    else {
+    else if (!isPutAway) {
       const p = store.load(op.id) ?? ({ id: op.id, kind: 'push', status: 'done', at: 1 } as Stored)
       pinTries(p)
       p.body = op.text
       addTry(p, entry({ ...op, at: ++tries }))
       store.save(p)
     }
+    const kept = new Set(jsonNames(stateFolder(settledIn(path('approvals'))), () => {}))
+    assert.deepEqual(jsonNames(stateFolder(path('approvals')), () => {}).filter(name => kept.has(name)), [], 'an approval has two records')
     return [past.list(), past.list({ q: 'a' }), past.list({ limit: 2, before: 'a:5' })]
   }
 })), RUNS)

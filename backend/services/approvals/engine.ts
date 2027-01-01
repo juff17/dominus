@@ -16,7 +16,7 @@ import { titled } from './headline.ts'
 import { decide } from './policy.ts'
 import { dueRunner } from './scheduled.ts'
 import { historyEntry, isLongSettled, mayBePosted } from './settled.ts'
-import { type SettledApproval, addTry, pinTries } from './tries.ts'
+import { type SettledApproval, addTry, pinTries, withLateTries } from './tries.ts'
 import type { Clock, Exec, Fetch, HandBack, HistoryEntry, Kind, ProposeCx, RunCx, Stored, Who } from './types.ts'
 import { By, OnlyUserError, OutdatedError, ProposeError } from './types.ts'
 
@@ -214,8 +214,8 @@ export function engine(w: World): Engine {
         const isSaved = w.store.locked(id, () => {
           const now = w.store.load(id)
           const isSame = JSON.stringify(now?.running) === JSON.stringify(was)
-          if (isSame) w.store.save(p)
-          else if (now) w.store.save(withTries(now, records(p.tries)))
+          if (now && isSame) w.store.save(withTries(p, records(now.tries)))
+          else if (now) w.store.save(withLateTries(now, p))
           else w.store.keep(p)
           return isSame
         })
@@ -252,7 +252,8 @@ export function engine(w: World): Engine {
 
   function saveSettled(p: Stored): void {
     const save = (): void => {
-      if (w.store.load(p.id)) w.store.save(p)
+      const now = w.store.load(p.id)
+      if (now) w.store.save(records(now.tries).length ? withTries(p, records(now.tries)) : p)
       else if (records(p.tries).length) w.store.keep(p)
     }
     try {

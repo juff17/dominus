@@ -35,6 +35,7 @@ export function keepSettled(dir: string, name: string, p: JsonRecord): void {
 export function takeOut(dir: string, name: string): boolean {
   const folder = stateFolder(dir)
   const r = folder.read(name)
+  if (!r.found && !r.missing) throw r.err
   if (r.found && isRecord(r.value) && records(r.value.tries).length) keepSettled(dir, name, r.value)
   return folder.remove(name)
 }
