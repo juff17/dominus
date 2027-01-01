@@ -456,7 +456,7 @@ test("a move Jira refuses says Jira's reason, never the token", async () => {
   assert.ok(!JSON.stringify(r).includes('secret-token'))
 })
 
-test('a move or an assign that got no answer is looked for in Jira: done, not done, or unknown', async () => {
+test('a move or an assign that got no answer is looked for in Jira, and is unknown until it shows there', async () => {
   const standing: { now: unknown } = { now: null }
   const sent: string[] = []
   const reply = (status: number, body: unknown) => ({ ok: status < 400, status, headers: { get: () => null }, text: async () => JSON.stringify(body) })
@@ -472,7 +472,7 @@ test('a move or an assign that got no answer is looked for in Jira: done, not do
   const both = async () => [await jira.move('ENG-1', ['3']), await jira.assign('ENG-1', 'me-1')]
   assert.deepEqual((await both()).map(r => [r.ok, !r.ok && r.isUnsure]), [[false, true], [false, true]])
   standing.now = { status: { id: '1' }, assignee: null }
-  assert.deepEqual((await both()).map(r => [r.ok, !r.ok && r.isUnsure]), [[false, undefined], [false, undefined]])
+  assert.deepEqual((await both()).map(r => [r.ok, !r.ok && r.isUnsure]), [[false, true], [false, true]], 'Jira may still do it after it was asked')
   standing.now = { status: { id: '3' }, assignee: { accountId: 'me-1', displayName: 'Me' } }
   assert.deepEqual(await both(), [{ ok: true, value: { status: 'In Progress' } }, { ok: true, value: null }])
   assert.deepEqual(sent, ['POST', 'PUT', 'POST', 'PUT', 'POST', 'PUT'], 'nothing is sent a second time')

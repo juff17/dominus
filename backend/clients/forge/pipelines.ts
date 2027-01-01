@@ -1,7 +1,7 @@
 import { own } from '../../core/own.ts'
 import type { Logger } from '../../core/log.ts'
 import type { Runner } from '../../core/proc.ts'
-import { CLI, CallFailed, ForgeId, Why, failure, jsonCall, keepsData, listOf } from '../../core/forge.ts'
+import { CLI, CallFailed, ForgeId, Why, failure, isUnanswered, jsonCall, keepsData, listOf } from '../../core/forge.ts'
 import { LONGEST_LINK, isNumbered, isProject } from '../../core/pr-label.ts'
 import { time } from '../../core/coerce.ts'
 import { type JsonRecord as Json, num, rec, records as list, str } from '../../core/json.ts'
@@ -68,7 +68,7 @@ export type PipeQuery = { forge: ForgeId; host: string; me: string; projects: st
 
 export const GateResultWhy = { Changed: 'changed', Failed: 'failed' } as const
 export type GateResultWhy = (typeof GateResultWhy)[keyof typeof GateResultWhy]
-type GateResult = { ok: true } | { ok: false; why: GateResultWhy; err: string }
+type GateResult = { ok: true } | { ok: false; why: GateResultWhy; err: string; isUnsure?: true }
 
 export type PipelinesClient = {
   fetch: (q: PipeQuery, before?: PipeHost) => Promise<PipeHost>
@@ -417,6 +417,7 @@ async function runGate(c: Client, pipe: Pipe, gate: Gate): Promise<GateResult> {
   const ids = { id: gate.id, kind: gate.kind, pipeline: pipe.id, project: pipe.project, host: pipe.host }
   const started = now()
   log.debug('gate run started', ids)
+  let isSent = false
   try {
     if (pipe.forge === ForgeId.Gl) {
       const p = `projects/${enc(pipe.project)}`
@@ -426,6 +427,7 @@ async function runGate(c: Client, pipe: Pipe, gate: Gate): Promise<GateResult> {
         log.info('gate refused', { ...ids, why: 'changed', status: str(job.status), sha: sha.slice(0, 12) })
         return { ok: false, why: GateResultWhy.Changed, err: str(job.status) || 'gone' }
       }
+      isSent = true
       await call(ForgeId.Gl, pipe.host, `${p}/jobs/${gate.id}/play`, [])
     } else {
       const r = `repos/${pipe.project}/actions/runs/${pipe.id}`
@@ -437,6 +439,7 @@ async function runGate(c: Client, pipe: Pipe, gate: Gate): Promise<GateResult> {
         return { ok: false, why: GateResultWhy.Changed, err: str(runNow.status) || 'gone' }
       }
       const approve = ['-F', `environment_ids[]=${gate.id}`, '-f', 'state=approved', '-f', 'comment=Approved from Dominus']
+      isSent = true
       await call(ForgeId.Gh, pipe.host, `${r}/pending_deployments`, approve)
     }
     log.info('gate ran', { ...ids, ok: true, ms: now() - started })
@@ -445,7 +448,7 @@ async function runGate(c: Client, pipe: Pipe, gate: Gate): Promise<GateResult> {
     const message = errorMessage(err)
     const failed = err instanceof CallFailed ? { cmd: err.cmd.slice(0, 6), exit: err.exit } : {}
     log.error('gate not run', { ...ids, ms: now() - started, err: message, ...failed })
-    return { ok: false, why: GateResultWhy.Failed, err: message }
+    return { ok: false, why: GateResultWhy.Failed, err: message, ...(isSent && isUnanswered(err) ? { isUnsure: true } : {}) }
   }
 }
 

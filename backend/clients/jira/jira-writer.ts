@@ -50,7 +50,7 @@ export function sprintField(values: unknown): IssueType['sprint'] {
 }
 
 const typesOf = (v: unknown): { id: string; name: string }[] =>
-  list(rec(v).issueTypes ?? rec(v).values)
+  listIn({ types: rec(v).issueTypes ?? rec(v).values }, 'types', 'issue types')
     .map(rec)
     .filter(t => t.subtask !== true)
     .map(t => ({ id: str(t.id), name: str(t.name) }))
@@ -117,7 +117,7 @@ export function jiraWriter(o: JiraWriterOptions): TicketWriter {
     const all: unknown[] = []
     for (let page = 0; page < META_PAGES; page++) {
       const v = rec(await call(`${url}?maxResults=100${all.length ? `&startAt=${all.length}` : ''}`))
-      const got = list(v.fields ?? v.values)
+      const got = listIn({ fields: v.fields ?? v.values }, 'fields', 'fields')
       all.push(...got)
       if (!got.length || all.length >= Number(v.total ?? 0)) return all
     }

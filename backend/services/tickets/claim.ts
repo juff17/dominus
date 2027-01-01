@@ -1,5 +1,5 @@
 import { errorMessage, type Logger } from '../../core/log.ts'
-import { notAssigned, notClaimed, notMoved, takenBy } from '../../core/prompts/ticket.ts'
+import { notAssigned, notClaimed, notMoved, notSure, takenBy } from '../../core/prompts/ticket.ts'
 import { t } from '../../core/text.ts'
 import { ticketOf } from './board.ts'
 import { moveRefused } from './roles.ts'
@@ -59,7 +59,7 @@ export function ticketMoves(d: ClaimDeps) {
     }
     if (!r.ok) {
       d.log.warn('ticket not assigned', { id: ticket.key, why: r.why, ms: d.now() - started, err: r.err })
-      return [notAssigned(r.err)]
+      return [r.isUnsure ? notSure('assigned the ticket to the user', r.err) : notAssigned(r.err)]
     }
     ticket.assignee = me
     d.log.info('ticket assigned', { id: ticket.key, ms: d.now() - started })
@@ -74,7 +74,8 @@ export function ticketMoves(d: ClaimDeps) {
     }
     if (d.moving[ticket.key]) return [notMoved('a move on the board was still running')]
     const r = await shift(ticket, to, b)
-    return r.ok ? [] : [notMoved(moveRefused(ticket.key, to.name, r))]
+    if (r.ok) return []
+    return [r.isUnsure ? notSure(`moved the ticket to ${to.name}`, r.err) : notMoved(moveRefused(ticket.key, to.name, r))]
   }
 
   async function standing(key: string): Promise<Result<Standing>> {

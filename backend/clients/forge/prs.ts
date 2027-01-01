@@ -121,12 +121,19 @@ function withWatched(prs: readonly Pr[], found: readonly (Pr | null)[]): Pr[] {
   return [...out.values()]
 }
 
-function withLost(prs: readonly Pr[], before: HostResult | undefined, wasIn: (p: Pr) => boolean): Pr[] {
+type Lost = { mine?: boolean; asked?: boolean; review?: boolean }
+
+function withLost(prs: readonly Pr[], before: HostResult | undefined, lost: Lost): Pr[] {
+  const had = new Map((before?.prs ?? []).filter(p => !p.watched).map(p => [p.url, p]))
   const listed = new Set(prs.map(p => p.url))
-  return [...prs, ...(before?.prs ?? []).filter(p => !p.watched && !listed.has(p.url) && wasIn(p)).map(p => ({ ...p, mark: '', sha: '' }))]
+  const isLost = (p: Pr): boolean => (lost.mine && p.mine) || (lost.asked && p.asked) || (lost.review && p.review && !p.asked) || false
+  return [
+    ...prs.map(p => (lost.asked && had.get(p.url)?.asked ? { ...p, asked: true, review: true } : p)),
+    ...[...had.values()].filter(p => !listed.has(p.url) && isLost(p)).map(p => ({ ...p, mark: '', sha: '' })),
+  ]
 }
 
-const githubWatched = (data: unknown, host: string): (Pr | null)[] => nodes(rec(data).search).map(n => githubPr(n, host))
+const githubWatched = (data: unknown, host: string): (Pr | null)[] => listOf(rec(rec(data).search).nodes, 'a search').filter(isRecord).map(n => githubPr(n, host))
 
 export function parseGithub(json: unknown, host: string): { me: string; prs: Pr[] } | null {
   const data = rec(rec(json).data)
@@ -383,7 +390,7 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
     let isWhole = more.isWhole && !losesPrs(rec(answer))
     const parsed = parseGithub(answer, host)
     if (!parsed) throw new ApiError('not a GraphQL answer', Why.Failed, cmd, 0)
-    const listed = withLost(parsed.prs, before, p => more.lost.some(k => (k === 'mine' ? p.mine : p.review)))
+    const listed = withLost(parsed.prs, before, { mine: more.lost.includes('mine'), asked: more.lost.includes('review'), review: more.lost.some(k => k === 'reviewed' || k === 'assigned') })
     const found: (Pr | null)[] = []
     const unread: string[] = []
     for (const q of watchedSearches(othersThan(watching?.authors ?? [], parsed.me), watching?.repos ?? [], watching?.isAnyone)) {
@@ -496,7 +503,7 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
       return { ...pr, pipeline: shown, reviews, mine, review, asked, ...seen, gitlab, mark }
     })
     const kept = (before?.prs ?? []).filter(p => p.watched && unread.some(u => u.project.toLowerCase() === p.repo.toLowerCase() && (!u.author || sameLogin(u.author, p.author)))).map(p => ({ ...p, mark: '' }))
-    const listed = withLost(prs.filter((p): p is Pr => p !== null), before, p => isAssignedLost && p.review && !p.mine && !p.asked)
+    const listed = withLost(prs.filter((p): p is Pr => p !== null), before, { review: isAssignedLost })
     return { me, prs: withWatched(listed, kept), ...(isWhole && !unread.length ? {} : { isPartial: true as const }) }
   }
 

@@ -57,7 +57,6 @@ const parent = process.ppid
 async function silentWhile(isSilent) {
   while (isSilent()) {
     if (process.ppid !== parent) process.exit(1)
-    // ast-grep-ignore: await-in-loop
     await sleep(50)
   }
 }

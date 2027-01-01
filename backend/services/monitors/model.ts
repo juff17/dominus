@@ -461,6 +461,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     await refreshPipes().catch(err => log.warn('pipelines not refreshed', { err: errorMessage(err) }))
     if (r.ok) return ok(t(gate.kind === GateKind.Deployment ? 'monitors.pipes.notes.approved' : 'monitors.pipes.notes.ran', { ...words, env: gate.env }))
     if (r.why === GateResultWhy.Changed) return warn(t('monitors.pipes.notes.changed', { ...words, why: r.err }))
+    if (r.isUnsure) return bad(t('monitors.pipes.notes.unanswered', { what: t('monitors.pipes.notes.run', { what: gate.name }), err: r.err }))
     return bad(t('monitors.pipes.notes.failed', { ...words, err: r.err }))
   }
 

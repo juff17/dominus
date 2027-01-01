@@ -6,13 +6,14 @@ import { isRecord, readPlain, rec, str } from '../../core/json.ts'
 import { errCode, errorMessage } from '../../core/log.ts'
 import { prRef } from '../../core/pr-label.ts'
 import { isDir } from '../../core/repos.ts'
+import { t } from '../../core/text.ts'
 import { shotsWord } from '../../core/video.ts'
-import { ForgeKind, type Repo, api, pages, parseRemote } from '../../core/forge.ts'
+import { ForgeKind, type Repo, api, isUnanswered, pages, parseRemote } from '../../core/forge.ts'
 import { attach, hasFiles, illustrated, texts, uploaded } from './attachments.ts'
 import { describe, newDescription } from './description.ts'
 import { type Caller, GitError, type Sender, call, forgeOf, git, isDirty, log, parseUrl, posting, prInfo, prUrlOf, proj, proposing, running, send, text, words } from './forge.ts'
 import { PUSH_REASONS, PushReason, headed, prFacts, pushHeadline, subjectOf } from './headline.ts'
-import { type HandBack, type Kind, type ProposeCx, ProposeError, type Ran, type RunCx, type Stored, type Who } from './types.ts'
+import { type HandBack, type Kind, OnlyUserError, type ProposeCx, ProposeError, type Ran, type RunCx, type Stored, type Who } from './types.ts'
 import { uiShots } from './ui-shots.ts'
 import { RebaseKind } from './babysit-kinds.ts'
 import { lines } from '../../core/plain.ts'
@@ -447,34 +448,34 @@ export async function lfsFirst(cx: Sender, wt: string, p: Stored): Promise<void>
   await git(cx, wt, 'lfs', 'push', '--end-of-options', str(p.remote), str(p.head))
 }
 
+const AFTER_PUSH_S = 30
+const afterwards = (cx: Sender): Sender => ({ exec: cx.exec, clock: { left: () => AFTER_PUSH_S, inTime: () => {} } })
+
 export async function sendPush(cx: Sender, wt: string, p: Stored): Promise<void> {
   try {
     await git(cx, wt, ...pushArgs(p))
   } catch (err) {
     let now: string
     try {
-      now = await remoteHead(cx, wt, str(p.remote), str(p.branch))
+      now = await remoteHead(afterwards(cx), wt, str(p.remote), str(p.branch))
     } catch (e) {
       log.warn('branch not read after a failed push', { id: p.id, err: e })
-      throw err
+      throw new OnlyUserError(t('approvals.unansweredPush', { err: errorMessage(err), branch: str(p.branch) }))
     }
     if (now !== str(p.head)) throw err
     log.warn('push got no answer but went through', { id: p.id, err })
   }
 }
 
-const AFTER_PUSH_S = 30
-
 async function postShots(p: Stored, cx: RunCx, body: string): Promise<string> {
   const what = shotsWord(texts(p.images)).toLowerCase()
   const { repo: f, number } = forgeOf(p)
-  const own = { exec: cx.exec, clock: { left: () => AFTER_PUSH_S, inTime: () => {} } }
   try {
-    await send(own, f, f.kind === ForgeKind.Github ? `repos/${f.project}/issues/${number}/comments` : `${proj(f)}/merge_requests/${number}/notes`, 'POST', { body })
+    await send(afterwards(cx), f, f.kind === ForgeKind.Github ? `repos/${f.project}/issues/${number}/comments` : `${proj(f)}/merge_requests/${number}/notes`, 'POST', { body })
     return ` and posted its ${what}`
   } catch (err) {
     log.error('screenshots not posted after the push', { id: p.id, err })
-    return `, but its ${what} weren’t posted (${errorMessage(err)})`
+    return isUnanswered(err) ? `, but no answer came back about its ${what} (${errorMessage(err)}), so they may be posted already` : `, but its ${what} weren’t posted (${errorMessage(err)})`
   }
 }
 
@@ -501,7 +502,7 @@ async function runPush(p: Stored, cx: RunCx): Promise<Ran> {
   try {
     if (!isPushed) await sendPush(cx, wt, p)
   } catch (e) {
-    if (!isDescribed) throw e
+    if (!isDescribed || e instanceof OnlyUserError) throw e
     throw new Error(`The description was updated, but the push failed (${errorMessage(e)}). Try again pushes it`)
   }
   const after = shots?.hasPictures ? await postShots(p, cx, shots.body) : (shots?.refused ?? '')

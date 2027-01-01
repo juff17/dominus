@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { asAgentOf } from '../e2e/ask.mjs'
-import { GITLAB_HOST } from '../fixtures/names.ts'
+import { GITLAB_HOST, PROJECT, pullUrl } from '../fixtures/names.ts'
 
 /**
  * @typedef {import('./cases.mjs').Case} Case
@@ -27,11 +27,8 @@ const boardCase = (name, part, says, gaps) => ({
     assert.ok(had.tickets.length)
     for (const answer of [{ status: 500, body: {} }, { body: {} }]) {
       h.w.jiraSaid.set(part, answer)
-      // ast-grep-ignore: await-in-loop
       await api.post('/v1/tickets/refresh?fresh=true&wait=true')
-      // ast-grep-ignore: await-in-loop
       assert.deepEqual(await shown(), had, 'the board read before is gone')
-      // ast-grep-ignore: await-in-loop
       assert.ok((await api.get('/v1/tickets')).body.fetch.err, 'nobody is told')
     }
     if (part.startsWith('/sprint')) assert.ok((await api.get('/v1/tickets/fields?fresh=true')).status >= 400, 'a draft would be filed to the backlog')
@@ -56,11 +53,8 @@ export const UNREAD = [
       assert.ok(had.length)
       for (const [name, answer] of [['glab/merge_requests_mine.json', {}], ['glab/merge_requests_mine.json.err', 'glab: 500 Internal Server Error\n']]) {
         h.w.forgeSays(String(name), answer)
-        // ast-grep-ignore: await-in-loop
         await api.post('/v1/prs/refresh?wait=true')
-        // ast-grep-ignore: await-in-loop
         assert.deepEqual(await urlsAt(api, GITLAB_HOST), had, 'the PRs read before are gone')
-        // ast-grep-ignore: await-in-loop
         assert.ok((await api.get('/v1/prs')).body.hosts.find(x => x.host === GITLAB_HOST).err, 'nobody is told')
       }
     },
@@ -68,7 +62,7 @@ export const UNREAD = [
   {
     name: 'github-prs-part-unread',
     says: 'a GitHub answer that lacks one of its lists keeps the PRs that list gave before',
-    gaps: [{ file: '/clients/forge/prs.ts', from: "more.lost.some(k => (k === 'mine' ? p.mine : p.review))", to: 'false', says: /the PRs read before are gone/ }],
+    gaps: [{ file: '/clients/forge/prs.ts', from: "mine: more.lost.includes('mine')", to: 'mine: false', says: /the PRs read before are gone/ }],
     run: async h => {
       const api = await h.start()
       await api.post('/v1/prs/refresh?wait=true')
@@ -84,7 +78,7 @@ export const UNREAD = [
   {
     name: 'assigned-prs-unread',
     says: 'a failed read of the PRs assigned to you keeps the ones read before',
-    gaps: [{ file: '/clients/forge/prs.ts', from: 'isAssignedLost && p.review', to: 'false && p.review', says: /the PRs read before are gone/ }],
+    gaps: [{ file: '/clients/forge/prs.ts', from: '{ review: isAssignedLost }', to: '{}', says: /the PRs read before are gone/ }],
     run: async h => {
       const [mine] = fixture('glab/merge_requests_mine.json')
       const url = `https://${GITLAB_HOST}/platform/api/-/merge_requests/530`
@@ -114,13 +108,38 @@ export const UNREAD = [
       for (const list of ['pipelines_4510_jobs', 'pipelines'])
         for (const [more, answer] of [['', '{}'], ['.err', BROKEN]]) {
           h.w.forgeSays(`glab/projects_platform%2Fapi_${list}.json${more}`, answer)
-          // ast-grep-ignore: await-in-loop
           await api.post('/v1/prs/refresh?wait=true')
-          // ast-grep-ignore: await-in-loop
           assert.deepEqual(await shown(), had, 'the pipelines read before are gone')
-          // ast-grep-ignore: await-in-loop
           assert.ok((await api.get('/v1/pipelines')).body.hosts.find(x => x.host === GITLAB_HOST).missed?.includes('platform/api'), 'nobody is told')
         }
+    },
+  },
+  {
+    name: 'github-runs-unread',
+    says: 'a list of GitHub runs that is no list keeps the runs read before, and names the repo',
+    gaps: [{ file: '/clients/forge/pipe-sources.ts', from: "list(listOf(rec(answer).workflow_runs, 'workflow runs'))", to: 'list(rec(answer).workflow_runs)', says: /the runs read before are gone/ }],
+    run: async h => {
+      const api = await h.start()
+      await api.post('/v1/prs/refresh?wait=true')
+      const shown = async () => (await api.get('/v1/pipelines')).body.pipelines.filter(p => p.project === PROJECT).map(p => [p.number, p.state, p.stages.length])
+      const had = await shown()
+      assert.ok(had.length)
+      h.w.forgeSays('gh/repos_jd_gizmo_actions_runs_pr.json', { message: 'try later' })
+      await api.post('/v1/prs/refresh?wait=true')
+      assert.deepEqual(await shown(), had, 'the runs read before are gone')
+      assert.ok((await api.get('/v1/pipelines')).body.hosts.find(x => x.host === 'github.com').missed?.includes(PROJECT), 'nobody is told')
+    },
+  },
+  {
+    name: 'github-comments-unread',
+    says: 'GitHub review threads that come as no list are an error, never no comments',
+    gaps: [{ file: '/services/approvals/threads.ts', from: "listOf(found.nodes, 'review threads')", to: 'found.nodes', says: /read as no comments/ }],
+    run: async h => {
+      const api = await h.start()
+      assert.equal((await api.post('/v1/proposals/1006-comment-gizmo/approve?wait=true')).body.isOk, true)
+      h.w.forgeSays('gh-graphql.json', { data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: false, endCursor: '' }, nodes: null } } } } })
+      const r = await api.call('GET', `/v1/posted-comments?prUrl=${encodeURIComponent(pullUrl(77))}`, undefined, asAgentOf(h.w))
+      assert.equal(r.body.type, 'forge-failed', `read as no comments: ${JSON.stringify(r.body)}`)
     },
   },
   {
@@ -134,7 +153,6 @@ export const UNREAD = [
       const DISCUSSIONS = 'glab/projects_jd%2Fci-demo_merge_requests_128_discussions.json'
       for (const [name, answer] of [[DISCUSSIONS, { message: 'try later' }], [`${DISCUSSIONS}.err`, 'glab: 500 Internal Server Error\n']]) {
         h.w.forgeSays(String(name), answer)
-        // ast-grep-ignore: await-in-loop
         const r = await api.call('GET', `/v1/posted-comments?prUrl=${encodeURIComponent(mr)}`, undefined, asAgentOf(h.w))
         assert.equal(r.body.type, 'forge-failed', `read as no comments: ${JSON.stringify(r.body)}`)
       }

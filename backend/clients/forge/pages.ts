@@ -1,3 +1,4 @@
+import { listOf } from '../../core/forge.ts'
 import { isRecord, rec, str } from '../../core/json.ts'
 
 export type Truncated = (pages: number) => void
@@ -33,7 +34,7 @@ export async function graphqlPages(conn: unknown, more: (after: string) => Promi
     if (!after) return
     if (page >= most) return truncated?.(page)
     const next = rec(await more(after))
-    conn.nodes = [...(Array.isArray(conn.nodes) ? conn.nodes : []), ...(Array.isArray(next.nodes) ? next.nodes : [])]
+    conn.nodes = [...(Array.isArray(conn.nodes) ? conn.nodes : []), ...listOf(next.nodes, 'the next page')]
     conn.pageInfo = next.pageInfo
   }
 }

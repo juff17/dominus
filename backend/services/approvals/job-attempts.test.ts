@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { clock, execWith, fakeForge } from '../../../tests/fixtures/proposals/fake-forge.ts'
 import { PROJECT, pullUrl } from '../../../tests/fixtures/names.ts'
 import { job } from './job.ts'
-import { type Fetch, OutdatedError, type Stored } from './types.ts'
+import { type Fetch, OnlyUserError, OutdatedError, type Stored } from './types.ts'
 
 const SHA = 'a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0'
 const PULL = `repos/${PROJECT}/pulls/91`
@@ -61,4 +61,27 @@ test('a retry runs nothing when the latest attempt has no job of its name, or mo
   r.forge.serve(latest([87, 'unit', 'failure'], [88, 'unit', 'failure']))
   await assert.rejects(r.approve(), /^Error: The latest attempt of run 5 has 2 jobs named unit; retry it from the run’s own page$/)
   assert.deepEqual(r.forge.posts(), [])
+})
+
+test('a rerun, a workflow approval or a deployment that got no answer may be running already, and a refused one just failed', async () => {
+  const jobs = [
+    { kind: 'retry', sent: `${ACTIONS}/jobs/77/rerun`, job: { id: '77', name: 'unit', run_id: '5' } },
+    { kind: 'deploy', sent: `${RUN}/approve`, job: { id: 'run:5', name: 'unit' } },
+    { kind: 'deploy', sent: `${RUN}/pending_deployments`, job: { id: '77', name: 'unit', run_id: '5', environments: [{ id: 3, name: 'prod' }] } },
+  ]
+  for (const { kind, sent, job: given } of jobs) {
+    const forge = fakeForge({ [RUN]: { id: 5, status: 'completed', run_attempt: 1 }, [`GET ${RUN}/pending_deployments`]: [{ environment: { id: 3 }, current_user_can_approve: true }] })
+    const pr = { key: 'k', url: `https://github.com/${PROJECT}/actions/runs/5`, number: 5, forge: 'github', repo: 'gizmo', ref: 'run #5', isPipeline: true }
+    const p: Stored = { id: 'p1', kind, status: 'pending', at: 1, title: '', key: `${kind}:77`, session: 's1', pr, job: given }
+    const fails = async (stderr: string) => {
+      forge.serve({ [`POST ${sent}`]: { _exit: 1, _stderr: stderr } })
+      return job.run(p, { exec: execWith(forge), fetch: noFetch, env: {}, clock: clock() }).then(() => null, (e: unknown) => e as Error)
+    }
+    const lost = await fails('Post "https://api.github.com": unexpected EOF')
+    assert.ok(lost instanceof OnlyUserError, sent)
+    assert.match(lost.message, /unit may be running already/)
+    const refused = await fails('HTTP 422: Unprocessable Entity')
+    assert.ok(refused && !(refused instanceof OnlyUserError), sent)
+    assert.equal(forge.posts().length, 2)
+  }
 })

@@ -23,6 +23,9 @@ export const notAssigned = (err: string): string =>
 export const notMoved = (why: string): string =>
   `The hub couldn't move the ticket to its started column (${why}): say so in your report, and the user will move it on the board.`
 
+export const notSure = (what: string, err: string): string =>
+  `The tracker didn't answer when the hub ${what} (${err}), so it may have worked: check the ticket, and say so in your report if it didn't.`
+
 export const notClaimed = (err: string): string =>
   `The hub couldn't read the ticket in the tracker (${err}), so it didn't assign or move it: check who has it before you start, and say so in your report.`
 

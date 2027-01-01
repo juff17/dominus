@@ -354,14 +354,14 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
       return null
     } catch (e) {
       if (!mayHaveWorked(e)) throw e
-      const lost = fail(e)
+      const lost: Failure = { ...fail(e), isUnsure: true }
       try {
         const went = isDone(await readStanding(key))
         log.warn('change got no answer', { id: key, went, err: lost.err })
         return went ? null : lost
       } catch (err) {
         log.warn('change got no answer and was not checked', { id: key, err: errorMessage(err), lost: lost.err })
-        return { ...lost, isUnsure: true }
+        return lost
       }
     }
   }
@@ -446,7 +446,7 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
       if (gone) return gone
       try {
         const url = `${await base()}/rest/api/3/issue/${encodeURIComponent(key)}/transitions`
-        const all = list(rec(await call(`${url}?expand=transitions.fields`)).transitions).map(rec)
+        const all = listIn(await call(`${url}?expand=transitions.fields`), 'transitions', 'transitions').map(rec)
         const reach = all.filter(x => statusIds.includes(str(rec(x.to).id)) && x.isAvailable !== false)
         if (!reach.length) return { ok: false, why: Why.Failed, err: `no transition to statuses ${statusIds.join(', ')}`, refused: Refusal.NoTransition }
         const pick = reach.find(x => !fieldsNeeded(x).length)

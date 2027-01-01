@@ -191,7 +191,8 @@ async function runOpen(p: Stored, cx: RunCx): Promise<Ran> {
   const open = await openFor(cx, f, branch)
   const theirs = await remoteHead(cx, wt, remote, branch)
   const isPushed = theirs === head
-  if (open && isPushed && rec(p.result).isForUser === true) return { message: `The earlier try opened ${open}`, extra: { url: open, head } }
+  const was = rec(p.result)
+  if (open && isPushed && (was.isForUser === true || was.isCutOff === true)) return { message: `The earlier try opened ${open}`, extra: { url: open, head } }
   if (open) throw new Error(`${open} is already open for ${branch}; nothing was pushed`)
   if (!isPushed && theirs !== text(p.lease)) throw new Error(`Someone pushed to ${branch} since the proposal (now ${theirs.slice(0, 7) || 'gone'}); nothing was pushed`)
   const { body, refused } = await illustrated(p, cx, f, str(p.body), `## ${shotsWord(texts(p.images))}`)
