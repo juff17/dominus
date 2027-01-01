@@ -864,7 +864,7 @@ before it, and actions are pinned by commit.
   to be up to date too, or two PRs that pass apart can break `main` together.
 - **`desktop`** runs when a PR touches `desktop/`, the files its tests run on, or a backend file the
   app is built from ([`scripts/ci-app-files.mjs`](scripts/ci-app-files.mjs) lists them). It is split
-  into four jobs, named in [`desktop/tests/run.mjs`](desktop/tests/run.mjs). A new test file lands in
+  into the jobs named in [`desktop/tests/run.mjs`](desktop/tests/run.mjs). A new test file lands in
   `rest`.
 - **PRs run on Node 26.** Every night, and when you start it with `gh workflow run tests.yml`, the
   same workflow also runs on the oldest Node Dominus supports and runs every window test. A PR runs
