@@ -112,7 +112,7 @@ case instead. Wherever the screenshots go, never push them to the repo.
 | Place | Tool | Arguments |
 | --- | --- | --- |
 | Jira | `mcp__plugin_dominus_dominus__propose_jira` | `ticket`, the key, such as `ENG-412`, `body` and `images` |
-| PR | `mcp__plugin_dominus_dominus__propose_general_comment` | `prUrl`, `body` and `images` |
+| PR | `mcp__plugin_dominus_dominus__propose_comment` | `comments` with one comment: `prUrl`, `body` and `images`, and no `path` or `line`, so it goes on the PR as a whole |
 
 `images` are the screenshots' and videos' absolute paths in the run folder, in the order
 the comment names them, up to 20 MB each, or 10 MB on GitHub.
@@ -167,8 +167,8 @@ summary, not on the PR. Propose each failure as a comment on the PR, whatever
 ticket. No open PR means it stays in the report.
 
 First read what's already on the PR, as `approvals.md` says. Then propose one
-comment per cause with
-`mcp__plugin_dominus_dominus__propose_general_comment`, not one per case:
+comment per cause with `mcp__plugin_dominus_dominus__propose_comment`, not one
+per case, each with `prUrl` and no `path` or `line`:
 
 - `body` names the case, the commit it was tested on, the steps, what was
   expected and what happened. Quote the few lines of output or log that show

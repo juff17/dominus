@@ -14,7 +14,7 @@ test('the check skill says what to propose for every place Post test proof to of
   const table = evidence.slice(evidence.indexOf('| Value | Propose |'))
   const listed = [...table.slice(0, table.indexOf('\n\n')).matchAll(/^\| `(\w+)` \|/gm)].map(m => m[1])
   assert.deepEqual(listed, r.choices.map(c => c.value), 'evidence.md’s table and the setting’s choices differ: an agent would not know where a choice sends the proof.')
-  for (const tool of ['propose_jira', 'propose_general_comment']) assert.ok(evidence.includes(tool), `evidence.md doesn’t name ${tool}.`)
+  for (const tool of ['propose_jira', 'propose_comment']) assert.ok(evidence.includes(tool), `evidence.md doesn’t name ${tool}.`)
 })
 
 test('the check skill skips a missing ticket or PR, says so in the report, and proposes no proof on a failing or feedback run', () => {
