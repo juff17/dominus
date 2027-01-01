@@ -1,14 +1,14 @@
 import { memo } from 'preact/compat'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { holds } from '../../../../backend/core/find.ts'
-import { type PastAgent, Screen, ago, ask, currentNav, go, home, messageOf, pin, useLive } from '../api.ts'
+import { type PastAgent, Screen, ask, currentNav, go, home, messageOf, pin, useLive } from '../api.ts'
 import { type Got, actOn, send, urlOf, useGotIf, useGotLast } from '../endpoints.ts'
 import { useRetry } from '../effects.ts'
 import { countOf } from '../fold.ts'
 import { ShowOlder, usePaged } from '../paging.tsx'
 import { SideGroup } from '../sidegroup.tsx'
 import { timeOf } from '../clock.ts'
-import { Banner, Ink, Row } from '../parts.tsx'
+import { Ago, Banner, Ink, Row } from '../parts.tsx'
 import { type Look, STATE, Tone } from '../states.ts'
 import { Glyph, ICON, Icon } from '../icons.tsx'
 import { Empty } from '../ui.tsx'
@@ -70,7 +70,7 @@ export function PastGroup({ past, live, selected }: { past: ReturnType<typeof us
   )
 }
 
-function PastRow({ p, isSelected }: { p: PastAgent; isSelected: boolean }) {
+const PastRow = memo(({ p, isSelected }: { p: PastAgent; isSelected: boolean }) => {
   const h = HOW[p.how]
   const where = [p.role ? '' : KIND[p.kind], p.ticket, p.repo, p.worktree].filter(Boolean).join(' · ')
   return (
@@ -82,12 +82,12 @@ function PastRow({ p, isSelected }: { p: PastAgent; isSelected: boolean }) {
         <b class="ellipsis grow">
           <AgentName a={{ title: p.title, role: p.role }} />
         </b>
-        <span class="age">{ago(p.endedAt)}</span>
+        <span class="age"><Ago at={p.endedAt} /></span>
       </span>
       <span class="ellipsis sub agent-doing">{where}</span>
     </Row>
   )
-}
+})
 
 const when = (ms: number): string => `${new Date(ms).toLocaleDateString(undefined, { weekday: 'short' })} ${timeOf(ms)}`
 

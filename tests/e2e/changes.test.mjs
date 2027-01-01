@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { applied } from '../../backend/core/changes.ts'
 import { REPO_NAME } from '../fixtures/names.ts'
 import { asAgentOf, asker, until } from './ask.mjs'
+import { linesOf, transcriptIn } from './chat-world.mjs'
 import { changeJobs } from './jobs.mjs'
 import { world } from './world.mjs'
 
@@ -74,17 +75,39 @@ test('each action names the reads it makes out of date, and no others', async ()
   }
 })
 
+test('an agent that works, or is renamed, makes no list of PRs, monitors or tickets out of date', async () => {
+  const app = await follow()
+  try {
+    const file = join(w.box.claude, 'sessions', 's-done.json')
+    const session = more => writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), ...more }))
+    const shown = () => app.state().agents.find(a => a.id === 's-done')
+    const from = app.seen().length
+    session({ status: 'busy', statusUpdatedAt: Date.now() })
+    await until('the app to hear it works', () => shown().state === 'working')
+    session({ status: 'idle', statusUpdatedAt: Date.now(), name: 'login-again' })
+    await until('the app to hear its name', () => shown().title === 'login-again' && shown().state !== 'working')
+    const named = app.seen().slice(from).flatMap(e => e.data.reads)
+    assert.deepEqual(named.filter(r => /^\/v1\/(monitors|prs|tickets)/.test(r)), [])
+  } finally {
+    app.stop()
+  }
+})
+
 const ok = async sent => {
   const r = await sent
   assert.ok(r.status < 300 && r.body?.isOk !== false, JSON.stringify(r.body))
 }
+
+const monitorSays = told =>
+  appendFileSync(transcriptIn(w, 's-mon', 'api'), linesOf([{ type: 'queue-operation', operation: 'enqueue', timestamp: new Date().toISOString(), content: `<task-notification>\n<task-id>t1</task-id>\n${told}\n</task-notification>` }]))
 
 test('a setting, a ticket refresh, a monitor and a mark on a push make the screens that show them out of date', async () => {
   const app = await follow()
   try {
     await app.readsAfter(() => ok(api.call('PATCH', '/v1/settings', { 'approvals.flags': true })), ['/v1/settings', '/v1/terminal', '/v1/logins', '/v1/prs', '/v1/pipelines', '/v1/tickets', '/v1/tickets/fields', '/v1/watchers', '/v1/automations'])
     await app.readsAfter(() => ok(api.post('/v1/tickets/refresh?wait=true')), ['/v1/tickets', '/v1/tickets/{ticketKey}/details', '/v1/tickets/{ticketKey}/context', '/v1/tickets/fields'])
-    await app.readsAfter(() => ok(api.post('/v1/monitors?wait=true', { prUrls: ['https://github.com/jd/dot-demo/pull/44'] })), ['/v1/monitors', '/v1/prs'])
+    await app.readsAfter(() => monitorSays('<summary>Monitor event: "PR #77 pipeline"</summary>\n<event>[pipeline] failed for aaaaaaaa in 5m, 1 of 2 checks failed</event>'), ['/v1/monitors'])
+    await app.readsAfter(() => monitorSays('<status>killed</status>\n<summary>Monitor "PR #77 pipeline" stopped</summary>'), ['/v1/monitors', '/v1/prs'])
 
     const push = '/v1/proposals/1001-push-gizmo'
     const shows = ['/v1/agents/s-mon/changes', '/v1/proposals/{proposalId}/diff']

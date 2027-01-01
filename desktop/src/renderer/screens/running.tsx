@@ -2,8 +2,8 @@ import type { ComponentChildren } from 'preact'
 import { useEffect } from 'preact/hooks'
 import { refWord } from '../../../../backend/core/pr-label.ts'
 import { modelName } from '../../../../backend/settings/models.ts'
-import { type Agent, type ProposalSummary, RunGroup, Screen, ago, go, home, pin, useLive } from '../api.ts'
-import { Badge, GlyphBox, Ink, Pill, Row, Tag } from '../parts.tsx'
+import { type Agent, type ProposalSummary, RunGroup, Screen, go, home, pin, useLive } from '../api.ts'
+import { Ago, Badge, GlyphBox, Ink, Pill, Row, Tag } from '../parts.tsx'
 import { type Look, STATE, Tone } from '../states.ts'
 import { Glyph, ICON, Icon, Marked } from '../icons.tsx'
 import { Empty } from '../ui.tsx'
@@ -101,7 +101,7 @@ function Work({ w, at, asks }: { w: RunWork; at?: string; asks: Waiting[] }) {
           <h3 class="ellipsis grow" title={title}>
             {title}
           </h3>
-          <span class="age">{ago(Math.max(...w.kids.flatMap(k => (k.row ? [lastAt(k.row)] : []))))}</span>
+          <span class="age"><Ago at={Math.max(...w.kids.flatMap(k => (k.row ? [lastAt(k.row)] : [])))} /></span>
         </span>
         <span class="run-refs">
           {f.ticket && <RemoteRef icon={ICON.tickets} text={f.ticket} url={ticket?.url} label={`Open ${f.ticket} in Jira`} />}
@@ -129,7 +129,7 @@ function Asks({ m, at, asks }: { m: Running; at?: string; asks: Waiting[] }) {
 }
 
 function Kid({ k, isAt }: { k: RunKid; isAt: boolean }) {
-  const look = useMemberState()(k.member)
+  const look = useMemberState(k.member)
   const { row } = k
   const glyph = row ? glyphOf(row) : look
   const text = row ? textOf(row) : look.text
@@ -143,7 +143,7 @@ function Kid({ k, isAt }: { k: RunKid; isAt: boolean }) {
       <span class="ellipsis tree-note in-tone" data-tone={!row && look.isUrgent ? Tone.Warn : Tone.Quiet}>
         {text}
       </span>
-      <span class="age">{row ? ago(at) : ''}</span>
+      <span class="age">{row && <Ago at={at} />}</span>
     </Row>
   )
 }
@@ -162,7 +162,7 @@ function Single({ m, at, asks }: { m: Running; at?: string; asks: Waiting[] }) {
           <b class="ellipsis">{m.target || m.title}</b>
           <span class="ellipsis sub">{textOf(m)}</span>
         </span>
-        <span class="age">{ago(lastAt(m))}</span>
+        <span class="age"><Ago at={lastAt(m)} /></span>
       </Row>
       <div class="run-asks">
         <Asks m={m} at={at} asks={asks} />
@@ -191,7 +191,7 @@ const PaneHead = ({ kind, target, state, title, agent, children }: PaneHeadProps
 
 function AgentPane({ kid: { member: m }, work }: { kid: RunKid; work: RunWork }) {
   const { snapshot } = useLive()
-  const { agent, text, tone } = useMemberState()(m)
+  const { agent, text, tone } = useMemberState(m)
   const waits = (snapshot?.proposals ?? []).filter(p => p.agentId === m.id)
   return (
     <AgentPanes id={m.id} agent={agent}>
@@ -216,7 +216,7 @@ function AgentWaits({ waits }: { waits: ProposalSummary[] }) {
         <div key={p.id} class="card" data-tone={Tone.Warn}>
           <GlyphBox look={STATE.needs} />
           <span class="grow">
-            <b>{aboutOf(p)}</b> <span class="sub">· {actionLine(p)} · {ago(p.at)} ago</span>
+            <b>{aboutOf(p)}</b> <span class="sub">· {actionLine(p)} · <Ago at={p.at} /> ago</span>
           </span>
           <Button size="small" onClick={() => show(approvalKey(p.id))}>
             Review
@@ -245,7 +245,7 @@ export function MonitorPane({ m }: { m: Running }) {
           </span>
         )}
         <span>
-          <span class="sub">Age</span> {ago(m.startedAt)}
+          <span class="sub">Age</span> <Ago at={m.startedAt} />
         </span>
         {m.ended && (
           <span>

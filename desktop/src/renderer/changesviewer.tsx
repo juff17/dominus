@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { memo } from 'preact/compat'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { currentNav, say, useQuietApi } from './api.ts'
+import { currentNav, say, useApi } from './api.ts'
 import type { Got } from './endpoints.ts'
 import { type InlineRow, type Line, type SplitRow, changeStarts, inlineRows, noteLine, parseHunks, splitRows } from './diffrows.ts'
 import { AllViewed, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, type TreeFile, saveLayout, savedLayout, splitPath, statusOf, treeOf, useColors } from './diffview.tsx'
@@ -360,7 +360,7 @@ export function FileList<F extends ViewerFile>({ v, line, actions }: { v: Viewer
 function useFileDiff(url: string | null, rev: string | undefined, beat: number | undefined) {
   const last = useRef<{ url: string | null; isBehind: boolean }>({ url: null, isBehind: false })
   const isBehind = () => last.current.url === url && last.current.isBehind
-  const read = useQuietApi<Read>(url, [isBehind() ? beat : undefined])
+  const read = useApi<Read>(url, [isBehind() ? beat : undefined])
   if (read.data || read.error) last.current = { url, isBehind: read.error !== null || read.data?.rev !== rev }
   return { ...read, isBehind: isBehind() }
 }

@@ -2,10 +2,10 @@ import type { ComponentChildren } from 'preact'
 import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { holds } from '../../../../backend/core/find.ts'
 import { isGitLab, prRef } from '../../../../backend/core/pr-label.ts'
-import { Dialog, MonitorState, Screen, ago, ask, go, openAgent, openDialog, say, useLive } from '../api.ts'
+import { Dialog, MonitorState, Screen, ask, go, openAgent, openDialog, say, useLive } from '../api.ts'
 import { actOn, useGotLast, useSettings } from '../endpoints.ts'
 import { STATE, Tone } from '../states.ts'
-import { Ink } from '../parts.tsx'
+import { Ages, Ink } from '../parts.tsx'
 import { Glyph, ICON, Icon } from '../icons.tsx'
 import { autoFocus, Hit, Scrim } from '../ui.tsx'
 import { popAgent } from '../windows.ts'
@@ -16,7 +16,7 @@ import { openSession } from './family.tsx'
 import { HOW, pastFound, usePast } from './past.tsx'
 import { assigneeOf, inPalette, statusOf } from './ticket-search.ts'
 
-type Row = { id: string; glyph: ComponentChildren; tone: Tone; text: string; sub: string; said?: string; run: () => void; pop?: () => void; isStaying?: boolean }
+type Row = { id: string; glyph: ComponentChildren; tone: Tone; text: string; sub: ComponentChildren; said?: string; run: () => void; pop?: () => void; isStaying?: boolean }
 
 async function restartStopped(agents: readonly { id: string; isStopped: boolean; jobId: string | null; isWatcher: boolean }[]): Promise<void> {
   const ids = agents.filter(a => a.isStopped && a.jobId && !a.isWatcher).map(a => a.id)
@@ -116,7 +116,7 @@ export function Palette() {
       'Settings',
       (settings?.sections ?? []).flatMap(s => s.rows.filter(r => r.key && r.label && ql && has(r.label, s.name)).map(r => ({ id: `${s.id}:${r.key}`, glyph: <Icon d={ICON.settings} size={14} width={2} />, tone: Tone.Quiet, text: `Settings › ${s.name} › ${r.label}`, sub: '', run: () => go({ screen: Screen.Settings, id: s.id }) }))),
     ],
-    ['Past agents', ended.map(p => ({ id: p.id, glyph: <Glyph mark={HOW[p.how].glyph} />, tone: HOW[p.how].tone, text: p.title, sub: [p.repo, p.worktree, ago(p.endedAt)].filter(Boolean).join(' · '), run: () => go({ screen: Screen.Session, agentId: p.id }) }))],
+    ['Past agents', ended.map(p => ({ id: p.id, glyph: <Glyph mark={HOW[p.how].glyph} />, tone: HOW[p.how].tone, text: p.title, sub: <Ages say={ago => [p.repo, p.worktree, ago(p.endedAt)].filter(Boolean).join(' · ')} />, run: () => go({ screen: Screen.Session, agentId: p.id }) }))],
     [
       CHATS,
       chats.chats

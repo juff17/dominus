@@ -1,11 +1,11 @@
 import type { ComponentChildren } from 'preact'
 import type { Tally } from '../../../../backend/clients/forge/tally.ts'
-import { ago } from '../api.ts'
 import { Chevron } from '../icons.tsx'
 import type { Pipeline } from '../../../../backend/services/monitors/api.ts'
 import type { Act } from './pipe-act-model.ts'
 import { PipeAct, PipeText } from './pipe-status.tsx'
 import { OpenIcon, Wheel } from './wheel.tsx'
+import { Ago } from '../parts.tsx'
 
 type Props = {
   name: string
@@ -52,7 +52,7 @@ export function PipelineRow({ name, data, sub, tally, pipes, at, full = name, ur
           <PipeAct tally={tally} pipes={pipes} ask={ask} after={after} />
         </span>
         {run !== undefined && <span class="mono sub ellipsis pipe-run">{run}</span>}
-        <span class="age">{ago(at)}</span>
+        <span class="age"><Ago at={at} /></span>
         {end}
       </div>
       {children}

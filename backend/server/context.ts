@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import type { Agent } from '../agents/classify.ts'
 import type { AgentdState } from '../agents/tick.ts'
 import type { Logger } from '../core/log.ts'
@@ -24,15 +23,3 @@ export type Context = {
 }
 
 export const actionBody = (r: Result): ActionResult => ({ isOk: r.isOk, tone: r.tone, message: r.message })
-
-export function agentsPart(ctx: Pick<Context, 'state'>, pick: (a: Agent) => unknown): () => string {
-  let was: AgentdState | null | undefined
-  let key = ''
-  return () => {
-    const st = ctx.state()
-    if (st === was) return key
-    was = st
-    key = createHash('sha1').update(JSON.stringify((st?.agents ?? []).map(pick))).digest('hex').slice(0, 16)
-    return key
-  }
-}

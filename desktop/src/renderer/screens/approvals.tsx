@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { isGitLab, prWord } from '../../../../backend/core/pr-label.ts'
-import { ContextLineKind, D, type ProposalSummary, Screen, ago, ask, currentNav, go, isStillFree, messageOf, openAgent, opened, say, useLive, useOnce, useSetting } from '../api.ts'
+import { ContextLineKind, D, type ProposalSummary, Screen, ask, currentNav, go, isStillFree, messageOf, openAgent, opened, say, useLive, useOnce, useSetting } from '../api.ts'
 import type { Proposal } from '../../../../backend/services/approvals/api.ts'
 import { actOn, send as sendTo, urlOf, useGot, useGotIf } from '../endpoints.ts'
 import { type DiffSource, DiffTools, FileList, FileTree, useChangesViewer } from '../changesviewer.tsx'
@@ -150,7 +150,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
   const where = p.pr && p.pr.forge !== 'jira' ? `${forgeOf(p.pr)} ${p.pr.project ?? p.pr.repo ?? ''}`.trim() : (agent?.title ?? '')
   return (
     <section aria-label="Proposal" class="ap-detail">
-      <DetailHead box={<GlyphBox look={lookOfApproval(p)} isBig />} repo={named.repo} name={`${about}: `.startsWith(`${crumb}: `) ? '' : crumb} title={about} action={actionOf(now ?? p)} testId="proposal-title" sub={[where, `proposed ${ago(p.at)} ago`]}>
+      <DetailHead box={<GlyphBox look={lookOfApproval(p)} isBig />} repo={named.repo} name={`${about}: `.startsWith(`${crumb}: `) ? '' : crumb} title={about} action={actionOf(now ?? p)} testId="proposal-title" sub={ago => [where, `proposed ${ago(p.at)} ago`]}>
         <Stepper
           prev={{ label: 'Previous proposal', disabled: i <= 0, onClick: () => step(list[i - 1]?.id) }}
           next={{ label: 'Next proposal', disabled: i >= list.length - 1, onClick: () => step(list[i + 1]?.id) }}

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'preact/hooks'
 import type { Subagent } from '../../../../../backend/services/chat/items.ts'
-import { type Agent, State, ago, useOnce } from '../../api.ts'
+import { type Agent, State, useOnce } from '../../api.ts'
 import { actOn } from '../../endpoints.ts'
 import { Button } from '../../button.tsx'
 import { Empty } from '../../ui.tsx'
@@ -46,7 +46,7 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
           </Empty>
         )}
         <Blocks blocks={blocks} latest={latest} from={from} onOpen={setOpened} />
-        {isBusy && <LiveLine time={ago(a.stateSince)} doing={a.cmd} isLate={isReading} />}
+        {isBusy && <LiveLine since={a.stateSince} doing={a.cmd} isLate={isReading} />}
         {talk.queued.map(({ text, images }, i) => (
           <You key={i} text={text} images={images} isWaiting />
         ))}

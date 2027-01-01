@@ -1,13 +1,13 @@
 import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
-import { ago, home, openAgent, useLive } from '../api.ts'
+import { home, openAgent, useLive } from '../api.ts'
 import { useAdjust } from '../effects.ts'
 import { Tone } from '../states.ts'
 import { CustomPick } from './choicepick.tsx'
 import { splitFields } from './choices.ts'
 import { type Draft, DraftState, type FieldSpec, type Fields, SprintState, type TicketFields, WRITER, WriterState } from './draft-model.ts'
 import { sprintText, typeText } from './draft-names.ts'
-import { Badge, Row } from '../parts.tsx'
+import { Ago, Badge, Row } from '../parts.tsx'
 import { historyOf } from './draft-threads.ts'
 import { Button } from '../button.tsx'
 
@@ -123,7 +123,7 @@ function VersionRow({ v, why, isOn, isLatest, show }: { v: Version; why: string;
       <span class="sub grow ellipsis" title={why}>
         {why}
       </span>
-      <span class="age">{ago(v.at)}</span>
+      <span class="age"><Ago at={v.at} /></span>
     </Row>
   )
 }

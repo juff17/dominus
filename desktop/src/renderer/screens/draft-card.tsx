@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { D, ago, ask, currentNav, opened, useOnce } from '../api.ts'
+import { D, ask, currentNav, opened, useOnce } from '../api.ts'
 import { actOn, send as sendTo, urlOf, useGotIf } from '../endpoints.ts'
 import { useAdjust } from '../effects.ts'
-import { Banner, CloseButton, LineCount, RemoveButton, Badge, Tag } from '../parts.tsx'
+import { Ago, Banner, CloseButton, LineCount, RemoveButton, Badge, Tag } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
 import { Glyph, ICON, Icon } from '../icons.tsx'
@@ -199,7 +199,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
                 <span class="banner-row">
                   <Glyph mark={STATE.filed.glyph} />
                   <span class="draft-said grow">
-                    Submitted as <b>{d.filed.key}</b> {ago(d.filed.at)} ago. This copy is read-only: change it in Jira.
+                    Submitted as <b>{d.filed.key}</b> <Ago at={d.filed.at} /> ago. This copy is read-only: change it in Jira.
                   </span>
                   <Button onClick={() => void D().open.url(d.filed?.url ?? '').then(opened)}>
                     Open in Jira

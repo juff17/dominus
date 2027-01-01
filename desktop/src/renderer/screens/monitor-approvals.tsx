@@ -1,4 +1,6 @@
+import { memo } from 'preact/compat'
 import { type Agent, type ProposalSummary, Screen, currentNav, go, isStillFree, useOnce } from '../api.ts'
+import { useSteady } from '../effects.ts'
 import { actOn } from '../endpoints.ts'
 import { GlyphBox, RowBox } from '../parts.tsx'
 import { ICON, Icon } from '../icons.tsx'
@@ -14,30 +16,33 @@ const show = (id: string) => void go({ screen: Screen.Monitors, tab: 'running', 
 const isShown = (id: string): boolean => currentNav().route.screen === Screen.Monitors && currentNav().route.id === approvalKey(id)
 
 export function ApprovalRows({ waits, list, at }: { waits: ProposalSummary[]; list: Waiting[]; at?: string }) {
+  const listed = useSteady(() => list)
   return (
     <>
       {waits.map(p => (
-        <ApprovalRow key={p.id} p={p} isAt={approvalKey(p.id) === at} next={() => nextAfter(list, p.id, isStillFree)} />
+        <ApprovalRow key={p.id} p={p} isAt={approvalKey(p.id) === at} listed={listed} />
       ))}
     </>
   )
 }
 
-function ApprovalRow({ p, isAt, next }: { p: ProposalSummary; isAt: boolean; next: () => string | undefined }) {
+const ApprovalRow = memo(({ p, isAt, listed }: { p: ProposalSummary; isAt: boolean; listed: () => Waiting[] }) => {
   const [busy, once] = useOnce()
   const { top, sub, isFailed } = rowText(p)
   const isOff = busy || p.isRunning
   const no = isFailed ? 'Dismiss' : 'Reject'
   const yes = isFailed ? 'Try again' : (VERB[p.kind] ?? 'Approve')
-  const moveOn = () => {
-    const after = isShown(p.id) && next()
+  const moveOnFrom = (list: Waiting[]) => () => {
+    const after = isShown(p.id) && nextAfter(list, p.id, isStillFree)
     if (after) show(after)
   }
   const at = { proposalId: p.id }
   const approve = () => {
+    const moveOn = moveOnFrom(listed())
     if (sendApproval(p, { always: false, ...typedInto(p.id) }, moveOn)) moveOn()
   }
   const reject = async () => {
+    const moveOn = moveOnFrom(listed())
     const res = await once(() => (isFailed ? actOn('DELETE /v1/proposals/{proposalId}', at) : actOn('POST /v1/proposals/{proposalId}/reject', at)))
     if (!res?.isOk) return
     forgetTyped(p.id)
@@ -63,7 +68,7 @@ function ApprovalRow({ p, isAt, next }: { p: ProposalSummary; isAt: boolean; nex
       )}
     </RowBox>
   )
-}
+})
 
 export function ApprovalPane({ at, list, agent }: { at: Waiting; list: Waiting[]; agent?: Agent }) {
   const { row, p } = at

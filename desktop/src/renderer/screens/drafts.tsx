@@ -1,9 +1,9 @@
 import { useState } from 'preact/hooks'
-import { Screen, ago, go, useOnce } from '../api.ts'
+import { Screen, go, useOnce } from '../api.ts'
 import { actOn, useGot, useGotCurrent, useGotLast } from '../endpoints.ts'
 import { useWhileShown } from '../effects.ts'
 import { countOf } from '../fold.ts'
-import { Dialog, Tag, Badge } from '../parts.tsx'
+import { Ago, Ages, Dialog, Tag, Badge } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import type { Tone } from '../states.ts'
 import { Empty, ImageFor, Seg, usePasted } from '../ui.tsx'
@@ -62,7 +62,7 @@ export function Drafts({ history, chosen, read: { data, error } }: { history: bo
               <span class="mono ticket-key">{d.filed?.key}</span>
               <span class="ellipsis ticket-title">{titleOf(d)}</span>
               <span class="said ellipsis">{d.skill}</span>
-              <span class="age">{ago(d.filed?.at)}</span>
+              <span class="age"><Ago at={d.filed?.at} /></span>
             </button>
           ))}
         </section>
@@ -83,7 +83,7 @@ export function Drafts({ history, chosen, read: { data, error } }: { history: bo
               <span class="mono ellipsis draft-repo">{d.repo.split('/').pop() || '—'}</span>
               <span class="said ellipsis">{tagsOf(d).slice(1).join(' · ') || '—'}</span>
               <span class="said">{d.version ? `v${d.label}` : '—'}</span>
-              <span class="age">{ago(d.updatedAt)}</span>
+              <span class="age"><Ago at={d.updatedAt} /></span>
             </button>
           ))}
         </section>
@@ -94,7 +94,9 @@ export function Drafts({ history, chosen, read: { data, error } }: { history: bo
               <span class="ticket-row">
                 <StateOf d={d} />
                 <span class="grow" />
-                <span class="age">{[d.version ? `v${d.label}` : '', ago(d.updatedAt)].filter(Boolean).join(' · ')}</span>
+                <span class="age">
+                  <Ages say={ago => [d.version ? `v${d.label}` : '', ago(d.updatedAt)].filter(Boolean).join(' · ')} />
+                </span>
               </span>
               <span class={`clamp4 draft-card-title${d.title ? '' : ' untitled'}`} title={titleOf(d)}>
                 {titleOf(d)}

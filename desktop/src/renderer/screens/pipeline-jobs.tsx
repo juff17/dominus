@@ -1,12 +1,13 @@
+import type { ComponentChildren } from 'preact'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { ForgeId, D, ago, messageOf, opened, useOnce } from '../api.ts'
+import { ForgeId, D, messageOf, opened, useOnce } from '../api.ts'
 import { send, useGot } from '../endpoints.ts'
 import { useAdjust, useSync } from '../effects.ts'
 import { everySeen } from '../sight.ts'
 import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
 import { stageOf } from '../stage-look.ts'
-import { Ink, RowBox } from '../parts.tsx'
+import { Ages, Ink, RowBox } from '../parts.tsx'
 import { Glyph, ICON, Icon } from '../icons.tsx'
 import type { JobLog, Pipeline } from '../../../../backend/services/monitors/api.ts'
 import { ACTIONS, type Ask, type Job, JobCan, JobState, firstOf, groupsOf, idOf, isInList, mustAsk, noLogText, questionOf, refOf, repoOf, timeOf, wordOf } from './pipeline-jobs-model.ts'
@@ -131,12 +132,12 @@ function JobRow({ job, isOn, pick, acting, now }: { job: Job; isOn: boolean; pic
 function JobPane({ p, job, acting, now }: { p: Pipeline; job: Job; acting: Acting; now: number }) {
   const [g, color] = stageOf(job.scheduled ? 'scheduled' : job.state)
   const action = job.can ? ACTIONS[job.can] : null
-  const facts = [
+  const facts: readonly (readonly [string, ComponentChildren])[] = [
     ['Stage', job.stage],
     ['Environment', job.env],
     ['Optional', job.isOptional ? 'doesn’t block the pipeline' : ''],
-    ['Started', job.startedAt ? `${ago(job.startedAt)} ago` : ''],
-  ].filter(([, v]) => v)
+    ['Started', job.startedAt ? <Ages say={ago => `${ago(job.startedAt)} ago`} /> : ''],
+  ]
   return (
     <section aria-label={job.name} class="pj-pane">
       <header>
@@ -167,13 +168,16 @@ function JobPane({ p, job, acting, now }: { p: Pipeline; job: Job; acting: Actin
           )
         )}
       </header>
-      {facts.length > 0 && (
+      {facts.some(([, v]) => v) && (
         <div class="pj-facts">
-          {facts.map(([k, v]) => (
-            <span key={k}>
-              <span class="sub">{k}</span> {v}
-            </span>
-          ))}
+          {facts.map(
+            ([k, v]) =>
+              v && (
+                <span key={k}>
+                  <span class="sub">{k}</span> {v}
+                </span>
+              ),
+          )}
         </div>
       )}
       <LogPane key={`${p.key} ${job.id}`} p={p} job={job} />

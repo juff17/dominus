@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact'
+import { type AgoOf, useAges } from '../api.ts'
 import { Badge, Check, LineCount, Shimmer, Tag } from '../parts.tsx'
 import { Tone } from '../states.ts'
 import { Icon } from '../icons.tsx'
@@ -26,8 +27,9 @@ export const RowText = ({ top, sub, title, isFailed, isTall, isRunning }: { top:
   </span>
 )
 
-type HeadProps = { box: ComponentChildren; repo?: string; name?: string; title: string; action?: { action: string; detail: string }; isClamped?: boolean; testId?: string; sub: readonly (string | undefined)[]; children?: ComponentChildren }
+type HeadProps = { box: ComponentChildren; repo?: string; name?: string; title: string; action?: { action: string; detail: string }; isClamped?: boolean; testId?: string; sub: (ago: AgoOf) => readonly (string | undefined)[]; children?: ComponentChildren }
 export function DetailHead({ box, repo, name, title, action, isClamped, testId, sub, children }: HeadProps) {
+  const said = useAges(ago => sub(ago).filter(Boolean).join(' · '))
   return (
     <header class="ap-head">
       {box}
@@ -48,7 +50,7 @@ export function DetailHead({ box, repo, name, title, action, isClamped, testId, 
             {action.detail && ` · ${action.detail}`}
           </span>
         )}
-        <span class="sub">{sub.filter(Boolean).join(' · ')}</span>
+        <span class="sub">{said}</span>
       </span>
       {children}
     </header>

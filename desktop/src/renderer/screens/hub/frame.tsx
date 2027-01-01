@@ -1,8 +1,11 @@
-import { Component, type ComponentChildren } from 'preact'
+import { Component, type ComponentChildren, type VNode } from 'preact'
+import { memo } from 'preact/compat'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Widget, type WidgetKind, defaultOption, listRows } from '../../../../../backend/services/workspace/hub/layout.ts'
-import { D, ago, type useApi } from '../../api.ts'
-import { Ink, Pill } from '../../parts.tsx'
+import { D, type useApi } from '../../api.ts'
+import { Ages, Ink, Pill } from '../../parts.tsx'
+import { useSameList } from '../../samelist.ts'
+import { useSteady } from '../../effects.ts'
 import { Tone } from '../../states.ts'
 import { ICON, Icon } from '../../icons.tsx'
 import { Empty } from '../../ui.tsx'
@@ -10,7 +13,7 @@ import { couldntRead } from '../../read-names.ts'
 import { onceSeen } from '../../sight.ts'
 import { Button, IconButton } from '../../button.tsx'
 
-export type Hot = { text: string; tone: Tone }
+export type Hot = { text: ComponentChildren; tone: Tone }
 export const ShownKind = { Loading: 'loading', Empty: 'empty', Error: 'error', Setup: 'setup', Gone: 'gone', Waits: 'waits' } as const
 export type ShownKind = (typeof ShownKind)[keyof typeof ShownKind]
 export type Shown = { kind: typeof ShownKind.Loading } | { kind: Exclude<ShownKind, typeof ShownKind.Loading>; text: string; act?: { name: string; run: () => void } }
@@ -185,28 +188,39 @@ export function ShownState({ shown }: { shown: Shown }) {
   )
 }
 
-export type Col<T> = { key: string; width: string; from?: number; to?: number; isEnd?: boolean; cell: (x: T) => ComponentChildren }
+export type Col<T, With = undefined> = { key: string; width: string; from?: number; to?: number; isEnd?: boolean; cell: (x: T, also: With) => ComponentChildren }
 
-export function List<T>({ px, rows, items, cols, keyOf, label, open, isOn }: { px: number; rows: number; items: readonly T[]; cols: readonly Col<T>[]; keyOf: (x: T) => string; label: (x: T) => string; open?: (x: T) => void; isOn?: (x: T) => boolean }) {
-  const shown = cols.filter(c => px >= (c.from ?? 0) && px < (c.to ?? Number.POSITIVE_INFINITY))
-  const template = shown.map(c => c.width).join(' ')
+type LineProps<T, With> = { x: T; also: With; px: number; template: string; cols: readonly Col<T, With>[]; isOn: boolean; name: string; open?: (x: T) => void }
+const shownAt = <T, With>(px: number, cols: readonly Col<T, With>[]) => cols.filter(c => px >= (c.from ?? 0) && px < (c.to ?? Number.POSITIVE_INFINITY))
+
+const Line = memo(<T, With>({ x, also, px, template, cols, isOn, name, open }: LineProps<T, With>) => (
+  <li class={`hw-r${isOn ? ' sel' : ''}`} style={{ gridTemplateColumns: template }}>
+    {open && <button type="button" class="hw-hit" aria-label={`Open ${name}`} onClick={() => open(x)} />}
+    {shownAt(px, cols).map(c => (
+      <span key={c.key} class={`hw-cell${c.isEnd ? ' end' : ''}`} data-col={c.key}>
+        {c.cell(x, also)}
+      </span>
+    ))}
+  </li>
+)) as <T, With>(p: LineProps<T, With> & { key: string }) => VNode
+
+type ListProps<T, With> = { px: number; rows: number; items: readonly T[]; cols: readonly Col<T, With>[]; keyOf: (x: T) => string; label: (x: T) => string; open?: (x: T) => void; isOn?: (x: T) => boolean; also?: (x: T) => With }
+export function List<T, With = undefined>({ px, rows, items, cols, keyOf, label, open, isOn, also }: ListProps<T, With>) {
+  const same = useSameList(items, keyOf)
+  const goTo = useSteady((x: T) => open?.(x))
+  const template = shownAt(px, cols)
+    .map(c => c.width)
+    .join(' ')
   return (
     <ul class="hw-list" style={{ maxHeight: listRows(rows) * 26 }}>
-      {items.map(x => (
-        <li key={keyOf(x)} class={`hw-r${isOn?.(x) ? ' sel' : ''}`} style={{ gridTemplateColumns: template }}>
-          {open && <button type="button" class="hw-hit" aria-label={`Open ${label(x)}`} onClick={() => open(x)} />}
-          {shown.map(c => (
-            <span key={c.key} class={`hw-cell${c.isEnd ? ' end' : ''}`} data-col={c.key}>
-              {c.cell(x)}
-            </span>
-          ))}
-        </li>
+      {same.map(x => (
+        <Line key={keyOf(x)} x={x} also={also?.(x) as With} px={px} template={template} cols={cols} isOn={isOn?.(x) ?? false} name={label(x)} open={open && goTo} />
       ))}
     </ul>
   )
 }
 
-export const short = (ms: number | null | undefined): string => ago(ms).split(' ')[0] ?? ''
+export const short = (at: number | null | undefined): VNode => <Ages say={ago => ago(at).split(' ')[0] ?? ''} />
 
 type Found<T> = ReturnType<typeof useApi<T>>
 export type Read<T> = Found<T>
@@ -228,7 +242,7 @@ export function readShown<T>(r: Read<T>, what: string): Shown | null {
   return { kind: ShownKind.Loading }
 }
 
-export const staleHot = <T,>(r: Read<T>): Hot | null => (r.error && r.data ? { text: `from ${ago(r.heardAt || Date.now())} ago`, tone: Tone.Warn } : null)
+export const staleHot = <T,>(r: Read<T>): Hot | null => (r.error && r.data ? { text: <Ages say={ago => `from ${ago(r.heardAt || Date.now())} ago`} />, tone: Tone.Warn } : null)
 
 export const empty = (text: string): Shown => ({ kind: ShownKind.Empty, text })
 

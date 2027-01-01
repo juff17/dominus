@@ -1,9 +1,10 @@
 import { useRef, useState } from 'preact/hooks'
-import { type Brings, type UntrustedRepo, ago, home } from '../api.ts'
+import { type Brings, type UntrustedRepo, home } from '../api.ts'
 import { actOn } from '../endpoints.ts'
 import { Tone } from '../states.ts'
 import { ICON, Icon } from '../icons.tsx'
 import { Button } from '../button.tsx'
+import { Ago } from '../parts.tsx'
 
 const ONLY_IF = 'Trust it only if you know the code.'
 
@@ -63,7 +64,7 @@ export function TrustCard({ r }: { r: UntrustedRepo }) {
           </b>
           <span class="sub">
             not started · {r.starts.every(s => s.isAuto) ? 'automatic · ' : ''}
-            {ago(first.at)}
+            <Ago at={first.at} />
           </span>
         </span>
       </div>
