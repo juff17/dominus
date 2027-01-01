@@ -242,8 +242,8 @@ test('the ring and the shimmer only move layers, 60 times a second at most, and 
   )
 })
 
-test('nothing moves behind an open dialog, whose blur would be drawn again for each step', async () => {
-  const moving = () => t.page.evaluate(() => document.getAnimations().filter(a => ['spin', 'shimmer', 'shimmer-words', 'wheel-live'].includes(a.animationName)).length)
+test('nothing moves behind an open dialog', async () => {
+  const moving = () => t.page.evaluate(() => document.getAnimations().filter(a => ['spin', 'shimmer', 'shimmer-words', 'wheel-live'].includes(a.animationName) && !a.effect.target.closest('.dialog')).length)
   await open('s-work')
   await until('the motion to start', async () => (await moving()) > 2)
   await t.page.keyboard.press('Control+k')

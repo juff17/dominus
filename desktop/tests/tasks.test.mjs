@@ -145,6 +145,22 @@ test('write a ticket: nothing is sent while an image uploads', async () => {
   assert.equal(made.images.length, 1)
 })
 
+test('a draft’s writer turns its ring and shimmers in the open card', async () => {
+  await d.call('POST', '/v1/tickets/refresh?wait=true')
+  const { id } = (await d.call('POST', '/v1/tickets/drafts', { ask: 'Name the gate' })).body
+  await draftWriter(w, d, id)
+  await nav('tickets')
+  await page.getByRole('tab', { name: /Drafts/ }).click()
+  await page.getByRole('radio', { name: /^Drafts/ }).click()
+  await page.locator(`[data-draft="${id}"]`).click()
+  const badge = page.getByRole('dialog', { name: /Ticket draft/ }).locator('.draft-part .badge').filter({ hasText: 'Working' })
+  await badge.waitFor()
+  const motion = part => badge.locator(part).evaluate(n => [getComputedStyle(n).display !== 'none', getComputedStyle(n).animationName])
+  assert.deepEqual(await motion('.glyph.turns'), [true, 'spin'])
+  assert.deepEqual(await motion('.light'), [true, 'shimmer'])
+  assert.deepEqual(await motion('.light > span'), [true, 'shimmer-words'])
+})
+
 test('note a draft: Send sends the note, Escape closes a reply, and Enter sends one', async () => {
   const { id } = (await d.call('POST', '/v1/tickets/drafts', { ask: 'Limit the exports' })).body
   const write = await draftWriter(w, d, id)
