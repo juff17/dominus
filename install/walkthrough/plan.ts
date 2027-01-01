@@ -138,7 +138,7 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'ap
   if (p.diagrams) lines.push({ text: '  diagram-pane', dim: kind === Kind.Dev ? 'for the desktop app\'s Diagrams, with mermaid from npm' : 'for the desktop app\'s Diagrams' })
   for (const k of TOOLKITS.filter(k => p.toolkits.includes(k.id))) lines.push({ text: `  ${k.name}`, dim: `from claude-plugins-official, for ${k.why}` })
   if (p.agyPlugin)
-    lines.push({ text: 'AGY (Antigravity) plugin', dim: 'agy plugin install', tone: LineTone.Head }, { text: '  dominus', dim: "the hub's MCP tools and guards" })
+    lines.push({ text: 'AGY (Antigravity) plugin', dim: 'agy plugin install', tone: LineTone.Head }, { text: '  dominus', dim: "the hub's skills, MCP tools and guards" })
   if (p.desktop === DesktopStep.Install) {
     if (kind === Kind.Dev) lines.push({ text: 'Desktop app', dim: 'built in desktop/, run from this checkout', tone: LineTone.Head }, { text: '  Electron and its npm packages', dim: 'npm ci' })
     else lines.push({ text: 'Desktop app', dim: 'in this release', tone: LineTone.Head })

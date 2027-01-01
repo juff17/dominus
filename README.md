@@ -436,6 +436,7 @@ computer. After a `dominus update`, install it again:
 
 ```sh
 agy plugin install ~/.local/share/dominus/current/plugins/antigravity
+agy plugin enable dominus
 ```
 
 - Each session shows on the Board with its state, model, context and chat, and leaves when it closes.
@@ -538,7 +539,7 @@ everything else agents run.
 | [`desktop/`](desktop) | the Dominus desktop app (Electron), a client of `dominusd` | built into each release (`versions/<v>/desktop`); in dev mode run from `desktop/` after `./install.sh --desktop`; `dominus` opens it |
 | [`plugins/dominus/`](plugins/dominus) | the `dominus` Claude Code plugin: its skills (pr-babysit, log-watcher, todo, work, check, run-app, review, test), hooks, and the entry for the `dominus` MCP server | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
 | [`plugins/diagram-pane/`](plugins/diagram-pane) | the `diagram-pane` Claude Code plugin: the mod that draws diagrams, which the desktop app's Diagrams screen shows, and the make-diagram skill | copied by `claude plugin install`; `./install.sh` again updates it |
-| [`plugins/antigravity/`](plugins/antigravity) | the `dominus` Antigravity plugin: the hooks that tell Dominus what a session is doing and guard its tools, and the entry for the MCP server | copied by `agy plugin install`, which `./install.sh` runs when you pick AGY |
+| [`plugins/antigravity/`](plugins/antigravity) | the `dominus` Antigravity plugin: the hooks that tell Dominus what a session is doing and guard its tools, the entry for the MCP server, and rules mapping shared skills | staged with `plugins/dominus/skills/` and `references/` by `./install.sh` and release builds, then copied and enabled by `agy plugin install` |
 | [`plugins/shared/`](plugins/shared) | the tool guard every agent but Claude Code runs, on the same rules as the `dominus` plugin's | run from the version in use |
 | [`theme/`](theme) | the theme of the desktop app (`app.json`, [docs/design.md](docs/design.md)), and the Dominus gear | |
 | [`install/`](install) | the install walkthrough (`install/walkthrough`, Node), the layout it makes (`install/links.sh`), and the one-line installer each release uploads (`install/get.sh`) | |
