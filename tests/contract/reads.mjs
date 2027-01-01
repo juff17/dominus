@@ -4,6 +4,7 @@ export const DEPENDS_ON = {
   'GET /v1/agents/{agentId}/changes/diff': [],
   'GET /v1/agents/{agentId}/chat': ['chat/{agentId}'],
   'GET /v1/agents/{agentId}/chat/ask': [],
+  'GET /v1/agents/{agentId}/chat/limit': [],
   'GET /v1/agents/{agentId}/commands': [],
   'GET /v1/agents/{agentId}/diagrams/{diagramId}/image': [],
   'GET /v1/agents/{agentId}/diagrams/{diagramId}/source': [],

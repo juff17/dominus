@@ -56,8 +56,12 @@ export function unsend(f: Feed): void {
   f.cut = ++f.rev
 }
 
-const notice = (f: Feed, at: number, text: string, isBad = false): void => {
-  if (text) push(f, { kind: ItemKind.Notice, at, text, isBad })
+const USAGE_LIMIT = 'usage_limit_reached'
+const LIMIT_TEXT = /\bhit your (?:[\w-]+ )?limit\b|\busage limit reached\b/i
+const isLimitError = (e: JsonRecord, text: string): boolean => e.apiError === USAGE_LIMIT || LIMIT_TEXT.test(text)
+
+const notice = (f: Feed, at: number, text: string, isBad = false, isLimit = false): void => {
+  if (text) push(f, { kind: ItemKind.Notice, at, text, isBad, ...(isLimit ? { isLimit: true } : {}) })
 }
 
 const COMMAND = /^(\/[\w:.-]+)(?:\s+([\s\S]*))?$/
@@ -243,8 +247,9 @@ function hearAgent(f: Feed, e: JsonRecord, at: number, cwd: string): void {
   const msg = rec(e.message)
   for (const b of records(msg.content)) {
     if (b.type === 'text' && str(b.text).trim()) {
-      if (e.isApiErrorMessage === true) notice(f, at, str(b.text).trim(), true)
-      else if (msg.model !== '<synthetic>') push(f, { kind: ItemKind.Agent, at, text: str(b.text).trim() })
+      const text = str(b.text).trim()
+      if (e.isApiErrorMessage === true) notice(f, at, text, true, isLimitError(e, text))
+      else if (msg.model !== '<synthetic>') push(f, { kind: ItemKind.Agent, at, text })
     }
     if (b.type === 'tool_use') use(f, at, b, cwd)
   }

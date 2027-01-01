@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import type { Agent } from '../../agents/classify.ts'
 import type { Host } from '../../agents/coders/host.ts'
 import { showsAntigravityPermission } from '../../agents/coders/antigravity.ts'
-import { askedOn, choicesOn, plainScreen, promptBox, promptId, questionOn, showsWords, squash, tickedOn } from '../../agents/screen.ts'
+import { askedOn, choicesOn, limitOn, plainScreen, promptBox, promptId, questionOn, showsWords, squash, tickedOn } from '../../agents/screen.ts'
 import { RUN } from '../../core/paths.ts'
 import { brief } from '../../core/plain.ts'
 import type { RunResult } from '../../core/proc.ts'
@@ -91,7 +91,7 @@ async function through<T>(w: HandsWorld, a: Reached, use: (h: Hands) => Promise<
   worked(await w.hidden('-f', '/dev/null', 'new-session', '-d', '-s', name, ...CLIENT, ...(a.cwd ? ['-c', a.cwd] : []), '--', 'timeout', '--foreground', TEMP_SECONDS, w.claude(), 'attach', a.jobId))
   try {
     const hands = handsOn(w.hidden, `=${name}:`)
-    await seen(hands, OPEN_MS, s => promptBox(s) !== null || choicesOn(s).length > 0)
+    await seen(hands, OPEN_MS, s => promptBox(s) !== null || choicesOn(s).length > 0 || limitOn(s) !== null)
     if (!plainScreen(await hands.look()).trim()) throw new HandsError(t('chat.noTerminal'))
     return await use(hands)
   } finally {

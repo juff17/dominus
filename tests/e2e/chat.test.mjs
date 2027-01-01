@@ -399,3 +399,14 @@ test('a stopped agent can be read, and takes no message', async () => {
   assert.equal(r.status, 409)
   assert.equal((await call('POST', '/v1/agents/s-stopped/chat/stop')).status, 409)
 })
+
+test('a usage limit auto-continue message is read from the terminal', async () => {
+  const since = chatIn(w, { id: 's-done', job: 'job-done', folder: 'api', status: 'idle', limit: '5:50pm', entries: [said('Go'), { type: 'assistant', timestamp: new Date().toISOString(), isApiErrorMessage: true, apiError: 'usage_limit_reached', message: { role: 'assistant', model: '<synthetic>', content: [{ type: 'text', text: "You've hit your 5-hour limit · resets 5:50pm (America/New_York)" }] } }] })
+  await until('s-done to rest', async () => {
+    const a = await stateOf('s-done')
+    return a && a.state !== 'working' && a.state !== 'needs' && a.stateSince === since
+  })
+  assert.deepEqual((await call('GET', '/v1/agents/s-done/chat/limit')).body, { continuing: 'Continuing automatically at 5:50pm' })
+  chatIn(w, { id: 's-done', job: 'job-done', folder: 'api', status: 'idle', entries: [reply('Done.')] })
+  assert.deepEqual((await call('GET', '/v1/agents/s-done/chat/limit')).body, { continuing: null })
+})
