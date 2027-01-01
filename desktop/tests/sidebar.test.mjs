@@ -149,8 +149,12 @@ test('past 99, every count of the same agents reads 99+', async () => {
     await page.getByRole('button', { name: '100 need you' }).waitFor()
     await t.shot('sidebar-99')
     await collapse().click()
-    assert.equal(await page.getByRole('button', { name: 'Needs you: 100' }).innerText(), '99+')
+    const badge = page.locator('.nav [data-screen=board] .nav-count')
+    const folded = [await page.getByRole('button', { name: 'Needs you: 100' }).innerText(), await badge.innerText()]
+    const [count, nav] = [await box(badge), await box(page.locator('nav[aria-label=Dominus]'))]
     await expand().click()
+    assert.deepEqual(folded, ['99+', '99+'])
+    assert.ok(count.right <= nav.right, `the badge ends at ${count.right}px, past the folded sidebar’s edge at ${nav.right}px`)
     await t.nav('hub')
     await page.locator('.hub-counts').getByText('99+ need you', { exact: true }).waitFor()
     await t.nav('board')
