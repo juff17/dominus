@@ -219,7 +219,7 @@ export function createAgentd({
     const s = hostId ? { ...raw, jobId: hostId, kind: 'bg' } : raw
     const t = quiet.withQuiet(transcripts.read(s), s.sessionId)
     const launched = t.startPrompt ? '' : launchPrompt(claudeDir, s.jobId) || hostPrompts.get(s.jobId ?? '') || ''
-    const subs = s.status === 'waiting' ? transcripts.subagents(s) : []
+    const subs = s.status === 'waiting' || (s.status === 'busy' && t.own.isOver) ? transcripts.subagents(s) : []
     const pane = paneOf(viewer ?? s, panes)
     if (pane?.looked) {
       if (!readOnly) review(REVIEWED, s.sessionId)

@@ -23,7 +23,7 @@ export type Transcript = {
   tools: ToolCall[]
   turnEndAt: number
   turn: { is: Turn; at: number }
-  overAt: number
+  own: { isOver: boolean; at: number }
   ctx: number
   baseCtx: number
   model: string
@@ -45,7 +45,7 @@ export function emptyTranscript(): Transcript {
     tools: [],
     turnEndAt: 0,
     turn: { is: Turn.Closed, at: 0 },
-    overAt: 0,
+    own: { isOver: false, at: 0 },
     ctx: 0,
     baseCtx: 0,
     model: '',
@@ -254,7 +254,7 @@ function addUser(t: Transcript, content: unknown, at: number): void {
   if (prompt !== null || interrupted) t.tools = []
   if (interrupted) {
     t.turn = { is: Turn.Closed, at }
-    t.overAt = at
+    t.own = { isOver: true, at }
   }
   else if (prompt !== null && !isCommand(content)) t.turn = { is: Turn.Open, at }
 }
@@ -270,7 +270,11 @@ function startsTurn(entry: JsonRecord, content: unknown): boolean {
 const LOST = 'connection_failed'
 
 function addTurn(t: Transcript, entry: JsonRecord, msg: JsonRecord, at: number): void {
-  if (entry.isApiErrorMessage === true) t.turn = { is: entry.apiError === LOST ? Turn.Lost : Turn.Closed, at }
+  if (entry.isApiErrorMessage === true) {
+    const isLost = entry.apiError === LOST
+    t.turn = { is: isLost ? Turn.Lost : Turn.Closed, at }
+    if (!isLost) t.own = { isOver: true, at }
+  }
   else if (msg.model === '<synthetic>' || typeof msg.stop_reason !== 'string') return
   else t.turn = { is: msg.stop_reason === 'tool_use' ? Turn.Open : Turn.Closed, at }
 }
@@ -298,7 +302,7 @@ export function addEntry(t: Transcript, entry: unknown): void {
     return
   }
   if (entry.type === 'system' && entry.subtype === 'turn_duration') {
-    t.overAt = at
+    t.own = { isOver: true, at }
     return
   }
   if (entry.type === 'system' && entry.subtype === 'compact_boundary') {
@@ -307,7 +311,7 @@ export function addEntry(t: Transcript, entry: unknown): void {
   }
   const msg = entry.message
   if (!isRecord(msg)) return
-  if (entry.type === 'assistant' || (entry.type === 'user' && startsTurn(entry, msg.content))) t.overAt = 0
+  if (t.own.isOver && (entry.type === 'assistant' || (entry.type === 'user' && startsTurn(entry, msg.content)))) t.own = { isOver: false, at }
   if (entry.type === 'assistant') {
     addAssistant(t, msg, at, entry.isApiErrorMessage === true)
     addTurn(t, entry, msg, at)

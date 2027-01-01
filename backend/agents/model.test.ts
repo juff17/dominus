@@ -241,7 +241,7 @@ test('busy is working, with the running tool', () => {
   assert.equal(classify({ session: session('busy'), t: feed([user(1, 'go')]) }).cmd, 'Thinking…')
 })
 
-const turnOver = (s: number) => ({ type: 'system', subtype: 'turn_duration', timestamp: ts(s), durationMs: 1000, pendingBackgroundAgentCount: 1 })
+const turnOver = (s: number) => ({ type: 'system', subtype: 'turn_duration', timestamp: ts(s), durationMs: 1000 })
 const handedOver = [
   user(1, 'check the callers'),
   assistant(2, [tool('a1', 'Agent', { description: 'Check the callers', run_in_background: true })], { stop_reason: 'tool_use' }),
@@ -250,19 +250,31 @@ const handedOver = [
   turnOver(5),
 ]
 const helperDone = '<task-notification>\n<task-id>a1</task-id>\n<status>completed</status>\n<summary>Agent "Check the callers" finished</summary>\n</task-notification>'
+const helper = (...more: unknown[]) => ({ description: 'Check the callers', t: feed([user(3, 'Find every caller'), assistant(4, [tool('g1', 'Grep', { pattern: 'parse(' })], { stop_reason: 'tool_use' }), ...more]) })
+const withHelper = (entries: unknown[], extra: Partial<Session> = {}, status = 'busy') => classify({ session: session(status, extra), t: feed(entries), subs: [helper()] })
 
-test('an agent whose turn is over while its subagents keep the session busy is free, and says who works', () => {
-  const a = classify({ session: session('busy'), t: feed(handedOver) })
-  assert.deepEqual([a.state, a.isFree, a.cmd, a.since], ['working', true, 'Subagents working', at(5)])
-  assert.equal(classify({ session: session('busy'), t: feed(handedOver.slice(0, 4)) }).isFree, undefined, 'its turn may still go on')
-  assert.equal(classify({ session: session('idle'), t: feed(handedOver) }).isFree, undefined)
-  assert.equal(classify({ session: session('waiting'), t: feed(handedOver) }).isFree, undefined, 'a subagent that asks needs you')
-  const next = classify({ session: session('busy', { statusUpdatedAt: at(6) }), t: feed(handedOver) })
-  assert.deepEqual([next.isFree, next.cmd], [undefined, 'Thinking…'], 'busy again since that turn ended, before its first line')
+test('an agent whose turn is over while a subagent works is free, and says who works', () => {
+  const a = withHelper(handedOver)
+  assert.deepEqual([a.state, a.isFree, a.cmd, a.since, a.stateSince], ['working', true, 'Subagents working', at(5), at(5)])
+  assert.equal(withHelper(handedOver.slice(0, 4)).isFree, undefined, 'its turn may still go on')
+  assert.equal(withHelper(handedOver, {}, 'idle').isFree, undefined)
+  assert.equal(withHelper(handedOver, {}, 'waiting').isFree, undefined, 'a subagent that asks needs you')
+  assert.equal(withHelper(handedOver, { statusUpdatedAt: at(60) }).isFree, true, 'still free once you answered what a subagent asked')
+})
+
+test('with no subagent at work, a turn that just ended or is about to start is the agent’s own', () => {
+  const alone = (subs: { description: string; t: Transcript }[], extra: Partial<Session> = {}) => {
+    const a = classify({ session: session('busy', extra), t: feed(handedOver), subs })
+    return [a.isFree, a.cmd]
+  }
+  const OWN = [undefined, 'Thinking…']
+  assert.deepEqual(alone([]), OWN)
+  assert.deepEqual(alone([helper(user(5, '[Request interrupted by user]'))]), OWN, 'a subagent you stopped')
+  assert.deepEqual(alone([helper()], { startedAt: at(30), statusUpdatedAt: at(30) }), OWN, 'a subagent that died with the process before this one')
 })
 
 test('whatever wakes an agent that waits for its subagents makes it busy itself, and nothing else does', () => {
-  const freeAfter = (...more: unknown[]) => classify({ session: session('busy'), t: feed([...handedOver, ...more]) }).isFree === true
+  const after = (...more: unknown[]) => withHelper([...handedOver, ...more])
   const queued = { type: 'queue-operation', operation: 'enqueue', timestamp: ts(6), content: helperDone }
   const wakes: [string, unknown[]][] = [
     ['your message', [user(7, 'and the tests?')]],
@@ -273,28 +285,35 @@ test('whatever wakes an agent that waits for its subagents makes it busy itself,
     ['a reply', [assistant(7, [{ type: 'text', text: 'On it.' }])]],
   ]
   for (const [what, entries] of wakes) {
-    assert.equal(freeAfter(...entries), false, what)
-    assert.equal(freeAfter(...entries, turnOver(9)), true, `${what}, once that turn ends`)
+    assert.deepEqual([after(...entries).isFree, after(...entries).stateSince], [undefined, at(7)], `${what}, with its time counted from then`)
+    assert.equal(after(...entries, turnOver(9)).isFree, true, `${what}, once that turn ends`)
   }
+  assert.equal(after(user(7, 'and the tests?'), assistant(8, [tool('t1', 'Bash', { command: 'npm test' })]), user(9, [result('t1')])).stateSince, at(7), 'one turn counts from its start')
   const passes: [string, unknown[]][] = [
     ['a notification still in the queue', [queued]],
     ['a notification kept for the record only', [user(7, helperDone, { queueTranscriptOnly: true })]],
     ['a command that asks Claude nothing', [user(7, '<command-name>/model</command-name>'), user(7, '<local-command-stdout>Set model</local-command-stdout>')]],
+    ['a shell command of yours', [user(7, '<bash-input>git status</bash-input>'), user(7, '<bash-stdout>clean</bash-stdout>')]],
     ['a summary', [user(7, 'This session is being continued', { isCompactSummary: true })]],
+    ['a line only the transcript shows', [user(7, 'Recorded', { isVisibleInTranscriptOnly: true })]],
   ]
-  for (const [what, entries] of passes) assert.equal(freeAfter(...entries), true, what)
+  for (const [what, entries] of passes) assert.equal(after(...entries).isFree, true, what)
 })
 
-test('a turn you stop leaves the agent free while its subagents go on', () => {
-  const stoppedAt = [...handedOver, user(6, 'and the tests?'), assistant(7, [tool('t1', 'Bash', { command: 'npm test' })], { stop_reason: 'tool_use' }), user(8, [{ type: 'text', text: '[Request interrupted by user for tool use]' }])]
-  assert.equal(classify({ session: session('busy'), t: feed(stoppedAt) }).isFree, true)
-  assert.equal(classify({ session: session('busy'), t: feed([...stoppedAt, user(9, 'go on')]) }).isFree, undefined)
+test('a turn you stop, or one the API fails, leaves the agent free while its subagents go on', () => {
+  const going = [...handedOver, user(6, 'and the tests?'), assistant(7, [tool('t1', 'Bash', { command: 'npm test' })], { stop_reason: 'tool_use' })]
+  const failed = (apiError: string) => ({ ...assistant(8, [{ type: 'text', text: 'API Error' }], { stop_reason: 'stop_sequence', model: '<synthetic>' }), isApiErrorMessage: true, apiError })
+  const stoppedAt = [...going, user(8, [{ type: 'text', text: '[Request interrupted by user for tool use]' }])]
+  assert.equal(withHelper(stoppedAt).isFree, true)
+  assert.equal(withHelper([...stoppedAt, user(9, 'go on')]).isFree, undefined)
+  assert.equal(withHelper([...going, failed('usage_limit_reached')]).isFree, true)
+  assert.equal(withHelper([...going, failed('connection_failed')]).isFree, undefined, 'Claude Code is trying again itself')
 })
 
 test('the line that ends a turn is read from the transcript file', () => {
   const t = emptyTranscript()
   readLines(t, handedOver.map(e => JSON.stringify(e)).join('\n'))
-  assert.equal(classify({ session: session('busy'), t }).isFree, true)
+  assert.equal(classify({ session: session('busy'), t, subs: [helper()] }).isFree, true)
 })
 
 test('a turn the API ended (a login expired) is done with the error as its reply, not quietly idle', () => {
