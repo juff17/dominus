@@ -83,3 +83,11 @@ test('the sweep takes only its own image files, and never through a linked folde
   assert.equal(images.sweepImages(home, new Set(), day), 0, 'not image-… names')
   assert.deepEqual(readdirSync(home).sort(), ['.zshrc', 'notes.txt'])
 })
+
+test('the paths of a message’s images are read back as they were sent, and words that only look like them are not', () => {
+  const paths = ['/tmp/a.png', '/tmp/b, c.png']
+  const line = images.imagesLine(paths.map((path, i) => ({ n: i + 1, path })))
+  assert.deepEqual(images.imagePaths(`See [Image #1] is odd\n\n${line}`), paths)
+  assert.deepEqual(images.imagePaths(line), paths)
+  assert.deepEqual(images.imagePaths('See [Image #1] is /tmp/a.png'), [])
+})

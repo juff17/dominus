@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { type Agent, AgentState } from '../../agents/classify.ts'
 import { choicesOn, dialogOn, promptId, questionOn, showsWords, squash } from '../../agents/screen.ts'
 import { warnOnce } from '../../core/log.ts'
-import { imagesLine, renumber, withoutImagesLine } from '../../core/images.ts'
+import { imagePaths, imagesLine, renumber, withoutImagesLine } from '../../core/images.ts'
 import { t } from '../../core/text.ts'
 import { type Ask, CHAT_API, type CommandList } from './api.ts'
 import { askClaude, commandLists } from './commands.ts'
@@ -126,15 +126,15 @@ export function chatRoutes(ctx: Context, { chat, lists }: ChatWorld = chatWorld(
       const stopped = chat.stop(a, async () => {
         const prompt = await feeds.unanswered(a)
         back.prompt = prompt?.images ? null : prompt
-        return back.prompt !== null
+        return back.prompt?.text ?? null
       })
       const how = await does('stop turn', a, stopped)
       const r = await stopped
-      if (!back.prompt || !r.ok || !r.isUnsent) return answer(200, { ...how, unsent: null })
+      if (!back.prompt || !r.isUnsent) return answer(200, { ...how, unsent: null })
       const { n, text } = back.prompt
       await feeds.unsend(a, n)
       tell(a.id)
-      return answer(200, { ...how, unsent: { text, images: withoutImagesLine(text).images } })
+      return answer(200, { ...how, unsent: { text: withoutImagesLine(text).text, images: imagePaths(text) } })
     }),
 
     serve('GET /v1/agents/{agentId}/chat/ask', async ({ params, answer }) => answer(200, { ask: await askOnce(need(params.agentId)) })),

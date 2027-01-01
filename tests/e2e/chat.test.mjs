@@ -342,9 +342,7 @@ test('Stop before the first word of the answer hands the message back, and the n
   const { version } = (await chat('s-done')).body
   await working()
   const stopped = (await call('POST', '/v1/agents/s-done/chat/stop')).body
-  assert.equal(stopped.isOk, true)
-  assert.equal(stopped.unsent.images, 1)
-  assert.ok(stopped.unsent.text.startsWith(`${text}\n\n`) && stopped.unsent.text.includes('/tmp/a.png'))
+  assert.deepEqual(stopped, { isOk: true, message: '', unsent: { text, images: ['/tmp/a.png'] } })
   const now = (await chat('s-done', `?since=${version}`)).body
   assert.deepEqual([now.isWhole, now.items.map(i => i.kind)], [true, ['agent']])
   assert.deepEqual((await call('POST', '/v1/agents/s-done/chat', { text: 'Only the parser' })).body, { isOk: true, message: '', isTyped: false, isMenu: false })
@@ -360,6 +358,23 @@ test('Stop leaves words you had in the terminal, and hands back nothing that was
   await working()
   assert.deepEqual((await call('POST', '/v1/agents/s-done/chat/stop')).body, { isOk: true, message: '', unsent: null })
   assert.deepEqual(await yours(), ['Fix it'])
+})
+
+test('Stop never clears words that are not the message it stopped', async () => {
+  chatIn(w, slow({ status: 'busy', entries: [said('Fix it')], unanswered: 'my own words', isBusy: true }))
+  await working()
+  assert.deepEqual((await call('POST', '/v1/agents/s-done/chat/stop')).body, { isOk: true, message: '', unsent: null })
+  assert.match((await call('POST', '/v1/agents/s-done/chat', { text: 'hello' })).body.message, /unsent text/)
+  assert.deepEqual(await yours(), ['Fix it'])
+})
+
+test('a long message handed back is cleared from the terminal whole', async () => {
+  chatIn(w, slow())
+  const text = Array.from({ length: 30 }, (_, i) => `line ${i}`).join('\n')
+  assert.equal((await call('POST', '/v1/agents/s-done/chat', { text })).body.isOk, true)
+  await working()
+  assert.deepEqual((await call('POST', '/v1/agents/s-done/chat/stop')).body, { isOk: true, message: '', unsent: { text, images: [] } })
+  assert.equal((await call('POST', '/v1/agents/s-done/chat', { text: 'hello' })).body.isOk, true)
 })
 
 test('a long message arrives whole, also with a ; where it is cut', async () => {

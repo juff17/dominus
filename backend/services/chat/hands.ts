@@ -26,7 +26,7 @@ const CONTROLS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g
 
 type Reached = Pick<Agent, 'id' | 'jobId' | 'pane' | 'cwd' | 'coder'>
 type HandsWorld = { tabs: Tmux; hosted: Tmux; hidden: Tmux; host: Pick<Host, 'has'>; claude: () => string; takeMs?: number; menuMs?: number }
-export type Done = { ok: true; isMenu?: boolean; isUnsent?: boolean } | { ok: false; why: string; isTyped?: boolean }
+export type Done = { ok: true; isMenu?: boolean; isUnsent?: boolean } | { ok: false; why: string; isTyped?: boolean; isUnsent?: boolean }
 
 const done: Done = { ok: true }
 const refused = (why: string): Done => ({ ok: false, why })
@@ -153,22 +153,30 @@ async function sendText(h: Hands, takeMs: number, menuMs: number, text: string, 
 
 const interruptions = (s: string): number => plainScreen(s).split(INTERRUPTED).length
 
+const PASTED = /^\[Pasted text #\d+[^\]]*\]/
+const holds = (screen: string, text: string): boolean => {
+  const typed = promptBox(screen)?.typed
+  return !!typed && (squash(typed) === squash(text) || PASTED.test(typed))
+}
+
 async function emptied(h: Hands, until: number): Promise<boolean> {
   await h.clear()
   if ((await seen(h, CLEAR_MS, isReady)) && !(await seen(h, REDRAW_MS, s => !isReady(s)))) return true
   return performance.now() < until && emptied(h, until)
 }
 
-async function stopTurn(h: Hands, takeMs: number, isUnanswered: () => Promise<boolean>): Promise<Done> {
+async function stopTurn(h: Hands, takeMs: number, unanswered: () => Promise<string | null>): Promise<Done> {
   const was = await h.look()
   await h.key('Escape')
   const isStopped = (s: string): boolean => !choicesOn(s).length && (!INTERRUPTS.test(plainScreen(s)) || showsWords(s, INTERRUPTED))
   if (!(await seen(h, takeMs, isStopped))) return refused(t('chat.notStopped'))
-  if (!isReady(was) || !(await isUnanswered())) return done
-  const isBack = (s: string): boolean => !!promptBox(s)?.typed
+  const text = isReady(was) ? await unanswered() : null
+  if (text === null) return done
+  const isBack = (s: string): boolean => holds(s, text)
   const isOver = (s: string): boolean => isBack(s) || interruptions(s) > interruptions(was)
   if (!(await seen(h, takeMs, isOver)) || !isBack(await h.look())) return done
-  return (await emptied(h, performance.now() + takeMs)) ? { ok: true, isUnsent: true } : leftTyped()
+  const isEmpty = await emptied(h, performance.now() + takeMs)
+  return isEmpty ? { ok: true, isUnsent: true } : { ...refused(t('chat.halfTyped')), isUnsent: true }
 }
 
 async function pick(h: Hands, takeMs: number, question: Question, picks: readonly number[], other: string): Promise<void> {
@@ -233,7 +241,7 @@ async function giveAnswers(w: HandsWorld, h: Hands, questions: readonly Question
 
 export type Chat = {
   send: (a: Reached, text: string, denies?: string) => Promise<Done>
-  stop: (a: Reached, isUnanswered: () => Promise<boolean>) => Promise<Done>
+  stop: (a: Reached, unanswered: () => Promise<string | null>) => Promise<Done>
   screen: (a: Reached) => Promise<string>
   choose: (a: Reached, n: number, prompt: string) => Promise<Done>
   answer: (a: Reached, questions: readonly Question[], given: readonly Given[], isOnlyShown?: boolean) => Promise<Done>
@@ -260,7 +268,7 @@ export function chatHands(w: HandsWorld): Chat {
     })
   return {
     send: (a, text, denies = '') => safely(a, h => (a.coder ? sendBlind(h, w.takeMs ?? TAKE_MS, text) : sendText(h, w.takeMs ?? TAKE_MS, w.menuMs ?? MENU_MS, text, denies))),
-    stop: (a, isUnanswered) => safely(a, h => stopTurn(h, w.takeMs ?? TAKE_MS, isUnanswered)),
+    stop: (a, unanswered) => safely(a, h => stopTurn(h, w.takeMs ?? TAKE_MS, unanswered)),
     screen: a => inTurn(a, h => h.look()),
     choose: (a, n, prompt) =>
       safely(a, async h => {

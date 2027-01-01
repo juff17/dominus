@@ -9,7 +9,7 @@ import { Tag } from '../../parts.tsx'
 import { ImageFor, type Pasted, forget, usePasted } from '../../ui.tsx'
 import { isTyping } from '../terminal.tsx'
 import { type Found, findCommands, hintFor, piecesOf, slashIn } from './commands.ts'
-import { type Unsent, isSameMessage, modeName } from './model.ts'
+import { type Unsent, modeName, pickedUp } from './model.ts'
 import { Said, addToDraft, useDraft } from './talk.ts'
 
 const MOST_SHOWN = 60
@@ -41,9 +41,6 @@ function CommandList({ id, found, isReading, isPartial, at, query, onPick, onAt 
   )
 }
 
-type Kept = { text: string; images: readonly Pasted[] }
-const NOTHING_KEPT: Kept = { text: '', images: [] }
-
 type ComposerProps = { a: Agent; isShown: boolean; isBusy: boolean; mode: string; placeholder: string; onSend: (text: string, images: readonly Pasted[]) => Promise<Said>; onStop: () => Promise<Unsent | null> }
 
 export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop }: ComposerProps) {
@@ -53,7 +50,7 @@ export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop
   const [at, setAt] = useState(0)
   const [isShut, setShut] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
-  const kept = useRef(NOTHING_KEPT)
+  const kept = useRef<readonly Pasted[]>([])
   const query = slashIn(text)
   const all = data?.commands ?? []
   const found = useMemo(() => (query === null ? [] : findCommands(all, query)), [data, query])
@@ -80,22 +77,21 @@ export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop
     box.current?.focus()
   }
   const keep = useWhileShown(
-    (sent: Kept) => {
-      forget(kept.current.images)
-      kept.current = sent
+    (images: readonly Pasted[]) => {
+      forget(kept.current)
+      kept.current = images
     },
-    sent => forget(sent.images),
+    forget,
   )
-  useSync(() => () => forget(kept.current.images), [])
+  useSync(() => () => keep([]), [])
   const stop = async () => {
-    const back = await onStop()
-    if (!back) return
-    const { text: sent, images } = kept.current
-    const isKept = isSameMessage(back, sent, images.length)
-    addToDraft(a.id, isKept ? sent : back.text, true)
-    if (!isKept) return
-    kept.current = NOTHING_KEPT
-    pictures.putBack(images)
+    const unsent = await onStop()
+    if (!unsent) return
+    const back = pickedUp(unsent, kept.current)
+    addToDraft(a.id, back.text, true)
+    if (!back.images.length) return
+    kept.current = []
+    pictures.putBack(back.images)
   }
   const submit = () => {
     const sent = text.trim()
@@ -103,7 +99,7 @@ export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop
     const images = pictures.take()
     setText('')
     void onSend(sent, images).then(how => {
-      if (how !== Said.Refused) return keep({ text: sent, images })
+      if (how !== Said.Refused) return keep(images)
       pictures.putBack(images)
       addToDraft(a.id, sent, true)
     })

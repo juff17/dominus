@@ -422,6 +422,22 @@ test('chat: Esc before the answer starts puts the message and its image back in 
   assert.equal(await thumb().count(), 0)
 })
 
+test('chat: a message stopped after you left the chat and came back is in the box whole, its image as a path', async () => {
+  chatIn(t.w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('And now?')], isSlow: true })
+  await open('s-done')
+  await chat().getByText('And now?', { exact: true }).waitFor()
+  await chat().getByLabel('Images to attach').setInputFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') })
+  await chat().getByRole('button', { name: /^Open Image/ }).waitFor()
+  await box().fill('Yes, but keep the tests')
+  await box().press('Enter')
+  await until('the message in the talk', async () => (await chat().locator('.chat-you:not(.waits)').count()) === 1)
+  await open('s-work')
+  await open('s-done')
+  await chat().getByRole('button', { name: 'Stop this turn' }).click()
+  await until('the message in the box', async () => /^Yes, but keep the tests\n\[Image #1\] is \/.*\.png$/.test(await box().inputValue()))
+  await box().fill('')
+})
+
 test('chat: a refusal that comes after you left the chat is still told', async () => {
   chatIn(t.w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Done again.')], typed: 'half a tho' })
   await open('s-done')

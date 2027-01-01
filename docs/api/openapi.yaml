@@ -850,7 +850,7 @@ paths:
                   unsent:
                     anyOf:
                       - type: object
-                        properties: { text: { type: string, description: 'As it was sent, with the line that names its images' }, images: { type: integer } }
+                        properties: { text: { type: string }, images: { type: array, items: { type: string }, description: 'The paths of its images, in order' } }
                         required: [ text, images ]
                         additionalProperties: false
                       - { type: 'null' }

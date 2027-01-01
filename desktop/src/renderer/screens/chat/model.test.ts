@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ChatItem, Subagent, Task } from '../../../../../backend/services/chat/items.ts'
-import { NOTHING_PICKED, NO_TALK, type Page, type ToolItem, blocksOf, givenOf, halted, isArrived, isPicked, isSameMessage, latestOf, merged, openGroup, summary, tasksShown, toggled, withOlder, withOther, workingFirst } from './model.ts'
+import { NOTHING_PICKED, NO_TALK, type Page, type ToolItem, blocksOf, givenOf, halted, isArrived, isPicked, latestOf, merged, openGroup, pickedUp, summary, tasksShown, toggled, withOlder, withOther, workingFirst } from './model.ts'
 
 const you = (n: number, text: string, command = ''): ChatItem => ({ kind: 'you', n, at: 0, text, command, images: 0 })
 const agent = (n: number, text: string): ChatItem => ({ kind: 'agent', n, at: 0, text })
@@ -86,10 +86,10 @@ test('once the agent stops, none of its subagents still works, and an open one f
   assert.deepEqual([latestOf(now, helper('a')).state, latestOf(now, helper('b')).state, latestOf(now, helper('c')).state], ['stopped', 'stopped', 'working'])
 })
 
-test('a message handed back is the one you sent, whatever number its images got, and never another', () => {
-  const back = { text: 'See [Image #1]\n\nThe prompt has images', images: 1 }
-  assert.equal(isSameMessage(back, 'See [Image #3]', 1), true)
-  assert.equal(isSameMessage(back, 'See [Image #3]', 2), false)
-  assert.equal(isSameMessage(back, 'Look at [Image #3]', 1), false)
-  assert.equal(isSameMessage({ text: 'Yes', images: 0 }, 'Yes', 0), true)
+test('a message handed back keeps its words, with its pictures when they are still here and their paths when not', () => {
+  const kept = [{ n: 3, path: '/a.png', url: 'blob:a' }, { n: 4, path: '/b.png', url: 'blob:b' }]
+  assert.deepEqual(pickedUp({ text: 'Yes, but keep the tests', images: [] }, []), { text: 'Yes, but keep the tests', images: [] })
+  assert.deepEqual(pickedUp({ text: 'See [Image #1]', images: ['/a.png', '/b.png'] }, kept), { text: 'See [Image #1]', images: [{ n: 1, path: '/a.png', url: 'blob:a' }, { n: 2, path: '/b.png', url: 'blob:b' }] })
+  assert.deepEqual(pickedUp({ text: 'See it', images: ['/a.png', '/c.png'] }, kept), { text: 'See it\n[Image #1] is /a.png\n[Image #2] is /c.png', images: [] })
+  assert.deepEqual(pickedUp({ text: '', images: ['/c.png'] }, []), { text: '[Image #1] is /c.png', images: [] })
 })
