@@ -125,6 +125,13 @@ test('a repo follows the rules of the tab its origin is on, and only those', asy
   assert.equal(await removed(CLONE_URL, 'github', { 'monitors.github': false }), 'none', 'GitHub is off in Settings')
 })
 
+test('a repo whose own tab has both rules off isn’t checked, so nothing says its worktree couldn’t be deleted', async () => {
+  const { path } = checkout(GITLAB_URL)
+  const { w } = world(true)
+  const git: CloseWorld['git'] = async (cwd, args) => (args.includes('status') ? { ok: false, out: '', err: 'locked\n', exit: 128 } : w.git(cwd, args))
+  assert.deepEqual(await cleanSessionTree(agent('a', path), { ...w, git }), { kind: 'off' })
+})
+
 test('a repo with no origin, or one on neither GitHub nor GitLab, keeps its worktree', async () => {
   const both = rulesWith(Object.fromEntries(['github', 'gitlab'].flatMap(app => ['saved', 'unsaved'].map(x => [`${app}-ends-${x}-remove`, { isOn: true }]))))
   const elsewhere = checkout('https://git.acme.test/jd/gizmo.git')

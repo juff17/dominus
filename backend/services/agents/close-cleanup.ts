@@ -6,7 +6,7 @@ import { errorMessage } from '../../core/log.ts'
 import { brief } from '../../core/plain.ts'
 import { branchAt, holdsTrees, isSessionTree } from '../../core/repos.ts'
 import { t } from '../../core/text.ts'
-import { find } from '../../settings/automations.ts'
+import { find, live } from '../../settings/automations.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { appOfRemote } from '../../clients/forge/hosts.ts'
 import { type Result, Tone } from '../../core/result.ts'
@@ -62,6 +62,7 @@ export async function cleanSessionTree(a: Agent, w: CloseWorld, closing = Date.n
     w.log.info('session worktree kept', { id: a.id, path, why: 'its origin is on no host that is on in Settings' })
     return { kind: TreeOutcomeKind.None }
   }
+  if (!live(rules, app, 'ends').length) return { kind: TreeOutcomeKind.Off }
   const removes = { saved: !!find(rules, app, 'ends', 'saved'), unsaved: !!find(rules, app, 'ends', 'unsaved') }
   const lostAt = (at: string) => whatWouldBeLost(w.git, at)
   let lost = await lostAt(path)
