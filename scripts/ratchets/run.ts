@@ -4,8 +4,8 @@ import { join } from 'node:path'
 
 import { ROOT as root, trackedFiles } from '../files.ts'
 import { copies } from './copies.ts'
-import { lower } from './lower.ts'
-import { compare, type Context, type Counts, failed, parseBaseline, prune, type Ratchet, RATCHETS, report, worseFiles } from './ratchets.ts'
+import { lower, type Result, toLower } from './lower.ts'
+import { compare, type Context, failed, parseBaseline, prune, type Ratchet, RATCHETS, report, worseFiles } from './ratchets.ts'
 
 const start = (bin: string, args: string[]): Promise<string> =>
   new Promise((resolve, reject) => {
@@ -28,7 +28,7 @@ const lowering = process.argv.includes('--lower')
 const annotate = process.env.GITHUB_ACTIONS === 'true'
 const ctx: Context = { files: trackedFiles(), tool }
 
-async function check(ratchet: Ratchet): Promise<{ isOk: boolean; lines: string[]; lowered?: [string, Counts] }> {
+async function check(ratchet: Ratchet): Promise<Result> {
   const current = await ratchet.collect(ctx)
   const file = join(root, ratchet.baseline)
   const baseline = parseBaseline(existsSync(file) ? readFileSync(file, 'utf8') : '')
@@ -49,6 +49,5 @@ for (const { isOk, lines } of results) {
   }
 }
 
-const isOk = results.every(r => r.isOk)
-if (isOk && lowering) lower(root, new Map(results.flatMap(r => (r.lowered ? [r.lowered] : []))))
-process.exit(isOk ? 0 : 1)
+if (lowering) lower(root, toLower(results))
+process.exit(results.every(r => r.isOk) ? 0 : 1)

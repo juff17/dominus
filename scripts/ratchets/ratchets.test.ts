@@ -181,7 +181,8 @@ test('countMatches counts ast-grep matches per tracked file', () => {
     ['b.tsx', ''],
   ])
   assert.deepEqual(countMatches(json, tracked, 'x'), new Map([['a.ts', 2], ['b.tsx', 1]]))
-  assert.deepEqual(countMatches('', tracked, 'x'), new Map())
+  assert.deepEqual(countMatches('[]', tracked, 'x'), new Map())
+  assert.throws(() => countMatches('', tracked, 'x'), 'a tool that says nothing is no proof that nothing is there')
 })
 
 test('double casts are counted in code, not in tests', async () => {

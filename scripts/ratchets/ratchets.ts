@@ -92,7 +92,7 @@ export const suppressions: Ratchet = {
 
 export function countMatches(json: string, tracked: Map<string, string>, ruleId: string): Counts {
   const out: Counts = new Map()
-  for (const m of JSON.parse(json || '[]') as { file: string; ruleId: string }[]) {
+  for (const m of JSON.parse(json) as { file: string; ruleId: string }[]) {
     if (m.ruleId !== ruleId) continue
     const path = m.file.replace(/^\.\//, '')
     if (tracked.has(path)) out.set(path, (out.get(path) ?? 0) + 1)

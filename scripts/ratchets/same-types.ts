@@ -29,7 +29,7 @@ function plain(field: string): string {
 
 export function sameTypes(json: string, tracked: Map<string, string>, ruleId: string): Map<string, number> {
   const shapes = new Map<string, Shape>()
-  for (const m of JSON.parse(json || '[]') as Match[]) {
+  for (const m of JSON.parse(json) as Match[]) {
     const name = m.metaVariables?.single?.NAME
     const path = m.file.replace(/^\.\//, '')
     if (m.ruleId !== ruleId || !name || !tracked.has(path)) continue
