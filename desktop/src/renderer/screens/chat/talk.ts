@@ -2,6 +2,7 @@ import { useRef, useState } from 'preact/hooks'
 import { type Agent, messageOf, say, useLive, useReadAgain } from '../../api.ts'
 import { changes, useRetry, useSync, useWhileShown } from '../../effects.ts'
 import { send, urlOf } from '../../endpoints.ts'
+import { onceSeen } from '../../sight.ts'
 import type { Pasted } from '../../ui.tsx'
 import type { Typer } from '../terminal.tsx'
 import { NO_TALK, type Sending, type Talk, type Unsent, isArrived, merged, withOlder, withoutFar } from './model.ts'
@@ -109,10 +110,12 @@ export function useTalk(a: Agent, isShown: boolean, subagent?: string): Talking 
     let timer: ReturnType<typeof setTimeout> | undefined
     let isOver = false
     const next = async () => {
+      if (isOver) return
       await read()
-      if (!isOver) timer = setTimeout(() => void next(), pace.current)
+      if (!isOver) timer = setTimeout(() => onceSeen(again), pace.current)
     }
-    void next()
+    const again = () => void next()
+    again()
     return () => {
       isOver = true
       clearTimeout(timer)

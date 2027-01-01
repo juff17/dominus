@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { after, before, beforeEach, test } from 'node:test'
 import { stays } from '../../tests/stays.ts'
-import { launch, until } from './harness.mjs'
+import { launch, showWindow, until } from './harness.mjs'
 
 let t
 let d
@@ -273,6 +273,22 @@ test('the drawing library loads once the pointer rests on Diagrams, before it is
   const img = page.getByTestId('diagram-image')
   await img.waitFor()
   assert.ok((await img.evaluate(async i => (await i.decode(), i.naturalWidth))) > 1, 'mermaid.js drew it, not the 1px PNG')
+})
+
+test('a hidden window reads and draws nothing, and shows the newest as soon as it is back', async () => {
+  await nav('todo')
+  await page.locator('[data-todo]').first().waitFor()
+  await t.settled()
+  await showWindow(page, false)
+  const reads = await t.asked('GET /v1/todos')
+  const drawn = await isDrawnAgain(async () => {
+    await w.addTodos({ title: 'Came while hidden', cat: 'bug', note: '', by: 'claude', done: null, root: '', repo: '' })
+    await until('the backend to know it', async () => (await d.get('/v1/todos?done=false')).body.todos.some(x => x.title === 'Came while hidden'))
+    await stays('nothing is read', async () => (await t.asked('GET /v1/todos')) === reads, 1000)
+  })
+  assert.deepEqual(drawn, [])
+  await showWindow(page, true)
+  await main().getByText('Came while hidden').waitFor({ timeout: 1000 })
 })
 
 test('a diagram seen before shows at once, and is drawn again when its source changed', async () => {
