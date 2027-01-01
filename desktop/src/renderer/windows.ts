@@ -5,6 +5,7 @@ import type { OpenWindow } from '../main/windows.ts'
 import { type Agent, D, State, opened, popped } from './api.ts'
 import { changes } from './effects.ts'
 import { send } from './request.ts'
+import { catchUp } from './sight.ts'
 import type { Typer } from './screens/terminal.tsx'
 
 type Desk = { me: number; open: OpenWindow[]; holders: Holder[] }
@@ -39,6 +40,7 @@ function hearHolders(holders: Holder[]): void {
 
 const TYPER_MS = 5000
 async function typerOf(agentId: string): Promise<Typer> {
+  catchUp()
   const end = Date.now() + TYPER_MS
   while (Date.now() < end) {
     const type = typers.get(agentId)

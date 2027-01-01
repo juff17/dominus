@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { PAGES } from '../../../../backend/settings/pages.ts'
 import { type PopAddress, PopKind, PopTab, popHash } from '../../main/popaddress.ts'
 import type { OpenWindow } from '../../main/windows.ts'
-import { type Agent, D, Screen, State, popped, useLive, useNav } from '../api.ts'
+import { type Agent, D, Screen, State, popped, useLive, useLiveNow, useNav } from '../api.ts'
 import { useAdjust } from '../effects.ts'
 import { STATE } from '../states.ts'
 import { Ink } from '../parts.tsx'
@@ -70,7 +70,7 @@ export function PopSession({ id, first }: { id: string; first?: PopTab }) {
   if (live) last.current = live
   const shown = live ?? (tab === PopTab.Shell ? last.current : null)
   const known = live ?? last.current
-  const title = known?.title ?? 'Session'
+  const title = useLiveNow(now => now.snapshot?.agents.find(x => x.id === id)?.title) ?? last.current?.title ?? 'Session'
   const look = live ? lookOf(live) : known ? STATE.ended : null
   useTitle(`${title} · ${TAB_NAME[tab]}`)
   const onTab = (next: PopTab) => {

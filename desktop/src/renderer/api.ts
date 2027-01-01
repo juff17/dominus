@@ -10,6 +10,7 @@ import { followOlder, isFromOlder } from '../older/state.ts'
 import { backTo, sessionLeft } from './lastsession.ts'
 import { CallOutcome, outcomeOf } from './outcome.ts'
 import { sends } from './sends.ts'
+import { onceSeen } from './sight.ts'
 import { type Toast, toasts } from './toasts.ts'
 import { wholeState } from './wholestate.ts'
 import { watchesWithSession } from '../../../backend/agents/coders/coder.ts'
@@ -49,9 +50,13 @@ export type Result = { isOk: boolean; message: string }
 type Live = { snapshot: Snapshot | null; isUp: boolean; isDown: boolean; tick: number }
 let live: Live = { snapshot: null, isUp: false, isDown: false, tick: 0 }
 const liveChanges = changes()
+const redraws = changes()
 const emit = (next: Partial<Live>) => {
+  const { isUp, isDown } = live
   live = { ...live, ...next, tick: live.tick + 1 }
   liveChanges.tell()
+  if (live.isUp === isUp && live.isDown === isDown) onceSeen(redraws.tell)
+  else redraws.tell()
 }
 
 const sent = sends()
@@ -126,12 +131,12 @@ export function startLive(): void {
   void following.ask()
 }
 
-export const currentLive = (): Live => live
 export function useLive(): Live {
-  liveChanges.useChanges()
+  redraws.useChanges()
   return live
 }
-const useIsUp = (): boolean => useSyncExternalStore(liveChanges.listen, () => live.isUp)
+export const useLiveNow = <T>(pick: (now: Live) => T): T => useSyncExternalStore(liveChanges.listen, () => pick(live))
+const useIsUp = (): boolean => useLiveNow(now => now.isUp)
 
 export type IdempotencyKey = { key: string; heard: (status: number) => void }
 export function useIdempotencyKey(): (body: unknown) => IdempotencyKey {
@@ -260,13 +265,16 @@ type OnScreen = { path: string; again: () => void; hear: (body: unknown) => void
 const onScreen = new Set<OnScreen>()
 function again(isStale: (path: string) => boolean): void {
   pages.changed(isStale)
-  for (const r of [...onScreen]) if (isStale(r.path)) r.again()
+  for (const r of [...onScreen]) if (isStale(r.path)) onceSeen(r.again)
 }
 const readAgain = (stale: Stale): void => again(path => stale === 'all' || stale.some(read => covers(read, path)))
 export function useReadAgain(path: string | null, read: () => void, hear: OnScreen['hear'] = () => {}): void {
   useSync(() => {
     if (!path) return null
-    const mine: OnScreen = { path, again: read, hear }
+    const again = () => {
+      if (onScreen.has(mine)) read()
+    }
+    const mine: OnScreen = { path, again, hear }
     onScreen.add(mine)
     return () => void onScreen.delete(mine)
   }, [path])

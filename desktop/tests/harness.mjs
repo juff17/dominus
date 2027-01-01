@@ -48,6 +48,12 @@ export async function commentSource(page) {
   return page.getByLabel('Body')
 }
 
+export const showWindow = (page, isSeen) =>
+  page.evaluate(seen => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (seen ? 'visible' : 'hidden') })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, isSeen)
+
 export const clickInRow = (row, button) =>
   until('a button that shows while its row has the focus', async () => {
     await row.focus()
