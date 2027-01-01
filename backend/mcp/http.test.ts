@@ -30,7 +30,7 @@ async function started(t: TestContext, { answer, ...o }: Partial<HttpMcpOptions>
     apiFor: caller => ({
       call: async (_method, path) => {
         calls.push({ caller, path })
-        return answer ? answer() : { status: 200, body: { agents: [] } }
+        return answer ? answer() : { status: 200, body: { monitors: [] } }
       },
     }),
     ...o,
@@ -62,16 +62,16 @@ test('initialize and tools/list answer as JSON, a notification gets 202, and a c
   assert.deepEqual([init.status, init.headers['content-type'], JSON.parse(init.text).result.serverInfo.name], [200, 'application/json', 'dominus'])
   assert.ok(JSON.parse((await s.ask({ body: rpc('tools/list') })).text).result.tools.length > 40)
   assert.equal((await s.ask({ body: rpc('notifications/initialized', undefined, null) })).status, 202)
-  const called = await s.ask({ body: toolCall('list_agents') })
+  const called = await s.ask({ body: toolCall('list_monitors') })
   assert.deepEqual([called.status, called.headers['content-type']], [200, 'text/event-stream'], 'Answer a tool call as a stream: Claude Code gives up on a plain reply that takes about a minute')
   assert.equal(events(called.text)[0].result.isError, false)
-  assert.deepEqual(s.calls, [{ caller: 77, path: '/v1/agents' }])
+  assert.deepEqual(s.calls, [{ caller: 77, path: '/v1/monitors' }])
 })
 
 test('a token it does not know is 403, never 401, because Claude Code only asks for a new one on 403', async t => {
   const s = await started(t)
   for (const headers of [{ ...AUTH, authorization: 'Bearer bad' }, { 'content-type': 'application/json' }]) {
-    const r = await s.ask({ headers, body: toolCall('list_agents') })
+    const r = await s.ask({ headers, body: toolCall('list_monitors') })
     assert.equal(r.status, 403)
     assert.equal(r.headers['www-authenticate'], undefined)
   }
@@ -80,7 +80,7 @@ test('a token it does not know is 403, never 401, because Claude Code only asks 
 
 test('a browser, another host name, another path, method or type, and a body too large or not JSON are refused', async t => {
   const s = await started(t)
-  const body = toolCall('list_agents')
+  const body = toolCall('list_monitors')
   const statuses: number[] = []
   for (const ask of [
     { body, headers: { ...AUTH, origin: 'http://localhost:3000' } },
@@ -144,13 +144,13 @@ test('a drain tells a waiting call to try again, and lets one under way finish',
   })
   const waiting = s.ask({ body: toolCall('wait_for_proposal', { id: '1-x' }) })
   await until(() => s.calls.length === 1)
-  const working = s.ask({ body: toolCall('list_agents') })
+  const working = s.ask({ body: toolCall('list_monitors') })
   await until(() => s.calls.length === 2)
   const drained = s.mcp.drain(5000)
   const told = events((await waiting).text)[0].result
   assert.equal(told.isError, false)
   assert.match(told.content[0].text, /restarting.*make the same call again/)
-  finish({ status: 200, body: { agents: ['kept'] } })
+  finish({ status: 200, body: { monitors: ['kept'] } })
   await drained
   assert.match(events((await working).text)[0].result.content[0].text, /kept/)
 })

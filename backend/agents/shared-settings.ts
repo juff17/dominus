@@ -27,14 +27,16 @@ function settingsOf(readOnly = false, env?: Record<string, string>): ClaudeSetti
 
 export const agentSettings = (...args: Parameters<typeof settingsOf>): string => JSON.stringify(settingsOf(...args))
 
-const BROWSER_PLUGIN = 'playwright@claude-plugins-official'
+const NO_BROWSER = { enabledPlugins: { ...sharedFile.enabledPlugins, 'playwright@claude-plugins-official': false } }
+export const draftSettings = (...args: Parameters<typeof settingsOf>): string => JSON.stringify({ ...settingsOf(...args), ...NO_BROWSER })
+
 const MONITOR_WINDOW = { autoCompactWindow: 300_000 }
 export const monitorSettings = (...args: Parameters<typeof settingsOf>): string =>
   JSON.stringify({
     ...settingsOf(...args),
+    ...NO_BROWSER,
     ...MONITOR_WINDOW,
     modelSettings: Object.fromEntries(Object.entries(sharedFile.modelSettings).map(([model, own]) => [model, { ...own, ...MONITOR_WINDOW }])),
-    enabledPlugins: { ...sharedFile.enabledPlugins, [BROWSER_PLUGIN]: false },
   })
 
 const MCP = 'mcp__plugin_dominus_dominus__'
