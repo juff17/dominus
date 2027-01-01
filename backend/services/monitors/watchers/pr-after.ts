@@ -1,5 +1,4 @@
-import { join } from 'node:path'
-import { dir } from '../../../core/contract.ts'
+import { file } from '../../../core/contract.ts'
 import { readTextFile } from '../../../core/json.ts'
 import { errorMessage } from '../../../core/log.ts'
 import type { Logger } from '../../../core/log.ts'
@@ -35,7 +34,7 @@ export function afterOf(state: State): After | null {
 
 const WORDS: Record<FollowUntil, string> = { finishes: 'until it finishes', passes: 'until it passes', fails: 'until it fails or finishes' }
 
-const loginNow = (log: Pick<Logger, 'warn'>): string => readTextFile(join(dir('run'), 'login'), log)?.trim() ?? ''
+const loginNow = (log: Pick<Logger, 'warn'>): string => readTextFile(file('login'), log)?.trim() ?? ''
 
 const asking = (a: After): string => `waiting for the user in Approvals: watch ${a.base} for ${a.sha.slice(0, 8)} ${WORDS[a.until]}?`
 const following = (a: After): string => `following ${a.base} for ${a.sha.slice(0, 8)} ${WORDS[a.until]}`

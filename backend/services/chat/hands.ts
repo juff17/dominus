@@ -6,7 +6,7 @@ import type { Agent } from '../../agents/classify.ts'
 import type { Host } from '../../agents/coders/host.ts'
 import { showsAntigravityPermission } from '../../agents/coders/antigravity.ts'
 import { askedOn, choicesOn, limitOn, plainScreen, promptBox, promptId, questionOn, showsWords, squash, tickedOn } from '../../agents/screen.ts'
-import { RUN } from '../../core/paths.ts'
+import { file } from '../../core/contract.ts'
 import { brief } from '../../core/plain.ts'
 import type { RunResult } from '../../core/proc.ts'
 import { t } from '../../core/text.ts'
@@ -68,13 +68,14 @@ function handsOn(tmux: Tmux, target: string): Hands {
     paste: async text => {
       await unscroll()
       const buffer = `chat-${randomBytes(4).toString('hex')}`
-      const file = join(RUN, buffer)
+      const folder = file('pastes')
+      const path = join(folder, buffer)
       try {
-        mkdirSync(RUN, { recursive: true, mode: 0o700 })
-        writeFileSync(file, cleanText(text), { mode: 0o600, flag: 'wx' })
-        worked(await tmux('load-buffer', '-b', buffer, file))
+        mkdirSync(folder, { recursive: true, mode: 0o700 })
+        writeFileSync(path, cleanText(text), { mode: 0o600, flag: 'wx' })
+        worked(await tmux('load-buffer', '-b', buffer, path))
       } finally {
-        rmSync(file, { force: true })
+        rmSync(path, { force: true })
       }
       const pasted = await tmux('paste-buffer', '-p', '-d', '-b', buffer, '-t', target)
       if (!pasted.ok) await tmux('delete-buffer', '-b', buffer)

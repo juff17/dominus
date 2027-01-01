@@ -21,13 +21,13 @@ test('an agentd from before the merge is stopped; a pid that is something else n
   const other = await sleeper('something-else')
   try {
     writeFileSync(join(run, 'agentd.pid'), String(old.pid))
-    retireAgentd(run)
+    retireAgentd(join(run, 'agentd.pid'))
     assert.equal(await ended(old), 'ended', 'the old agentd got SIGTERM')
     writeFileSync(join(run, 'agentd.pid'), String(other.pid))
-    retireAgentd(run)
+    retireAgentd(join(run, 'agentd.pid'))
     assert.equal(await Promise.race([ended(other), answers(other)]), 'answered', 'a reused pid is not signalled')
     rmSync(join(run, 'agentd.pid'))
-    retireAgentd(run)
+    retireAgentd(join(run, 'agentd.pid'))
   } finally {
     old.kill()
     other.kill()

@@ -20,8 +20,6 @@ export async function respawnIn<R extends { ok: boolean; err: string }>(cwd: str
   return r ?? { ok: false, out: '', err: t('agents.worktreeLeaving', { path: cwd }), exit: null }
 }
 
-export const restartedDir = (run: string): string => join(run, 'restarted')
-
 export function claimRestart(dir: string, jobId: string): boolean {
   mkdirSync(dir, { recursive: true })
   try {

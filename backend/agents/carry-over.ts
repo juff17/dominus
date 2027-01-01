@@ -13,7 +13,10 @@ const PRIVATE = 0o700
 type Waiting = { places: { old: string; now: string }[]; login: string }
 
 const waitingFiles = (): Waiting => ({
-  places: (['approvals', 'notes'] as const).map(name => ({ old: join(dir('run'), name), now: file(name) })),
+  places: [
+    { old: file('oldApprovals'), now: file('approvals') },
+    { old: file('oldNotes'), now: file('notes') },
+  ],
   login: join(dir('closedState'), 'login'),
 })
 

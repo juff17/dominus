@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { errCode, logger } from '../core/log.ts'
-import { RUN } from '../core/paths.ts'
+import { file } from '../core/contract.ts'
 import { alivePid, readCmdline } from '../core/procfs.ts'
 import { atMostEvery } from '../core/watching.ts'
 
@@ -31,8 +30,7 @@ export function refresher({ publish, wake }: { publish: () => void; wake: () => 
   }
 }
 
-export function retireAgentd(run = RUN): void {
-  const pidFile = join(run, 'agentd.pid')
+export function retireAgentd(pidFile = file('oldAgentdPid')): void {
   let pid = 0
   try {
     pid = Number(readFileSync(pidFile, 'utf8'))

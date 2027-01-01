@@ -3,7 +3,6 @@ import { appendFileSync, existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { changeJobs } from './jobs.mjs'
 import { world } from './world.mjs'
 
 let w
@@ -23,28 +22,20 @@ async function until(what, isSo) {
   throw new Error(`never: ${what}`)
 }
 
-const stopped = child => new Promise(r => (child.once('exit', r), child.kill('SIGTERM')))
-
 test('a monitor that was running before a reboot is resumed in its own session after it, once', async () => {
-  const run = join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub')
   w.box.settings({ 'hub.restartStopped': true })
-  const first = await w.dominusd()
+  await w.dominusd()
   await until('the running monitor is saved', async () => 's-mon' in ((await w.saved('running.json'))?.sessions ?? {}))
-  await stopped(first.child)
 
-  rmSync(run, { recursive: true })
-  rmSync(join(w.box.claude, 'sessions', 's-mon.json'))
   const transcript = join(w.box.claude, 'projects', join(w.root, 'projects', 'api').replace(/[^a-zA-Z0-9]/g, '-'), 's-mon.jsonl')
   const killed = '<task-notification>\n<task-id>t1</task-id>\n<status>killed</status>\n<summary>Monitor "PR #77 pipeline" stopped</summary>\n</task-notification>'
   assert.ok(existsSync(transcript))
-  appendFileSync(transcript, `${JSON.stringify({ type: 'queue-operation', operation: 'enqueue', timestamp: new Date().toISOString(), content: killed })}\n`)
-  changeJobs(w.root, jobs => {
-    const job = jobs.find(j => j.id === 'job-mon')
-    assert.ok(job)
-    delete job.pid
+  await w.reboot({
+    whileOff: () => {
+      rmSync(join(w.box.claude, 'sessions', 's-mon.json'))
+      appendFileSync(transcript, `${JSON.stringify({ type: 'queue-operation', operation: 'enqueue', timestamp: new Date().toISOString(), content: killed })}\n`)
+    },
   })
-
-  await w.dominusd()
   const resumes = () => w.calls('claude-calls').filter(c => c.args[0] === '--resume')
   await until('the monitor is resumed', () => resumes().length > 0)
   await until('the resume is saved as done', async () => (await w.saved('running.json')).sessions['s-mon'].isWaiting === undefined)

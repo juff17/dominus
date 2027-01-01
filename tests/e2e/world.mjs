@@ -1,14 +1,16 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { randomInt } from 'node:crypto'
 import { once } from 'node:events'
-import { appendFileSync, chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
 import { dirname, join } from 'node:path'
 import { finished } from 'node:stream/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { CONF, REPO, sandbox } from '../harness.mjs'
 import { GITLAB_HOST, PROJECT, pullUrl, REPO_NAME } from '../fixtures/names.ts'
-import { saveJobs } from './jobs.mjs'
+import { contract, dir, file } from '../../backend/core/contract.ts'
+import { endServers } from '../leftovers.mjs'
+import { changeJobs, saveJobs } from './jobs.mjs'
 
 const FORGE = join(REPO, 'tests/fixtures/forge/fake-forge.mjs')
 const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000' + '1f15c4890000000d49444154789c63f8cfc0f01f0005000201a5d2a1b20000000049454e44ae426082', 'hex')
@@ -134,6 +136,13 @@ function killGroup(pid) {
     if (!(err instanceof Error && 'code' in err && err.code === 'ESRCH')) throw err
   }
 }
+
+const exited = child => /** @type {Promise<void>} */ (new Promise(r => (child.exitCode !== null || child.signalCode !== null ? r() : child.once('exit', () => r()))))
+
+const RUNTIME = Object.values(contract.files).flatMap(f => (f.dir === 'run' ? [f.path] : []))
+
+/** @param {string} run the runtime folder */
+export const unlisted = run => readdirSync(run).filter(name => !RUNTIME.some(path => name === path || name.startsWith(`${path}.`)))
 
 function program(dir, name, text) {
   const path = join(dir, name)
@@ -323,7 +332,8 @@ export async function world({ pushesTo = '' } = {}) {
   const now = Date.now()
   const node = process.execPath
 
-  const agentProc = spawn('sleep', ['86400'], { stdio: 'ignore' })
+  const startAgentProc = () => spawn('sleep', ['86400'], { stdio: 'ignore' })
+  let agentProc = startAgentProc()
   const monitorCommand = `sleep 3601.${randomInt(1e9)}; true`
   const monAgentProc = spawn('sh', ['-c', `sh -c '${monitorCommand}' >/dev/null & echo $!; exec sleep 3602`], { stdio: ['ignore', 'pipe', 'ignore'], detached: true })
   const monitorPid = Number(String((await once(monAgentProc.stdout, 'data'))[0]))
@@ -449,7 +459,7 @@ export async function world({ pushesTo = '' } = {}) {
     trusted[join(box.home, 'projects', name)] = { hasTrustDialogAccepted: true }
   }
   box.write(join(box.claude, '.claude.json'), { projects: trusted })
-  const approvals = join(box.env.XDG_STATE_HOME, 'dominus', 'approvals')
+  const approvals = file('approvals', box.env)
   mkdirSync(approvals, { recursive: true })
   const proposal = p => writeFileSync(join(approvals, `${p.id}.json`), JSON.stringify({ status: 'pending', session: 's-mon', ...p }))
   proposal({
@@ -541,7 +551,7 @@ export async function world({ pushesTo = '' } = {}) {
     result: { ok: true, message: 'Approved: the reviewer posts it to ENG-1', at: min(1), auto: false },
   })
 
-  const notes = join(box.env.XDG_STATE_HOME, 'dominus', 'notes')
+  const notes = file('notes', box.env)
   mkdirSync(notes, { recursive: true })
   writeFileSync(join(notes, 'note-1.json'), JSON.stringify({ title: 'Pipeline passed', message: 'PR #77 is green', session: 's-mon', pane: '', at: min(1) }))
 
@@ -558,7 +568,7 @@ export async function world({ pushesTo = '' } = {}) {
     const procs = [...children, agentProc, monAgentProc]
     for (const c of procs) c.kill('SIGTERM')
     killGroup(monAgentProc.pid)
-    for (const c of procs) await /** @type {Promise<void>} */ (new Promise(r => (c.exitCode !== null || c.signalCode !== null ? r() : c.once('exit', () => r()))))
+    await Promise.all(procs.map(exited))
     jira.close()
     box.cleanup()
   }
@@ -571,7 +581,7 @@ export async function world({ pushesTo = '' } = {}) {
     if (r.status !== 200) throw new Error(`nothing exported: ${r.status} ${JSON.stringify(r.body)}`)
     return folder
   }
-  return {
+  const made = {
     box,
     root,
     bin,
@@ -642,7 +652,35 @@ export async function world({ pushesTo = '' } = {}) {
       await Promise.race([finished(child.stderr), sleep(LAST_WORDS_MS, undefined, { ref: false })])
       throw new Error(`dominusd exited ${child.exitCode}: ${stderr}`)
     },
+    /** @param {{ whileOff?: () => void }} [o] what changes while the computer is off */
+    async reboot({ whileOff = () => {} } = {}) {
+      const run = dir('run', env)
+      const login = () => readText(file('login', env))
+      const before = login()
+      if (!before) throw new Error('start dominusd before the reboot, or there is nothing to lose')
+      for (const c of children) c.kill('SIGTERM')
+      await Promise.all([...children].map(exited))
+      children.clear()
+      const unknown = unlisted(run)
+      if (unknown.length) throw new Error(`no entry in backend/core/contract.json says why losing these in a reboot is fine: ${unknown.join(', ')}`)
+      endServers(root, env)
+      agentProc.kill('SIGKILL')
+      killGroup(monAgentProc.pid)
+      await Promise.all([agentProc, monAgentProc].map(exited))
+      changeJobs(root, list => {
+        for (const j of list) delete j.pid
+      })
+      for (const name of readdirSync(box.runtime)) rmSync(join(box.runtime, name), { recursive: true })
+      whileOff()
+      agentProc = startAgentProc()
+      env.E2E_AGENT_PID = String(agentProc.pid)
+      made.agentPid = agentProc.pid
+      const d = await made.dominusd()
+      if (login() === before) throw new Error('the login did not change, so Dominus never sees that the computer restarted')
+      return d
+    },
   }
+  return made
 }
 
 function readText(path, tidy = text => text.trim()) {

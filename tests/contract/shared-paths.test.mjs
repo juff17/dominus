@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
@@ -65,7 +65,6 @@ test('Node: contract.ts and the modules that use it resolve what the JSON says',
     const got = resolved('backend-paths.mjs', env)
     assert.deepEqual({ dirs: got.dirs, files: got.files, sockets: got.sockets }, want, name)
     assert.deepEqual(got.users, {
-      run: want.dirs.run,
       claude: want.files.claude,
       tabs: want.sockets.tabs,
       settings: want.files.settings,
@@ -147,4 +146,18 @@ test('dominusd, the approval guard and install agree on where .env is', async ()
   } finally {
     box.cleanup()
   }
+})
+
+test('every file in the runtime folder says why losing it in a reboot is fine', () => {
+  const silent = Object.entries(contract.files).filter(([, f]) => f.dir === 'run' && !/^[A-Z].{20,}\.$/.test(f.lostInReboot ?? ''))
+  assert.deepEqual(silent.map(([name]) => name), [], 'A reboot empties the runtime folder. Say in lostInReboot in backend/core/contract.json, in a sentence, why losing this file is fine. With no good reason, keep it in the state folder')
+  const kept = Object.entries(contract.files).filter(([, f]) => f.dir !== 'run' && f.lostInReboot)
+  assert.deepEqual(kept.map(([name]) => name), [], 'A reboot does not touch these files, so they need no lostInReboot')
+})
+
+test('no script names a file of the runtime folder without its entry', () => {
+  const scripts = readdirSync(BIN, { recursive: true, encoding: 'utf8' }).filter(f => f !== 'lib/contract.sh' && statSync(join(BIN, f)).isFile())
+  assert.ok(scripts.length > 10)
+  const found = scripts.filter(f => /\bAH_RUN\b|XDG_RUNTIME_DIR/.test(readFileSync(join(BIN, f), 'utf8')) && !f.endsWith('.test.ts'))
+  assert.deepEqual(found, [], 'Add the file to backend/core/contract.json with why losing it in a reboot is fine, and use its own AH_ name')
 })

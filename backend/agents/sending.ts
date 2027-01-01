@@ -1,12 +1,11 @@
 import { unlinkSync } from 'node:fs'
-import { join } from 'node:path'
+import { file } from '../core/contract.ts'
 import { readJson, rec, writeAtomic } from '../core/json.ts'
 import { errCode, logger, warnOnce } from '../core/log.ts'
-import { RUN } from '../core/paths.ts'
 import { runningHere, runningNow } from './proposals.ts'
 
 const log = logger('dominusd')
-export const SENDING = join(RUN, 'dominusd.sending')
+export const SENDING = file('sending')
 
 export function markSending(path = SENDING): void {
   try {

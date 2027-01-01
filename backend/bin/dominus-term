@@ -43,8 +43,8 @@ ensure_session() {
   fi
 }
 
-mkdir -p "$AH_RUN" 2>/dev/null
-exec {LOCK_FD}>"$AH_RUN/$name.lock"
+mkdir -p "$AH_TERM_LOCKS" 2>/dev/null
+exec {LOCK_FD}>"$AH_TERM_LOCKS/$name.lock"
 flock -w 5 "$LOCK_FD" 2>/dev/null || ah_log warn term "terminal not locked" id "$name"
 ensure_session || exit 1
 exec {LOCK_FD}>&-

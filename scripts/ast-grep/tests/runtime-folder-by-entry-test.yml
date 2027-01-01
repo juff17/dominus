@@ -1,0 +1,16 @@
+id: runtime-folder-by-entry
+valid:
+  - "file('login')"
+  - "dir('state')"
+  - "join(run, contract.files.sessions.path)"
+  - "join(state, 'stopped')"
+  - "if (!env.XDG_RUNTIME_DIR) return null"
+invalid:
+  - "join(dir('run'), 'login')"
+  - 'join(dir("run"), name)'
+  - "const folder = dir('run', env)"
+  - "join(run, 'restarted')"
+  - "join(run, `${id}.lock`)"
+  - "join(process.env.XDG_RUNTIME_DIR, 'agent-hub', 'login')"
+  - "join(env.XDG_RUNTIME_DIR ?? '/tmp', 'agent-hub')"
+  - "join(env.XDG_RUNTIME_DIR || '/tmp', 'agent-hub')"

@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { logger, warnOnce } from '../core/log.ts'
-import { CLAUDE_DIR, JOBS_DIR, JOBS_SOCKET, RUN, STATE, TABS_SOCKET, claudeBin, hasClaude } from '../core/paths.ts'
-import { contract, file } from '../core/contract.ts'
+import { CLAUDE_DIR, JOBS_DIR, JOBS_SOCKET, STATE, TABS_SOCKET, claudeBin, hasClaude } from '../core/paths.ts'
+import { type FileName, contract, file } from '../core/contract.ts'
 import { type Runner, run as runProc } from '../core/proc.ts'
 import { type Tmux, tmuxOf } from '../core/tmux.ts'
 import { load as settings } from '../settings/settings.ts'
@@ -20,7 +20,7 @@ import { type Dismiss, orphanSweeper } from './orphans.ts'
 import { watches } from './board.ts'
 import { type Job, allJobs, headOf, isFinished, jobPlacer, shown, stoppedAgent, stoppedJobs } from './stopped.ts'
 import { type AgainResult, holdRestart } from './holds.ts'
-import { claimRestart, respawnIn, respawnOnce, restartedDir } from './respawn.ts'
+import { claimRestart, respawnIn, respawnOnce } from './respawn.ts'
 import { type JobRoles, jobFacts } from './roles.ts'
 import { createHost, mergeJobs } from './coders/host.ts'
 import { quietReader } from './watching/quiet.ts'
@@ -120,7 +120,7 @@ export function createAgentd({
   claudeDir = CLAUDE_DIR,
   jobsDir = JOBS_DIR,
   jobsSocket = JOBS_SOCKET,
-  run = RUN,
+  run,
   state = STATE,
   approvals = file('approvals'),
   tabsSocket = TABS_SOCKET,
@@ -136,13 +136,14 @@ export function createAgentd({
   onJobs,
 }: AgentdOptions = {}): Agentd {
   const SESSIONS = join(claudeDir, 'sessions')
-  const HOOKED = join(run, contract.files.sessions.path)
+  const inRun = (name: FileName): string => (run ? join(run, contract.files[name].path) : file(name))
+  const HOOKED = inRun('sessions')
   const REVIEWED = join(state, 'reviewed')
   const VIEWED = join(state, 'viewed')
   const FLAGS = join(state, 'flags')
-  const STOPPED = join(run, 'stopped')
-  const STOP_REQUESTS = join(run, contract.files.stopRequests.path)
-  const RESTARTED = restartedDir(run)
+  const STOPPED = join(state, contract.files.stopped.path)
+  const STOP_REQUESTS = inRun('stopRequests')
+  const RESTARTED = inRun('restarted')
   const orphans = orphanSweeper({ dir: approvals, sessionsDir: SESSIONS, dismiss })
   const transcripts = transcriptReader(join(claudeDir, 'projects'), undefined, now)
   const quiet = quietReader()
