@@ -3,7 +3,7 @@ import { type Vars, t } from '../core/text.ts'
 import { ForgeId } from '../core/forge.ts'
 import { SCOPES, Scope, isScope } from '../core/scope.ts'
 
-export const App = { Jira: 'jira', Github: 'github', Gitlab: 'gitlab', Sessions: 'sessions' } as const
+export const App = { Jira: 'jira', Github: 'github', Gitlab: 'gitlab' } as const
 export type App = (typeof App)[keyof typeof App]
 export const APPS: readonly App[] = Object.values(App)
 export const ForgeApp = { Github: 'github', Gitlab: 'gitlab' } as const
@@ -137,6 +137,19 @@ const forge = (app: ForgeApp): Def[] => [
     ],
   },
   { id: 'closed', group: 'cleanup', which: ['session'], acts: ['close'] },
+  {
+    id: 'ends',
+    group: 'cleanup',
+    which: ['saved', 'unsaved'],
+    acts: ['remove'],
+    sends: ['remove'],
+    sendsFor: 'unsaved',
+    gates: [Gate.Ask, Gate.Auto],
+    seeds: [
+      { which: 'saved', act: 'remove', isOn: false },
+      { which: 'unsaved', act: 'remove', isOn: false },
+    ],
+  },
 ]
 
 const DEFS: Record<App, Def[]> = {
@@ -147,21 +160,6 @@ const DEFS: Record<App, Def[]> = {
   ],
   github: forge(ForgeApp.Github),
   gitlab: forge(ForgeApp.Gitlab),
-  sessions: [
-    {
-      id: 'ends',
-      group: 'closing',
-      which: ['saved', 'unsaved'],
-      acts: ['remove'],
-      sends: ['remove'],
-      sendsFor: 'unsaved',
-      gates: [Gate.Ask, Gate.Auto],
-      seeds: [
-        { which: 'saved', act: 'remove', isOn: false },
-        { which: 'unsaved', act: 'remove', isOn: false },
-      ],
-    },
-  ],
 }
 
 export const EVENTS: readonly Event[] = APPS.flatMap(app => DEFS[app].map(d => ({ ...d, app, pick: d.pick ?? Picks.Fixed, which: d.which ?? [], gates: d.gates ?? GATES })))
@@ -235,7 +233,11 @@ function tidy(rules: readonly Rule[]): Rule[] {
   })
 }
 
-export const rulesOf = (v: unknown): readonly Rule[] => (Array.isArray(v) ? tidy(v.map(ruleOf).filter((r): r is Rule => r !== null)) : SEEDS)
+const OLD_SESSIONS = 'sessions'
+const perForge = (v: unknown): unknown[] =>
+  isRecord(v) && v.app === OLD_SESSIONS && v.event === 'ends' ? Object.values(ForgeApp).map(app => ({ ...v, app, id: `${app}-ends-${String(v.which)}-remove` })) : [v]
+
+export const rulesOf = (v: unknown): readonly Rule[] => (Array.isArray(v) ? tidy(v.flatMap(perForge).map(ruleOf).filter((r): r is Rule => r !== null)) : SEEDS)
 
 export const isRules = (v: unknown): v is readonly Rule[] => Array.isArray(v) && v.length <= MOST_RULES && JSON.stringify(rulesOf(v)) === JSON.stringify(v)
 
@@ -262,8 +264,8 @@ export const byRepo = (rules: readonly Rule[], app: ForgeApp, event: string, rep
 
 export const appOf = (f: 'gh' | 'gl'): ForgeApp => (f === ForgeId.Gh ? ForgeApp.Github : ForgeApp.Gitlab)
 
-const TEXT_OF: Record<App, string> = { jira: 'jira', github: 'forge', gitlab: 'forge', sessions: 'sessions' }
-const wordsFor = (app: App): Vars => (app === App.Gitlab ? { Runs: 'Pipelines', runs: 'pipelines', run: 'pipeline' } : { Runs: 'Runs', runs: 'runs', run: 'run' })
+const TEXT_OF: Record<App, string> = { jira: 'jira', github: 'forge', gitlab: 'forge' }
+const wordsFor = (app: App): Vars => ({ app: appName(app), ...(app === App.Gitlab ? { Runs: 'Pipelines', runs: 'pipelines', run: 'pipeline' } : { Runs: 'Runs', runs: 'runs', run: 'run' }) })
 
 type Topic = { id: string; e: Event; which: string; act: string }
 

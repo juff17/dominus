@@ -5,6 +5,7 @@ import type { Agent } from '../../agents/classify.ts'
 import { LIST_FILTERS, SAFE_GIT, withoutRepoFilters } from '../../core/git.ts'
 import { branchAt, holdsTrees, isSessionTree } from '../../core/repos.ts'
 import { t } from '../../core/text.ts'
+import { ForgeApp } from '../../settings/automations.ts'
 import { headed } from './headline.ts'
 import { type Exec, type Kind, OnlyUserError, ProposeError, type Stored } from './types.ts'
 
@@ -12,7 +13,7 @@ const invalid = (message: string, field: string): ProposeError => new ProposeErr
 
 type User = Pick<Agent, 'id' | 'pid' | 'title'>
 export type TreeUsers = (path: string) => readonly User[] | null
-type TreeInfo = { path: string; repo: string; branch: string; lost: string[]; sign: string; closing?: number }
+type TreeInfo = { path: string; repo: string; branch: string; app?: ForgeApp; lost: string[]; sign: string; closing?: number }
 
 const CLOSING_MS = 30_000
 
@@ -24,10 +25,15 @@ function text(req: Record<string, unknown>, key: string): string {
   return v.trim()
 }
 
+const appIn = (v: unknown): Pick<TreeInfo, 'app'> => {
+  const app = Object.values(ForgeApp).find(x => x === v)
+  return app ? { app } : {}
+}
+
 const treeOf = (p: Stored): TreeInfo => {
   const tree = p.tree as Partial<TreeInfo> | undefined
   if (!tree || typeof tree.path !== 'string' || typeof tree.repo !== 'string' || typeof tree.branch !== 'string') throw new Error('This proposal names no worktree')
-  return { path: tree.path, repo: tree.repo, branch: tree.branch, lost: Array.isArray(tree.lost) ? tree.lost : [], sign: typeof tree.sign === 'string' ? tree.sign : '', ...(typeof tree.closing === 'number' ? { closing: tree.closing } : {}) }
+  return { path: tree.path, repo: tree.repo, branch: tree.branch, ...appIn(tree.app), lost: Array.isArray(tree.lost) ? tree.lost : [], sign: typeof tree.sign === 'string' ? tree.sign : '', ...(typeof tree.closing === 'number' ? { closing: tree.closing } : {}) }
 }
 
 async function git(exec: Exec, args: string[]): Promise<string> {
@@ -83,7 +89,7 @@ export const worktreeKind = (usersOf: TreeUsers): Kind => ({
     const closing = usersOf(path)?.find(a => a.id === who.session)?.pid
     return {
       kind: 'worktree',
-      ...shown({ path, repo, branch, lost, sign, ...(closing === undefined ? {} : { closing }) }),
+      ...shown({ path, repo, branch, ...appIn(req.app), lost, sign, ...(closing === undefined ? {} : { closing }) }),
       key: `worktree:${path}`,
       pr: { key: `worktree:${path}`, url: '', number: '', forge: '', repo: basename(repo), ref: branch },
     }
