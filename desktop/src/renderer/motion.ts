@@ -6,3 +6,5 @@ export function moveTogether(): void {
     for (const a of e.target.getAnimations()) a.startTime = 0
   })
 }
+
+export const prefersStill = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches
