@@ -430,28 +430,31 @@ test('a chat full of screenshots is read about once to open it, not again and ag
 })
 
 test('going back over many screenshots never holds other work up for all of them', async t => {
-  const shots = Array.from({ length: 80 }, (_, i) => shot(i, 1 << 19)).flat()
+  const SIZE = 1 << 19
+  const shots = Array.from({ length: 80 }, (_, i) => shot(i, SIZE)).flat()
   const c = talk(t, ...shots, ...Array.from({ length: 250 }, (_, i) => agent(text(`m${i}`))))
   const all = await backFrom(c, (await c.page()).items)
-  const lines = shots.map(e => ({ at: 0, text: JSON.stringify(e) }))
-  const started = performance.now()
-  hearLines(newFeed({ path: c.file, cwd: CWD }), lines)
-  const atOnce = performance.now() - started
-  const longest = async (): Promise<number> => {
-    let [last, most, isDone] = [performance.now(), 0, false]
-    const turn = () => {
-      const now = performance.now()
-      most = Math.max(most, now - last)
-      last = now
-      if (!isDone) setImmediate(turn)
+  let [inThisTurn, most, total, isDone] = [0, 0, 0, false]
+  const real = JSON.parse
+  t.mock.method(JSON, 'parse', (...given: Parameters<typeof JSON.parse>): unknown => {
+    if (given[0].length > SIZE) {
+      total++
+      most = Math.max(most, ++inThisTurn)
     }
-    setImmediate(turn)
-    assert.equal((await c.older(all[80].n)).items.length, 80)
-    isDone = true
-    return most
+    return real(...given)
+  })
+  const turn = () => {
+    inThisTurn = 0
+    if (!isDone) setImmediate(turn)
   }
-  const best = Math.min(await longest(), await longest(), await longest())
-  assert.ok(best < atOnce / 3, `held up for ${Math.round(best)} ms, and all at once takes ${Math.round(atOnce)}`)
+  setImmediate(turn)
+  try {
+    assert.equal((await c.older(all[80].n)).items.length, 80)
+  } finally {
+    isDone = true
+  }
+  assert.ok(total >= 80, `only ${total} screenshots were read`)
+  assert.ok(most <= 8, `${most} of ${total} screenshots were read before other work got a turn`)
 })
 
 async function isBeforeOthers(work: () => Promise<unknown>): Promise<boolean> {

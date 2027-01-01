@@ -100,9 +100,10 @@ test('the command itself tells its agent what was approved, through dominusd', a
     env: { ...w.env, PATH: `${b.bin}:${w.env.PATH}`, FAKE_LOG: forge.FAKE_LOG, FAKE_ROUTES: forge.FAKE_ROUTES },
     cwd: b.clone(['origin', CLONE_URL]),
     stdio: ['ignore', 'pipe', 'ignore'],
+    detached: true,
   })
   t.after(() => {
-    child.kill('SIGKILL')
+    if (child.pid) process.kill(-child.pid, 'SIGKILL')
     b.cleanup()
   })
   let line = ''

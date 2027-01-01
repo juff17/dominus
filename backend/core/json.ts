@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { type Stats, closeSync, constants, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 import { type Logger, errCode, errorMessage } from './log.ts'
@@ -15,7 +15,9 @@ export const maybeNum = (v: unknown): number | undefined => (typeof v === 'numbe
 export const rec = (v: unknown): JsonRecord => (isRecord(v) ? v : {})
 export const records = (v: unknown): JsonRecord[] => (Array.isArray(v) ? v.filter(isRecord) : [])
 
-export function writeAtomic(file: string, body: string | Uint8Array, mode = 0o600): void {
+export const writeAtomic = (file: string, body: string | Uint8Array, mode?: number): void => void replaceFile(file, body, mode)
+
+export function replaceFile(file: string, body: string | Uint8Array, mode = 0o600): Stats {
   mkdirSync(dirname(file), { recursive: true })
   const tmp = `${file}.${randomBytes(8).toString('hex')}.tmp`
   const fd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, mode)
@@ -25,6 +27,7 @@ export function writeAtomic(file: string, body: string | Uint8Array, mode = 0o60
     const there = lstatSync(tmp)
     if (there.ino !== ours.ino || there.dev !== ours.dev) throw new Error(`${tmp} was replaced before the rename`)
     renameSync(tmp, file)
+    return ours
   } catch (err) {
     rmSync(tmp, { force: true })
     throw err

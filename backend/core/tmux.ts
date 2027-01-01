@@ -1,8 +1,11 @@
+import { setTimeout as sleep } from 'node:timers/promises'
 import { Level, type Logger } from './log.ts'
 import { TABS_SOCKET } from './paths.ts'
 import { type RunResult, type Runner, type SyncOptions, type SyncRunner, run as runProc, runSync } from './proc.ts'
 
 const REPEAT_MS = 60_000
+const MOST_TRIES = 5
+const RETRY_MS = 50
 
 export type Tmux = (...args: string[]) => Promise<RunResult>
 export type HubTmux = { tabs: Tmux; probeTabs: Tmux }
@@ -15,11 +18,20 @@ export type TmuxOptions = {
 
 const NO_SERVER = /no server running|error connecting to .*No such file or directory/
 export const noServer = (err: string | undefined): boolean => NO_SERVER.test(err ?? '')
+const SERVER_LEFT = /server exited unexpectedly|lost server/
+const mayStartAgain = (args: readonly string[], r: RunResult): boolean => !r.ok && args.includes('new-session') && SERVER_LEFT.test(r.err ?? '')
 
 export function tmuxOf({ log, run = runProc, socket = TABS_SOCKET, now = Date.now }: TmuxOptions): HubTmux {
   const logged = new Map<string, number>()
-  const call = async (cmd: string[], wanted: 'warn' | 'debug' = Level.Warn): Promise<RunResult> => {
+  const started = async (cmd: string[], tries = 1): Promise<RunResult> => {
     const r = await run(cmd)
+    if (tries >= MOST_TRIES || !mayStartAgain(cmd, r)) return r
+    // ast-grep-ignore: fixed-wait
+    await sleep(RETRY_MS)
+    return started(cmd, tries + 1)
+  }
+  const call = async (cmd: string[], wanted: 'warn' | 'debug' = Level.Warn): Promise<RunResult> => {
+    const r = await started(cmd)
     const level = noServer(r.err) ? 'debug' : wanted
     if (!r.ok && log.enabled(level)) {
       const key = cmd.join(' ')

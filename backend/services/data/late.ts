@@ -1,9 +1,9 @@
 import { existsSync, statSync, unlinkSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { Database } from '../../core/database.ts'
-import { writeAtomic } from '../../core/json.ts'
+import { replaceFile } from '../../core/json.ts'
 import { type Logger, errCode, warnOnce } from '../../core/log.ts'
-import { type OnDisk, type Stat, UNREAD, pathsOf, readOne, statOf } from './files.ts'
+import { type OnDisk, type Stat, UNREAD, pathsOf, readOne, stampFrom, statOf } from './files.ts'
 import { type Trouble, noteTaken, setAside } from './import.ts'
 import { HEAD, type Kind, type Piece, isFolder, joined, sumOf } from './kinds.ts'
 import { goesOut, held, sentOf } from './outgoing.ts'
@@ -210,9 +210,8 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now, hasOldWat
       db.run('DELETE FROM files WHERE path = ?', path)
       return
     }
-    writeAtomic(path, textIn(kind, isFolder(kind) ? JSON.parse(pieces[0].body ?? 'null') : joined(kind.shape, pieces)))
-    const written = statOf(path)
-    if (written) noteTaken(db, kind, { path, stamp: written.stamp, pieces })
+    const written = replaceFile(path, textIn(kind, isFolder(kind) ? JSON.parse(pieces[0].body ?? 'null') : joined(kind.shape, pieces)))
+    noteTaken(db, kind, { path, stamp: stampFrom(written), pieces })
   }
 
   return {

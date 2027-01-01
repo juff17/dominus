@@ -541,6 +541,7 @@ test('chat: opening one shows nothing until its messages are here, and says it i
 test('chat: one with no messages stays blank for five seconds from opening it, then says nothing was said yet', async () => {
   chatIn(t.w, { id: 's-perm', job: 'job-perm', folder: 'api', entries: [] })
   await t.nav('board')
+  await t.page.locator('section[aria-label=Working] [data-agent=s-perm]').waitFor({ state: 'detached' })
   const release = await t.holdReplies('/v1/agents/s-perm/chat')
   await open('s-perm')
   await release.isHeld()

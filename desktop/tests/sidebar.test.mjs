@@ -29,7 +29,6 @@ before(async () => {
   page = t.page
   await t.app.evaluate(({ BrowserWindow, ipcMain }, extra) => {
     const more = s => {
-      globalThis.lastSnapshot = s
       if (globalThis.hidesAgents) return { ...s, agents: [] }
       const a = s.agents?.find(x => x.id === 's-perm')
       if (!a) return s
@@ -234,11 +233,12 @@ test('agents that arrive while the pages are edited leave the editing open', asy
     await editPages().click()
     await morePages().waitFor()
     assert.equal(await page.getByTestId('session-title').count(), 0)
-    await t.app.evaluate(({ BrowserWindow }) => {
-      globalThis.hidesAgents = false
-      BrowserWindow.getAllWindows()[0].webContents.send('api:event', { type: 'snapshot', data: globalThis.lastSnapshot })
+    await t.app.evaluate(() => void (globalThis.hidesAgents = false))
+    await until('the agents', async () => {
+      await t.catchUp()
+      await t.painted()
+      return queue().locator('.agent-row.sel').isVisible()
     })
-    await queue().locator('.agent-row.sel').waitFor()
     await t.settled()
     assert.equal(await morePages().count(), 1, 'the editing ended')
   } finally {

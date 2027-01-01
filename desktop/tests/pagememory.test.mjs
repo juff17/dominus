@@ -63,6 +63,8 @@ const unheard = async run => {
     await run()
   } finally {
     await t.app.evaluate(() => globalThis.hearAgain())
+    await t.catchUp()
+    await t.settled()
   }
 }
 

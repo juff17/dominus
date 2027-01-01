@@ -58,3 +58,17 @@ test('a probe that fails logs at debug only, and only when debug is on', async (
   await off.tmux.probeTabs('list-windows', '-t', '=term-5')
   assert.deepEqual(off.logs, [])
 })
+
+test('a session that meets the last server on its way out is started again, and nothing else is', async () => {
+  const left = () => ({ ok: false, out: '', err: 'server exited unexpectedly' })
+  const w = world([left(), left()])
+  assert.equal((await w.tmux.tabs('-f', '/dev/null', 'new-session', '-d', '-s', 'chat-1')).ok, true)
+  assert.equal(w.ran.length, 3)
+  assert.deepEqual(w.logs, [])
+  const other = world([left()])
+  assert.deepEqual(await other.tmux.tabs('kill-session', '-t', '=chat-1'), left())
+  assert.equal(other.ran.length, 1)
+  const gone = world(Array.from({ length: 9 }, left))
+  assert.deepEqual(await gone.tmux.tabs('new-session', '-d'), left())
+  assert.equal(gone.ran.length, 5)
+})

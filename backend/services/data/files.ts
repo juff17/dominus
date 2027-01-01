@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, readdirSync, statSync } from 'node:fs'
+import { type Stats, copyFileSync, mkdirSync, readdirSync, statSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { readPlain } from '../../core/json.ts'
 import { errCode, errorMessage } from '../../core/log.ts'
@@ -11,9 +11,10 @@ const LEFT_OVER = /\.(?:tmp|lock)$|\.lock\.stale\.|\.broken-/
 const isRecordFile = (kind: Kind, name: string): boolean => (kind.shape.as === 'marks' ? !LEFT_OVER.test(name) && !name.startsWith('.') : name.endsWith('.json'))
 
 export type Stat = { path: string; stamp: string; at: number }
+export const stampFrom = (st: Stats): string => `${st.ino}:${st.size}:${st.mtimeMs}`
 export function statOf(path: string): Stat | null {
   const st = statSync(path, { throwIfNoEntry: false })
-  return st ? { path, stamp: `${st.ino}:${st.size}:${st.mtimeMs}`, at: st.mtimeMs } : null
+  return st ? { path, stamp: stampFrom(st), at: st.mtimeMs } : null
 }
 
 export function pathsOf(kind: Kind): string[] {

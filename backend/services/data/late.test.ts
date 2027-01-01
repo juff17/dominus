@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import fs, { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { syncBuiltinESMExports } from 'node:module'
 import { type TestContext, test } from 'node:test'
 import type { Database } from '../../core/database.ts'
 import { type Late, lateFiles } from './late.ts'
@@ -383,4 +384,42 @@ test('giving a record back never writes over a file an older watcher has just ch
   folder(s, 'dominus/approvals').write('1001-push.json', { ...push(s), title: 'Mine' })
   s.late.giveBack(kind, '1001-push.json')
   assert.deepEqual(s.read('dominus/approvals/1001-push.json'), theirs)
+})
+
+function rightAfterTheRename(t: TestContext, path: string, act: () => void): void {
+  const real = fs.renameSync
+  t.mock.method(fs, 'renameSync', (from: string, to: string) => {
+    real(from, to)
+    if (to === path) act()
+  })
+  syncBuiltinESMExports()
+  t.after(() => {
+    t.mock.restoreAll()
+    syncBuiltinESMExports()
+  })
+}
+
+test('an approval an older watcher removes the moment it is written is gone here too', async t => {
+  const s = await stand(t)
+  const kind = s.kinds.find(k => k.name === 'approvals')
+  assert.ok(kind)
+  const path = s.path('dominus/approvals/1001-push.json')
+  folder(s, 'dominus/approvals').write('1001-push.json', { ...push(s), status: 'rejected' })
+  rightAfterTheRename(t, path, () => rmSync(path))
+  s.late.giveBack(kind, '1001-push.json')
+  assert.equal(s.late.sweep({ isThorough: true }).removed, 1)
+  assert.equal(valueIn(s, 'dominus/approvals', '1001-push.json'), undefined)
+})
+
+test('what an older watcher saves the moment an approval is written is taken in', async t => {
+  const s = await stand(t)
+  const kind = s.kinds.find(k => k.name === 'approvals')
+  assert.ok(kind)
+  const path = s.path('dominus/approvals/1001-push.json')
+  const rejected = { ...push(s), status: 'rejected' }
+  folder(s, 'dominus/approvals').write('1001-push.json', rejected)
+  rightAfterTheRename(t, path, () => writeFileSync(path, JSON.stringify({ ...rejected, reported: true })))
+  s.late.giveBack(kind, '1001-push.json')
+  assert.equal(s.late.sweep({ isThorough: true }).updated, 1)
+  assert.deepEqual(valueIn(s, 'dominus/approvals', '1001-push.json'), { ...rejected, reported: true })
 })
