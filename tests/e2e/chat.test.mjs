@@ -330,6 +330,53 @@ test('Stop presses Esc in a turn, and doesn’t touch an idle agent', async () =
   assert.equal(attached(), before)
 })
 
+const slow = more => ({ id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Done.')], isSlow: true, ...more })
+const yours = async () => (await items('s-done')).filter(i => i.kind === 'you').map(i => i.text)
+const working = () => until('it to work', async () => (await stateOf('s-done')).state === 'working')
+
+test('Stop before the first word of the answer hands the message back, and the next one goes out', async () => {
+  chatIn(w, slow())
+  const text = 'Fix the parser\n\nThen the tests'
+  assert.equal((await call('POST', '/v1/agents/s-done/chat', { text, images: [{ n: 1, path: '/tmp/a.png' }] })).body.isOk, true)
+  await until('the message', async () => (await yours()).length === 1)
+  const { version } = (await chat('s-done')).body
+  await working()
+  const stopped = (await call('POST', '/v1/agents/s-done/chat/stop')).body
+  assert.deepEqual(stopped, { isOk: true, message: '', unsent: { text, images: ['/tmp/a.png'] } })
+  const now = (await chat('s-done', `?since=${version}`)).body
+  assert.deepEqual([now.isWhole, now.items.map(i => i.kind)], [true, ['agent']])
+  assert.deepEqual((await call('POST', '/v1/agents/s-done/chat', { text: 'Only the parser' })).body, { isOk: true, message: '', isTyped: false, isMenu: false })
+  await until('the next message', async () => (await yours()).join() === 'Only the parser')
+})
+
+test('Stop leaves words you had in the terminal, and hands back nothing that was answered', async () => {
+  chatIn(w, slow({ status: 'busy', entries: [said('Fix it'), reply('Looking.')], isBusy: true, typed: 'half a tho' }))
+  await working()
+  assert.deepEqual((await call('POST', '/v1/agents/s-done/chat/stop')).body, { isOk: true, message: '', unsent: null })
+  assert.match((await call('POST', '/v1/agents/s-done/chat', { text: 'hello' })).body.message, /unsent text/)
+  chatIn(w, slow({ status: 'busy', entries: [said('Fix it'), reply('Looking.')], unanswered: 'Fix it', isBusy: true }))
+  await working()
+  assert.deepEqual((await call('POST', '/v1/agents/s-done/chat/stop')).body, { isOk: true, message: '', unsent: null })
+  assert.deepEqual(await yours(), ['Fix it'])
+})
+
+test('Stop never clears words that are not the message it stopped', async () => {
+  chatIn(w, slow({ status: 'busy', entries: [said('Fix it')], unanswered: 'my own words', isBusy: true }))
+  await working()
+  assert.deepEqual((await call('POST', '/v1/agents/s-done/chat/stop')).body, { isOk: true, message: '', unsent: null })
+  assert.match((await call('POST', '/v1/agents/s-done/chat', { text: 'hello' })).body.message, /unsent text/)
+  assert.deepEqual(await yours(), ['Fix it'])
+})
+
+test('a long message handed back is cleared from the terminal whole', async () => {
+  chatIn(w, slow())
+  const text = Array.from({ length: 30 }, (_, i) => `line ${i}`).join('\n')
+  assert.equal((await call('POST', '/v1/agents/s-done/chat', { text })).body.isOk, true)
+  await working()
+  assert.deepEqual((await call('POST', '/v1/agents/s-done/chat/stop')).body, { isOk: true, message: '', unsent: { text, images: [] } })
+  assert.equal((await call('POST', '/v1/agents/s-done/chat', { text: 'hello' })).body.isOk, true)
+})
+
 test('a long message arrives whole, also with a ; where it is cut', async () => {
   chatIn(w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Done.')] })
   const text = `${'a'.repeat(1999)};${'b'.repeat(2500)}`

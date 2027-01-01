@@ -78,7 +78,8 @@ export const CHAT_API = {
   'POST /v1/agents/{agentId}/chat/stop': {
     id: 'stopTurn', scope: 'act', tag, params,
     summary: 'Interrupt what the agent is doing now, as Esc does',
-    replies: { 200: RESULT },
+    description: 'Stopped before its first word, the agent hands your last message back. That message then leaves the conversation and the terminal, and comes in `unsent`',
+    replies: { 200: { says: 'How it went', schema: z.object({ isOk: z.boolean(), message: z.string(), unsent: z.object({ text: z.string(), images: z.array(z.string()).describe('The paths of its images, in order') }).nullable().describe('The message it handed back, for you to send again or drop, or null') }) } },
     refuses: [404, 409],
   },
   'GET /v1/agents/{agentId}/chat/ask': {

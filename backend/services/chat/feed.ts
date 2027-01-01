@@ -9,7 +9,7 @@ import { withoutImagesLine } from '../../core/images.ts'
 import { errorMessage, logger, warnOnce } from '../../core/log.ts'
 import { CLAUDE_DIR } from '../../core/paths.ts'
 import { t } from '../../core/text.ts'
-import { type Entry, type Feed, type Talker, type ToolItem, agentsNow, hearLines, newFeed, runningIn } from './hear.ts'
+import { type Entry, type Feed, type Talker, type ToolItem, type Prompt, agentsNow, hearLines, newFeed, runningIn, unanswered, unsend } from './hear.ts'
 import type { ChatItem, Subagent, Task } from './items.ts'
 import { ItemKind, ToolState } from './kinds.ts'
 import { type Subagents, readSubagents, subagentOf } from './subagents.ts'
@@ -33,6 +33,8 @@ export type Feeds = {
   page: (a: Speaker, asked: Asked) => Promise<Page>
   subagent: (a: Speaker, id: string, asked: Asked) => Promise<Page | null>
   running: (a: Speaker) => Promise<ToolItem[]>
+  unanswered: (a: Speaker) => Promise<Prompt | null>
+  unsend: (a: Speaker, n: number) => Promise<void>
 }
 
 const NOTHING: Page = { version: '', isWhole: true, items: [], hasOlder: false, running: [], queued: [], tasks: [], agents: [], mode: '', problem: '' }
@@ -67,7 +69,7 @@ const idOf = ({ dev, ino }: Stats): string => `${dev}:${ino}`
 async function itemsOf(talk: Talk, entries: readonly Entry[]): Promise<ChatItem[]> {
   const places = [...new Set(entries.flatMap(e => (e.item ? [] : e.done < 0 ? [e.line] : [e.line, e.done])))].sort((a, b) => a - b)
   if (!places.length) return entries.flatMap(e => e.item ?? [])
-  const again = newFeed(talk.talker)
+  const again = newFeed(talk.talker, 0, true)
   await withFile(talk.talker.path, async file => {
     if (idOf(fstatSync(file)) !== talk.file) return
     for (let i = 0; i < places.length; i += AT_ONCE) {
@@ -100,13 +102,14 @@ const told = (f: Feed): string => JSON.stringify([f.queued, f.mode, runningIn(f)
 
 async function replace(talk: Talk, now: Feed): Promise<boolean> {
   const was = talk.feed
+  if (was.unsent >= 0 && unanswered(now)?.n === was.unsent) unsend(now)
   const had = new Map(was.entries.map(e => [e.n, e]))
   for (const e of now.entries) {
     const before = had.get(e.n)
     e.rev = before?.rev ?? 0
     if (e.item?.kind === ItemKind.Tool && before?.item?.kind === ItemKind.Tool) e.item.agent = before.item.agent
   }
-  now.rev = was.rev
+  Object.assign(now, { rev: was.rev, cut: was.cut, unsent: was.unsent })
   Object.assign(talk, { feed: now, isAll: true })
   await watchSubagents(talk)
   if (told(was) !== told(now)) now.rev++
@@ -123,7 +126,7 @@ function latest(talk: Talk, since: string | undefined): Page {
   const page = pageOf(talk)
   const cut = since?.lastIndexOf(':') ?? -1
   const known = since !== undefined && since.slice(0, cut) === run ? Number(since.slice(cut + 1)) : Number.NaN
-  const isKnown = Number.isInteger(known) && known <= f.rev
+  const isKnown = Number.isInteger(known) && known >= f.cut && known <= f.rev
   const changed = isKnown ? f.entries.filter(e => e.rev > known) : []
   if (isKnown && changed.length <= PAGE && changed.every(e => e.item)) return { ...page, isWhole: false, items: changed.flatMap(e => e.item ?? []), hasOlder: false }
   return { ...page, isWhole: true, items: f.entries.slice(-PAGE).flatMap(e => e.item ?? []), hasOlder: page.hasOlder || f.entries.length > PAGE }
@@ -283,6 +286,23 @@ export function openFeeds({ claudeDir = CLAUDE_DIR, settled = () => {} }: { clau
       return inTurn(talk, async () => {
         await follow(talk)
         return runningIn(talk.feed)
+      })
+    },
+    unanswered: async a => {
+      const path = pathOf(a)
+      if (!path) return null
+      const talk = talkAt(path, a)
+      return inTurn(talk, async () => {
+        await follow(talk)
+        return unanswered(talk.feed)
+      })
+    },
+    unsend: async (a, n) => {
+      const path = pathOf(a)
+      if (!path) return
+      const talk = talkAt(path, a)
+      await inTurn(talk, () => {
+        if (unanswered(talk.feed)?.n === n) unsend(talk.feed)
       })
     },
   }
