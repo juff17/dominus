@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'preact/hooks'
 import { P } from '../../palette.ts'
 import { D, messageOf, opened, saveSettings, say, useSetting } from '../api.ts'
 import { copyAsked } from '../copyasked.ts'
+import { blinkCursor } from '../cursorblink.ts'
 import { mouseSteadier } from '../mouse.ts'
 import { termSize, zoomOf } from '../termsize.ts'
 
@@ -92,6 +93,7 @@ export function Term({ argv, cwd, onExit, onTyper, onTitle, isShown = true, keep
       return true
     })
     term.open(el)
+    const stopBlinking = blinkCursor(term, el)
     live.current = term
     fit.fit()
     const steady = mouseSteadier(text => term.write(text))
@@ -146,6 +148,7 @@ export function Term({ argv, cwd, onExit, onTyper, onTitle, isShown = true, keep
       offExit()
       steady.flush()
       D().pty.close(id)
+      stopBlinking()
       term.dispose()
     }
   }, [argv.join('\0'), cwd])
