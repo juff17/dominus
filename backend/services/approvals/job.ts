@@ -1,6 +1,6 @@
 import { rec, str } from '../../core/json.ts'
 import { prWord } from '../../core/pr-label.ts'
-import { ApiError, ForgeKind, MERGE_REF, type Repo, api } from '../../core/forge.ts'
+import { ApiError, ForgeKind, MERGE_REF, type Repo, api, pages } from '../../core/forge.ts'
 import { type Caller, type Sender, call, forgeOf, headNow, prUrlOf, proj, send, targetOf, testsHead, text } from './forge.ts'
 import { headed, prFacts, subjectOf } from './headline.ts'
 import { type Kind, OutdatedError, type PrInfo, type ProposeCx, ProposeError, type Ran, type RunCx, type Stored, type Who } from './types.ts'
@@ -114,8 +114,10 @@ async function runJob(p: Stored, cx: Sender): Promise<Ran> {
     }
     if (kind === 'retry') {
       const runId = text(job.run_id)
-      if (runId && !(await runEnded(cx, f, runId))) return { message: `Runs when run ${runId} ends: GitHub retries a job only once its whole run has ended`, isLater: true }
-      await send(cx, f, `repos/${f.project}/actions/jobs/${jid}/rerun`, 'POST')
+      const run = runId ? await runNow(cx, f, runId) : {}
+      if (runId && !hasEnded(run)) return { message: `Runs when run ${runId} ends: GitHub retries a job only once its whole run has ended`, isLater: true }
+      const current = Number(run.run_attempt) > 1 ? await inLatestAttempt(cx, f, runId, jid, name) : jid
+      await send(cx, f, `repos/${f.project}/actions/jobs/${current}/rerun`, 'POST')
       return { message: `Retried ${name}` }
     }
     const runId = text(job.run_id)
@@ -144,14 +146,23 @@ async function runJob(p: Stored, cx: Sender): Promise<Ran> {
   return { message: `${action === 'retry' ? 'Retried' : 'Started'} ${name}` }
 }
 
-async function runEnded(cx: Caller, f: Repo, runId: string): Promise<boolean> {
-  return rec(await api(call(cx), f, `repos/${f.project}/actions/runs/${runId}`)).status === 'completed'
+const runNow = async (cx: Caller, f: Repo, runId: string): Promise<Record<string, unknown>> => rec(await api(call(cx), f, `repos/${f.project}/actions/runs/${runId}`))
+
+const hasEnded = (run: Record<string, unknown>): boolean => run.status === 'completed'
+
+async function inLatestAttempt(cx: Caller, f: Repo, runId: string, jid: string, name: string): Promise<string> {
+  const jobs = (await pages(call(cx), f, `repos/${f.project}/actions/runs/${runId}/jobs?filter=latest`, 'jobs')).map(rec)
+  if (jobs.some(j => text(j.id) === jid)) return jid
+  const same = jobs.filter(j => j.name === name)
+  if (same.length !== 1) throw new Error(`The latest attempt of run ${runId} has ${same.length ? `${same.length} jobs` : 'no job'} named ${name}; retry it from the run’s own page`)
+  if (same[0].conclusion === 'success') throw new OutdatedError(`${name} passed in a newer attempt of run ${runId}; nothing was run`)
+  return text(same[0].id)
 }
 
 async function jobDue(p: Stored, cx: RunCx): Promise<boolean> {
   const { repo: f } = forgeOf(p)
   const runId = text(rec(p.job).run_id)
-  return f.kind !== ForgeKind.Github || p.kind !== 'retry' || !runId || runEnded(cx, f, runId)
+  return f.kind !== ForgeKind.Github || p.kind !== 'retry' || !runId || hasEnded(await runNow(cx, f, runId))
 }
 
 export const job: Kind = { kinds: JOB_KINDS, isEditable: false, build: built(buildJob), mustAsk, run: ran(runJob), isDue: jobDue }
