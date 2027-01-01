@@ -47,7 +47,7 @@ function ApprovalRow({ p, isAt, next }: { p: ProposalSummary; isAt: boolean; nex
     <RowBox class="run-ask" isOn={isAt} data-ask={p.id}>
       <button type="button" class="link run-ask-open" aria-current={isAt ? 'page' : undefined} title={[top, sub].join('\n')} onClick={() => show(approvalKey(p.id))}>
         <GlyphBox look={lookOfApproval(p)} />
-        <RowText top={top} sub={sub} isFailed={isFailed} />
+        <RowText top={top} sub={sub} isFailed={isFailed} isRunning={p.isRunning} />
       </button>
       {isQuick(p) ? (
         <>

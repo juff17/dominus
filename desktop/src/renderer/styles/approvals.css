@@ -27,6 +27,7 @@
 .ap-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .ap-text > b, .ap-did > b { font-weight: 500; }
 .ap-text > :last-child { font-size: var(--text-sm); }
+.ap-text > .shimmer { align-self: flex-start; max-width: 100%; }
 .ap-did { display: flex; flex-direction: column; gap: 3px; }
 .ap-did-top { display: flex; gap: 8px; }
 .ap-did-top > .side-label { padding: 0; }

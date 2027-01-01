@@ -1,7 +1,7 @@
 import type { ProposalSummary, RunGroup } from '../api.ts'
 import { plainText } from '../markdown.ts'
 import { nextFree } from '../sends.ts'
-import { actionLine, hasFailed, isOffItsWork, rowTop } from './approval-look.ts'
+import { actionLine, doingOf, hasFailed, isOffItsWork, rowTop } from './approval-look.ts'
 import type { RunWork, Running } from './running-model.ts'
 
 const APPROVAL = 'approval:'
@@ -37,5 +37,5 @@ export function rowText(p: Pick<ProposalSummary, 'headline' | 'about' | 'title' 
   const isFailed = hasFailed(p)
   const preview = plainText(p.preview ?? '')
   const waits = isOffItsWork(p) ? [actionLine(p), preview].filter(Boolean).join(' · ') : preview || p.kind
-  return { top: rowTop(p), sub: p.isRunning ? 'running…' : isFailed ? p.result?.message || 'failed' : waits, isFailed }
+  return { top: rowTop(p), sub: p.isRunning ? doingOf(p) : isFailed ? p.result?.message || 'failed' : waits, isFailed }
 }

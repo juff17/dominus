@@ -2,11 +2,11 @@ import type { ComponentChildren } from 'preact'
 import { refWord } from '../../../../backend/core/pr-label.ts'
 import { type Agent, type AgentPr, D, MonitorState, type PastMonitor, type ProposalSummary, Screen, ago, go, openAgent, opened, stopMonitor, useLive } from '../api.ts'
 import { useGotLast } from '../endpoints.ts'
-import { Badge, Ink, Row } from '../parts.tsx'
+import { Badge, Ink, Row, Shimmer } from '../parts.tsx'
 import { STATE, Tone } from '../states.ts'
 import { Glyph, ICON, Icon, Marked } from '../icons.tsx'
 import type { Mark } from '../marks.ts'
-import { lookOfApproval } from './approval-look.ts'
+import { doingOf, lookOfApproval } from './approval-look.ts'
 import { openApproval } from './approval-send.ts'
 import { nameOf } from './board.tsx'
 import { type Facts, type Member, type PrNode, type Waits, factsOf, isWatching, liveMonitors, memberLabel, memberState, placeWaits, rowKey, treeOf, watchOf } from './family-model.ts'
@@ -15,7 +15,7 @@ import type { Pr } from '../../../../backend/services/monitors/api.ts'
 import { RUN_LOOK } from './running-model.ts'
 import { PR_STATE } from './ticket-pr.tsx'
 import { type TicketOf, openLink, useTicketOf } from './worklinks.ts'
-import { Button, IconButton } from '../button.tsx'
+import { Button, IconButton, classes } from '../button.tsx'
 
 export const openSession = (id: string, agent: Agent | undefined): void => void (agent ? openAgent(agent) : go({ screen: Screen.Session, agentId: id }))
 
@@ -73,10 +73,14 @@ function ApprovalLink({ p }: { p: ProposalSummary }) {
       <span aria-hidden="true" class="tree-glyph in-tone" data-tone={look.tone}>
         <Glyph mark={look.glyph} />
       </span>
-      <span class="ellipsis grow">{top}</span>
-      <span class="tree-note in-tone" data-tone={isFailed ? Tone.Danger : Tone.Quiet}>
-        {p.isRunning ? 'running…' : isFailed ? 'failed' : ago(p.at)}
-      </span>
+      <span class={classes('ellipsis grow', p.isRunning && 'sub')}>{top}</span>
+      {p.isRunning ? (
+        <Shimmer class="tree-note sub">{doingOf(p)}</Shimmer>
+      ) : (
+        <span class="tree-note in-tone" data-tone={isFailed ? Tone.Danger : Tone.Quiet}>
+          {isFailed ? 'failed' : ago(p.at)}
+        </span>
+      )}
     </Row>
   )
 }

@@ -6,11 +6,14 @@ import type { Pasted } from '../ui.tsx'
 
 const GLYPH: Record<string, Mark> = { push: '↑', open: '↑', reply: '↩', comment: '✎', general: '✎', delete: '✕', resolve: '✓', jira: '✎', retry: '↻', manual: '▶', deploy: '▶', move: '⇢', notice: '▲', follow: '◉' }
 export const VERB: Record<string, string> = { push: 'Push', open: 'Push and open', reply: 'Post', comment: 'Post', general: 'Post', delete: 'Delete', resolve: 'Reply and resolve', jira: 'Post', retry: 'Retry', manual: 'Run', deploy: 'Deploy', move: 'Move', worktree: 'Delete', follow: 'Watch' }
-export const DOING: Record<string, string> = { push: 'Pushing…', open: 'Pushing…', reply: 'Posting…', comment: 'Posting…', general: 'Posting…', delete: 'Deleting…', resolve: 'Resolving…', jira: 'Posting…', retry: 'Retrying…', manual: 'Running…', deploy: 'Deploying…', move: 'Moving…', worktree: 'Deleting…', follow: 'Starting…' }
+const DOING: Record<string, string> = { push: 'Pushing…', open: 'Pushing…', reply: 'Posting…', comment: 'Posting…', general: 'Posting…', delete: 'Deleting…', resolve: 'Resolving…', jira: 'Posting…', retry: 'Retrying…', manual: 'Running…', deploy: 'Deploying…', move: 'Moving…', worktree: 'Deleting…', follow: 'Starting…' }
+
+export const doingOf = (p: { kind: string }): string => DOING[p.kind] ?? 'Approving…'
 
 export const HANDED = lookOf('↩', Tone.Info, 'Handed back')
+const SENDING = lookOf(STATE.working.glyph, Tone.Quiet, 'Being sent')
 export const hasFailed = (p: { status: string; isRunning?: boolean }): boolean => p.status === 'failed' && !p.isRunning
-export const lookOfApproval = (p: { kind: string; status: string; isRunning?: boolean }): Look => (hasFailed(p) ? STATE.failed : lookOf(GLYPH[p.kind] ?? STATE.needs.glyph, Tone.Warn, STATE.needs.name))
+export const lookOfApproval = (p: { kind: string; status: string; isRunning?: boolean }): Look => (p.isRunning ? SENDING : hasFailed(p) ? STATE.failed : lookOf(GLYPH[p.kind] ?? STATE.needs.glyph, Tone.Warn, STATE.needs.name))
 
 type Said = Pick<ProposalSummary, 'kind' | 'title' | 'headline'> & Partial<Pick<ProposalSummary, 'about' | 'work'>>
 export const aboutOf = (p: Said): string => named(p.about?.ref ?? '', p.about?.title ?? '') || p.title

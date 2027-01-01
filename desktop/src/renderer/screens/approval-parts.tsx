@@ -1,7 +1,8 @@
 import type { ComponentChildren } from 'preact'
-import { Badge, Check, LineCount, Tag } from '../parts.tsx'
+import { Badge, Check, LineCount, Shimmer, Tag } from '../parts.tsx'
 import { Tone } from '../states.ts'
 import { Icon } from '../icons.tsx'
+import { classes } from '../button.tsx'
 import { ForgeText } from './draft-markdown.tsx'
 
 export const IconBox = ({ icon, tone, isBig }: { icon: string; tone: Tone; isBig?: boolean }) => (
@@ -10,14 +11,18 @@ export const IconBox = ({ icon, tone, isBig }: { icon: string; tone: Tone; isBig
   </span>
 )
 
-export const RowText = ({ top, sub, title, isFailed, isTall }: { top: string; sub: string; title?: string; isFailed?: boolean; isTall?: boolean }) => (
+export const RowText = ({ top, sub, title, isFailed, isTall, isRunning }: { top: string; sub: string; title?: string; isFailed?: boolean; isTall?: boolean; isRunning?: boolean }) => (
   <span class="ap-text">
-    <b class={isTall ? 'clamp2' : 'ellipsis'} title={title}>
+    <b class={classes(isTall ? 'clamp2' : 'ellipsis', isRunning && 'sub')} title={title}>
       {top}
     </b>
-    <span class={`ellipsis ${isFailed ? 'in-tone' : 'sub'}`} data-tone={isFailed ? Tone.Danger : undefined} title={sub}>
-      {sub}
-    </span>
+    {isRunning ? (
+      <Shimmer class="sub">{sub}</Shimmer>
+    ) : (
+      <span class={`ellipsis ${isFailed ? 'in-tone' : 'sub'}`} data-tone={isFailed ? Tone.Danger : undefined} title={sub}>
+        {sub}
+      </span>
+    )}
   </span>
 )
 

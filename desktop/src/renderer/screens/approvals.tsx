@@ -15,7 +15,7 @@ import { Empty } from '../ui.tsx'
 import { codeUrl } from '../refs.ts'
 import { LineCommentBody, ProposalBody } from './approval-body.tsx'
 import { type Paste, usePaste } from './approval-paste.tsx'
-import { type Choices, DOING, VERB, aboutOf, actionOf, choices, drafts, forgetTyped, hasFailed, lookOfApproval, maySkipShots, shotsLabel, takesPaste, typedInto } from './approval-look.ts'
+import { type Choices, VERB, aboutOf, actionOf, choices, doingOf, drafts, forgetTyped, hasFailed, lookOfApproval, maySkipShots, shotsLabel, takesPaste, typedInto } from './approval-look.ts'
 import { CommitRow, DetailHead, Thread } from './approval-parts.tsx'
 import { onFirstClick, sendApproval } from './approval-send.ts'
 import { Prose } from './draft-markdown.tsx'
@@ -192,7 +192,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
         )}
         {!p.notice && (
           <Button kind="main" disabled={busy || p.isRunning || !canApprove || (p.status === 'pending' && p.push !== null && p.push.commits.length > 0 && drop.size === p.push.commits.length)} onClick={onFirstClick(() => void approve(false))}>
-            {p.isRunning ? (DOING[p.kind] ?? 'Approving…') : isTried ? 'Try again' : (VERB[p.kind] ?? 'Approve')}
+            {p.isRunning ? doingOf(p) : isTried ? 'Try again' : (VERB[p.kind] ?? 'Approve')}
           </Button>
         )}
       </div>
