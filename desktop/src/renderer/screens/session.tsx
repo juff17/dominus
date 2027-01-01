@@ -160,7 +160,7 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
           tabs={[
             { id: main, name: 'Chat' },
             { id: PopTab.Shell, name: 'Shell' },
-            { id: PopTab.Changes, name: 'Changes', count: changes.data?.files.length, isOff: ended, title: ended ? 'This agent has ended. Its changes are in its folder.' : undefined },
+            { id: PopTab.Changes, name: 'Changes', count: changes.data?.files.length, isExact: true, isOff: ended, title: ended ? 'This agent has ended. Its changes are in its folder.' : undefined },
             { id: PopTab.Diagrams, name: 'Diagrams', count: drawn?.length, isOff: hasNone, going: towardDiagrams, title: hasNone ? `${nameOf(a)} hasn’t drawn a diagram` : undefined },
           ]}
           onPick={setTab}
