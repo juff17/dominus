@@ -30,7 +30,7 @@ Paths are inside `desktop/src/renderer`. `styles/index.css` lists the files in t
 - **A state is a `Badge`** with its mark and word. Color never says something alone.
 - **The working ring turns** wherever something runs right now. It holds still in headings, counts and the event history, and when the system asks for less motion.
 - **Words shimmer while they say what an agent is doing now:** a light runs along them, left to right. A `Badge` with the working ring does it by itself, and other lines take `shimmer`. Use it on grey or colored text, since the light is `--fg`. It holds still wherever the ring does.
-- **A quick read shows nothing.** Where a page opens onto something that usually arrives at once, give its loading line `late`, or `isLate` on `Empty`: it appears only after a second, so the text doesn't flash.
+- **A quick read shows nothing.** Where a page opens onto something that usually arrives at once, give its loading line `late`, or `isLate` on `Empty`: it appears only after a second, so the text doesn't flash. A chat waits five seconds, and so does its "Nothing said yet."
 - **What must stay in sight while a chat goes on** goes on the strip above its message box, `strip.tsx`: one line when closed, five rows of each list when open, and gone when nothing is left to do.
 - **Color text and icons with a tone:** `Ink`, `Dot` and `Icon` take `tone`. Pass `color` only for a grey that no tone stands for.
 - **Views of one page are `Tabs`.** The arrow keys, Home and End move between tabs, and Enter or Space opens one. Pass `onClose` for tabs the user can close, as in the terminal panel. Tabs that can grow without end stay on one line: `fitTabs` picks the ones that show, and a list button holds them all.

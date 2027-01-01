@@ -36,7 +36,7 @@ export function SubChat({ a, x, isShown, isLive, ended, back, onBack }: SubChatP
           <span class="sub small nowrap">{[x.type, lasted(x)].filter(Boolean).join(' · ')}</span>
         </header>
         <Flow label={x.name || x.type} hasOlder={talk.hasOlder} why={chat.why} paging={chat.paging} loaded={talk.items.length} onOlder={chat.older} follows={[talk, isBusy, isShown]}>
-          {!talk.items.length && !chat.why && <Empty isSmall isLate={!ended && !chat.isRead}>{ended ? 'This agent has ended. Its chat is under Past.' : chat.isRead ? 'Nothing said yet.' : 'Reading the chat…'}</Empty>}
+          {!talk.items.length && !chat.why && <Empty isSmall isLate={!ended}>{ended ? 'This agent has ended. Its chat is under Past.' : chat.isRead ? 'Nothing said yet.' : 'Reading the chat…'}</Empty>}
           {blocks.map(b => (
             <ChatBlock key={b.n} b={b} isLatest={b.n === latest} onOpen={setOpened} />
           ))}

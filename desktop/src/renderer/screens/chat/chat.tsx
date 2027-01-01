@@ -39,12 +39,11 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
       {opened && <SubChat key={opened.id} a={a} x={latestOf(talk, opened)} isShown={isShown} isLive={isLive} ended={ended} back="Back to chat" onBack={() => setOpened(null)} />}
       <Flow label="Chat" isHidden={!!opened} hasOlder={talk.hasOlder} why={chat.why} paging={chat.paging} loaded={talk.items.length} onOlder={chat.older} follows={[talk, sending, ask, isBusy, isShown, chat.notSent, chat.menu]}>
         {ended && !talk.items.length && <Empty isSmall>This agent has ended. Its chat is under Past.</Empty>}
-        {isReading && (
+        {!ended && !chat.why && !talk.items.length && !sending.length && (
           <Empty isSmall isLate>
-            Reading the chat…
+            {chat.isRead ? 'Nothing said yet.' : 'Reading the chat…'}
           </Empty>
         )}
-        {!ended && chat.isRead && !chat.why && !talk.items.length && !sending.length && <Empty isSmall>Nothing said yet.</Empty>}
         {blocks.map(b => (
           <ChatBlock key={b.n} b={b} isLatest={b.n === latest} onOpen={setOpened} />
         ))}

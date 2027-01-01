@@ -443,30 +443,58 @@ test('chat: a note from Changes is refused, not added to unsent text in the term
   await t.page.getByText(/^Couldn’t type into login-bug’s terminal: There is unsent text/).waitFor()
 })
 
-test('chat: opening one shows nothing until its messages are here, and says it is reading only after a second', async () => {
+const justBeforeFiveSeconds = flow =>
+  flow.locator('.chat-column > *').evaluateAll(all =>
+    all.map(el => {
+      el.style.animation = 'none'
+      void el.offsetWidth
+      el.style.animation = ''
+      for (const one of el.getAnimations()) one.currentTime = 4990
+      return getComputedStyle(el).visibility
+    }),
+  )
+
+test('chat: opening one shows nothing until its messages are here, and says it is reading only after five seconds', async () => {
   chatIn(t.w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: [reply('The newest line.')] })
   await t.nav('board')
   const release = await t.holdReplies('/v1/agents/s-work/chat')
   await open('s-work')
   await release.isHeld()
   const flow = chat().getByRole('log', { name: 'Chat' })
-  const justBeforeASecond = () =>
-    flow.locator('.chat-column > *').evaluateAll(all =>
-      all.map(el => {
-        el.style.animation = 'none'
-        void el.offsetWidth
-        el.style.animation = ''
-        for (const one of el.getAnimations()) one.currentTime = 990
-        return getComputedStyle(el).visibility
-      }),
-    )
-  assert.deepEqual(await justBeforeASecond(), ['hidden', 'hidden'], 'neither the reading line nor the Working line shows yet')
+  assert.deepEqual(await justBeforeFiveSeconds(flow), ['hidden', 'hidden'], 'neither the reading line nor the Working line shows yet')
   await flow.getByText('Reading the chat…').waitFor()
   await flow.getByRole('status').filter({ hasText: 'Working' }).waitFor()
   await release()
   await flow.getByText('The newest line.').waitFor()
   assert.equal(await flow.getByText('Reading the chat…').count(), 0)
-  assert.deepEqual(await justBeforeASecond(), ['visible', 'visible'], 'the Working line stays once the messages are here')
+  assert.deepEqual(await justBeforeFiveSeconds(flow), ['visible', 'visible'], 'the Working line stays once the messages are here')
+})
+
+test('chat: one with no messages stays blank for five seconds from opening it, then says nothing was said yet', async () => {
+  chatIn(t.w, { id: 's-perm', job: 'job-perm', folder: 'api', entries: [] })
+  await t.nav('board')
+  const release = await t.holdReplies('/v1/agents/s-perm/chat')
+  await open('s-perm')
+  await release.isHeld()
+  const flow = chat().getByRole('log', { name: 'Chat' })
+  const line = await flow.getByText('Reading the chat…').elementHandle()
+  await release()
+  await flow.getByText('Nothing said yet.').waitFor({ state: 'attached' })
+  assert.equal(await line.textContent(), 'Nothing said yet.', 'the wait goes on in the same line, not from the start in a new one')
+  assert.deepEqual(await justBeforeFiveSeconds(flow), ['hidden'])
+  await flow.getByText('Nothing said yet.').waitFor()
+})
+
+test('chat: a subagent with no messages yet stays blank for five seconds too', async () => {
+  chatIn(t.w, { id: 's-perm', job: 'job-perm', folder: 'api', entries: starts('a8', 'Read the docs') })
+  subagentIn(t.w, { id: 's-perm', folder: 'api', agent: 'agent-8', call: 'a8', name: 'Read the docs', entries: [] })
+  await open('s-perm')
+  await chat().getByRole('log', { name: 'Chat' }).getByRole('button', { name: /^Read the docs/ }).click()
+  const flow = chat().getByRole('log', { name: 'Read the docs' })
+  await flow.getByText('Nothing said yet.').waitFor({ state: 'attached' })
+  assert.equal((await justBeforeFiveSeconds(flow))[0], 'hidden')
+  await flow.getByText('Nothing said yet.').waitFor()
+  await chat().getByRole('button', { name: 'Back to chat' }).click()
 })
 
 test('chat: scrolling up reads the older messages by itself, and holds your place', async () => {
