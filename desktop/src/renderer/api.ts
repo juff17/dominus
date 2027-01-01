@@ -126,7 +126,6 @@ export function startLive(): void {
   void following.ask()
 }
 
-export const currentLive = (): Live => live
 export function useLive(): Live {
   liveChanges.useChanges()
   return live

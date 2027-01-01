@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { after, before, beforeEach, test } from 'node:test'
+import { stays } from '../../tests/stays.ts'
 import { launch, until } from './harness.mjs'
 
 let t
@@ -258,8 +259,16 @@ test('the agent list finds a past agent among those it holds at once, and asks f
   await page.getByRole('button', { name: 'Find agents' }).click()
 })
 
-test('the drawing library is there before Diagrams is opened', async () => {
-  await until('the parts a flowchart takes, once nobody touches the app', () => ['mermaid.esm', 'flowDiagram', 'elk'].every(part => library.some(url => url.split('/').at(-1).startsWith(part))), 30_000)
+test('the drawing library loads once the pointer rests on Diagrams, before it is opened, and never by itself', async () => {
+  const tile = page.locator('nav[aria-label=Dominus] [data-screen=diagrams]')
+  assert.deepEqual(library, [])
+  await tile.evaluate(el => {
+    el.dispatchEvent(new PointerEvent('pointerenter'))
+    el.dispatchEvent(new PointerEvent('pointerleave'))
+  })
+  await stays('the pointer only passed over it', () => library.length === 0, 300)
+  await tile.hover()
+  await until('the parts a flowchart takes', () => ['mermaid.esm', 'flowDiagram', 'elk'].every(part => library.some(url => url.split('/').at(-1).startsWith(part))), 30_000)
   await nav('diagrams')
   const img = page.getByTestId('diagram-image')
   await img.waitFor()

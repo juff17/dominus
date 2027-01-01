@@ -1,8 +1,9 @@
-import type { PageId } from '../../../../backend/settings/pages.ts'
+import { PageId } from '../../../../backend/settings/pages.ts'
 import { GEAR, artPath } from '../../gear.ts'
 import { Dialog, type Screen, go, openDialog, openWhenListed, useIdempotencyKey, useLive, useNav } from '../api.ts'
 import { actOnce, useGotLast } from '../endpoints.ts'
 import { useRef, useState } from 'preact/hooks'
+import { towardDiagrams } from '../ahead.ts'
 import { Tone } from '../states.ts'
 import { PopKind, popAddress } from '../../main/popaddress.ts'
 import { popClicks, popOut } from '../windows.ts'
@@ -162,7 +163,7 @@ function PageTiles({ pages }: { pages: readonly NavPage[] }) {
       {pages.map(({ id, label }) => {
         const count = counts[id]
         return (
-          <button type="button" key={id} class="link item" aria-current={route.screen === id ? 'page' : undefined} aria-label={label} title={count?.says ? `${label}: ${count.says}` : label} {...popClicks(popFor(id), () => void go({ screen: id }))} data-screen={id}>
+          <button type="button" key={id} class="link item" aria-current={route.screen === id ? 'page' : undefined} aria-label={label} title={count?.says ? `${label}: ${count.says}` : label} {...popClicks(popFor(id), () => void go({ screen: id }))} {...(id === PageId.Diagrams ? towardDiagrams : {})} data-screen={id}>
             <Icon d={ICON[id]} />
             <span class="item-name">{label}</span>
             {count && (
