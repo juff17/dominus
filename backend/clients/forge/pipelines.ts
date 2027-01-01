@@ -61,7 +61,7 @@ export type PipeHost = {
 } & ({ ok: true } | { ok: false; why: Why; err: string })
 
 type ProjectRef = { forge: ForgeId; host: string; project: string }
-export type PrSource = ProjectRef & { number: number; url: string; from: PipeFrom[] }
+export type PrSource = ProjectRef & { number: number; url: string; from: PipeFrom[]; sha?: string }
 
 export type OpenPr = { project: string; branch: string; url: string; prRef: string }
 export type PipeQuery = { forge: ForgeId; host: string; me: string; projects: string[]; refs: string[]; prs: PrSource[]; started: string[]; open?: OpenPr[] }

@@ -64,7 +64,7 @@ beforeEach(() => {
 
 test('the view lists every app’s events with the starting rules, who was seen, the repos here and the board', async () => {
   const { json } = await call('GET', '/v1/automations')
-  assert.deepEqual(json.apps.map(a => [a.id, a.where]), [['jira', []], ['github', ['github.com']], ['gitlab', []], ['sessions', []]])
+  assert.deepEqual(json.apps.map(a => [a.id, a.where]), [['jira', []], ['github', ['github.com']], ['gitlab', []]])
   assert.deepEqual(json.people, { github: [{ name: 'amy', isBot: false }], gitlab: [] })
   assert.deepEqual(json.repos, { github: ['github.com/acme/docs', 'github.com/acme/web'], gitlab: [] })
   assert.deepEqual(json.board, { id: '42', name: 'Payments', columns: [{ id: '2', name: 'In Review' }] })

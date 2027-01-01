@@ -21,6 +21,20 @@ export function merged(was: Talk, page: Page): Talk {
 
 export const withOlder = (was: Talk, page: Page): Talk => ({ ...was, items: [...page.items.filter(i => i.n < (was.items[0]?.n ?? Number.POSITIVE_INFINITY)), ...was.items], hasOlder: page.hasOlder })
 
+const KEPT_ITEMS = 80
+const KEPT_BLOCKS = 60
+const sizeOf = (b: Block): number => (b.kind === 'tools' ? b.tools.length : b.kind === 'agents' ? b.agents.length : 1)
+const countIn = (blocks: readonly Block[]): number => blocks.reduce((n, b) => n + sizeOf(b), 0)
+
+export function keptFrom(blocks: readonly Block[]): number | null {
+  let at = blocks.length
+  let kept = 0
+  while (at > 0 && (kept < KEPT_ITEMS || blocks.length - at < KEPT_BLOCKS)) kept += countIn(blocks.slice(--at, at + 1))
+  return countIn(blocks.slice(0, at)) < KEPT_ITEMS ? null : (blocks[at]?.n ?? null)
+}
+
+export const withoutFar = (was: Talk, from: number): Talk => ({ ...was, items: was.items.filter(i => i.n >= from), hasOlder: true })
+
 export function blocksOf(items: readonly ChatItem[]): Block[] {
   const out: Block[] = []
   for (const item of items) {
@@ -95,6 +109,14 @@ export type Sending = { id: number; text: string; images: number; after: number 
 
 export const isArrived = (s: Sending, talk: Talk): boolean =>
   talk.queued.some(q => q.text === s.text) || talk.items.some(i => i.kind === 'you' && i.n > s.after && [i.command, i.text].filter(Boolean).join(' ').trim() === s.text)
+
+export type Unsent = { text: string; images: readonly string[] }
+
+export function pickedUp<T extends { n: number; path: string }>({ text, images }: Unsent, kept: readonly T[]): { text: string; images: T[] } {
+  const found = images.flatMap((path, i) => kept.filter(k => k.path === path).slice(0, 1).map(k => ({ ...k, n: i + 1 })))
+  if (found.length === images.length) return { text, images: found }
+  return { text: [text, ...images.map((path, i) => `[Image #${i + 1}] is ${path}`)].filter(Boolean).join('\n'), images: [] }
+}
 
 export type Picked = { picks: readonly number[]; other: string; isOther: boolean }
 export const NOTHING_PICKED: Picked = { picks: [], other: '', isOther: false }

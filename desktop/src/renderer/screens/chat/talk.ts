@@ -2,9 +2,10 @@ import { useRef, useState } from 'preact/hooks'
 import { type Agent, messageOf, say, useLive, useReadAgain } from '../../api.ts'
 import { changes, useRetry, useSync, useWhileShown } from '../../effects.ts'
 import { send, urlOf } from '../../endpoints.ts'
+import { onceSeen } from '../../sight.ts'
 import type { Pasted } from '../../ui.tsx'
 import type { Typer } from '../terminal.tsx'
-import { NO_TALK, type Sending, type Talk, isArrived, merged, withOlder } from './model.ts'
+import { NO_TALK, type Sending, type Talk, type Unsent, isArrived, merged, withOlder, withoutFar } from './model.ts'
 
 const POLL_MS = 1000
 const CALM_MS = 5000
@@ -51,8 +52,9 @@ export type Talking = {
   menu: string
   paging: Paging
   older: (holdPlace: () => boolean) => Promise<void>
+  forget: (from: number, holdPlace: () => boolean) => void
   say: (text: string, images: readonly Pasted[], denies?: string) => Promise<Said>
-  stop: () => Promise<void>
+  stop: () => Promise<Unsent | null>
 }
 
 export function useTalk(a: Agent, isShown: boolean, subagent?: string): Talking {
@@ -108,10 +110,12 @@ export function useTalk(a: Agent, isShown: boolean, subagent?: string): Talking 
     let timer: ReturnType<typeof setTimeout> | undefined
     let isOver = false
     const next = async () => {
+      if (isOver) return
       await read()
-      if (!isOver) timer = setTimeout(() => void next(), pace.current)
+      if (!isOver) timer = setTimeout(() => onceSeen(again), pace.current)
     }
-    void next()
+    const again = () => void next()
+    again()
     return () => {
       isOver = true
       clearTimeout(timer)
@@ -121,6 +125,7 @@ export function useTalk(a: Agent, isShown: boolean, subagent?: string): Talking 
   const paged = useWhileShown(setPaging)
   useRetry(isUp, paging.hasFailed, () => setPaging({ isLoading: false, hasFailed: false }))
   const drop = useWhileShown((id: number) => setSending(list => list.filter(s => s.id !== id)))
+  const takeBack = useWhileShown(() => setSending([]))
   const settle = useWhileShown(
     (problem: string, opened: string) => {
       setNotSent(problem)
@@ -148,6 +153,9 @@ export function useTalk(a: Agent, isShown: boolean, subagent?: string): Talking 
       } else say({ isOk: false, message: `Couldn’t read the older messages: ${messageOf(r).message}` })
       paged({ isLoading: false, hasFailed: r.status !== 200 })
     },
+    forget: (from, holdPlace) => {
+      if (holdPlace()) keep(withoutFar(live.current, from))
+    },
     say: async (text, images, denies) => {
       const one: Sending = { id: ++lastId.current, text, images: images.length, after: live.current.items.at(-1)?.n ?? -1 }
       setSending(list => [...list, one])
@@ -164,9 +172,13 @@ export function useTalk(a: Agent, isShown: boolean, subagent?: string): Talking 
       return Said.Sent
     },
     stop: async () => {
-      const r = messageOf(await send('POST /v1/agents/{agentId}/chat/stop', { agentId: a.id }))
-      if (!r.isOk) say(r)
+      const r = await send('POST /v1/agents/{agentId}/chat/stop', { agentId: a.id })
+      const how = messageOf(r)
+      if (!how.isOk) say(how)
+      const unsent = r.status === 200 ? r.body.unsent : null
+      if (unsent) takeBack()
       await read()
+      return unsent
     },
   }
 }

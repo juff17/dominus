@@ -5,7 +5,7 @@ import { contract, file } from '../core/contract.ts'
 import { type Runner, run as runProc } from '../core/proc.ts'
 import { type Tmux, tmuxOf } from '../core/tmux.ts'
 import { load as settings } from '../settings/settings.ts'
-import { type Agent, AgentState, type Alive, type Last, type Named, type Paired, type ReviewChecker, classify, lastSaid, pairParked, repoOf } from './classify.ts'
+import { type Agent, AgentState, type Alive, type Last, type Named, type Paired, type ReviewChecker, type ToReview, classify, lastSaid, pairParked, repoOf } from './classify.ts'
 import { goneMarks, pruneStopRequests, review, reviews, stoppedTasks } from './marks.ts'
 import { aliveIn, scanProcs as scanAllProcs } from '../core/procfs.ts'
 import { type Session, hookedSessions, isHeadless, launchPrompt, sessions } from './sessions.ts'
@@ -95,6 +95,13 @@ export function oneEach(agents: Agent[]): Agent[] {
     if (!had || (!had.pane && a.pane)) kept.set(a.id, a)
   }
   return agents.filter(a => kept.get(a.id) === a)
+}
+
+const isResting = (a: Agent): boolean => a.state === AgentState.Done || a.state === AgentState.Idle
+
+export function toReview(agents: readonly Agent[]): ToReview[] {
+  const moving = new Set(agents.filter(a => !isResting(a)).map(a => a.cwd))
+  return agents.filter(a => isResting(a) && a.cwd && !watches(a)).map(a => ({ id: a.id, cwd: a.cwd, since: a.since, isMoving: moving.has(a.cwd) }))
 }
 
 export type Agentd = {
@@ -418,7 +425,7 @@ export function createAgentd({
         return []
       }
     })
-    checker?.refresh(byFiles ? agents.filter(a => (a.state === AgentState.Done || a.state === AgentState.Idle) && a.cwd && !watches(a)).map(a => ({ id: a.id, cwd: a.cwd, since: a.since })) : [], at)
+    checker?.refresh(byFiles ? toReview(agents) : [], at)
     refreshStopped(list, live, at)
     agents.push(...stopped.filter(a => !live.has(a.id)))
     transcripts.keep(live)

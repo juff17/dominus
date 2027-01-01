@@ -1,6 +1,7 @@
 import { type Database, type Row, isDamaged } from '../../core/database.ts'
 import type { JsonRead } from '../../core/json.ts'
 import type { Folder, Lines, StateStore, Whole } from '../../core/state-file.ts'
+import { namesIn } from './columns.ts'
 import layout from './layout.json' with { type: 'json' }
 import { type Kind, type Piece, isFolder, joined, linePieces, split } from './kinds.ts'
 
@@ -155,7 +156,7 @@ export function savedStore(db: Database, all: readonly Kind[], { now = Date.now,
   })
 
   const folderOf = (kind: Kind): Folder => ({
-    names: guarded(() => db.all('SELECT id FROM records WHERE kind = ? ORDER BY id', kind.name).map(r => String(r.id))),
+    names: guarded(namesIn(db, kind)),
     read: name => {
       const saved = row(kind, name)
       return saved ? { found: true, value: saved.body === null ? undefined : JSON.parse(saved.body) } : missing()

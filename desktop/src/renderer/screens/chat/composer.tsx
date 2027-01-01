@@ -2,14 +2,14 @@ import { useMemo, useRef, useState } from 'preact/hooks'
 import type { Agent } from '../../api.ts'
 import { Button } from '../../button.tsx'
 import { PromptBox, SubmitOn } from '../../dictation/promptbox.tsx'
-import { useAdjust, useDom } from '../../effects.ts'
+import { useAdjust, useDom, useSync, useWhileShown } from '../../effects.ts'
 import { useGot } from '../../endpoints.ts'
 import { ICON, Icon } from '../../icons.tsx'
 import { Tag } from '../../parts.tsx'
 import { ImageFor, type Pasted, forget, usePasted } from '../../ui.tsx'
 import { isTyping } from '../terminal.tsx'
 import { type Found, findCommands, hintFor, piecesOf, slashIn } from './commands.ts'
-import { modeName } from './model.ts'
+import { type Unsent, modeName, pickedUp } from './model.ts'
 import { Said, addToDraft, useDraft } from './talk.ts'
 
 const MOST_SHOWN = 60
@@ -41,7 +41,7 @@ function CommandList({ id, found, isReading, isPartial, at, query, onPick, onAt 
   )
 }
 
-type ComposerProps = { a: Agent; isShown: boolean; isBusy: boolean; mode: string; placeholder: string; onSend: (text: string, images: readonly Pasted[]) => Promise<Said>; onStop: () => void }
+type ComposerProps = { a: Agent; isShown: boolean; isBusy: boolean; mode: string; placeholder: string; onSend: (text: string, images: readonly Pasted[]) => Promise<Said>; onStop: () => Promise<Unsent | null> }
 
 export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop }: ComposerProps) {
   const [text, setText] = useDraft(a.id)
@@ -50,6 +50,7 @@ export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop
   const [at, setAt] = useState(0)
   const [isShut, setShut] = useState(false)
   const box = useRef<HTMLTextAreaElement>(null)
+  const kept = useRef<readonly Pasted[]>([])
   const query = slashIn(text)
   const all = data?.commands ?? []
   const found = useMemo(() => (query === null ? [] : findCommands(all, query)), [data, query])
@@ -75,13 +76,30 @@ export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop
     setText(`/${c.name} `)
     box.current?.focus()
   }
+  const keep = useWhileShown(
+    (images: readonly Pasted[]) => {
+      forget(kept.current)
+      kept.current = images
+    },
+    forget,
+  )
+  useSync(() => () => keep([]), [])
+  const stop = async () => {
+    const unsent = await onStop()
+    if (!unsent) return
+    const back = pickedUp(unsent, kept.current)
+    addToDraft(a.id, back.text, true)
+    if (!back.images.length) return
+    kept.current = []
+    pictures.putBack(back.images)
+  }
   const submit = () => {
     const sent = text.trim()
     if ((!sent && !pictures.images.length) || pictures.isAdding) return
     const images = pictures.take()
     setText('')
     void onSend(sent, images).then(how => {
-      if (how !== Said.Refused) return forget(images)
+      if (how !== Said.Refused) return keep(images)
       pictures.putBack(images)
       addToDraft(a.id, sent, true)
     })
@@ -110,7 +128,7 @@ export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop
     }
     if (e.key === 'Escape' && isBusy) {
       e.stopPropagation()
-      onStop()
+      void stop()
       return true
     }
     return false
@@ -133,7 +151,7 @@ export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop
           label: 'Send',
           isBlocked: pictures.isAdding,
           idle: isBusy && (
-            <Button class="prompt-send" aria-label="Stop this turn" title="Stop this turn (Esc)" onClick={onStop}>
+            <Button class="prompt-send" aria-label="Stop this turn" title="Stop this turn (Esc)" onClick={() => void stop()}>
               <Icon d={ICON.stop} size={13} width={2.2} />
             </Button>
           ),

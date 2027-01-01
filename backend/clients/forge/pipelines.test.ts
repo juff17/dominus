@@ -336,6 +336,22 @@ const ASKS = {
   gh: { answers: GH, q: { forge: 'gh' as const, host: 'github.com', me: 'jo', projects: [], refs: [], started: ['acme/api'], prs: [{ forge: 'gh' as const, host: 'github.com', project: 'acme/api', number: 7, url: GH_PR, from: ['review' as const] }] } },
 }
 
+test('a PR whose head commit is known has its runs read with one call, and its rerun still shows', async () => {
+  const { q } = ASKS.gh
+  const prOnly = { ...q, started: [] }
+  const plain = scripted(GH)
+  const first = await plain.c.fetch(prOnly)
+  const known = { ...prOnly, prs: prOnly.prs.map(p => ({ ...p, sha: 's30' })) }
+  const { c, asked } = scripted(GH)
+  const again = await c.fetch(known, first)
+  assert.deepEqual(seen(again.pipes), seen(first.pipes))
+  assert.deepEqual(asked, ['repos/acme/api/actions/runs?head_sha=s30&per_page=10'])
+  assert.equal((await plain.c.fetch(prOnly, first), plain.asked.length), 5, 'with no head commit it is asked for, as before: 2 calls and the jobs, then 2')
+  const rerun = ghRun(30, 'fix', { event: 'pull_request', status: 'in_progress', conclusion: null, updated_at: '2026-12-19T11:00:00Z' })
+  const running = await scripted({ ...GH, 'repos/acme/api/actions/runs?head_sha=*': { workflow_runs: [rerun] } }).c.fetch(known, first)
+  assert.deepEqual(running.pipes.map(p => p.state), ['running'])
+})
+
 for (const forge of ['gl', 'gh'] as const) {
   const { answers, q } = ASKS[forge]
   const mark = forge === 'gl' ? '!' : '#'

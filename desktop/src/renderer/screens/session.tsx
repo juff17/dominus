@@ -11,10 +11,12 @@ import { type Got, actOn, send, useGotCurrent, useGotFirst, useGotOn } from '../
 import { isAgentView } from '../agentview.ts'
 import { mainTab, tabAt, useAgentView } from '../agentpane.ts'
 import { useChangesBeat } from '../changesbeat.ts'
+import { everySeen } from '../sight.ts'
 import { AgentView } from '../../../../backend/settings/agent-view.ts'
 import { Chat } from './chat/chat.tsx'
 import { chatTyper } from './chat/talk.ts'
 import { PopTab } from '../../main/popaddress.ts'
+import { towardDiagrams } from '../ahead.ts'
 import { claimTab, popAgent, setTyper, shellOf, typerElsewhere, useHold } from '../windows.ts'
 import { Elsewhere, PopButton } from './popout.tsx'
 import { Term, type Typer } from './terminal.tsx'
@@ -79,8 +81,7 @@ export function useChangesPane(a: Agent, isShown: boolean, ended = false) {
   const [tick, setTick] = useState(0)
   useEffect(() => {
     if (!isShown) return
-    const t = setInterval(() => setTick(n => n + 1), CHANGES_EVERY_MS)
-    return () => clearInterval(t)
+    return everySeen(() => setTick(n => n + 1), CHANGES_EVERY_MS)
   }, [isShown])
   const beat = useChangesBeat(a, isShown)
   const changes = useGotOn([beat, tick], !ended, 'GET /v1/agents/{agentId}/changes', { agentId: a.id, ...seenAs(view) })
@@ -160,7 +161,7 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
             { id: main, name: 'Chat' },
             { id: PopTab.Shell, name: 'Shell' },
             { id: PopTab.Changes, name: 'Changes', count: changes.data?.files.length, isOff: ended, title: ended ? 'This agent has ended. Its changes are in its folder.' : undefined },
-            { id: PopTab.Diagrams, name: 'Diagrams', count: drawn?.length, isOff: hasNone, title: hasNone ? `${nameOf(a)} hasn’t drawn a diagram` : undefined },
+            { id: PopTab.Diagrams, name: 'Diagrams', count: drawn?.length, isOff: hasNone, going: towardDiagrams, title: hasNone ? `${nameOf(a)} hasn’t drawn a diagram` : undefined },
           ]}
           onPick={setTab}
         />

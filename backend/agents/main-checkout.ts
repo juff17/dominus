@@ -23,14 +23,19 @@ const commonDirOf = (gitDir: string): string => {
   }
 }
 
-export function mainCheckoutOf(cwd: string): string | null {
+export function gitFoldersOf(cwd: string): { dir: string; common: string } | null {
   for (let d = resolve(cwd); d !== dirname(d); d = dirname(d)) {
     const dotGit = join(d, '.git')
-    if (isDir(dotGit)) return d
+    if (isDir(dotGit)) return { dir: dotGit, common: dotGit }
     const pointer = gitPointer(dotGit)
     if (!pointer) continue
-    const common = commonDirOf(resolve(d, pointer))
-    return basename(common) === '.git' ? dirname(common) : null
+    const dir = resolve(d, pointer)
+    return { dir, common: commonDirOf(dir) }
   }
   return null
+}
+
+export function mainCheckoutOf(cwd: string): string | null {
+  const at = gitFoldersOf(cwd)
+  return at && basename(at.common) === '.git' ? dirname(at.common) : null
 }

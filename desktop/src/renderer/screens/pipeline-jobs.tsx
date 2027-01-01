@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { ForgeId, D, messageOf, opened, useOnce } from '../api.ts'
 import { send, useGot } from '../endpoints.ts'
 import { useAdjust, useSync } from '../effects.ts'
+import { everySeen } from '../sight.ts'
 import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
 import { stageOf } from '../stage-look.ts'
@@ -25,10 +26,7 @@ const openUrl = (url: string) => void D().open.url(url).then(opened)
 function useBeat(ms: number, beat: () => void): void {
   const latest = useRef(beat)
   latest.current = beat
-  useSync(() => {
-    const id = setInterval(() => document.hidden || latest.current(), ms)
-    return () => clearInterval(id)
-  }, [ms])
+  useSync(() => everySeen(() => latest.current(), ms), [ms])
 }
 
 function useLog(p: Pipeline, job: Job | undefined): Shown {
@@ -138,7 +136,7 @@ function JobPane({ p, job, acting, now }: { p: Pipeline; job: Job; acting: Actin
     ['Stage', job.stage],
     ['Environment', job.env],
     ['Optional', job.isOptional ? 'doesn’t block the pipeline' : ''],
-    ['Started', job.startedAt && <Ages say={ago => `${ago(job.startedAt)} ago`} />],
+    ['Started', job.startedAt ? <Ages say={ago => `${ago(job.startedAt)} ago`} /> : ''],
   ]
   return (
     <section aria-label={job.name} class="pj-pane">

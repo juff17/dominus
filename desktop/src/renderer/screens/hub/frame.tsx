@@ -10,6 +10,7 @@ import { Tone } from '../../states.ts'
 import { ICON, Icon } from '../../icons.tsx'
 import { Empty } from '../../ui.tsx'
 import { couldntRead } from '../../read-names.ts'
+import { onceSeen } from '../../sight.ts'
 import { Button, IconButton } from '../../button.tsx'
 
 export type Hot = { text: ComponentChildren; tone: Tone }
@@ -228,7 +229,7 @@ const RETRY_MS = 30_000
 export function useRead<T>(r: Found<T>): Read<T> {
   useEffect(() => {
     if (!r.error || r.isLoading) return
-    const id = setTimeout(r.reload, RETRY_MS)
+    const id = setTimeout(() => onceSeen(r.reload), RETRY_MS)
     return () => clearTimeout(id)
   }, [r.error, r.isLoading])
   return r

@@ -148,7 +148,7 @@ test('a Jira comment follows its own rule, whoever proposes it', () => {
   assert.equal(policy({ kind: 'jira', pr }, rulesWith().filter(r => r.id !== 'jira-comment-rest-post')), 'ask')
 })
 
-test('deleting a worktree with unsaved work follows the Sessions rule, and asks while it is off', () => {
-  assert.equal(policy({ kind: 'worktree' }, rulesWith({ 'sessions-ends-unsaved-remove': { isOn: true, gate: 'auto' } })), 'auto')
-  assert.equal(policy({ kind: 'worktree' }, rulesWith({ 'sessions-ends-unsaved-remove': { isOn: false, gate: 'auto' } })), 'ask')
+test('deleting a worktree with unsaved work follows its own tab’s rule, and asks while that is off or the tab isn’t known', () => {
+  const auto = rulesWith({ 'github-ends-unsaved-remove': { isOn: true, gate: 'auto' }, 'gitlab-ends-unsaved-remove': { isOn: false, gate: 'auto' } })
+  assert.deepEqual(['github', 'gitlab', undefined, 'sessions'].map(app => policy({ kind: 'worktree', tree: { app } }, auto)), ['auto', 'ask', 'ask', 'ask'])
 })

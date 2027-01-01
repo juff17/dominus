@@ -24,9 +24,10 @@ export type ToolItem = Extract<ChatItem, { kind: 'tool' }>
 type TaskCall = { tool: string; input: JsonRecord }
 export type Talker = { path: string; cwd: string; coder?: HookedId; isSub?: boolean }
 export type Entry = { n: number; rev: number; line: number; done: number; item: ChatItem | null }
-export type Feed = { talker: Talker; start: number; end: number; line: number; rev: number; entries: Entry[]; tools: Map<string, number>; started: Map<string, ToolItem>; queued: string[]; mode: string; tasks: Tasks; taskCalls: Map<string, TaskCall>; agentCalls: Map<string, number>; agentEnds: Map<string, End>; asked: number }
+export type Prompt = { n: number; before: number; parent: unknown; text: string; images: number }
+export type Feed = { talker: Talker; start: number; end: number; line: number; rev: number; entries: Entry[]; tools: Map<string, number>; started: Map<string, ToolItem>; queued: string[]; mode: string; tasks: Tasks; taskCalls: Map<string, TaskCall>; agentCalls: Map<string, number>; agentEnds: Map<string, End>; asked: number; parent: unknown; prompt: Prompt | null; unsent: number; cut: number; isPieces: boolean }
 
-export const newFeed = (talker: Talker, start = 0): Feed => ({ talker, start, end: start, line: start, rev: 0, entries: [], tools: new Map(), started: new Map(), queued: [], mode: '', tasks: new Map(), taskCalls: new Map(), agentCalls: new Map(), agentEnds: new Map(), asked: -1 })
+export const newFeed = (talker: Talker, start = 0, isPieces = false): Feed => ({ talker, start, end: start, line: start, rev: 0, entries: [], tools: new Map(), started: new Map(), queued: [], mode: '', tasks: new Map(), taskCalls: new Map(), agentCalls: new Map(), agentEnds: new Map(), asked: -1, parent: undefined, prompt: null, unsent: -1, cut: 0, isPieces })
 
 const copied = (s: string): string => Buffer.from(s).toString()
 const middleCut = (s: string): string => (s.length <= KEEP_CHARS * 2 ? s : copied(`${s.slice(0, KEEP_CHARS)}\n…\n${s.slice(-KEEP_CHARS)}`))
@@ -40,6 +41,18 @@ function push(f: Feed, item: Part): number {
   const n = last?.line === f.line ? last.n + 1 : f.line
   if (item.kind === ItemKind.You) f.asked = n
   return f.entries.push({ n, rev: ++f.rev, line: f.line, done: -1, item: { ...item, n } }) - 1
+}
+
+export const unanswered = (f: Feed): Prompt | null => (f.prompt && f.entries.at(-1)?.n === f.prompt.n ? f.prompt : null)
+
+export function unsend(f: Feed): void {
+  const prompt = unanswered(f)
+  if (!prompt) return
+  f.entries.pop()
+  f.asked = prompt.before
+  f.unsent = prompt.n
+  f.prompt = null
+  f.cut = ++f.rev
 }
 
 const notice = (f: Feed, at: number, text: string, isBad = false): void => {
@@ -56,7 +69,9 @@ function you(f: Feed, at: number, text: string, images: number, isSkill = false)
   const sent = withoutImagesLine(text)
   const command = isSkill ? COMMAND.exec(sent.text) : null
   if (!text && !images) return
+  const before = f.asked
   push(f, { kind: ItemKind.You, at, text: command ? (command[2] ?? '') : sent.text, command: command?.[1] ?? '', images: images || sent.images })
+  f.prompt = { n: f.asked, before, parent: f.parent, text, images }
 }
 
 function hearText(f: Feed, at: number, text: string, images = 0): void {
@@ -256,6 +271,8 @@ function sentText(f: Feed, text: string): void {
 
 function hear(f: Feed, e: unknown, cwd: string): void {
   if (!isRecord(e) || (e.isSidechain === true && !f.talker.isSub)) return
+  if (!f.isPieces && 'parentUuid' in e && unanswered(f)?.parent === e.parentUuid) unsend(f)
+  f.parent = e.parentUuid
   const at = time(e.timestamp)
   if (e.type === 'permission-mode') {
     const mode = str(e.permissionMode)

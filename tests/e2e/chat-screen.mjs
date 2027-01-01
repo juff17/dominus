@@ -1,8 +1,11 @@
+import { randomUUID } from 'node:crypto'
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
 
 const RULE = '─'.repeat(60)
 const DASHES = '╌'.repeat(60)
 const WRAP = 50
+const GIVES_BACK_MS = 600
+const CLEARS_LOST_MS = 200
 const PASTE_START = '\x1b[200~'
 const PASTE_END = '\x1b[201~'
 
@@ -13,11 +16,13 @@ export function chatScreen(file) {
   let at = state.at ?? 0
   let isWriting = false
   let isOnNext = false
+  let takesClearsAt = 0
   const given = (state.questions ?? []).map((_, i) => new Set(state.given?.[i]))
   const own = (state.questions ?? []).map((_, i) => state.own?.[i] ?? '')
   const tell = (...entries) => appendFileSync(state.transcript, entries.map(e => `${JSON.stringify({ timestamp: new Date().toISOString(), ...e })}\n`).join(''))
   const save = () => writeFileSync(file, JSON.stringify(state))
   const user = content => ({ type: 'user', message: { role: 'user', content } })
+  const placed = () => (state.isSlow ? { uuid: randomUUID(), parentUuid: null } : {})
   const settled = () => {
     writeFileSync(state.session, JSON.stringify({ ...JSON.parse(readFileSync(state.session, 'utf8')), status: 'busy', statusUpdatedAt: Date.now() }))
   }
@@ -91,7 +96,23 @@ export function chatScreen(file) {
     isWriting = false
     isOnNext = false
   }
+  const giveBack = () => {
+    state.isBusy = false
+    const back = state.unanswered
+    delete state.unanswered
+    setTimeout(() => {
+      typed = back
+      state.typed = back
+      takesClearsAt = Date.now() + CLEARS_LOST_MS
+      save()
+      draw()
+    }, GIVES_BACK_MS)
+  }
+  const clearLine = () => {
+    if (Date.now() >= takesClearsAt) typed = typed.slice(0, Math.max(0, typed.lastIndexOf('\n')))
+  }
   const cancel = () => {
+    if (state.unanswered) return giveBack()
     if (state.isBusy && !isMenu) {
       tell(user([{ type: 'text', text: '[Request interrupted by user]' }]))
       state.isBusy = false
@@ -121,8 +142,9 @@ export function chatScreen(file) {
       tell({ type: 'system', subtype: 'local_command', content: '<command-name>/model</command-name><command-args></command-args>' })
     } else {
       const [, command, args = ''] = /^(\/\S+)\s*([\s\S]*)$/.exec(typed) ?? []
-      tell(user(command ? `<command-message>${command.slice(1)}</command-message>\n<command-name>${command}</command-name>\n<command-args>${args}</command-args>` : state.isTagged ? `\n\n<pasted_content id="8dfd">\n${typed}\n</pasted_content id="8dfd">\n` : typed))
+      tell({ ...user(command ? `<command-message>${command.slice(1)}</command-message>\n<command-name>${command}</command-name>\n<command-args>${args}</command-args>` : state.isTagged ? `\n\n<pasted_content id="8dfd">\n${typed}\n</pasted_content id="8dfd">\n` : typed), ...placed() })
       settled()
+      if (state.isSlow) Object.assign(state, { unanswered: typed, isBusy: true })
     }
     typed = ''
   }
@@ -152,8 +174,13 @@ export function chatScreen(file) {
       else if (isLeft) left()
       else if (key === '\x1b') cancel()
       else if (key === '\r') enter()
+      else if (key === '\x15') clearLine()
       else if (/[1-9]/.test(key) && !isWriting) digit(Number(key))
       else write(key)
+    }
+    if (state.isSlow) {
+      state.typed = typed
+      save()
     }
     if (state.questions) {
       Object.assign(state, { at, own, given: given.map(g => [...g]) })

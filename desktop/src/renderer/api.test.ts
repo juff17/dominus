@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { h, options, render } from 'preact'
-import type { First as FirstOf, Reply, saveSettings as SaveSettings, useAges as UseAges, useApi as UseApi } from './api.ts'
+import type { First as FirstOf, Reply, saveSettings as SaveSettings, useApi as UseApi, useLive as UseLive, useAges as UseAges } from './api.ts'
 
 const TODOS = '/v1/todos'
 const SETTINGS = '/v1/settings'
@@ -27,8 +27,13 @@ const dominus = {
   },
   state: { unread: () => {}, differed: () => {} },
 }
-Object.assign(globalThis, { window: { dominus } })
-const { First, call, saveSettings, startLive, useAges, useApi }: { saveSettings: typeof SaveSettings; First: typeof FirstOf; call: (method: string, path: string) => Promise<Reply>; startLive: () => void; useAges: typeof UseAges; useApi: typeof UseApi } = await import('./api.ts')
+const screen = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+const turn = (visibilityState: 'visible' | 'hidden') => {
+  screen.visibilityState = visibilityState
+  screen.dispatchEvent(new Event('visibilitychange'))
+}
+Object.assign(globalThis, { window: { dominus }, document: screen })
+const { First, call, saveSettings, startLive, useAges, useApi, useLive }: { saveSettings: typeof SaveSettings; First: typeof FirstOf; call: (method: string, path: string) => Promise<Reply>; startLive: () => void; useApi: typeof UseApi; useLive: typeof UseLive; useAges: typeof UseAges } = await import('./api.ts')
 
 const counts = { needs: 0, working: 0, done: 0, idle: 0, watching: 0, monitors: 0, proposals: 0, notes: 0 }
 const state = { at: 1, agents: [], families: [], proposals: [], handed: [], notes: [], untrusted: [], stale: '', counts }
@@ -50,6 +55,13 @@ await connected()
 
 type Drawn = { data: unknown; error: string | null; isLoading: boolean }
 const shown: (() => void)[] = []
+function drawAt(Page: () => null): () => void {
+  const root = { nodeType: 1, childNodes: [], firstChild: null, namespaceURI: 'http://www.w3.org/1999/xhtml' } as object as Element
+  render(h(Page, {}), root)
+  const close = () => render(null, root)
+  shown.push(close)
+  return close
+}
 function open(path: string, first: FirstOf) {
   const drawn: Drawn[] = []
   let confirmed: () => Promise<unknown> = () => Promise.resolve(null)
@@ -60,10 +72,7 @@ function open(path: string, first: FirstOf) {
     drawn.push({ data: read.data, error: read.error, isLoading: read.isLoading })
     return null
   }
-  const root = { nodeType: 1, childNodes: [], firstChild: null, namespaceURI: 'http://www.w3.org/1999/xhtml' } as object as Element
-  render(h(Page, {}), root)
-  const close = () => render(null, root)
-  shown.push(close)
+  const close = drawAt(Page)
   return { drawn, close, confirmed: () => confirmed(), heardAt: () => heardAt }
 }
 const asked = (path: string) => calls.filter(c => c.path === path)
@@ -159,9 +168,7 @@ test('an age counts on with every change and every answer, and is drawn again on
     drawn.push(useAges(ago => `${ago(90_000)} ago`))
     return null
   }
-  const root = { nodeType: 1, childNodes: [], firstChild: null, namespaceURI: 'http://www.w3.org/1999/xhtml' } as object as Element
-  render(h(Age, {}), root)
-  shown.push(() => render(null, root))
+  drawAt(Age)
   open(TODOS, First.Current)
   await settle()
   await lastAsk(TODOS).answer({ todos: ['one'] })
@@ -174,6 +181,53 @@ test('an age counts on with every change and every answer, and is drawn again on
   await changed(TODOS)
   await lastAsk(TODOS).answer({ todos: ['one'] })
   assert.deepEqual(drawn, ['10s ago', '15s ago', '1m ago'])
+  turn('hidden')
+  now += 3_600_000
+  await changedState({ stale: 'a third agent works' })
+  now += 3_600_000
+  await changedState({ stale: 'a fourth agent works' })
+  assert.equal(drawn.length, 3, 'a hidden window counts nothing')
+  turn('visible')
+  await settle()
+  assert.deepEqual(drawn.slice(3), ['2h 1m ago'])
+})
+
+test('a hidden window draws and reads nothing, knows the newest state, and catches up once when it shows', async () => {
+  const page = open(TODOS, First.Current)
+  const gone = open(SETTINGS, First.Current)
+  await settle()
+  await lastAsk(TODOS).answer({ todos: ['one'] })
+  await lastAsk(SETTINGS).answer({ sections: [] })
+  const states: unknown[] = []
+  const State = () => {
+    states.push(useLive().snapshot?.stale)
+    return null
+  }
+  drawAt(State)
+  await settle()
+  const [drawn, told] = [page.drawn.length, asked(TODOS).length]
+  turn('hidden')
+  await changedState({ stale: 'first' }, [TODOS, SETTINGS])
+  await changedState({ stale: 'second' }, [TODOS, SETTINGS])
+  gone.close()
+  await settle()
+  assert.deepEqual([page.drawn.length, asked(TODOS).length, states], [drawn, told, ['']])
+  turn('visible')
+  await settle()
+  assert.deepEqual([asked(TODOS).length, asked(SETTINGS).length, states], [told + 1, 1, ['', 'second']])
+  await lastAsk(TODOS).answer({ todos: ['two'] })
+  assert.deepEqual(page.drawn.at(-1)?.data, { todos: ['two'] })
+})
+
+test('a hidden window still hears that the connection was lost, and that it is back', async () => {
+  const page = open(TODOS, First.Current)
+  await settle()
+  turn('hidden')
+  const drawn = page.drawn.length
+  tell({ type: 'connection', data: { isUp: false } })
+  await settle()
+  assert.ok(page.drawn.length > drawn)
+  turn('visible')
 })
 
 test('settings are read once, whoever uses them, and again only when they changed', async () => {

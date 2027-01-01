@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { after, before, beforeEach, test } from 'node:test'
-import { launch, until } from './harness.mjs'
+import { stays } from '../../tests/stays.ts'
+import { launch, showWindow, until } from './harness.mjs'
 
 let t
 let d
@@ -258,12 +259,87 @@ test('the agent list finds a past agent among those it holds at once, and asks f
   await page.getByRole('button', { name: 'Find agents' }).click()
 })
 
-test('the drawing library is there before Diagrams is opened', async () => {
-  await until('the parts a flowchart takes, once nobody touches the app', () => ['mermaid.esm', 'flowDiagram', 'elk'].every(part => library.some(url => url.split('/').at(-1).startsWith(part))), 30_000)
+test('the drawing library loads once the pointer rests on Diagrams, before it is opened, and never by itself', async () => {
+  const tile = page.locator('nav[aria-label=Dominus] [data-screen=diagrams]')
+  assert.deepEqual(library, [])
+  await tile.evaluate(el => {
+    el.dispatchEvent(new PointerEvent('pointerenter'))
+    el.dispatchEvent(new PointerEvent('pointerleave'))
+  })
+  await stays('the pointer only passed over it', () => library.length === 0, 300)
+  await tile.hover()
+  await until('the parts a flowchart takes', () => ['mermaid.esm', 'flowDiagram', 'elk'].every(part => library.some(url => url.split('/').at(-1).startsWith(part))), 30_000)
   await nav('diagrams')
   const img = page.getByTestId('diagram-image')
   await img.waitFor()
   assert.ok((await img.evaluate(async i => (await i.decode(), i.naturalWidth))) > 1, 'mermaid.js drew it, not the 1px PNG')
+})
+
+test('a hidden window reads and draws nothing, and shows the newest as soon as it is back', async () => {
+  await nav('todo')
+  await page.locator('[data-todo]').first().waitFor()
+  await t.settled()
+  await showWindow(page, false)
+  const reads = await t.asked('GET /v1/todos')
+  const drawn = await isDrawnAgain(async () => {
+    await w.addTodos({ title: 'Came while hidden', cat: 'bug', note: '', by: 'claude', done: null, root: '', repo: '' })
+    await until('the backend to know it', async () => (await d.get('/v1/todos?done=false')).body.todos.some(x => x.title === 'Came while hidden'))
+    await stays('nothing is read', async () => (await t.asked('GET /v1/todos')) === reads, 1000)
+  })
+  assert.deepEqual(drawn, [])
+  await showWindow(page, true)
+  await main().getByText('Came while hidden').waitFor({ timeout: 1000 })
+})
+
+test('a diagram seen before shows at once, and is drawn again when its source changed', async () => {
+  const img = page.getByTestId('diagram-image')
+  const reading = page.getByText('Reading the diagram…')
+  const look = () => img.evaluate(async i => (await i.decode(), { src: i.src, width: i.naturalWidth }))
+  await nav('diagrams')
+  await img.waitFor()
+  const first = await look()
+  await nav('board')
+  const release = await t.holdReplies('/source')
+  await nav('diagrams')
+  await release.isHeld()
+  assert.deepEqual(await look(), first)
+  assert.equal(await reading.count(), 0)
+  await release()
+  await t.settled()
+  assert.deepEqual(await look(), first)
+  await nav('board')
+  await t.app.evaluate(({ ipcMain }) => {
+    const handlers = ipcMain._invokeHandlers
+    const real = handlers.get('api:call')
+    globalThis.saySource = said =>
+      handlers.set('api:call', async (e, method, path, ...rest) => {
+        const reply = await real(e, method, path, ...rest)
+        return said && path.endsWith('/source') ? { ...reply, ...said } : reply
+      })
+  })
+  const saySource = said => t.app.evaluate((_, x) => globalThis.saySource(x), said)
+  await saySource({ status: 0, body: { title: 'no answer' } })
+  await nav('diagrams')
+  await t.settled()
+  assert.deepEqual(await look(), first, 'it stays while dominusd does not answer')
+  await nav('board')
+  await saySource({ body: { kind: 'svg', source: '<svg viewBox="0 0 321 123"><rect width="9" height="9"/></svg>' } })
+  await nav('diagrams')
+  await until('the new picture', async () => (await look()).width === 321)
+  await nav('board')
+  await saySource({ body: { kind: 'mermaid', source: 'not a diagram' } })
+  const releaseImage = await t.holdReplies('/image')
+  await nav('diagrams')
+  await releaseImage.isHeld()
+  await reading.waitFor()
+  assert.equal(await img.count(), 0, 'the old picture is gone while the new one is read')
+  await releaseImage()
+  await until('the picture file', async () => (await look()).width === 1)
+  await nav('board')
+  await saySource(null)
+  await nav('diagrams')
+  await until('the first picture', async () => (await look()).width === first.width)
+  assert.notEqual((await look()).src, first.src)
 })
 
 test('a past agent is reopened and removed only from its own answer', async () => {

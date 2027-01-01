@@ -47,6 +47,12 @@ export function withoutImagesLine(text: string): { text: string; images: number 
   return { text: text.slice(0, from).trimEnd(), images: text.slice(from).match(PLACEHOLDERS)?.length ?? 0 }
 }
 
+export function imagePaths(text: string): string[] {
+  if (!withoutImagesLine(text).images) return []
+  const named = text.slice(text.lastIndexOf(ATTACHED) + ATTACHED.length).trimEnd().slice(0, -READ_THEM.length)
+  return named.split(/(?:^|, )\[Image #\d+\] is /).slice(1)
+}
+
 const pad = (n: number): string => String(n).padStart(2, '0')
 function fileName(ext: string, now: number): string {
   const d = new Date(now)
