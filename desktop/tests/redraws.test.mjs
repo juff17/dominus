@@ -131,22 +131,28 @@ for (const name of Object.keys(PAGES)) test(`${name}: every age counts on when a
 const shownNow = () =>
   page.evaluate(() => {
     const kept = ['data-agent', 'data-lane', 'data-tone', 'data-monitor', 'data-pr', 'data-ticket', 'data-todo', 'aria-label', 'title', 'class', 'disabled']
-    const say = el => [[el.tagName, ...kept.filter(k => el.hasAttribute(k)).map(k => `${k}=${el.getAttribute(k)}`)].join(' '), ...[...el.childNodes].flatMap(n => (n.nodeType === 1 ? (n.matches('.xterm') ? [] : say(n)) : n.data.trim() ? [n.data] : []))]
+    const say = el => [[el.tagName, ...kept.filter(k => el.hasAttribute(k)).map(k => `${k}=${el.getAttribute(k)}`)].join(' '), ...[...el.childNodes].flatMap(n => (n.nodeType === 1 ? (n.matches('.term') ? [] : say(n)) : n.data.trim() ? [n.data] : []))]
     return [...document.querySelectorAll('main, aside[aria-label=Agents]')].flatMap(say).map(s => s.replace(/\d+[smhd]\b( \d+m)?/g, 'AGE'))
   })
 
 const STILL_MS = 1000
 async function still() {
-  let was = ''
+  let was = []
   let since = 0
-  await until('the page to stand still', async () => {
+  let moved = []
+  const stands = async () => {
     await t.settled()
-    const now = JSON.stringify(await shownNow())
-    if (now !== was) since = performance.now()
+    const now = await shownNow()
+    const isNew = JSON.stringify(now) !== JSON.stringify(was)
+    if (isNew) {
+      moved = [was.find((x, i) => x !== now[i]), now.find((x, i) => x !== was[i])]
+      since = performance.now()
+    }
     was = now
     return performance.now() - since > STILL_MS
-  }, 30_000)
-  return shownNow()
+  }
+  await until('the page to stand still', stands, 30_000).catch(err => assert.fail(`${err.message}: ${moved}`))
+  return was
 }
 
 const agents = async () => JSON.stringify((await t.d.get('/v1/snapshot')).body.agents.map(a => [a.id, a.title, a.state, a.monitors.map(m => m.event?.line)]))
