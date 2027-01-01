@@ -6,7 +6,7 @@ import { type Logger, errCode, warnOnce } from '../../core/log.ts'
 import { type OnDisk, type Stat, UNREAD, pathsOf, readOne, stampFrom, statOf } from './files.ts'
 import { type Trouble, noteTaken, setAside } from './import.ts'
 import { HEAD, type Kind, type Piece, isFolder, joined, sumOf } from './kinds.ts'
-import { goesOut, held, sentOf } from './outgoing.ts'
+import { goesOut, hasTries, held, sentOf } from './outgoing.ts'
 import type { Places } from './places.ts'
 import { Fact, dropFact, factOf } from './restored.ts'
 import type { SavedStore } from './store.ts'
@@ -153,6 +153,8 @@ export function lateFiles({ at, db, store, kinds, log, now = Date.now, hasOldWat
       db.run('DELETE FROM files WHERE path = ?', path)
       if (!isTheirs || !had || sumOf(had.body) !== takenSum(kind, id)) continue
       replace(kind, id, Why.Removed, had.body)
+      const settled = kinds.find(k => k.name === kind.settlesTo)
+      if (settled && hasTries(had.body)) store.put(settled, { id, body: had.body }, had.at)
       store.drop(kind, id)
       swept.removed++
     }

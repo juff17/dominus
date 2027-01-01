@@ -11,7 +11,7 @@ This page stays short, because a rule nobody tests goes stale. Before you add on
 Agents run as the user, with no sandbox. Deny rules and the approval guard read a command's text, so a script can write any file the user can, git config and Dominus's own state included. Treat what dominusd reads from a repo or its state folders as hostile, most of all where it makes dominusd run something or use the user's login.
 
 - `plugins/diagram-pane/render/draw.mjs`: the drawing can come from anything an agent read, so it must not run script, read a local file or reach the network. The text match in `checkSvg` can miss a spelling, so the page's own limits and Chromium's sandbox have to hold without it.
-- `backend/services/approvals/history.ts`: agents can write this file, so use it to show or narrow things, never as proof that the user approved something. Check anything that will be sent or deleted against the forge first.
+- `backend/services/approvals/history.ts`: agents can write what it reads, so use it to show or narrow things, never as proof that the user approved something. Check anything that will be sent or deleted against the forge first.
 - `backend/services/data/late.ts`, `backend/services/data/import.ts`: versions before the database still write the old files, and the user may go back to one. Never delete, move or change those files, except in a rollback, or to answer a watcher from before the update.
 - `backend/services/data/columns.ts`: a database that has these columns keeps the rule they were made with. To change which approvals count as open, add a column and an index under new names. Older versions open the same database, so never drop or rename one.
 

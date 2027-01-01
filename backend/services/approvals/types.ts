@@ -1,6 +1,9 @@
 import type { RunResult } from '../../core/proc.ts'
 import type { FetchLike } from '../../clients/jira/jira.ts'
 
+export const By = { User: 'user', Auto: 'auto', Agent: 'agent' } as const
+export type By = (typeof By)[keyof typeof By]
+
 type StoredCore = { id: string; kind: string; status: string; at: number; title: string; key: string; session: string; pr: PrInfo }
 export type Stored = StoredCore & Record<string, unknown>
 type Built = Omit<StoredCore, 'id' | 'status' | 'at' | 'session'> & Record<string, unknown>

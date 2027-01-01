@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 
-import { maybeNum } from '../core/json.ts'
+import { type JsonRecord, isRecord, maybeNum, num, records } from '../core/json.ts'
 import { errCode, logger, warnOnce } from '../core/log.ts'
 import { file } from '../core/contract.ts'
 import { jsonNames, stateFolder, withFileLock } from '../core/state-file.ts'
@@ -13,6 +13,31 @@ const log = logger('tray')
 export const APPROVALS = file('approvals')
 
 export const withProposalLock = <T>(dir: string, id: string, fn: () => T): T => withFileLock(join(dir, `${id}.json`), fn, { log })
+
+export const settledIn = (dir: string): string => `${dir}-settled`
+
+const tryKey = (t: JsonRecord): string => `${num(t.settledAt)} ${String(t.outcome)}`
+
+export function withTries<P extends object>(p: P & { tries?: unknown }, more: readonly JsonRecord[]): P & { tries: JsonRecord[] } {
+  const had = records(p.tries)
+  const known = new Set(had.map(tryKey))
+  return { ...p, tries: [...had, ...more.filter(t => !known.has(tryKey(t)))].sort((a, b) => num(a.settledAt) - num(b.settledAt)) }
+}
+
+export function keepSettled(dir: string, name: string, p: JsonRecord): void {
+  const settled = stateFolder(settledIn(dir), { pretty: true })
+  const had = settled.read(name)
+  if (!had.found && !had.missing) throw had.err
+  const { pane: _pane, tmux: _tmux, running: _running, ...kept } = p
+  settled.write(name, withTries(kept, had.found && isRecord(had.value) ? records(had.value.tries) : []))
+}
+
+export function takeOut(dir: string, name: string): boolean {
+  const folder = stateFolder(dir)
+  const r = folder.read(name)
+  if (r.found && isRecord(r.value) && records(r.value.tries).length) keepSettled(dir, name, r.value)
+  return folder.remove(name)
+}
 
 export const ProposalStatus = { Pending: 'pending', Failed: 'failed', Handed: 'handed', Scheduled: 'scheduled' } as const
 export type ProposalStatus = (typeof ProposalStatus)[keyof typeof ProposalStatus]

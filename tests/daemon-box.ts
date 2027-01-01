@@ -83,7 +83,7 @@ export async function daemonBox({ settings = {}, rules = {}, prepare = () => {} 
     return reply as unknown as Answer
   }
   const { readState, stateFolder, writeStateFile } = await import('../backend/core/state-file.ts')
-  const inFolder = (path: string) => /\/(?:approvals|notes|viewed|flags|drafts)\/[^/]+$/.test(path)
+  const inFolder = (path: string) => /\/(?:approvals|approvals-settled|notes|viewed|flags|drafts)\/[^/]+$/.test(path)
   const show = (agents: readonly Agent[]) => hub.setState({ at: Date.now(), isListed: true, agents: [...agents] })
   return {
     w,

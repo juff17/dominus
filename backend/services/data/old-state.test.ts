@@ -51,6 +51,7 @@ const FILES: Record<string, unknown> = {
   'agent-hub/log-center/comments.json': { next: 1, items: [{ id: 'c1', ref: line.ref, text: 'mine', state: 'open' }] },
   'dominus/approvals/1001-push.json': { id: '1001-push', kind: 'push', status: 'pending', at: AT, title: 'Push', session: 's-1', claude_session: 's-1', pane: '%1', tmux: '', key: 'push', pr },
   'dominus/approvals/1002-reply.json': { id: '1002-reply', kind: 'reply', status: 'done', script: '/p/skills/pr-babysit/scripts/reply', title: 'Reply', pr, result: { ok: true, message: 'Sent' } },
+  'dominus/approvals-settled/0901-reply.json': { id: '0901-reply', kind: 'reply', status: 'rejected', at: AT, title: 'Reply', pr },
   'dominus/approvals/log.jsonl': `${JSON.stringify({ at: AT, pr: pr.key, kind: 'push', ok: true })}\n${JSON.stringify({ at: AT, pr: pr.key, kind: 'reply', ok: false, isUnsure: true })}\n`,
   'agent-hub/approval-history.json': { v: 1, approvals: [settled('b'), settled('a', { thread: { author: 'sam', where: 'a.ts:1', body: 'nit' } }), settled('b', { outcome: 'failed' })] },
   'agent-hub/tickets/drafts/dabc123.json': { id: 'dabc123', provider: 'jira', state: 'ready', ask: 'Limit exports', versions: [{ n: 1, by: 'agent', at: AT, title: 'Limit', body: 'As a partner' }] },

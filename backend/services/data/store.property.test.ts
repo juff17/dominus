@@ -12,12 +12,14 @@ process.env.AGENT_HUB_SETTINGS = join(root, 'saved', 'agent-hub', 'settings.json
 process.env.XDG_STATE_HOME = join(root, 'saved')
 delete process.env.TODO_FILE
 const { createDatabase } = await import('../../core/database.ts')
-const { jsonNames, keepStateIn, stateFolder, stateLines, stateVersion } = await import('../../core/state-file.ts')
+const { jsonNames, keepStateIn, stateFolder, stateLines, stateVersion, writeStateFile } = await import('../../core/state-file.ts')
 const { history } = await import('../../agents/history.ts')
 const { readProposals } = await import('../../agents/proposals.ts')
 const { fileStore } = await import('../approvals/engine.ts')
 const { watched } = await import('../approvals/watched.ts')
 const { approvalHistory } = await import('../approvals/history.ts')
+const { addTry, pinTries } = await import('../approvals/tries.ts')
+const { quiet } = await import('./old-state.test.ts')
 const { collection } = await import('../logs/store.ts')
 const todos = await import('../workspace/todos/store.ts')
 const { columnsAdded } = await import('./columns.ts')
@@ -25,7 +27,7 @@ const { kinds } = await import('./kinds.ts')
 const { places } = await import('./places.ts')
 const { LAYOUT, TABLES, savedStore } = await import('./store.ts')
 type Stored = import('../approvals/types.ts').Stored
-type SettledApproval = import('../approvals/history.ts').SettledApproval
+type SettledApproval = import('../approvals/tries.ts').SettledApproval
 type Job = import('../../agents/stopped.ts').Job
 
 const all = kinds()
@@ -94,7 +96,7 @@ holds('approvals and the record of what was sent too', fc.property(many(approval
   const lines = () => stateLines(at('sent'))
   return op => {
     const p = { id: op.id, kind: 'reply', status: 'pending', title: op.text } as Stored
-    const said = op.do === 'save' ? store.save(p) : op.do === 'unlink' ? store.unlink(op.id) : lines().add({ kind: op.text }, 120)
+    const said = op.do === 'save' ? store.save(p) : op.do === 'unlink' ? store.takeOut(op.id) : lines().add({ kind: op.text }, 120)
     return [said, store.every(), lines().read()]
   }
 })), RUNS)
@@ -118,12 +120,24 @@ holds('the approvals that wait, and what became of one PR’s, are the same from
   }
 })), { numRuns: 200 })
 
-const settledOp = fc.array(fc.record({ id, at, text }), { minLength: 1, maxLength: 3 })
-holds('the approval history too', fc.property(many(settledOp), same(at => {
-  const past = approvalHistory({ file: at('approval-history'), log: { warn: () => {}, info: () => {} }, now: () => 10 })
+const settledOp = fc.record({ do: fc.constantFrom('settle' as const, 'take out' as const, 'old list' as const), id, at, text })
+holds('the approval history too, with one record for each approval', fc.property(many(settledOp), same(path => {
+  const store = fileStore(path('approvals'))
+  const old = path('approval-history')
+  const past = approvalHistory({ dir: path('approvals'), old, log: quiet().log, now: () => 10 })
+  const entry = (e: { id: string; at: number; text: string }): SettledApproval => ({ id: e.id, kind: 'push', outcome: 'done', by: 'user', proposedAt: 1, settledAt: e.at, title: e.text, message: '', url: '', body: e.text, isEdited: false, thread: null, commits: [], agentId: null, work: { repo: '', forge: '', mr: null, ticket: '', branch: '', base: '', worktree: '', agent: '' } })
+  let tries = 10
   return op => {
-    past.add(op.map((e): SettledApproval => ({ id: e.id, kind: 'push', outcome: 'done', by: 'user', proposedAt: 1, settledAt: e.at, title: e.text, message: '', url: '', body: '', isEdited: false, thread: null, commits: [], agentId: null, work: { repo: '', forge: '', mr: null, ticket: '', branch: '', base: '', worktree: '', agent: '' } })))
-    return past.list()
+    if (op.do === 'take out') store.takeOut(op.id)
+    else if (op.do === 'old list') writeStateFile(old, { v: 1, approvals: [entry(op)] })
+    else {
+      const p = store.load(op.id) ?? ({ id: op.id, kind: 'push', status: 'done', at: 1 } as Stored)
+      pinTries(p)
+      p.body = op.text
+      addTry(p, entry({ ...op, at: ++tries }))
+      store.save(p)
+    }
+    return [past.list(), past.list({ q: 'a' }), past.list({ limit: 2, before: 'a:5' })]
   }
 })), RUNS)
 

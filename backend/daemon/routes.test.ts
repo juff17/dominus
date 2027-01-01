@@ -120,6 +120,20 @@ test('approvals: a settled one is in the history', async () => {
   assert.equal(await isListed(), true)
 })
 
+test('approvals: an agent reads its own settled one long after, and no other agent’s, also not one from a terminal it has now', async () => {
+  const mine = { id: '0100-reply-old', kind: 'reply', status: 'done', at: 1, title: 'Reply', session: 's-mon', claude_session: 's-mon', body: 'Cached', result: { ok: true, message: 'Posted', at: 2 }, tries: [{ outcome: 'done', settledAt: 2 }] }
+  d.save(mine, 'dominus', 'approvals-settled', '0100-reply-old.json')
+  d.save({ ...mine, id: '0101-reply-failed', status: 'failed' }, 'dominus', 'approvals-settled', '0101-reply-failed.json')
+  const read = await get<{ status: string; body: string }>('/v1/proposals/0100-reply-old', agent('s-mon'))
+  assert.deepEqual([read.status, read.body], ['done', 'Cached'])
+  await refused('GET', '/v1/proposals/0100-reply-old', { caller: agent('s-work') }, [404, 'not-found'])
+  await refused('GET', '/v1/proposals/0101-reply-failed', { caller: agent('s-mon') }, [404, 'not-found'])
+  await refused('POST', '/v1/proposals/0100-reply-old/approve', {}, [409, 'already-settled'])
+  const past = async (a: Agent) => (await get<{ approvals: { id: string }[] }>('/v1/approval-history?q=0100-reply-old', a)).approvals.length
+  assert.deepEqual([await past(agent('s-mon')), await past(agent('s-work'))], [1, 0])
+  await refused('GET', '/v1/approval-history?before=soon', {}, [422, 'before'])
+})
+
 test('drafts: the writer saves versions, the user edits and files, and each is refused the other’s part', async () => {
   const mon = agent('s-mon')
   const written = { title: '[api] Limit the exports', body: 'As a user' }

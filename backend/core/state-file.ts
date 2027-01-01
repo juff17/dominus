@@ -15,6 +15,7 @@ export type Folder = {
   remove: (name: string) => boolean
   at: (name: string) => number | undefined
   versions: () => Map<string, string>
+  version: () => string
 }
 export type Whole = { read: () => JsonRead; write: (value: unknown) => void; remove: () => void; version: () => string }
 export type Lines = { read: () => unknown[]; add: (value: unknown, most: number) => void }
@@ -120,7 +121,10 @@ export function updateStateFile<T>(f: StateFile<T>, change: (onDisk: T) => T, pr
   })
 }
 
+const written = new Map<string, number>()
+
 function plainFolder(dir: string, pretty: boolean): Folder {
+  const wrote = (): void => void written.set(dir, (written.get(dir) ?? 0) + 1)
   const at = (name: string): string => join(dir, name)
   return {
     names: () => readdirSync(dir),
@@ -128,10 +132,12 @@ function plainFolder(dir: string, pretty: boolean): Folder {
     write: (name, value) => {
       mkdirSync(dir, PRIVATE)
       writeAtomic(at(name), value === undefined ? '' : textOf(value, pretty))
+      wrote()
     },
     remove: name => {
       try {
         unlinkSync(at(name))
+        wrote()
         return true
       } catch (err) {
         if (errCode(err) === 'ENOENT') return false
@@ -140,6 +146,7 @@ function plainFolder(dir: string, pretty: boolean): Folder {
     },
     at: name => statSync(at(name), { throwIfNoEntry: false })?.mtimeMs,
     versions: () => versionsIn(dir),
+    version: () => `${written.get(dir) ?? 0}:${fileVersion(dir)}`,
   }
 }
 

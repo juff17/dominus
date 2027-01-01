@@ -45,7 +45,9 @@ test('a watcher asks to go on after the merge, hears the answer once, and the qu
   assert.deepEqual((await call('POST', '/v1/watched/outcomes/told', { id: one.id, seen: 'another' })).body, { isTold: false })
   assert.deepEqual((await call('POST', '/v1/watched/outcomes/told', { id: one.id, seen: one.seen })).body, { isTold: true })
   assert.deepEqual(await outcomes(), [])
-  assert.equal((await call('GET', `/v1/proposals/${one.id}`)).status, 404)
+  assert.equal((await call('GET', `/v1/proposals/${one.id}`)).body.status, 'done', 'its agent can’t look it up any more')
+  assert.equal(await w.saved(`approvals/${one.id}.json`), undefined)
+  assert.equal((await w.saved(`approvals-settled/${one.id}.json`)).status, 'done')
 })
 
 test('a question is withdrawn, and one that names no commit is refused', async () => {

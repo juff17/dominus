@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto'
 import { dirname, join } from 'node:path'
+import { settledIn } from '../../agents/proposals.ts'
 import { dir, file } from '../../core/contract.ts'
 import { type JsonRecord, isRecord } from '../../core/json.ts'
 import { settingsFile } from '../../settings/settings.ts'
 
 export type Shape = { as: 'whole' } | { as: 'map'; in: string | null } | { as: 'list'; in: string } | { as: 'folder' } | { as: 'marks' } | { as: 'lines' }
-export type Kind = { name: string; words: string; path: string; shape: Shape; pretty?: boolean; isAsked?: boolean; asksRemoval?: (value: unknown) => boolean }
+export type Kind = { name: string; words: string; path: string; shape: Shape; pretty?: boolean; isAsked?: boolean; settlesTo?: string; asksRemoval?: (value: unknown) => boolean }
 
 const whole: Shape = { as: 'whole' }
 const folder: Shape = { as: 'folder' }
@@ -45,7 +46,8 @@ export function kinds(): Kind[] {
     { name: 'log-chats', words: 'log chats', path: logs('chats.json'), shape: listIn('items'), isAsked: true },
     { name: 'log-selections', words: 'lines picked in logs', path: logs('selections.json'), shape: listIn('items') },
     { name: 'log-comments', words: 'comments on logs', path: logs('comments.json'), shape: listIn('items'), isAsked: true },
-    { name: 'approvals', words: 'approvals', path: approvals, shape: folder, pretty: true, isAsked: true },
+    { name: 'approvals', words: 'approvals', path: approvals, shape: folder, pretty: true, isAsked: true, settlesTo: 'settled' },
+    { name: 'settled', words: 'settled approvals', path: settledIn(approvals), shape: folder, pretty: true },
     { name: 'sent', words: 'record of what was sent', path: join(approvals, 'log.jsonl'), shape: { as: 'lines' } },
     { name: 'approval-history', words: 'approval history', path: join(state, 'approval-history.json'), shape: listIn('approvals'), isAsked: true },
     { name: 'drafts', words: 'ticket drafts', path: join(beside, 'tickets', 'drafts'), shape: folder, isAsked: true },

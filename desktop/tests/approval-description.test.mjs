@@ -16,7 +16,7 @@ before(async () => {
       mkdirSync(state, { recursive: true })
       const work = { repo: REPO_NAME, forge: 'github', mr: null, ticket: '', branch: 'x', base: 'main', worktree: '', agent: 'parser' }
       const settled = (id, kind) => ({ id, kind, outcome: 'done', by: 'user', proposedAt: Date.now() - 120_000, settledAt: Date.now() - 60_000, title: `Settled ${kind}`, message: '', url: '', body: MARKED, isEdited: false, thread: null, commits: [], agentId: null, work })
-      writeFileSync(join(state, 'approval-history.json'), JSON.stringify({ v: 1, approvals: [settled('h1', 'general')] }))
+      writeFileSync(join(state, 'approval-history.json'), JSON.stringify({ v: 1, approvals: [settled('h1', 'general'), ...Array.from({ length: 250 }, (_, i) => ({ ...settled(`old${i}`, 'push'), title: `Old push ${i}`, settledAt: Date.now() - 100 * 24 * 3600_000 - i, work: { ...work, branch: `old-${i}` } }))] }))
     },
   })
 })
@@ -98,4 +98,20 @@ test('approvals: what was posted shows formatted in the history', async () => {
   await t.nav('approvals')
   await t.page.getByRole('tablist', { name: 'Approval views' }).getByText('History').click()
   await shows(t.page.getByTestId('settled-body'))
+})
+
+test('approvals: the history brings what is older as it is scrolled, a page at a time, to the very first', async () => {
+  await t.nav('approvals')
+  await t.page.getByRole('tablist', { name: 'Approval views' }).getByText('History').click()
+  const rows = t.page.locator('[data-timeline]')
+  await until('the first page', async () => (await rows.count()) >= 100)
+  assert.ok((await rows.count()) < 250, 'everything was read at once')
+  await until('the oldest', async () => {
+    await rows.last().scrollIntoViewIfNeeded()
+    return (await t.page.locator('[data-timeline$="branch:old-249"]').count()) === 1
+  })
+  const names = await rows.evaluateAll(all => all.map(x => x.getAttribute('data-timeline')))
+  assert.equal(new Set(names).size, names.length)
+  await t.page.getByLabel('Filter history').fill('old push 249')
+  await until('only what matches', async () => (await rows.count()) === 1)
 })

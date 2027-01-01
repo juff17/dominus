@@ -1,4 +1,4 @@
-import { type Proposal, ProposalStatus, readApprovals, readProposalFile, readProposals, runningNow } from '../../agents/proposals.ts'
+import { type Proposal, ProposalStatus, isFinal, readApprovals, readProposalFile, readProposals, runningNow, settledIn } from '../../agents/proposals.ts'
 import { file } from '../../core/contract.ts'
 import { stateFolder } from '../../core/state-file.ts'
 import { t } from '../../core/text.ts'
@@ -6,10 +6,10 @@ import { canAlways, openProposals } from './decisions.ts'
 import { gitAsync } from './diffs/diff.ts'
 import { errorMessage } from '../../core/log.ts'
 import { postedComments } from './retract.ts'
-import { By, runExec } from './engine.ts'
+import { runExec } from './engine.ts'
 import { openReview } from './open.ts'
 import { fileOf, shotOf } from './pictures.ts'
-import { ProposeError, type Who } from './types.ts'
+import { By, ProposeError, type Who } from './types.ts'
 import type { Agent } from '../../agents/classify.ts'
 import { VIEWED } from '../../core/paths.ts'
 import { headSigs, markAllViewed, viewedOf } from './diffs/viewed.ts'
@@ -32,7 +32,12 @@ const JSON_END = '.json'
 const serve = serving(APPROVAL_API)
 const placeOf = (n: string): number => (/^\d{1,4}$/.test(n) ? Number(n) : -1)
 
-const readOne = (id: string): Proposal | null => readProposalFile(id, file('approvals'))
+const readOne = (id: string): Proposal | null => readProposalFile(id, file('approvals')) ?? readSettled(id)
+
+function readSettled(id: string): Proposal | null {
+  const p = readProposalFile(id, settledIn(file('approvals')))
+  return p?.status === ProposalStatus.Failed && !isFinal(p) ? null : p
+}
 
 function waiting(id: string, orScheduled = false): Proposal {
   const p = readApprovals().find(x => x.id === id) ?? (orScheduled ? readProposals().find(x => x.id === id && x.status === 'scheduled') : undefined)
