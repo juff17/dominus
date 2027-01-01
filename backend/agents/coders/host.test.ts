@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test } from 'node:test'
+import { mock, test } from 'node:test'
 import type { RunResult } from '../../core/proc.ts'
 import { createHost, jobStateOf, mergeJobs, parseHostPanes } from './host.ts'
-import { listHostJobs, readHostJob, splitClaudeArgv, updateHostJob, writeJobScript } from './jobs.ts'
+import { type HostJob, listHostJobs, readHostJob, saveHostJob, splitClaudeArgv, updateHostJob, writeJobScript } from './jobs.ts'
 
 const quietLog = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
 
@@ -253,3 +253,67 @@ test('a session resumed outside Dominus after its hosted job ended is the newer 
   assert.deepEqual(idsOf(j('host', { state: 'failed', startedAt: 2 }), j('bg', { state: 'failed' })), ['host'])
   assert.deepEqual(idsOf(j('host', { state: 'failed' }), j('bg', { startedAt: 2 })), ['host'])
 })
+
+const record = (id: string, more: Partial<HostJob> = {}): HostJob => ({ id, coder: 'claude', sessionId: `sess-${id}`, cwd: '/', name: '', program: 'claude', args: ['--model', 'sonnet'], startedAt: 1, ...more })
+
+test('a hosted agent’s record is read again only when its file changed', withDir(dir => {
+  const listed = () => new Map(listHostJobs(dir, quietLog).map(j => [j.id, j]))
+  saveHostJob(dir, record('live'))
+  saveHostJob(dir, record('over', { endedAt: 5 }))
+  saveHostJob(dir, record('gone', { endedAt: 5 }))
+  const first = listed()
+  assert.equal(listed().get('live'), first.get('live'))
+  assert.equal(listed().get('over'), first.get('over'))
+  updateHostJob(dir, 'over', { endedAt: undefined }, quietLog)
+  rmSync(join(dir, 'gone.json'))
+  const then = listed()
+  assert.deepEqual([...then.keys()].sort(), ['live', 'over'])
+  assert.equal(then.get('over')?.endedAt, undefined, 'an ended agent that started again still counts as ended')
+  assert.equal(then.get('live'), first.get('live'))
+}))
+
+test('a record another program swaps in or writes in place is seen', withDir(dir => {
+  mock.timers.enable({ apis: ['Date'], now: Date.now() + 1000 })
+  try {
+    const ended = () => Object.fromEntries(listHostJobs(dir, quietLog).map(j => [j.id, j.endedAt]))
+    const write = (job: HostJob, file = `${job.id}.json`) => writeFileSync(join(dir, file), JSON.stringify(job))
+    write(record('live'))
+    write(record('over', { endedAt: 5 }))
+    assert.deepEqual(ended(), { live: undefined, over: 5 })
+    write(record('over', { endedAt: 7 }), 'over.tmp')
+    renameSync(join(dir, 'over.tmp'), join(dir, 'over.json'))
+    assert.deepEqual(ended(), { live: undefined, over: 7 })
+    write(record('live', { endedAt: 6 }))
+    assert.deepEqual(ended(), { live: 6, over: 7 }, 'a running agent’s record written in place is not seen at once')
+    write(record('over'))
+    mock.timers.tick(10_000)
+    assert.deepEqual(ended(), { live: 6, over: undefined })
+  } finally {
+    mock.timers.reset()
+  }
+}))
+
+test('a half-written record leaves the others alone and is read as soon as it is whole', withDir(dir => {
+  mock.timers.enable({ apis: ['Date'], now: Date.now() + 1000 })
+  try {
+    const ids = () => listHostJobs(dir, quietLog).map(j => j.id).sort()
+    const whole = JSON.stringify(record('half', { endedAt: 5 }))
+    saveHostJob(dir, record('fine', { endedAt: 5 }))
+    writeFileSync(join(dir, 'half.json'), whole.slice(0, 40))
+    assert.deepEqual(ids(), ['fine'])
+    writeFileSync(join(dir, 'half.json'), whole)
+    assert.deepEqual(ids(), ['fine', 'half'])
+  } finally {
+    mock.timers.reset()
+  }
+}))
+
+test('a caller can’t change the records the next one gets', withDir(dir => {
+  saveHostJob(dir, record('a'))
+  const jobs = listHostJobs(dir, quietLog)
+  const [job] = jobs
+  assert.throws(() => Object.assign(job, { endedAt: 5 }), TypeError)
+  assert.throws(() => (job.args as string[]).push('--more'), TypeError)
+  jobs.pop()
+  assert.deepEqual(listHostJobs(dir, quietLog), [record('a')])
+}))

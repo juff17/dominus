@@ -16,9 +16,7 @@ export function fileVersion(path: string): string {
   }
 }
 
-export const filesVersion = (dir: string, keep?: (name: string) => boolean): string[] => [...versionsIn(dir, keep)].map(([name, version]) => `${name}@${version}`)
-
-export function versionsIn(dir: string, keep: (name: string) => boolean = () => true): Map<string, string> {
+export function versionsIn(dir: string): Map<string, string> {
   let names: string[]
   try {
     names = readdirSync(dir)
@@ -28,7 +26,6 @@ export function versionsIn(dir: string, keep: (name: string) => boolean = () => 
   }
   return new Map(
     names
-      .filter(keep)
       .sort()
       .map(name => [name, fileVersion(join(dir, name))]),
   )

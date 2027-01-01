@@ -1,15 +1,16 @@
 import { realpathSync, unlinkSync } from 'node:fs'
-import { dirname, extname, join } from 'node:path'
+import { basename, dirname, extname, join } from 'node:path'
 import type { Agent } from '../../../agents/classify.ts'
 import type { History } from '../../../agents/history.ts'
 import { file } from '../../../core/contract.ts'
+import { folderFiles } from '../../../core/folder-files.ts'
 import { readPlainBytes, readTextFile, writeAtomic } from '../../../core/json.ts'
 import { type Logger, errCode, errorMessage, warnOnce } from '../../../core/log.ts'
 import { TABS_SOCKET } from '../../../core/paths.ts'
 import { t } from '../../../core/text.ts'
-import { fileVersion, filesVersion } from '../../../core/versions.ts'
+import { fileVersion } from '../../../core/versions.ts'
 import { type DiagramStore, diagramStore } from './store.ts'
-import { type Diagram, type DiagramSource, type PaneState, askClose, closing, idOf, isEndedFile, jobFile, paneFile, paneState, panesDir, pictureId, sourceOf, takesCloses, withoutClosing, withoutDiagram } from './diagrams.ts'
+import { type Diagram, type DiagramSource, type PaneState, askClose, closesDir, closing, idOf, isEndedFile, jobFile, paneFile, paneState, panesDir, pictureId, sourceOf, takesCloses, withoutClosing, withoutDiagram } from './diagrams.ts'
 import { load as settings } from '../../../settings/settings.ts'
 import type { Context } from '../../../server/context.ts'
 import { none, notFound } from '../../../server/http.ts'
@@ -20,7 +21,7 @@ import { type Part, resource } from '../../../server/module.ts'
 const serve = serving(DIAGRAM_API)
 export const CLOSED_FOR_MS = 10 * 60_000
 
-export type Diagrams = { store: DiagramStore; past: Pick<History, 'find' | 'version'>; removesOnClose: () => boolean; sync: () => void }
+export type Diagrams = { store: DiagramStore; past: Pick<History, 'find' | 'version'>; removesOnClose: () => boolean; sync: () => void; paneChanges: () => number }
 
 type DiagramsOptions = { store?: DiagramStore; removesOnClose?: () => boolean; now?: () => number }
 
@@ -51,20 +52,6 @@ function paneOf(a: Agent, log: Context['log']): Pane | undefined {
   return undefined
 }
 
-const paneVersions = (log: Logger): string[] => {
-  const dir = panesDir()
-  const closes = filesVersion(dir, name => name.endsWith('.closed')).flatMap(entry => {
-    const name = entry.slice(0, entry.indexOf('@'))
-    try {
-      return filesVersion(join(dir, name)).map(f => `${name}/${f}`)
-    } catch (err) {
-      warnOnce(log, 'diagram closes unreadable', err, { path: join(dir, name) })
-      return [`${name}/?`]
-    }
-  })
-  return [...filesVersion(dir, name => name.endsWith('.json')), ...closes]
-}
-
 function isDrawn(path: string, log: Logger): boolean {
   if (!['.png', '.svg'].includes(extname(path))) return false
   try {
@@ -89,15 +76,15 @@ export function openDiagrams(ctx: Pick<Context, 'log' | 'agent' | 'agents' | 'st
   const readDrawn = drawnReader(ctx.log)
   const taken = new Map<string, string>()
   const closedAt = new Map<string, number>()
+  const dir = panesDir()
+  const panes = folderFiles(dir, n => n.endsWith('.json') || n.endsWith('.closed'), now)
+  const lookAtPanes = () => panes.look(ctx.agents().flatMap(filesOf).flatMap(path => [basename(path), basename(closesDir(path))]))
   let was: unknown
 
   function takeFiles(): void {
-    const dir = panesDir()
-    const names = new Set<string>()
-    for (const entry of filesVersion(dir, n => n.endsWith('.json'))) {
-      const name = entry.slice(0, entry.lastIndexOf('@'))
-      names.add(name)
-      if (taken.get(name) === entry) continue
+    const files = lookAtPanes()
+    for (const [name, version] of files) {
+      if (!name.endsWith('.json') || taken.get(name) === version) continue
       const path = join(dir, name)
       const state = readPane(path, ctx.log)
       if (state?.diagrams.length) {
@@ -110,10 +97,10 @@ export function openDiagrams(ctx: Pick<Context, 'log' | 'agent' | 'agents' | 'st
           continue
         }
       }
-      taken.set(name, `${name}@${fileVersion(path)}` === entry ? entry : '')
+      taken.set(name, fileVersion(path) === version ? version : '')
       if (state && isEndedFile(name)) dropEnded(path)
     }
-    for (const name of taken.keys()) if (!names.has(name)) taken.delete(name)
+    for (const name of taken.keys()) if (!files.has(name)) taken.delete(name)
   }
 
   function dropEnded(path: string): void {
@@ -148,6 +135,10 @@ export function openDiagrams(ctx: Pick<Context, 'log' | 'agent' | 'agents' | 'st
     store,
     past,
     removesOnClose,
+    paneChanges: () => {
+      lookAtPanes()
+      return panes.changes()
+    },
     sync: () => {
       try {
         takeFiles()
@@ -166,7 +157,7 @@ export function openDiagrams(ctx: Pick<Context, 'log' | 'agent' | 'agents' | 'st
 export function diagramRoutes(ctx: Context, d: Diagrams): Part {
   const { store, past, removesOnClose } = d
   const onBoard = () => ctx.agents().map(a => a.id)
-  const versions = () => [paneVersions(ctx.log), store.version(), removesOnClose()]
+  const versions = () => [d.paneChanges(), store.version(), removesOnClose()]
   const resources = [
     resource('diagrams', () => [versions(), onBoard()]),
   ]
