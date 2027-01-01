@@ -21,14 +21,13 @@ import { type Retrying, retryJob } from './retry.ts'
 import { type Result, warn } from '../../core/result.ts'
 import { load as settings } from '../../settings/settings.ts'
 import { type Context, actionBody } from '../../server/context.ts'
-import { agentsPart } from '../../server/context.ts'
 import { Problem, conflict, invalid, none, notFound } from '../../server/http.ts'
 import { serving } from '../../server/serve.ts'
 import { MONITOR_API, type PrMonitorRequest } from './api.ts'
 import type { Agent } from '../../agents/classify.ts'
 import { sameUrl } from '../../core/pr-label.ts'
 import { type Part, resource } from '../../server/module.ts'
-import { jobsView, pipesView, prsView, runningView } from './view.ts'
+import { jobsView, pipesView, prsView, runningView, watchedPrs } from './view.ts'
 
 const serve = serving(MONITOR_API)
 
@@ -66,10 +65,9 @@ function gateOf(pipe: Pipe, key: string): Gate {
 
 export function monitorRoutes(ctx: Context, m: Monitors, { retrying, closeSession }: { retrying: Retrying; closeSession: (a: Agent) => Promise<Result> }): Part {
   const log = logger('monitors')
-  const watched = agentsPart(ctx, a => [a.id, a.title, a.state, a.stopped ?? false, a.monitors.map(x => [x.key, x.state, x.event?.at ?? 0, x.ended?.at ?? 0])])
   const resources = [
-    resource('monitors', () => [watched(), stateVersion(attachedFile()), m.data.hosts.map(h => [h.at, h.ok])]),
-    resource('prs', () => [m.data.refreshing, m.data.hosts.map(h => [h.at, h.ok]), m.data.checkouts.size, [...m.data.autoWaits], watched(), [...m.reviewStates()].map(([url, r]) => `${r.state} ${url}`)]),
+    resource('monitors', () => [runningView(m), stateVersion(attachedFile()), m.data.hosts.map(h => [h.at, h.ok])]),
+    resource('prs', () => [m.data.refreshing, m.data.hosts.map(h => [h.at, h.ok]), [...m.data.checkouts], [...m.data.autoWaits], [...watchedPrs(m)], [...m.reviewStates()]]),
     resource('pipelines', () => {
       const p = m.data.pipes
       return [p.refreshing, p.rev, m.arePipesBehind(), p.hosts.map(h => [h.at, h.ok]), p.skipped, [...p.dismissed], Math.floor(Date.now() / 60_000)]

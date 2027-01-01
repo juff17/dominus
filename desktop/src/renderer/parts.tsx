@@ -1,5 +1,6 @@
 import type { ComponentChildren, HTMLAttributes } from 'preact'
 import { useRef } from 'preact/hooks'
+import { type AgoOf, useAges } from './api.ts'
 import { useDom } from './effects.ts'
 import { countOf } from './fold.ts'
 import { tabStep } from './tabstep.ts'
@@ -25,6 +26,9 @@ export const Light = ({ words, code }: { words: string; code?: string }) => (
     </span>
   </span>
 )
+
+export const Ages = ({ say }: { say: (ago: AgoOf) => string }) => <>{useAges(say)}</>
+export const Ago = ({ at }: { at: number | undefined | null }) => <Ages say={ago => ago(at)} />
 
 type ShimmerProps = { children: string; class?: string; isOn?: boolean }
 export const Shimmer = ({ children, class: also = '', isOn = true }: ShimmerProps) => (

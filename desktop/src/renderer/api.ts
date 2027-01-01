@@ -49,9 +49,11 @@ export type Result = { isOk: boolean; message: string }
 type Live = { snapshot: Snapshot | null; isUp: boolean; isDown: boolean; tick: number }
 let live: Live = { snapshot: null, isUp: false, isDown: false, tick: 0 }
 const liveChanges = changes()
+const moments = changes()
 const emit = (next: Partial<Live>) => {
   live = { ...live, ...next, tick: live.tick + 1 }
   liveChanges.tell()
+  moments.tell()
 }
 
 const sent = sends()
@@ -317,6 +319,7 @@ function sharedGet<T>(path: string, first: First): Promise<Reply<T>> {
   }, 0)
   void mine.reply.then(() => {
     if (flights.get(path) === mine) flights.delete(path)
+    moments.tell()
   })
   return mine.reply as Promise<Reply<T>>
 }
@@ -342,11 +345,6 @@ function firstSeen<T>(path: string | null, first: First): Seen<T> {
 
 type Api<T> = Read<T> & { heardAt: number; reload: () => void; confirmed: () => Promise<T | null> }
 export function useApi<T>(path: string | null, deps: unknown[] = [], first: First = First.Reply): Api<T> {
-  useLive()
-  return useQuietApi<T>(path, deps, first)
-}
-
-export function useQuietApi<T>(path: string | null, deps: unknown[] = [], first: First = First.Reply): Api<T> {
   const owner = useRef(Symbol('useApi')).current
   const [state, setState] = useState(() => firstSeen<T>(path, first))
   const [n, setN] = useState(0)
@@ -508,7 +506,8 @@ export function whenListed(isIt: (a: Agent) => boolean, isStillWanted: () => boo
   look()
 }
 
-export function ago(ms: number | undefined | null, now = Date.now()): string {
+export type AgoOf = (ms: number | undefined | null, now?: number) => string
+const ago: AgoOf = (ms, now = Date.now()) => {
   if (!ms) return ''
   const s = Math.max(0, Math.round((now - ms) / 1000))
   if (s < 60) return `${s}s`
@@ -518,5 +517,6 @@ export function ago(ms: number | undefined | null, now = Date.now()): string {
   if (h < 24) return m % 60 ? `${h}h ${m % 60}m` : `${h}h`
   return `${Math.floor(h / 24)}d`
 }
+export const useAges = (say: (ago: AgoOf) => string): string => useSyncExternalStore(moments.listen, () => say(ago))
 
 export const home = (p: string): string => p.replace(/^\/home\/[^/]+/, '~')

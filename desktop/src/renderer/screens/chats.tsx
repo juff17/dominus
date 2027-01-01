@@ -1,10 +1,10 @@
 import { useRef } from 'preact/hooks'
 import { fromHit, holds } from '../../../../backend/core/find.ts'
-import { type Agent, ago, useLive } from '../api.ts'
+import { type Agent, useLive } from '../api.ts'
 import { type Got, urlOf } from '../endpoints.ts'
 import { Glyph } from '../icons.tsx'
 import { useSearch } from '../paging.tsx'
-import { Ink, Row } from '../parts.tsx'
+import { Ago, Ink, Row } from '../parts.tsx'
 import { couldntRead } from '../read-names.ts'
 import { SideGroup } from '../sidegroup.tsx'
 import { type Look, STATE } from '../states.ts'
@@ -59,7 +59,7 @@ export function ChatGroup({ q, shown, selected }: { q: string; shown: ReadonlySe
                 <Glyph mark={look.glyph} />
               </Ink>
               <b class="ellipsis grow">{c.title}</b>
-              <span class="age">{ago(c.at)}</span>
+              <span class="age"><Ago at={c.at} /></span>
             </span>
             <span class="ellipsis sub agent-doing" title={c.said}>
               <Hit text={fromHit(c.said, typed)} q={typed} />

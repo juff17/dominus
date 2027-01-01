@@ -1,12 +1,14 @@
 import type { ComponentChildren } from 'preact'
+import { memo } from 'preact/compat'
 import { useRef, useState } from 'preact/hooks'
 import { popAgent, popClicks } from '../windows.ts'
 import { LANES, useAgentList, useStop } from '../agentlist.ts'
-import { type Agent, State, ago, openAgent, useLive, useSetting } from '../api.ts'
+import { type Agent, State, openAgent, useLive, useSetting } from '../api.ts'
 import { IconButton } from '../button.tsx'
+import { useSteady } from '../effects.ts'
 import { countOf, groupMax } from '../fold.ts'
 import { Glyph, ICON } from '../icons.tsx'
-import { Badge, Ink, Pill, Row } from '../parts.tsx'
+import { Ago, Badge, Ink, Pill, Row } from '../parts.tsx'
 import { SideGroup } from '../sidegroup.tsx'
 import { type Look, MONITORS, STATE } from '../states.ts'
 import { canStop, stopIcon, stopWord } from '../stopagent.ts'
@@ -19,7 +21,7 @@ import { PastGroup, pastFound, usePast } from './past.tsx'
 const MOST_NEEDS = 5
 const laneOf = (a: Agent): State => a.lane ?? a.state
 
-function AgentRow({ a, isHere, stop, opened }: { a: Agent; isHere: boolean; stop: (a: Agent) => Promise<void>; opened?: () => void }) {
+const AgentRow = memo(({ a, isHere, stop, opened }: { a: Agent; isHere: boolean; stop: (a: Agent) => Promise<void>; opened?: () => void }) => {
   const open = () => {
     opened?.()
     void openAgent(a)
@@ -37,14 +39,14 @@ function AgentRow({ a, isHere, stop, opened }: { a: Agent; isHere: boolean; stop
           <b class="ellipsis grow">
             <AgentName a={hasWhere ? a : { title: a.title }} />
           </b>
-          <span class="age">{ago(ageOf(a))}</span>
+          <span class="age"><Ago at={ageOf(a)} /></span>
         </span>
         {lane === State.Needs && <span class="agent-doing">{a.cmd || a.prompt.split('\n')[0]}</span>}
       </Row>
       {canStop(a) && <IconButton icon={stopIcon(a)} isSmall isStop class="row-x" label={`${stopWord(a).split(' ')[0]} ${nameOf(a)}`} title={stopWord(a)} onClick={() => void stop(a)} />}
     </div>
   )
-}
+})
 
 export function Queue() {
   const { snapshot } = useLive()
@@ -92,7 +94,7 @@ export function QueueRail() {
   const { live: monitors, here: monitorHere } = useMonitorRows()
   const [open, setOpen] = useState<RailId | null>(null)
   const me = useRef<HTMLDivElement>(null)
-  const close = () => setOpen(null)
+  const close = useSteady(() => setOpen(null))
   useClickAway(me, open !== null, close)
   useEscape(close)
   const groups: RailGroup[] = [

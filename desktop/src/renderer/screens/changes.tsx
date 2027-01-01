@@ -1,6 +1,6 @@
 import { memo } from 'preact/compat'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { type Agent, D, ago, home, messageOf, opened, say } from '../api.ts'
+import { type Agent, D, home, messageOf, opened, say } from '../api.ts'
 import { send, urlOf } from '../endpoints.ts'
 import type { Changes } from '../../../../backend/services/approvals/diffs/api.ts'
 import { type DiffSource, DiffTools, FileList, FileTree, type ViewerFile, useChangesViewer } from '../changesviewer.tsx'
@@ -8,7 +8,7 @@ import { type Line, noteLine, noteText } from '../diffrows.ts'
 import { splitPath as split } from '../diffview.tsx'
 import { useAdjust } from '../effects.ts'
 import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
-import { Banner, Check } from '../parts.tsx'
+import { Ago, Banner, Check } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
 import { Chevron, ICON, Icon } from '../icons.tsx'
@@ -187,7 +187,7 @@ function OpenTab({ a, list, view, setView, tick, reload, isShown, type, noteBloc
                   <button type="button" key={x.sha} class="menu-opt" role="menuitemradio" aria-checked={base === x.sha} onClick={() => pick(x.sha)}>
                     <span class="cd-sha">{x.sha}</span>
                     <span class="ellipsis grow">{x.subject}</span>
-                    <span class="age">{ago(x.at)}</span>
+                    <span class="age"><Ago at={x.at} /></span>
                   </button>
                 ))}
               </>

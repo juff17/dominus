@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { ago, messageOf, say, useOnce } from '../../api.ts'
+import { messageOf, say, useOnce } from '../../api.ts'
 import type { LogComment } from '../../../../../backend/services/logs/api.ts'
 import { actOn, send as sendTo } from '../../endpoints.ts'
 import { PromptBox, SubmitOn } from '../../dictation/promptbox.tsx'
-import { CloseButton, Dot, Ink } from '../../parts.tsx'
+import { Ago, CloseButton, Dot, Ink } from '../../parts.tsx'
 import { Tone, colorOf } from '../../states.ts'
 import { Chevron, ICON, Icon } from '../../icons.tsx'
 import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, PartTone, clock, marksOf, moment, partsOf, podColor } from './model.ts'
@@ -177,7 +177,7 @@ export function CommentCard({ c, reply, setReply, hasQuote, chatState, isQueued,
           <span class="log-who">
             <b>{s.by === SaidBy.User ? 'You' : 'Logs chat'}</b>
             <span class="age" title={moment(s.at)}>
-              {ago(s.at)}
+              <Ago at={s.at} />
             </span>
             {s.via === SaidVia.Chat && <span>from the chat</span>}
           </span>

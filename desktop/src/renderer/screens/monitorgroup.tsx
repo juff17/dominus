@@ -1,6 +1,8 @@
-import { type Agent, RunGroup, Screen, ago, go, openAgent, stopMonitor, useLive, useNav } from '../api.ts'
+import { memo } from 'preact/compat'
+import { type Agent, RunGroup, Screen, go, openAgent, stopMonitor, useLive, useNav } from '../api.ts'
 import { useGotCurrent } from '../endpoints.ts'
-import { Ink, Row, Tag } from '../parts.tsx'
+import { Ago, Ink, Row, Tag } from '../parts.tsx'
+import { useSameList } from '../samelist.ts'
 import { SideGroup } from '../sidegroup.tsx'
 import { MONITORS, Tone } from '../states.ts'
 import { Glyph, ICON } from '../icons.tsx'
@@ -9,12 +11,13 @@ import { monitorAt } from './monitor-approvals-model.ts'
 import { KIND, RUN_LOOK, type Running } from './running-model.ts'
 import { IconButton } from '../button.tsx'
 
+const NONE: readonly Running[] = []
 const ORDER = { needs: 0, watching: 1, ended: 2 } as const
 
 export function useMonitorRows(ql = '') {
   const { snapshot } = useLive()
   const { route } = useNav()
-  const all = useGotCurrent('GET /v1/monitors').data?.monitors ?? []
+  const all = useSameList(useGotCurrent('GET /v1/monitors').data?.monitors ?? NONE, m => m.key)
   const ownerOf = (m: Running) => snapshot?.agents.find(x => x.id === m.agentId)
   const matches = (m: Running) => {
     const owner = ownerOf(m)
@@ -38,7 +41,7 @@ export function MonitorGroup({ ql, max }: { ql: string; max: number }) {
   )
 }
 
-export function MonitorRow({ m, owner, isHere, opened }: { m: Running; owner?: Agent; isHere: boolean; opened?: () => void }) {
+export const MonitorRow = memo(({ m, owner, isHere, opened }: { m: Running; owner?: Agent; isHere: boolean; opened?: () => void }) => {
   const canStop = m.group !== RunGroup.Ended && !m.standIn
   const description = owner?.monitors.find(x => x.key === m.key)?.description ?? m.title
   const open = (show: () => Promise<boolean>) => () => {
@@ -52,7 +55,7 @@ export function MonitorRow({ m, owner, isHere, opened }: { m: Running; owner?: A
           <Ink tone={RUN_LOOK[m.state].tone}><Glyph mark={RUN_LOOK[m.state].glyph} /></Ink>
           <Tag>{KIND[m.kind]}</Tag>
           <b class="ellipsis grow">{m.target || m.title}</b>
-          <span class="age">{ago(m.lastEvent?.at ?? m.startedAt)}</span>
+          <span class="age"><Ago at={m.lastEvent?.at ?? m.startedAt} /></span>
         </span>
         <span class="ellipsis sub agent-doing">
           {m.ended ? m.ended.reason : (m.lastEvent?.line ?? (owner ? nameOf(owner) : ''))}
@@ -69,4 +72,4 @@ export function MonitorRow({ m, owner, isHere, opened }: { m: Running; owner?: A
       )}
     </div>
   )
-}
+})

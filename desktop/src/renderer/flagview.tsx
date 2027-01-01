@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'preact/hooks'
-import { type Reply, ago, messageOf, say } from './api.ts'
+import { type Reply, messageOf, say } from './api.ts'
 import { useAdjust } from './effects.ts'
 import { type FileReview, type FlagMarks, type FlagStop, KIND_NAME, type Review, type ShownFlag, pendingMarks, reviewState, withMarks } from './flags.ts'
-import { Badge, Stepper, Tag } from './parts.tsx'
+import { Ago, Badge, Stepper, Tag } from './parts.tsx'
 import { Tone } from './states.ts'
 import { Button } from './button.tsx'
 import { Glyph, Marked } from './icons.tsx'
@@ -91,7 +91,7 @@ export function FileFlagChips({ review, checkedAt }: { review?: FileReview; chec
 export function ReviewBar({ review, files, stops, at, step }: { review: Review; files: readonly { review?: FileReview }[]; stops: readonly FlagStop[]; at: number; step: (dir: 1 | -1) => void }) {
   const s = reviewState(review, files)
   if (s.kind === 'off') return null
-  const checked = review?.checkedAt ? <span class="said">Checked by the agent {ago(review.checkedAt)} ago</span> : null
+  const checked = review?.checkedAt ? <span class="said">Checked by the agent <Ago at={review.checkedAt} /> ago</span> : null
   const done = stops.filter(x => x.flag.isReviewed).length
   const stepper = stops.length > 0 && (
     <span class="fl-step" data-tone={done === stops.length ? Tone.Ok : Tone.Warn}>

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { modelName } from '../../../../backend/settings/models.ts'
-import { type Agent, First, ago, home, messageOf, Need, pin, popped, useLive, useNav, useOnce, usePinned } from '../api.ts'
+import { type Agent, First, home, messageOf, Need, pin, popped, useLive, useNav, useOnce, usePinned } from '../api.ts'
 import { useAdjust, useRetry, useSync } from '../effects.ts'
-import { Check, Tabs } from '../parts.tsx'
+import { Ages, Check, Tabs } from '../parts.tsx'
 import { STATE } from '../states.ts'
 import { Empty, HIGH_CONTEXT, useEscape } from '../ui.tsx'
 import { ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
@@ -145,7 +145,7 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
           <SessionHead
             look={s}
             a={a}
-            sub={ended ? 'This agent has ended. Its shell stays open until you leave it.' : [a.isStopped ? '' : whereOf(a), ago(ageOf(a))].filter(Boolean).join(' · ')}
+            sub={ended ? 'This agent has ended. Its shell stays open until you leave it.' : <Ages say={ago => [a.isStopped ? '' : whereOf(a), ago(ageOf(a))].filter(Boolean).join(' · ')} />}
             isDocked={isDocked}
             isOpen={details}
             onDetails={() => setDetails(d => !d)}

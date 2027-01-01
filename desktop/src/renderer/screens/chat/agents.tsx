@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks'
 import type { Subagent } from '../../../../../backend/services/chat/items.ts'
 import { SubagentState } from '../../../../../backend/services/chat/kinds.ts'
-import { ago } from '../../api.ts'
+import { useAges } from '../../api.ts'
 import { Glyph, ICON, Icon } from '../../icons.tsx'
 import { Ink, Shimmer } from '../../parts.tsx'
 import { STATE } from '../../states.ts'
@@ -9,10 +9,11 @@ import { MOST_LISTED } from './model.ts'
 
 export type OpenAgent = (x: Subagent) => void
 
-export const lasted = (x: Subagent): string => (x.state === SubagentState.Working ? ago(x.startedAt) : x.endedAt ? ago(x.startedAt, x.endedAt) : '')
+export const useLasted = (x: Subagent): string => useAges(ago => (x.state === SubagentState.Working ? ago(x.startedAt) : x.endedAt ? ago(x.startedAt, x.endedAt) : ''))
 
 function AgentRow({ x, onOpen }: { x: Subagent; onOpen: OpenAgent }) {
   const look = STATE[x.state]
+  const lasted = useLasted(x)
   return (
     <button type="button" class="chat-tool" title={`${look.name}. Open what it said and did`} onClick={() => onOpen(x)}>
       <Ink tone={look.tone}>
@@ -24,7 +25,7 @@ function AgentRow({ x, onOpen }: { x: Subagent; onOpen: OpenAgent }) {
           {x.doing}
         </Shimmer>
       </span>
-      <span class="chat-note">{lasted(x)}</span>
+      <span class="chat-note">{lasted}</span>
       <Icon d={ICON.right} size={12} width={2} />
     </button>
   )

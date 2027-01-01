@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import { h, options, render } from 'preact'
-import type { First as FirstOf, Reply, saveSettings as SaveSettings, useApi as UseApi, useQuietApi as UseQuietApi } from './api.ts'
+import type { First as FirstOf, Reply, saveSettings as SaveSettings, useAges as UseAges, useApi as UseApi } from './api.ts'
 
 const TODOS = '/v1/todos'
 const SETTINGS = '/v1/settings'
@@ -28,7 +28,7 @@ const dominus = {
   state: { unread: () => {}, differed: () => {} },
 }
 Object.assign(globalThis, { window: { dominus } })
-const { First, call, saveSettings, startLive, useApi, useQuietApi }: { saveSettings: typeof SaveSettings; First: typeof FirstOf; call: (method: string, path: string) => Promise<Reply>; startLive: () => void; useApi: typeof UseApi; useQuietApi: typeof UseQuietApi } = await import('./api.ts')
+const { First, call, saveSettings, startLive, useAges, useApi }: { saveSettings: typeof SaveSettings; First: typeof FirstOf; call: (method: string, path: string) => Promise<Reply>; startLive: () => void; useAges: typeof UseAges; useApi: typeof UseApi } = await import('./api.ts')
 
 const counts = { needs: 0, working: 0, done: 0, idle: 0, watching: 0, monitors: 0, proposals: 0, notes: 0 }
 const state = { at: 1, agents: [], families: [], proposals: [], handed: [], notes: [], untrusted: [], stale: '', counts }
@@ -50,12 +50,12 @@ await connected()
 
 type Drawn = { data: unknown; error: string | null; isLoading: boolean }
 const shown: (() => void)[] = []
-function open(path: string, first: FirstOf, useIt: typeof UseApi = useApi) {
+function open(path: string, first: FirstOf) {
   const drawn: Drawn[] = []
   let confirmed: () => Promise<unknown> = () => Promise.resolve(null)
   let heardAt = 0
   const Page = () => {
-    const read = useIt<unknown>(path, [], first)
+    const read = useApi<unknown>(path, [], first)
     ;({ confirmed, heardAt } = read)
     drawn.push({ data: read.data, error: read.error, isLoading: read.isLoading })
     return null
@@ -135,20 +135,45 @@ test('after a lost connection, or with another backend, nothing from before is s
   assert.equal(open(TODOS, First.Last).drawn[0]?.data, null)
 })
 
-test('a read is drawn with every change, so the ages beside it keep up, and a quiet one only for its own answer or the connection', async () => {
-  const [loud, quiet] = [useApi, useQuietApi].map(use => open(TODOS, First.Current, use))
+test('a read is drawn for its own answer and the connection, and not for other changes', async () => {
+  const page = open(TODOS, First.Current)
   await settle()
   await lastAsk(TODOS).answer({ todos: ['one'] })
-  const was = [loud.drawn.length, quiet.drawn.length]
+  const was = page.drawn.length
   await changedState({ stale: 'another agent works' })
-  assert.deepEqual([loud.drawn.length, quiet.drawn.length], [was[0] + 1, was[1]])
+  assert.equal(page.drawn.length, was)
   await changed(TODOS)
   await lastAsk(TODOS).answer({ todos: ['two'] })
-  assert.deepEqual([loud, quiet].map(x => x.drawn.at(-1)?.data), [{ todos: ['two'] }, { todos: ['two'] }])
+  assert.deepEqual(page.drawn.at(-1)?.data, { todos: ['two'] })
   tell({ type: 'connection', data: { isUp: false } })
-  const seen = quiet.drawn.length
+  const seen = page.drawn.length
   await settle()
-  assert.equal(quiet.drawn.length, seen + 1)
+  assert.equal(page.drawn.length, seen + 1)
+})
+
+test('an age counts on with every change and every answer, and is drawn again only when it reads differently', async t => {
+  let now = 100_000
+  t.mock.method(Date, 'now', () => now)
+  const drawn: string[] = []
+  const Age = () => {
+    drawn.push(useAges(ago => `${ago(90_000)} ago`))
+    return null
+  }
+  const root = { nodeType: 1, childNodes: [], firstChild: null, namespaceURI: 'http://www.w3.org/1999/xhtml' } as object as Element
+  render(h(Age, {}), root)
+  shown.push(() => render(null, root))
+  open(TODOS, First.Current)
+  await settle()
+  await lastAsk(TODOS).answer({ todos: ['one'] })
+  await changedState({ stale: 'an agent works' })
+  assert.deepEqual(drawn, ['10s ago'])
+  now += 5000
+  await changedState({ stale: 'another agent works' })
+  assert.deepEqual(drawn, ['10s ago', '15s ago'])
+  now += 50_000
+  await changed(TODOS)
+  await lastAsk(TODOS).answer({ todos: ['one'] })
+  assert.deepEqual(drawn, ['10s ago', '15s ago', '1m ago'])
 })
 
 test('settings are read once, whoever uses them, and again only when they changed', async () => {

@@ -8,7 +8,7 @@ import { AgentRefs, type Named } from './board.tsx'
 import { RoleTag } from './roles.tsx'
 import { Button } from '../button.tsx'
 
-type HeadProps = { look: Look; a: Named; sub: string; isDocked: boolean; isOpen: boolean; onDetails: () => void; more?: ComponentChildren; main?: ComponentChildren; pop?: ComponentChildren }
+type HeadProps = { look: Look; a: Named; sub: ComponentChildren; isDocked: boolean; isOpen: boolean; onDetails: () => void; more?: ComponentChildren; main?: ComponentChildren; pop?: ComponentChildren }
 export function SessionHead({ look, a, sub, isDocked, isOpen, onDetails, more, main, pop }: HeadProps) {
   return (
     <header class="head session-head">

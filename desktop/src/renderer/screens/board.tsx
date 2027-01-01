@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact'
+import { memo } from 'preact/compat'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { holds } from '../../../../backend/core/find.ts'
 import { laneOrder } from '../../../../backend/agents/order.ts'
@@ -6,14 +7,14 @@ import { ownBranch } from '../../../../backend/agents/place.ts'
 import { contextPct } from '../../../../backend/settings/context.ts'
 import { modelName } from '../../../../backend/settings/models.ts'
 import type { AgentRole } from '../../../../backend/agents/roles.ts'
-import { type Agent, type AgentPr, type Monitor, MonitorState, Screen, ago, go, openAgent, stopMonitor, useLive } from '../api.ts'
+import { type Agent, type AgentPr, type Monitor, MonitorState, Screen, go, openAgent, stopMonitor, useLive } from '../api.ts'
 import { countOf } from '../fold.ts'
-import { useDom } from '../effects.ts'
+import { useDom, useSteady } from '../effects.ts'
 import { popAgent, popClicks } from '../windows.ts'
 import { PopPageButton } from './popout.tsx'
 import { RoleTag } from './roles.tsx'
 import { TrustCard } from './trust.tsx'
-import { Badge, GlyphBox, Ink, Pill, Row, Shimmer, Tag } from '../parts.tsx'
+import { Ago, Badge, GlyphBox, Ink, Pill, Row, Shimmer, Tag } from '../parts.tsx'
 import { type Look, MONITORS, STATE, Tone, counted } from '../states.ts'
 import { Glyph, ICON, Icon } from '../icons.tsx'
 import { Empty, HIGH_CONTEXT, Ring, Search, Seg } from '../ui.tsx'
@@ -91,7 +92,8 @@ export function Board() {
     clearTimeout(hoverTimer.current)
     setHover(h => (h?.id === id ? null : h))
   }
-  const hoverProps = (id: string) => ({ onMouseEnter: (e: MouseEvent) => hoverOn(id, e.currentTarget as HTMLElement), onMouseLeave: () => hoverOff(id) })
+  const [enter, leave] = [useSteady(hoverOn), useSteady(hoverOff)]
+  const hoverProps = useSteady((id: string) => ({ onMouseEnter: (e: MouseEvent) => enter(id, e.currentTarget as HTMLElement), onMouseLeave: () => leave(id) }))
   if (!snapshot) return <Empty>Connecting to dominusd…</Empty>
   const ql = q.toLowerCase()
   const match = (a: Agent) => holds(q, [a.title, a.repo, a.branch ?? '', a.prompt, a.cwd])
@@ -152,22 +154,7 @@ export function Board() {
                 <span class="sub">oldest first</span>
               </h2>
               {needs.map(a => (
-                <button type="button" key={a.id} class="link card" data-tone={Tone.Warn} data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)}>
-                  <div class="card-head">
-                    <GlyphBox look={STATE.needs} />
-                    <span class="grow">
-                      <b class="ellipsis">
-                        <AgentName a={a} />
-                      </b>
-                      <span class="sub">
-                        {a.need ?? 'input'} · {ago(ageOf(a))}
-                      </span>
-                    </span>
-                  </div>
-                  <div class="quote">
-                    <span class="clamp3">{a.cmd || a.prompt}</span>
-                  </div>
-                </button>
+                <NeedsCard key={a.id} a={a} hoverProps={hoverProps} />
               ))}
               {untrusted.map(r => (
                 <TrustCard key={r.id} r={r} />
@@ -183,16 +170,7 @@ export function Board() {
                 <Pill>{working.length}</Pill>
               </h2>
               {working.map(a => (
-                <button type="button" key={a.id} class="link card" data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)}>
-                  <span class="card-top">
-                    <b class="ellipsis grow">
-                      <AgentName a={a} />
-                    </b>
-                    <span class="age">{ago(ageOf(a))}</span>
-                    <Ring pct={ctxPct(a)} />
-                  </span>
-                  <Shimmer class="mono card-doing">{a.cmd || 'Thinking…'}</Shimmer>
-                </button>
+                <WorkingCard key={a.id} a={a} hoverProps={hoverProps} />
               ))}
               {!working.length && <Empty>Nothing running.</Empty>}
             </section>
@@ -205,32 +183,13 @@ export function Board() {
                 <Pill>{done.length}</Pill>
               </h2>
               {done.slice(0, 4).map(a => (
-                <button type="button" key={a.id} class="link card" data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)}>
-                  <span class="card-top">
-                    <b class="ellipsis grow">
-                      <AgentName a={a} />
-                    </b>
-                    <span class="age">{ago(ageOf(a))}</span>
-                  </span>
-                  <span class="ellipsis">{doingOf(a)}</span>
-                  {a.toReview ? (
-                    <span class="sub card-note" data-testid="to-review">
-                      {a.toReview} {a.toReview === 1 ? 'file' : 'files'} to review
-                    </span>
-                  ) : null}
-                </button>
+                <DoneCard key={a.id} a={a} hoverProps={hoverProps} />
               ))}
               {done.length > 4 && (
                 <div class="lane-older">
                   <span class="sub">{done.length - 4} older</span>
                   {done.slice(4).map(a => (
-                    <Row key={a.id} isLine class="sub" data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)}>
-                      <Ink tone={STATE.done.tone}><Glyph mark={STATE.done.glyph} /></Ink>
-                      <span class="ellipsis">
-                        {a.title} · {a.toReview ? `${a.toReview} to review · ` : ''}
-                        {doingOf(a)}
-                      </span>
-                    </Row>
+                    <OlderRow key={a.id} a={a} hoverProps={hoverProps} />
                   ))}
                 </div>
               )}
@@ -245,17 +204,7 @@ export function Board() {
                 <Pill>{idle.length}</Pill>
               </h2>
               {idle.map(a => (
-                <Row key={a.id} class={a.isStopped ? 'agent-row muted' : 'agent-row'} data-agent={a.id} {...popClicks(() => popAgent(a), () => void openAgent(a))} {...hoverProps(a.id)}>
-                  <span class="agent-top">
-                    <span>
-                      <Glyph mark={(a.isStopped ? STATE.stopped : STATE.idle).glyph} />
-                    </span>
-                    <b class="ellipsis grow">
-                      <AgentName a={a} />
-                    </b>
-                    <span class="age">{ago(ageOf(a))}</span>
-                  </span>
-                </Row>
+                <IdleRow key={a.id} a={a} hoverProps={hoverProps} />
               ))}
               {!idle.length && <Empty>No idle agents.</Empty>}
             </section>
@@ -274,28 +223,9 @@ export function Board() {
             </button>
           </h2>
           <div class="strip-rows">
-            {monitors.map(({ a, m }) => {
-              const look = RUN_LOOK[m.state]
-              return (
-                <div key={m.key} class="row mon-row" data-monitor={m.key} data-tone={look.tone} {...hoverProps(`mon:${m.key}`)}>
-                  <Badge look={look} />
-                  <span>
-                    <Tag>{monKind(m)}</Tag>
-                  </span>
-                  <span class="ellipsis">
-                    <b>{m.description}</b> <span class="sub">{a.repo}</span>
-                  </span>
-                  <span class="ellipsis sub">{m.event?.line ?? ''}</span>
-                  <span class="age">{m.event ? ago(m.event.at) : ''}</span>
-                  <span class="mon-do">
-                    <Button size="small" onClick={() => openAgent(a)}>
-                      Go to session
-                    </Button>
-                    <IconButton icon={ICON.stop} isSmall isStop label="Stop monitor" onClick={() => void stopMonitor(m, nameOf(a))} />
-                  </span>
-                </div>
-              )
-            })}
+            {monitors.map(({ a, m }) => (
+              <MonitorLine key={m.key} a={a} m={m} hoverProps={hoverProps} />
+            ))}
             {!monitors.length && <Empty isSmall>No monitors running.</Empty>}
           </div>
         </section>
@@ -308,6 +238,108 @@ export function Board() {
     </main>
   )
 }
+
+type HoverProps = (id: string) => { onMouseEnter: (e: MouseEvent) => void; onMouseLeave: () => void }
+type CardProps = { a: Agent; hoverProps: HoverProps }
+const opens = (a: Agent) => popClicks(() => popAgent(a), () => void openAgent(a))
+
+const NameAndAge = ({ a }: { a: Agent }) => (
+  <>
+    <b class="ellipsis grow">
+      <AgentName a={a} />
+    </b>
+    <span class="age">
+      <Ago at={ageOf(a)} />
+    </span>
+  </>
+)
+
+const NeedsCard = memo(({ a, hoverProps }: CardProps) => (
+  <button type="button" class="link card" data-tone={Tone.Warn} data-agent={a.id} {...opens(a)} {...hoverProps(a.id)}>
+    <div class="card-head">
+      <GlyphBox look={STATE.needs} />
+      <span class="grow">
+        <b class="ellipsis">
+          <AgentName a={a} />
+        </b>
+        <span class="sub">
+          {a.need ?? 'input'} · <Ago at={ageOf(a)} />
+        </span>
+      </span>
+    </div>
+    <div class="quote">
+      <span class="clamp3">{a.cmd || a.prompt}</span>
+    </div>
+  </button>
+))
+
+const WorkingCard = memo(({ a, hoverProps }: CardProps) => (
+  <button type="button" class="link card" data-agent={a.id} {...opens(a)} {...hoverProps(a.id)}>
+    <span class="card-top">
+      <NameAndAge a={a} />
+      <Ring pct={ctxPct(a)} />
+    </span>
+    <Shimmer class="mono card-doing">{a.cmd || 'Thinking…'}</Shimmer>
+  </button>
+))
+
+const DoneCard = memo(({ a, hoverProps }: CardProps) => (
+  <button type="button" class="link card" data-agent={a.id} {...opens(a)} {...hoverProps(a.id)}>
+    <span class="card-top">
+      <NameAndAge a={a} />
+    </span>
+    <span class="ellipsis">{doingOf(a)}</span>
+    {a.toReview ? (
+      <span class="sub card-note" data-testid="to-review">
+        {a.toReview} {a.toReview === 1 ? 'file' : 'files'} to review
+      </span>
+    ) : null}
+  </button>
+))
+
+const OlderRow = memo(({ a, hoverProps }: CardProps) => (
+  <Row isLine class="sub" data-agent={a.id} {...opens(a)} {...hoverProps(a.id)}>
+    <Ink tone={STATE.done.tone}><Glyph mark={STATE.done.glyph} /></Ink>
+    <span class="ellipsis">
+      {a.title} · {a.toReview ? `${a.toReview} to review · ` : ''}
+      {doingOf(a)}
+    </span>
+  </Row>
+))
+
+const IdleRow = memo(({ a, hoverProps }: CardProps) => (
+  <Row class={a.isStopped ? 'agent-row muted' : 'agent-row'} data-agent={a.id} {...opens(a)} {...hoverProps(a.id)}>
+    <span class="agent-top">
+      <span>
+        <Glyph mark={(a.isStopped ? STATE.stopped : STATE.idle).glyph} />
+      </span>
+      <NameAndAge a={a} />
+    </span>
+  </Row>
+))
+
+const MonitorLine = memo(({ a, m, hoverProps }: CardProps & { m: Monitor }) => {
+  const look = RUN_LOOK[m.state]
+  return (
+    <div class="row mon-row" data-monitor={m.key} data-tone={look.tone} {...hoverProps(`mon:${m.key}`)}>
+      <Badge look={look} />
+      <span>
+        <Tag>{monKind(m)}</Tag>
+      </span>
+      <span class="ellipsis">
+        <b>{m.description}</b> <span class="sub">{a.repo}</span>
+      </span>
+      <span class="ellipsis sub">{m.event?.line ?? ''}</span>
+      <span class="age">{m.event && <Ago at={m.event.at} />}</span>
+      <span class="mon-do">
+        <Button size="small" onClick={() => openAgent(a)}>
+          Go to session
+        </Button>
+        <IconButton icon={ICON.stop} isSmall isStop label="Stop monitor" onClick={() => void stopMonitor(m, nameOf(a))} />
+      </span>
+    </div>
+  )
+})
 
 function CountChip({ look, n, words, isOn, onClick }: { look: Look; n: number; words: string; isOn: boolean; onClick: () => void }) {
   return (
@@ -388,7 +420,7 @@ function MonitorTip({ a, m }: { a: Agent; m: Monitor }) {
       </TipSaid>
       <div class="tip-foot">
         <span class="ellipsis">{[a.title, a.repo].filter(Boolean).join(' · ')}</span>
-        <span class="tip-ctx">started {ago(m.startedAt)} ago</span>
+        <span class="tip-ctx">started <Ago at={m.startedAt} /> ago</span>
       </div>
     </>
   )
@@ -396,6 +428,36 @@ function MonitorTip({ a, m }: { a: Agent; m: Monitor }) {
 
 const LANES: Lane[] = [Lane.Needs, Lane.Working, Lane.Done, Lane.Idle]
 const ALL_HIDDEN = 'Every lane is hidden. Click a count above to show its lane.'
+
+const AgentLine = memo(({ a }: { a: Agent }) => (
+  <tr
+    data-agent={a.id}
+    tabIndex={0}
+    {...opens(a)}
+    onKeyDown={e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault()
+        void openAgent(a)
+      }
+    }}
+  >
+    <td>
+      <Badge look={lookOf(a)} />
+    </td>
+    <td>
+      <b>
+        <AgentName a={a} />
+      </b>
+    </td>
+    <td class="mono ellipsis">{doingOf(a)}</td>
+    <td>
+      <span class="age"><Ago at={ageOf(a)} /></span>
+    </td>
+    <td>
+      <Ring pct={ctxPct(a)} />
+    </td>
+  </tr>
+))
 
 function AgentList({ agents, empty }: { agents: Agent[]; empty: string }) {
   return (
@@ -411,39 +473,9 @@ function AgentList({ agents, empty }: { agents: Agent[]; empty: string }) {
           </tr>
         </thead>
         <tbody>
-          {agents.map(a => {
-            const s = lookOf(a)
-            return (
-              <tr
-                key={a.id}
-                data-agent={a.id}
-                tabIndex={0}
-                {...popClicks(() => popAgent(a), () => void openAgent(a))}
-                onKeyDown={e => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    void openAgent(a)
-                  }
-                }}
-              >
-                <td>
-                  <Badge look={s} />
-                </td>
-                <td>
-                  <b>
-                    <AgentName a={a} />
-                  </b>
-                </td>
-                <td class="mono ellipsis">{doingOf(a)}</td>
-                <td>
-                  <span class="age">{ago(ageOf(a))}</span>
-                </td>
-                <td>
-                  <Ring pct={ctxPct(a)} />
-                </td>
-              </tr>
-            )
-          })}
+          {agents.map(a => (
+            <AgentLine key={a.id} a={a} />
+          ))}
         </tbody>
       </table>
       {!agents.length && <Empty>{empty}</Empty>}

@@ -1,10 +1,10 @@
 import { Fragment, createContext } from 'preact'
 import { useContext, useEffect, useState } from 'preact/hooks'
-import { type Agent, Dialog, Screen, ago, go, openDialog, useLive, useSetting } from '../../api.ts'
+import { type Agent, Dialog, Screen, go, openDialog, useLive, useSetting } from '../../api.ts'
 import { actOn, send } from '../../endpoints.ts'
 import { SplitPanes, WholeRows } from '../../split.tsx'
 import { Fold } from '../../split-model.ts'
-import { Banner, Dot, Ink, Light, Pill, Row } from '../../parts.tsx'
+import { Ago, Banner, Dot, Ink, Light, Pill, Row } from '../../parts.tsx'
 import { Tone } from '../../states.ts'
 import { Chevron, ICON } from '../../icons.tsx'
 import { Empty } from '../../ui.tsx'
@@ -139,7 +139,7 @@ function Item({ w, reports, agent, isOn }: { w: Watcher; reports: readonly Repor
           </span>
         </span>
         <span class="age" title={moment(at)}>
-          {ago(at)}
+          <Ago at={at} />
         </span>
       </Row>
       {canStop && (
@@ -255,7 +255,14 @@ function Overview({ cards, list, focus, running }: { cards: Card[]; list: Watche
                       <span key={id}>{name}</span>
                     ),
                   )}
-                  <span title={r.updates.length ? `${moment(r.at)}, updated ${moment(changedAt(r))}` : moment(r.at)}>{r.updates.length ? `${ago(r.at)} ago, updated ${ago(changedAt(r))} ago` : `${ago(r.at)} ago`}</span>
+                  <span title={r.updates.length ? `${moment(r.at)}, updated ${moment(changedAt(r))}` : moment(r.at)}>
+                    <Ago at={r.at} /> ago
+                    {r.updates.length > 0 && (
+                      <>
+                        , updated <Ago at={changedAt(r)} /> ago
+                      </>
+                    )}
+                  </span>
                 </span>
               </div>
             </article>
@@ -299,7 +306,7 @@ function ReportRow({ r, others = [], isOn, isOwn, onToggle }: { r: Report; other
         </span>
         <span class="log-when">
           <span class="age" title={moment(changedAt(r))}>
-            {ago(changedAt(r))}
+            <Ago at={changedAt(r)} />
           </span>
           {r.state === ReportState.Open && r.updates.length > 0 && <span>{r.updates.length === 1 ? '1 update' : `${r.updates.length} updates`}</span>}
           {!isOwn && <span class="ellipsis">{r.watcher}</span>}

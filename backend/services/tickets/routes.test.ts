@@ -42,14 +42,13 @@ async function open() {
   const searched: string[] = []
   const tracker = w.tracker({ site: '', email: '', token: '', kind: 'scoped', board: '', cloudId: '', teamId: '' } as unknown as Parameters<typeof w.tracker>[0])
   const m = startModel(setup, prefsAt('/work'))
-  const real = ticketsService(m, { ...w, tracker: () => ({ ...tracker, boards: async q => (searched.push(q), { ok: true, value: [] }) }) })
+  const seen = { agents: [] as Agent[], hosts: [] as HostResult[], monitors: [] as PrMonitor[], transcripts: {} as Record<string, string>, pasts: '', opened: [] as ReturnType<TicketNeeds['openedBy']> }
+  const real = ticketsService(m, { ...w, agents: () => seen.agents, transcript: a => seen.transcripts[a.id] ?? null, tracker: () => ({ ...tracker, boards: async q => (searched.push(q), { ok: true, value: [] }) }) })
   const started: unknown[][] = []
   const svc: typeof real = { ...real, pick: async b => (picked.push(b), ok('')), start: async (t, ...o) => (started.push([t.key, ...o]), ok('')) }
   await svc.refresh()
   const log = logger('tickets')
-  const seen = { agents: [] as Agent[], hosts: [] as HostResult[], monitors: [] as PrMonitor[], pasts: '', opened: [] as ReturnType<TicketNeeds['openedBy']> }
-  let state = { agents: seen.agents }
-  const ctx = { log, publish: () => {}, state: () => (state.agents === seen.agents ? state : (state = { agents: seen.agents })), agents: () => seen.agents, act: async (_asked: unknown, _name: string, _fields: unknown, work: () => Promise<unknown>): Promise<Reply> => ({ status: 200, json: await work() }) } as unknown as Context
+  const ctx = { log, publish: () => {}, state: () => ({ at: 1, agents: seen.agents }), agents: () => seen.agents, act: async (_asked: unknown, _name: string, _fields: unknown, work: () => Promise<unknown>): Promise<Reply> => ({ status: 200, json: await work() }) } as unknown as Context
   const drafting: DraftWorld = {
     store: draftStore(join(dir, 'drafts')),
     now: Date.now,
@@ -119,6 +118,7 @@ test('everything the ticket board shows makes it out of date when it changes, an
   const { m, seen, versionOf } = await open()
   const [ticket] = [...(m.board?.unassigned ?? []), ...(m.board?.mine ?? [])]
   assert.ok(ticket)
+  seen.agents = [SESSION]
   const url = pullUrl(77)
   const mark = { forge: 'gh', host: 'github.com', repo: PROJECT, number: 77, url, title: 'Retry the sync job', ref: '#77', at: 1, state: 'open' } as const
   const changes: Record<string, () => void> = {
@@ -126,8 +126,6 @@ test('everything the ticket board shows makes it out of date when it changes, an
     'how the fetch goes': () => void (m.fetch = { ...m.fetch, at: m.fetch.at + 1 }),
     'the setup': () => void (m.setup = { ...m.setup, boardName: 'Other' }),
     'who you are': () => void (m.me = { id: 'me-2', name: 'Other' }),
-    'an agent on the board': () => void (seen.agents = [SESSION]),
-    'an agent’s state': () => void (seen.agents = [{ ...SESSION, state: 'working' } as Agent]),
     'a ticket’s column': () => void (ticket.column = `${ticket.column}-next`),
     'a move under way': () => void (m.moving = { [ticket.key]: { from: 'a', to: 'b' } }),
     'a start that failed': () => void (m.failed = { [ticket.key]: { at: 1, err: 'no', role: 'work' } as unknown as (typeof m.failed)[string] }),
@@ -146,6 +144,38 @@ test('everything the ticket board shows makes it out of date when it changes, an
   const was = versionOf('board')
   m.fetchedAt += 1
   assert.notEqual(versionOf('board'), was)
+})
+
+test('an agent makes the ticket board out of date exactly when it shows something else of it', async () => {
+  const { ask, m, seen, versionOf } = await open()
+  m.links = { 'ENG-1': { work: { name: 'x', at: 1, jobId: 'job-1' }, review: { name: 'by name', at: 1 } }, 'ENG-900': { work: { name: 'off the board', at: 1 } } }
+  const read = async () => [JSON.stringify([await ask('GET /v1/tickets'), await ask('GET /v1/tickets/{ticketKey}/context', { params: { ticketKey: 'ENG-1' }, query: 'role=review' })]), JSON.stringify(versionOf('tickets'))]
+  const all = (...agents: object[]) => () => void (seen.agents = agents as Agent[])
+  const other = { ...SESSION, id: 's9', jobId: 'job-9', title: 'other' }
+  const reviewer = { ...other, id: 's2', jobId: 'job-2', title: 'by name' }
+  const steps: [string, () => void, boolean][] = [
+    ['an agent on no ticket starts', all(other), false],
+    ['it works and is renamed', all({ ...other, state: 'working', title: 'busy', cmd: 'ls' }), false],
+    ['the worker starts', all(other, SESSION), true],
+    ['the worker works', all(other, { ...SESSION, state: 'working', cmd: 'ls', stateSince: 5 }), false],
+    ['the worker is renamed', all(other, { ...SESSION, title: 'named' }), false],
+    ['the worker has a transcript', () => void (seen.transcripts = { s1: '/t/s1.jsonl' }), true],
+    ['the reviewer starts', all(SESSION, reviewer), true],
+    ['the reviewer needs you', all(SESSION, { ...reviewer, state: 'needs' }), false],
+    ['the reviewer goes by another name', all(SESSION, { ...reviewer, title: 'not by name' }), true],
+    ['the worker carries on in another session', all({ ...SESSION, id: 's5' }), true],
+    ['the agent of a ticket off the board starts', all({ ...SESSION, id: 's5' }, { ...other, title: 'off the board' }), true],
+    ['it opens in a tab', all({ ...SESSION, id: 's5', kind: 'tab' }, { ...other, title: 'off the board' }), true],
+    ['they end', all(), true],
+  ]
+  let was = await read()
+  for (const [what, change, wanted] of steps) {
+    change()
+    // ast-grep-ignore: await-in-loop
+    const now = await read()
+    assert.deepEqual([now[0] !== was[0], now[1] !== was[1]], [wanted, wanted], `${what}: the answer and its version`)
+    was = now
+  }
 })
 
 test('boards: no words list them all, and one picked by its id alone goes by it', async () => {

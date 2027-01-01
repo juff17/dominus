@@ -27,12 +27,15 @@ const hostView = (h: Host) => ({
   ...(h.ok ? {} : { why: h.why, err: h.err, ...(h.until ? { until: h.until } : {}) }),
 })
 
-export function prsView(m: Monitors) {
-  const watched = new Map(
+export const watchedPrs = (m: Monitors): Map<string, string> =>
+  new Map(
     m
       .running()
       .flatMap(r => (r.pr && r.m.state !== MonitorState.Ended && !r.standIn ? [[sameUrl(r.pr.url), r.key] as const] : [])),
   )
+
+export function prsView(m: Monitors) {
+  const watched = watchedPrs(m)
   const d = m.data
   const reviews = m.reviewStates()
   const v = settings()
