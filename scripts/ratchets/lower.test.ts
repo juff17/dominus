@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { lower } from './lower.ts'
+import { lower, toLower } from './lower.ts'
 
 test('a commit holds the numbers its hook lowered, and leaves other changes out', t => {
   const repo = mkdtempSync(join(tmpdir(), 'lower-'))
@@ -34,6 +34,13 @@ test('a commit holds the numbers its hook lowered, and leaves other changes out'
   assert.equal(git('status', '--porcelain'), ' M saved/notes.txt\n')
 })
 
+test('one count that grew keeps every baseline as it is', () => {
+  const dropped = { isOk: true, lines: [], lowered: ['saved/waits.txt', new Map([['a.ts', 1]])] as [string, Map<string, number>] }
+  const same = { isOk: true, lines: [] }
+  assert.deepEqual(toLower([dropped, same]), new Map([['saved/waits.txt', new Map([['a.ts', 1]])]]))
+  assert.deepEqual(toLower([dropped, { isOk: false, lines: [] }]), new Map())
+})
+
 test('nothing to lower touches nothing, even outside a repo', () => {
   lower('/nowhere', new Map())
 })
@@ -45,6 +52,7 @@ test('the hook leaves the baselines alone when lowering would clash with unstage
   const patch = (pid: string, path: string) => writeFileSync(join(home, `patch1798830761-${pid}`), `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n`)
 
   assert.equal(may('.git/index'), 0)
+  assert.equal(may(''), 1, 'run by hand, outside a commit')
   assert.equal(may('/repo/.git/index.lock'), 0, 'git commit -a')
   assert.equal(may('/repo/.git/next-index-4711.lock'), 1, 'git commit <path> keeps the old baseline staged')
   patch('42', 'backend/core/own.ts')
