@@ -69,6 +69,8 @@ test('the diagram plugin draws in the desktop app’s colors', async () => {
   const { COLORS, MERMAID_CONFIG } = await import(join(REPO, mod))
   const wrong = []
   for (const [name, hex] of Object.entries(COLORS)) if (hex !== P[name]) wrong.push(`${mod}: ${name} is ${hex}, theme/app.json has ${P[name]}`)
+  const { INK } = await import(join(REPO, 'plugins/diagram-pane/hooks/layout/ink.ts'))
+  for (const [name, hex] of Object.entries(INK)) if (hex !== P[name]) wrong.push(`layout/ink.ts: ${name} is ${hex}, theme/app.json has ${P[name]}`)
   const kitColors = {
     '#151517': 'well',
     '#1e1e21': 'sheet',

@@ -2,7 +2,7 @@ import type { EngineInterface } from 'claude-code'
 
 import { unread } from './log'
 
-export type Kind = 'mermaid' | 'svg'
+export type Kind = 'mermaid' | 'svg' | 'layout'
 
 export const ELECTRON_IN = ['desktop/electron/electron', 'desktop/node_modules/electron/dist/electron'] as const
 
@@ -18,7 +18,7 @@ export async function findElectron($: EngineInterface): Promise<string | undefin
   return undefined
 }
 
-export const drawArgv = (electron: string, root: string, kind: Kind, input: string, output: string, config?: string) => [
+export const drawArgv = (electron: string, root: string, kind: Kind, input: string, output: string, extra?: string) => [
   'env',
   '-u',
   'ELECTRON_RUN_AS_NODE',
@@ -28,7 +28,7 @@ export const drawArgv = (electron: string, root: string, kind: Kind, input: stri
   kind,
   input,
   output,
-  ...(config ? [config] : []),
+  ...(extra ? [extra] : []),
 ]
 
 const fenceFor = (source: string) => '`'.repeat(Math.max(3, ...[...source.matchAll(/`+/g)].map(m => m[0].length + 1)))

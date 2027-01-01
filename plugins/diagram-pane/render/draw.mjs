@@ -2,6 +2,7 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, session } from 'electron'
+import { checkSvg } from './check.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const SELF = realpathSync(fileURLToPath(import.meta.url))
@@ -12,7 +13,7 @@ const MAX_PROBLEMS = 12
 const CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"
 
 const args = process.argv.slice(process.argv.findIndex(a => existsSync(a) && realpathSync(a) === SELF) + 1)
-const [kind, input, output, configFile] = args
+const [kind, input, output, extra] = args
 
 const fail = message => {
   process.stderr.write(`Error: ${message}\n`)
@@ -24,23 +25,20 @@ process.on('uncaughtException', crash)
 process.on('unhandledRejection', crash)
 setTimeout(() => fail('drawing took over 45 seconds'), 45_000).unref()
 
-function checkSvg(text) {
-  const svg = text.trim()
-  if (!/^(<\?xml[^>]*>\s*)?<svg[\s>]/.test(svg)) return { error: 'the source must be one <svg> element' }
-  if (/<script|<foreignObject|\son\w+\s*=/i.test(svg)) return { error: 'no <script>, <foreignObject> or on* handlers: draw with shapes and text only' }
-  if (/(?:href|src)\s*=\s*["'](?:https?:|file:|\/\/)/i.test(svg)) return { error: 'no outside links or images: everything must be inside the SVG' }
-  const viewBox = svg.match(/viewBox\s*=\s*["']\s*([-\d.]+)[\s,]+([-\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/)
-  if (!viewBox) return { error: 'the <svg> needs a viewBox="0 0 W H"' }
-  const [w, h] = [Number(viewBox[3]), Number(viewBox[4])]
-  if (!(w > 0 && h > 0)) return { error: 'the viewBox needs a width and height above 0' }
-  return { svg, w, h, ox: Number(viewBox[1]), oy: Number(viewBox[2]) }
-}
-
 const scaleFor = (w, h) => Math.min(MAX_SCALE, MAX_SIDE / Math.max(w, h))
 
-if (kind !== 'mermaid' && kind !== 'svg') fail('usage: electron draw.mjs mermaid|svg <input> <output> [config.json]')
-const source = readFileSync(input, 'utf8')
-const checked = kind === 'svg' ? checkSvg(source) : undefined
+async function place(outline) {
+  const { drawLayout } = await import('../hooks/layout/draw.ts')
+  const placed = drawLayout(outline)
+  if (placed.error) fail(placed.error)
+  writeFileSync(extra, placed.svg)
+  return placed.svg
+}
+
+if (!['mermaid', 'svg', 'layout'].includes(kind)) fail('usage: electron draw.mjs mermaid|svg|layout <input> <output> [config.json | placed.svg]')
+const given = readFileSync(input, 'utf8')
+const source = kind === 'layout' ? await place(given) : given
+const checked = kind === 'mermaid' ? undefined : checkSvg(source)
 if (checked?.error) fail(checked.error)
 
 app.disableHardwareAcceleration()
@@ -71,13 +69,13 @@ async function draw() {
   let box
   if (kind === 'mermaid') {
     await win.webContents.executeJavaScript(`${readFileSync(MERMAID, 'utf8')}\n;0`)
-    const config = configFile ? JSON.parse(readFileSync(configFile, 'utf8')) : {}
+    const config = extra ? JSON.parse(readFileSync(extra, 'utf8')) : {}
     box = await js(drawMermaid, { source, config })
   } else {
     box = await js(placeSvg, checked)
   }
   if (box.error) throw new Error(box.error)
-  const problems = kind === 'svg' ? (await js(measure, { w: checked.w, h: checked.h, ox: checked.ox, oy: checked.oy })).slice(0, MAX_PROBLEMS) : []
+  const problems = checked ? (await js(measure, { w: checked.w, h: checked.h, ox: checked.ox, oy: checked.oy })).slice(0, MAX_PROBLEMS) : []
 
   const scale = scaleFor(box.w, box.h)
   const size = { width: Math.round(box.w * scale), height: Math.round(box.h * scale) }

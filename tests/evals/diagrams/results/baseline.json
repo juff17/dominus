@@ -1,0 +1,1304 @@
+{
+ "name": "baseline",
+ "date": "2027-01-01",
+ "models": [
+  "claude-opus-5-6"
+ ],
+ "effort": "medium",
+ "judge": "opus",
+ "runs": 3,
+ "rows": [
+  {
+   "request": "system-map",
+   "mode": "mermaid",
+   "run": 1,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 9.3,
+   "readSeconds": 1.7,
+   "firstSeconds": 7.6,
+   "retrySeconds": 0,
+   "tokens": 531,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 7,
+   "correct": 4,
+   "readable": 1,
+   "clean": 2,
+   "faults": [
+    "'job' and 'failed: retry' labels sit side by side and read as one phrase, 'job failed: retry', hiding which arrow each belongs to",
+    "resize worker to photos database line crosses the resize job line",
+    "web app sits below the gateway, apart from the mobile app, so its upload runs upward against the flow",
+    "token check and yes/no answer share one double-headed arrow and one label",
+    "several arrows crowd the underside of the API gateway"
+   ]
+  },
+  {
+   "request": "system-map",
+   "mode": "quality",
+   "run": 1,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 82,
+   "readSeconds": 4,
+   "firstSeconds": 58.5,
+   "retrySeconds": 19.5,
+   "tokens": 10026,
+   "attempts": 2,
+   "problems": [
+    2,
+    0
+   ],
+   "isForced": false,
+   "quality": 8,
+   "correct": 4,
+   "readable": 2,
+   "clean": 2,
+   "faults": [
+    "'writes thumbnails' label fills the whole gap and touches the edges of both group panels",
+    "labels between stacked parallel arrows (photo state / POST /uploads, writes original / adds resize job) sit close together and need a second look",
+    "small label text for the picture's width",
+    "no step numbers, so the order of the upload service's and worker's actions is only implied"
+   ]
+  },
+  {
+   "request": "pipeline",
+   "mode": "mermaid",
+   "run": 1,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 10.8,
+   "readSeconds": 2,
+   "firstSeconds": 8.9,
+   "retrySeconds": 0,
+   "tokens": 841,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 9,
+   "correct": 4,
+   "readable": 2,
+   "clean": 3,
+   "faults": [
+    "yes/no sides swap between the two decisions, so the success path changes meaning by side",
+    "very tall, narrow layout makes text small when the whole picture is viewed at once",
+    "approval text is tightly packed in its box and only weakly emphasised",
+    "wrapped label lines are unevenly centred"
+   ]
+  },
+  {
+   "request": "pipeline",
+   "mode": "quality",
+   "run": 1,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 40.2,
+   "readSeconds": 4.3,
+   "firstSeconds": 35.9,
+   "retrySeconds": 0,
+   "tokens": 4497,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 9,
+   "correct": 4,
+   "readable": 2,
+   "clean": 3,
+   "faults": [
+    "the 'all three pass' label sits over the unit tests line, mostly before the merge point, so it can briefly read as belonging to unit tests only",
+    "small grey monospace labels are slightly faint for the picture's width"
+   ]
+  },
+  {
+   "request": "state-machine",
+   "mode": "mermaid",
+   "run": 1,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 8.8,
+   "readSeconds": 2,
+   "firstSeconds": 6.8,
+   "retrySeconds": 0,
+   "tokens": 444,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 10,
+   "correct": 4,
+   "readable": 3,
+   "clean": 3,
+   "faults": [
+    "two-line labels in Pending payment and Payment failed are slightly off-centre",
+    "card declined and retry labels sit close side by side, as do warehouse accepts and out of stock",
+    "long detour line from Paid to Refunded with its label far from both ends"
+   ]
+  },
+  {
+   "request": "state-machine",
+   "mode": "quality",
+   "run": 1,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 39.1,
+   "readSeconds": 4.1,
+   "firstSeconds": 35,
+   "retrySeconds": 0,
+   "tokens": 4430,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 10,
+   "correct": 4,
+   "readable": 3,
+   "clean": 3,
+   "faults": [
+    "subtitle 'can step back twice' could be misread as a limit on the number of retries",
+    "'card declined' label sits between two arrows, though it is closer to its own",
+    "'carrier confirms' label runs past the right edge of the box column"
+   ]
+  },
+  {
+   "request": "sequence",
+   "mode": "mermaid",
+   "run": 1,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 6.7,
+   "readSeconds": 1.7,
+   "firstSeconds": 5,
+   "retrySeconds": 0,
+   "tokens": 493,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 8,
+   "correct": 4,
+   "readable": 3,
+   "clean": 1,
+   "faults": [
+    "Auth service lifeline runs through the 'Count the try' label",
+    "Auth service lifeline runs through the '[Code matches]' label",
+    "Auth service lifeline touches the closing bracket of '[Code is wrong]'",
+    "alt and opt tags sit on top of lifelines, with the opt text tight against the line",
+    "No reply from auth service to web server before the 401, though the facts do not list one"
+   ]
+  },
+  {
+   "request": "sequence",
+   "mode": "quality",
+   "run": 1,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 36.1,
+   "readSeconds": 3.9,
+   "firstSeconds": 32.2,
+   "retrySeconds": 0,
+   "tokens": 4061,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 9,
+   "correct": 4,
+   "readable": 3,
+   "clean": 2,
+   "faults": [
+    "branch titles 'If the code matches' and 'If the code is wrong' sit across the browser lifeline",
+    "'send the code' arrow crosses the code store lifeline, though this is unavoidable in this layout",
+    "'send the code' label is centred over the first half of its arrow, so it looks briefly as if it goes to the code store",
+    "no auth service reply to the web server before the 401, though the facts do not list one either"
+   ]
+  },
+  {
+   "request": "swimlanes",
+   "mode": "mermaid",
+   "run": 1,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 13,
+   "readSeconds": 1.9,
+   "firstSeconds": 11.1,
+   "retrySeconds": 0,
+   "tokens": 974,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 7,
+   "correct": 4,
+   "readable": 2,
+   "clean": 1,
+   "faults": [
+    "arrow from Asks for refund runs through the 'Support agent' title",
+    "arrow into Reviews refund runs through the 'Finance team' title, and the Needs receipt line touches its end",
+    "three lines run through the 'Payment system' title",
+    "Review again line crosses the Needs receipt line inside the Finance box",
+    "long return lines to the customer at the top need a second look to trace",
+    "start is not at a clear entry point, as it sits among the end states in the top row"
+   ]
+  },
+  {
+   "request": "swimlanes",
+   "mode": "quality",
+   "run": 1,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 55.6,
+   "readSeconds": 3.5,
+   "firstSeconds": 37.3,
+   "retrySeconds": 14.8,
+   "tokens": 6685,
+   "attempts": 2,
+   "problems": [
+    4,
+    0
+   ],
+   "isForced": false,
+   "quality": 9,
+   "correct": 4,
+   "readable": 2,
+   "clean": 3,
+   "faults": [
+    "edge and secondary labels are small and grey for the picture's width",
+    "declining is only an arrow label, not a step in the support agent lane"
+   ]
+  },
+  {
+   "request": "layers",
+   "mode": "mermaid",
+   "run": 1,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 11.5,
+   "readSeconds": 1.8,
+   "firstSeconds": 9.6,
+   "retrySeconds": 0,
+   "tokens": 909,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 7,
+   "correct": 4,
+   "readable": 2,
+   "clean": 1,
+   "faults": [
+    "thick arrow to File system runs straight through the 'Machine' layer title",
+    "layer boxes are staggered left and right, so the stack does not line up",
+    "two-line labels are off-centre in their boxes",
+    "window manager to notes arrow has no label, unlike the other arrows"
+   ]
+  },
+  {
+   "request": "layers",
+   "mode": "quality",
+   "run": 1,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 25.4,
+   "readSeconds": 3.7,
+   "firstSeconds": 21.7,
+   "retrySeconds": 0,
+   "tokens": 2967,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 10,
+   "correct": 4,
+   "readable": 3,
+   "clean": 3,
+   "faults": [
+    "layer names are dim grey on a dark background, slightly low contrast",
+    "sync arrow passes through the storage band's empty margin, though it touches no box or text"
+   ]
+  },
+  {
+   "request": "timeline",
+   "mode": "mermaid",
+   "run": 1,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 14.1,
+   "readSeconds": 2,
+   "firstSeconds": 12.1,
+   "retrySeconds": 0,
+   "tokens": 1272,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 0,
+   "correct": 0,
+   "readable": 0,
+   "clean": 0,
+   "faults": [
+    "picture is only a sliver a few pixels wide, showing cut-off fragments of letters and a red shape",
+    "no readable times, events or labels",
+    "the 18-minute alert delay cannot be seen",
+    "no timeline, order or arrows can be followed",
+    "text is cut off at the picture edges"
+   ]
+  },
+  {
+   "request": "timeline",
+   "mode": "quality",
+   "run": 1,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 27.8,
+   "readSeconds": 3.7,
+   "firstSeconds": 24.1,
+   "retrySeconds": 0,
+   "tokens": 3179,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 10,
+   "correct": 4,
+   "readable": 3,
+   "clean": 3,
+   "faults": [
+    "'Timeouts start' and 'First complaint' headings sit close together and nearly read as one phrase",
+    "secondary text is small and grey for the picture's width",
+    "duration bars are low contrast against the dark background"
+   ]
+  },
+  {
+   "request": "compare",
+   "mode": "mermaid",
+   "run": 1,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 10.8,
+   "readSeconds": 1.9,
+   "firstSeconds": 8.9,
+   "retrySeconds": 0,
+   "tokens": 900,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 8,
+   "correct": 4,
+   "readable": 2,
+   "clean": 2,
+   "faults": [
+    "After panel is placed left of Before, reversing the expected reading order",
+    "the *, ~ and x markers have no legend",
+    "the 'writes' label in Before covers and spills over the panel's right border",
+    "the two panels differ in size and vertical position, so matching parts do not line up"
+   ]
+  },
+  {
+   "request": "compare",
+   "mode": "quality",
+   "run": 1,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 44,
+   "readSeconds": 3.6,
+   "firstSeconds": 40.5,
+   "retrySeconds": 0,
+   "tokens": 4830,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 10,
+   "correct": 4,
+   "readable": 3,
+   "clean": 3,
+   "faults": [
+    "edge labels and captions are somewhat small and grey for the picture's width",
+    "'index down' label sits at the start of a long detour, far from the replica it leads to"
+   ]
+  },
+  {
+   "request": "system-map",
+   "mode": "mermaid",
+   "run": 2,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 7.6,
+   "readSeconds": 1.8,
+   "firstSeconds": 5.8,
+   "retrySeconds": 0,
+   "tokens": 534,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 8,
+   "correct": 4,
+   "readable": 2,
+   "clean": 2,
+   "faults": [
+    "web app sits below the gateway beside the auth service, away from the mobile app, so one client does not read as a starting point",
+    "five connectors bunch under the API gateway and need a second look to trace",
+    "'POST /uploads' and 'photo state' labels sit tight side by side and nearly read as one phrase",
+    "mark ready line crosses the resize job line, though with a hop",
+    "job queue sits below the worker, so the job flow runs back upward"
+   ]
+  },
+  {
+   "request": "system-map",
+   "mode": "quality",
+   "run": 2,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 57.9,
+   "readSeconds": 3.7,
+   "firstSeconds": 54.2,
+   "retrySeconds": 0,
+   "tokens": 6671,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 9,
+   "correct": 4,
+   "readable": 2,
+   "clean": 3,
+   "faults": [
+    "edge labels and subtitles are small for such a wide picture",
+    "grey labels and dashed lines are low contrast on the dark background",
+    "'2 check token' and 'yes or no' sit tight beside their arrows",
+    "'put job back' doesn't say on the arrow that it follows a failed resize, only the legend does"
+   ]
+  },
+  {
+   "request": "pipeline",
+   "mode": "mermaid",
+   "run": 2,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 10.7,
+   "readSeconds": 1.8,
+   "firstSeconds": 9,
+   "retrySeconds": 0,
+   "tokens": 841,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 9,
+   "correct": 4,
+   "readable": 2,
+   "clean": 3,
+   "faults": [
+    "canary box says '5% of traffic' without saying production traffic",
+    "multi-line labels are unevenly centred, most visibly in the approval hexagon",
+    "very tall, narrow layout makes text small when the whole picture is viewed at once",
+    "Yes/No sides swap between the two decisions, so the success path needs a second look"
+   ]
+  },
+  {
+   "request": "pipeline",
+   "mode": "quality",
+   "run": 2,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 40.4,
+   "readSeconds": 3.7,
+   "firstSeconds": 36.8,
+   "retrySeconds": 0,
+   "tokens": 4561,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 9,
+   "correct": 4,
+   "readable": 2,
+   "clean": 3,
+   "faults": [
+    "registry appears only as small subtext in the Build box, not as its own step",
+    "secondary text and arrow labels are small, dim grey for such a wide picture",
+    "production column runs upward from the canary to all of production, against the downward order elsewhere",
+    "the three check outputs merge into one line with no join marker, so the gate depends on the label"
+   ]
+  },
+  {
+   "request": "state-machine",
+   "mode": "mermaid",
+   "run": 2,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 7.5,
+   "readSeconds": 2.1,
+   "firstSeconds": 5.4,
+   "retrySeconds": 0,
+   "tokens": 432,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 10,
+   "correct": 4,
+   "readable": 3,
+   "clean": 3,
+   "faults": [
+    "two-line labels in Pending payment and Payment failed are slightly off-centre",
+    "card declined and retry labels sit close side by side, as do warehouse accepts and item out of stock",
+    "long detour line from Paid to Refunded with its label far from both ends"
+   ]
+  },
+  {
+   "request": "state-machine",
+   "mode": "quality",
+   "run": 2,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 34.4,
+   "readSeconds": 3.6,
+   "firstSeconds": 30.8,
+   "retrySeconds": 0,
+   "tokens": 3962,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 10,
+   "correct": 4,
+   "readable": 3,
+   "clean": 3,
+   "faults": [
+    "edge labels are fairly small for the picture's width",
+    "checkout arrow enters Pending payment above centre, out of line with the payment captured arrow",
+    "card declined label sits between two vertical lines, though it is clearly nearer its own arrow"
+   ]
+  },
+  {
+   "request": "sequence",
+   "mode": "mermaid",
+   "run": 2,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 11.4,
+   "readSeconds": 1.8,
+   "firstSeconds": 9.6,
+   "retrySeconds": 0,
+   "tokens": 979,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 7,
+   "correct": 4,
+   "readable": 2,
+   "clean": 1,
+   "faults": [
+    "'Send the code' label is crossed by the Code store lifeline",
+    "'Count the try' label is crossed by the Auth service lifeline",
+    "step 5 circle overlaps the 'Verify the code' band edge",
+    "step 9 circle overlaps the top border of the alt box",
+    "step numbers are low contrast, grey on grey, and small",
+    "no arrow from auth service to web server reporting the wrong code before the 401 (not stated in the facts either)"
+   ]
+  },
+  {
+   "request": "sequence",
+   "mode": "quality",
+   "run": 2,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 31.1,
+   "readSeconds": 3.7,
+   "firstSeconds": 27.4,
+   "retrySeconds": 0,
+   "tokens": 3631,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 9,
+   "correct": 4,
+   "readable": 3,
+   "clean": 2,
+   "faults": [
+    "the browser lifeline runs behind the 'If the code matches' and 'If the code is wrong' headings",
+    "the 'send code' label sits on the code store lifeline",
+    "no reply from auth service to web server is shown before the 401, though the facts do not state one either"
+   ]
+  },
+  {
+   "request": "swimlanes",
+   "mode": "mermaid",
+   "run": 2,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 12.1,
+   "readSeconds": 1.8,
+   "firstSeconds": 10.3,
+   "retrySeconds": 0,
+   "tokens": 1102,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 7,
+   "correct": 4,
+   "readable": 2,
+   "clean": 1,
+   "faults": [
+    "line from 'Asks for refund' runs through the 'Support agent' title",
+    "line from 'Over $500?' Yes runs through the 'Finance team' title, and the needs-receipt line touches its end",
+    "three lines run through the 'Payment system' title",
+    "'Review again' line crosses the 'No, needs receipt' line inside the finance box",
+    "needs-receipt and review-again lines run close together in parallel near the finance box, so they need a second look",
+    "long detoured return lines to the customer at the top make the receipt loop and final message slow to trace",
+    "text is small for the tall picture"
+   ]
+  },
+  {
+   "request": "swimlanes",
+   "mode": "quality",
+   "run": 2,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 59.8,
+   "readSeconds": 3.8,
+   "firstSeconds": 39.4,
+   "retrySeconds": 16.6,
+   "tokens": 7086,
+   "attempts": 2,
+   "problems": [
+    4,
+    0
+   ],
+   "isForced": false,
+   "quality": 9,
+   "correct": 4,
+   "readable": 2,
+   "clean": 3,
+   "faults": [
+    "edge labels are small, thin grey text for the picture's width",
+    "'finance reviews again' label sits left of the line's corner, slightly detached from its arrow",
+    "low contrast of box and diamond outlines against the dark lanes"
+   ]
+  },
+  {
+   "request": "layers",
+   "mode": "mermaid",
+   "run": 2,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 11.5,
+   "readSeconds": 1.8,
+   "firstSeconds": 9.7,
+   "retrySeconds": 0,
+   "tokens": 923,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 7,
+   "correct": 4,
+   "readable": 2,
+   "clean": 1,
+   "faults": [
+    "thick arrow into File system runs through the \"Machine\" layer title, covering a letter",
+    "layer boxes are staggered left and right, so the stack does not line up",
+    "wrapped labels are off-centre within their boxes",
+    "attachments folder drawn as a database cylinder"
+   ]
+  },
+  {
+   "request": "layers",
+   "mode": "quality",
+   "run": 2,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 26.3,
+   "readSeconds": 3.7,
+   "firstSeconds": 22.6,
+   "retrySeconds": 0,
+   "tokens": 3025,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 10,
+   "correct": 4,
+   "readable": 3,
+   "clean": 3,
+   "faults": [
+    "layer names are dim grey on a dark background, slightly low contrast",
+    "the sync arrow's label says only 'skips storage', not that it talks to the network, though the arrow shows it"
+   ]
+  },
+  {
+   "request": "timeline",
+   "mode": "mermaid",
+   "run": 2,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 14,
+   "readSeconds": 2.4,
+   "firstSeconds": 11.5,
+   "retrySeconds": 0,
+   "tokens": 1170,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 0,
+   "correct": 0,
+   "readable": 0,
+   "clean": 0,
+   "faults": [
+    "picture is a very narrow vertical strip showing only cropped fragments",
+    "no readable text, times or event labels",
+    "none of the timeline events can be identified",
+    "the 18-minute alert delay is not visible",
+    "customer-impact and engineer-work spans cannot be made out",
+    "red shape and white marks are cut off at the edges"
+   ]
+  },
+  {
+   "request": "timeline",
+   "mode": "quality",
+   "run": 2,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 33.7,
+   "readSeconds": 3.8,
+   "firstSeconds": 29.8,
+   "retrySeconds": 0,
+   "tokens": 3741,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 10,
+   "correct": 4,
+   "readable": 3,
+   "clean": 3,
+   "faults": [
+    "duration bars give lengths but no start and end times, so the reader must line them up with the dots above",
+    "grey detail text is small and dim for the picture's width",
+    "right-hand event labels sit fairly close to the next event's stem"
+   ]
+  },
+  {
+   "request": "compare",
+   "mode": "mermaid",
+   "run": 2,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 9.9,
+   "readSeconds": 1.9,
+   "firstSeconds": 8,
+   "retrySeconds": 0,
+   "tokens": 767,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 8,
+   "correct": 4,
+   "readable": 2,
+   "clean": 2,
+   "faults": [
+    "After panel is placed left of Before, reversing the expected reading order",
+    "'writes' label in the Before panel crosses the panel's right border",
+    "'queries directly' label sits tight under the Search service box and is as wide as it"
+   ]
+  },
+  {
+   "request": "compare",
+   "mode": "quality",
+   "run": 2,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 36,
+   "readSeconds": 3.7,
+   "firstSeconds": 32.3,
+   "retrySeconds": 0,
+   "tokens": 4168,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 10,
+   "correct": 4,
+   "readable": 3,
+   "clean": 3,
+   "faults": [
+    "'sends changes' label sits in the gap between Read replica and Indexer, so it can briefly read as a link between those two boxes",
+    "edge labels and captions are somewhat small and grey for the picture's width"
+   ]
+  },
+  {
+   "request": "system-map",
+   "mode": "mermaid",
+   "run": 3,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 9.7,
+   "readSeconds": 1.9,
+   "firstSeconds": 7.8,
+   "retrySeconds": 0,
+   "tokens": 851,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 9,
+   "correct": 4,
+   "readable": 2,
+   "clean": 3,
+   "faults": [
+    "dotted lines mean both state reads and failures, with no key",
+    "token check label wraps awkwardly, leaving 'no' alone on a second line",
+    "token question and yes/no answer share one double-headed arrow",
+    "steps 5 to 7 run down to the queue and back up to the worker, so the order needs a second look",
+    "long detached read photo state line down the right side"
+   ]
+  },
+  {
+   "request": "system-map",
+   "mode": "quality",
+   "run": 3,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 59.2,
+   "readSeconds": 3.5,
+   "firstSeconds": 55.7,
+   "retrySeconds": 0,
+   "tokens": 6688,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 9,
+   "correct": 4,
+   "readable": 2,
+   "clean": 3,
+   "faults": [
+    "edge labels are small for the picture's width",
+    "labels between the paired arrows (8 writes thumbnails, 10 photo state, puts job back) sit in narrow gaps between two lines, so they need a second look"
+   ]
+  },
+  {
+   "request": "pipeline",
+   "mode": "mermaid",
+   "run": 3,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 9,
+   "readSeconds": 1.8,
+   "firstSeconds": 7.2,
+   "retrySeconds": 0,
+   "tokens": 748,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 9,
+   "correct": 4,
+   "readable": 2,
+   "clean": 3,
+   "faults": [
+    "very tall, narrow layout makes text small when the whole picture is viewed at once",
+    "wrapped lines inside boxes are unevenly centred, most visibly in the approval hexagon",
+    "small kinks in the arrows into and out of Security scan",
+    "Unit tests box is not level with the other two parallel checks",
+    "canary label says 'traffic', not 'production traffic'"
+   ]
+  },
+  {
+   "request": "pipeline",
+   "mode": "quality",
+   "run": 3,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 39.2,
+   "readSeconds": 3.4,
+   "firstSeconds": 35.8,
+   "retrySeconds": 0,
+   "tokens": 4587,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 9,
+   "correct": 4,
+   "readable": 2,
+   "clean": 3,
+   "faults": [
+    "'all three pass' sits over the Unit tests line before the other two lines join, so it can read as belonging to that line only",
+    "small grey secondary text and arrow labels for such a wide picture",
+    "flow changes direction: down in Build, then up to the checks, and up from Canary to All of production",
+    "the three check lines merge into shared tracks, with no explicit gate shown"
+   ]
+  },
+  {
+   "request": "state-machine",
+   "mode": "mermaid",
+   "run": 3,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 6.8,
+   "readSeconds": 2,
+   "firstSeconds": 4.8,
+   "retrySeconds": 0,
+   "tokens": 453,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 9,
+   "correct": 4,
+   "readable": 3,
+   "clean": 2,
+   "faults": [
+    "the two arrows into the end marker overlap, with their arrowheads on top of each other",
+    "the end marker and its two arrows are not in the facts, though they are a normal state diagram convention",
+    "two-line labels in Pending payment and Payment failed are misaligned and off centre",
+    "long detour lines from Paid to Refunded and from Cancelled to the end marker"
+   ]
+  },
+  {
+   "request": "state-machine",
+   "mode": "quality",
+   "run": 3,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 36.1,
+   "readSeconds": 3.6,
+   "firstSeconds": 32.4,
+   "retrySeconds": 0,
+   "tokens": 3961,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 10,
+   "correct": 4,
+   "readable": 3,
+   "clean": 3,
+   "faults": [
+    "edge labels are somewhat small for the picture's width",
+    "Pending payment's 24-hour arrow leaves beside the incoming checkout arrow, a slightly busy spot"
+   ]
+  },
+  {
+   "request": "sequence",
+   "mode": "mermaid",
+   "run": 3,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 10.3,
+   "readSeconds": 1.8,
+   "firstSeconds": 8.5,
+   "retrySeconds": 0,
+   "tokens": 869,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 7,
+   "correct": 4,
+   "readable": 2,
+   "clean": 1,
+   "faults": [
+    "Auth service lifeline runs through the 'Code matches' label",
+    "Auth service lifeline runs through the 'Code is wrong' label near its closing bracket",
+    "Auth service lifeline runs through the 'Count the try' label",
+    "step numbers are low contrast, grey on grey",
+    "circle 5 touches the 'Verify the code' bar and circle 9 touches the alt frame's top edge",
+    "no reply from auth service to web server shown before the 401, though the facts do not state one"
+   ]
+  },
+  {
+   "request": "sequence",
+   "mode": "quality",
+   "run": 3,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 34,
+   "readSeconds": 3.8,
+   "firstSeconds": 30.2,
+   "retrySeconds": 0,
+   "tokens": 3789,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 9,
+   "correct": 4,
+   "readable": 3,
+   "clean": 2,
+   "faults": [
+    "the Browser lifeline runs behind the 'If the code matches' and 'If the code is wrong' headings",
+    "the 'send the code' arrow crosses the Code store lifeline, which is unavoidable in this layout",
+    "the 'send the code' label is centred over the first half of its arrow, not the whole span",
+    "no reply from auth service to web server is shown before the 401, though the facts do not state one either"
+   ]
+  },
+  {
+   "request": "swimlanes",
+   "mode": "mermaid",
+   "run": 3,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 12.8,
+   "readSeconds": 2,
+   "firstSeconds": 10.8,
+   "retrySeconds": 0,
+   "tokens": 1157,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 7,
+   "correct": 4,
+   "readable": 2,
+   "clean": 1,
+   "faults": [
+    "lifelines run through the text of several labels: Check the order, Send the refund, Review the refund, Each time finance wants a receipt, Send the receipt, Review again, Send the money back, Message: money on its way",
+    "[Inside 30 days] label sits tight against the support agent lifeline",
+    "long arrows cross the lifelines of actors not involved",
+    "nested alt and loop frames with closely spaced dotted borders need a second look",
+    "the agent's two decisions appear only as frame conditions, not as steps the agent takes",
+    "finance's approve-or-send-back choice is only implied by the loop"
+   ]
+  },
+  {
+   "request": "swimlanes",
+   "mode": "quality",
+   "run": 3,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 42.5,
+   "readSeconds": 3.7,
+   "firstSeconds": 38.8,
+   "retrySeconds": 0,
+   "tokens": 4720,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 9,
+   "correct": 4,
+   "readable": 3,
+   "clean": 2,
+   "faults": [
+    "'no' under Over $500? sits tight against the support lane's bottom edge",
+    "'yes' under Approved? sits tight against the finance lane's bottom edge",
+    "'no, needs receipt' is squeezed between the finance lane's top edge and the diamond",
+    "grey arrow labels and subtitles are slightly small for such a wide picture"
+   ]
+  },
+  {
+   "request": "layers",
+   "mode": "mermaid",
+   "run": 3,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 14,
+   "readSeconds": 1.9,
+   "firstSeconds": 12.1,
+   "retrySeconds": 0,
+   "tokens": 1164,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 7,
+   "correct": 4,
+   "readable": 2,
+   "clean": 1,
+   "faults": [
+    "thick arrow runs through the 'App shell' title",
+    "thick arrow runs through the 'Services' title",
+    "thick arrow runs through the 'Machine' title",
+    "small needless kinks in the sync and SQLite arrows",
+    "two-line labels are unevenly centred in their boxes",
+    "window manager to notes arrow has no label"
+   ]
+  },
+  {
+   "request": "layers",
+   "mode": "quality",
+   "run": 3,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 27.2,
+   "readSeconds": 4.1,
+   "firstSeconds": 23.1,
+   "retrySeconds": 0,
+   "tokens": 3116,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 10,
+   "correct": 4,
+   "readable": 3,
+   "clean": 3,
+   "faults": [
+    "layer names are dim grey on a dark background, slightly low contrast",
+    "sync arrow passes through the storage band's margin, though it touches no box or text"
+   ]
+  },
+  {
+   "request": "timeline",
+   "mode": "mermaid",
+   "run": 3,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 14.5,
+   "readSeconds": 2.2,
+   "firstSeconds": 12.3,
+   "retrySeconds": 0,
+   "tokens": 1303,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 0,
+   "correct": 0,
+   "readable": 0,
+   "clean": 0,
+   "faults": [
+    "picture is a very narrow vertical sliver, with almost all of the diagram cut off or missing",
+    "no readable text: only fragments of letters at the right edge",
+    "no times, events or arrows can be made out",
+    "the 18-minute alert delay is not visible",
+    "the customer impact and engineer work periods are not visible",
+    "a red shape is cut off by the picture edge"
+   ]
+  },
+  {
+   "request": "timeline",
+   "mode": "quality",
+   "run": 3,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 35.7,
+   "readSeconds": 4,
+   "firstSeconds": 31.7,
+   "retrySeconds": 0,
+   "tokens": 3840,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 9,
+   "correct": 4,
+   "readable": 2,
+   "clean": 3,
+   "faults": [
+    "secondary text and times are small, dim grey on a dark background for the picture's width",
+    "'Checkout fails for some customers' sits close to 'A customer writes to support', so the two captions nearly read as one line",
+    "first two labels are aligned to the side of their dots while the others are centred"
+   ]
+  },
+  {
+   "request": "compare",
+   "mode": "mermaid",
+   "run": 3,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 10.1,
+   "readSeconds": 1.8,
+   "firstSeconds": 8.3,
+   "retrySeconds": 0,
+   "tokens": 766,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 8,
+   "correct": 4,
+   "readable": 2,
+   "clean": 2,
+   "faults": [
+    "After panel is placed left of Before, reversing the expected reading order",
+    "the two panels are not top-aligned, so matching parts do not line up",
+    "'write' label in the Before panel sits tight against the panel's right edge",
+    "two-line box labels are slightly off-centre"
+   ]
+  },
+  {
+   "request": "compare",
+   "mode": "quality",
+   "run": 3,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 39.1,
+   "readSeconds": 3.7,
+   "firstSeconds": 35.5,
+   "retrySeconds": 0,
+   "tokens": 4465,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 10,
+   "correct": 4,
+   "readable": 3,
+   "clean": 3,
+   "faults": [
+    "arrow labels and captions are somewhat small for the wide picture",
+    "captions under the panels partly repeat the subtitle and box text"
+   ]
+  }
+ ]
+}

@@ -1,7 +1,10 @@
-# High-quality diagrams: hand-placed SVG
+# Hand-placed SVG
 
-You place every shape yourself, the way Claude Design draws, and
-`mcp__diagram-pane__show_svg` renders it and checks the layout.
+For a picture that no layout of `mcp__diagram-pane__show_layout` fits. Try an
+outline first: it is several times faster and places everything for you.
+
+Here you place every shape yourself, and `mcp__diagram-pane__show_svg` renders
+it and checks the layout.
 
 ## Work fast
 
