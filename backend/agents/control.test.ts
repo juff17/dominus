@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { test } from 'node:test'
 
 import type { Agent } from './classify.ts'
@@ -154,6 +154,7 @@ test('an Antigravity agent starts in a worktree made for it, and one that can’
   const path = join(repo, '.claude', 'worktrees', 'fix-the-export')
   assert.deepEqual([made.calls.some(c => c.includes('worktree') && c.includes(path)), made.started[0]?.cwd], [true, path])
   assert.ok(made.started[0]?.argv.some(x => x.includes(MADE_WORKTREE)))
+  assert.deepEqual([made.started[0]?.coder, basename(made.started[0]?.program ?? '')], ['antigravity', 'agy'])
   const refused = hosted()
   const r = await refused.svc.start({ ...spec, readOnly: true })
   assert.deepEqual([r.isOk, refused.calls, refused.started], [false, [], []])

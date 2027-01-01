@@ -55,7 +55,7 @@ function claimSlot(slot: TestRun, id: string, jobId: string): void {
   }
 }
 
-const loggedCmd = (argv: readonly string[]): string[] => ['claude', ...argv.slice(1, -1).map((a, i) => (argv[i] === APPEND_SYSTEM ? '…' : a))]
+const loggedCmd = (argv: readonly string[]): string[] => [argv[0], ...argv.slice(1, -1).map((a, i) => (argv[i] === APPEND_SYSTEM ? '…' : a))]
 
 const CODERS: Record<CoderId, { program: (claude: string) => string; asksTrust: boolean }> = {
   claude: { program: claude => claude, asksTrust: true },

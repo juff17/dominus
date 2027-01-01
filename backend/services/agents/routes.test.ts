@@ -20,7 +20,8 @@ test('a new agent and a new session run in the coding agent in Settings, and a n
   t.after(() => void set('general.coder', 'claude'))
   for (const [inSettings, other] of [['claude', 'antigravity'], ['antigravity', 'claude']] as const) {
     set('general.coder', inSettings)
-    assert.equal(sessionSpec(values({ 'general.coder': inSettings })).coder, inSettings)
+    const session = sessionSpec(values({ 'general.coder': inSettings }))
+    assert.deepEqual([session.coder, session.skill], [inSettings, inSettings === 'claude' ? 'dominus:work' : undefined], 'Antigravity loads no skill by name')
     assert.equal(taskSpec({ folder: repo, prompt: 'go' }, skills).coder, inSettings)
     assert.equal(taskSpec({ folder: repo, prompt: 'go', coder: other }, skills).coder, other)
   }

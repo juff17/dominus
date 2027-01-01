@@ -37,7 +37,7 @@ mkdirSync(join(checkout, '.git'))
 const item: Item = { id: 'abc1', title: 'Tidy the prompts', cat: 'task', note: '', created: 1, done: null, root: checkout, repo: 'dominus' }
 const here = { folder: checkout, root: checkout, repo: 'dominus', worktree: '', branch: '' }
 const SETTINGS = { 'worktree.fetch': false, 'general.coder': 'claude' } as Settings
-const ON_AGY = { 'general.coder': 'antigravity' }
+const ON_AGY = { 'general.coder': 'antigravity', 'agents.skill': 'dominus:work' }
 
 function world(gitOk: boolean, over: object = {}, answer = { out: 'backgrounded job-1\n', exit: 0 }) {
   const git: string[][] = []
@@ -83,6 +83,7 @@ test('a hand-off to Antigravity, which makes no worktree itself, starts in one m
   const prompt = args[args.indexOf('--append-system-prompt') + 1]
   assert.ok(prompt.includes(MADE_WORKTREE))
   assert.ok(!prompt.includes(OWN_WORKTREE))
+  assert.doesNotMatch(prompt, /dominus:work skill/, 'Antigravity loads no skill by name')
 })
 
 test("a hand-off to Antigravity says so when the worktree can't be made", async () => {
