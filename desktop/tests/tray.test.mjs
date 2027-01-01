@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { launch, onDesktop, until } from './harness.mjs'
@@ -34,6 +35,10 @@ async function click() {
   gdbus(dest, path, 'org.kde.StatusNotifierItem.Activate', '0', '0')
 }
 const open = isOn => launch({ env: { DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS }, prepare: w => w.box.settings({ 'general.tray': isOn }) })
+async function hasDot() {
+  const [, dest, path] = await item()
+  return gdbus(dest, path, 'org.freedesktop.DBus.Properties.Get', 'org.kde.StatusNotifierItem', 'IconPixmap').includes('0xff, 0xf0, 0xab, 0x50')
+}
 const quits = proc => until('Dominus to quit', () => proc.exitCode !== null || proc.signalCode !== null)
 const closeMain = async t => {
   await t.page.evaluate(() => window.dominus.win.close()).catch(() => {})
@@ -89,6 +94,25 @@ test('the icon outlives the window, opens it again, and brings it to the desktop
       assert.deepEqual([d.current(), d.ofWindow()], [two, two])
     }
     assert.equal(app.windows().length, 1)
+  } finally {
+    await t.close()
+    await stopHost()
+  }
+})
+
+test('the icon has an orange dot until no approval waits and no agent needs you', { skip }, async () => {
+  await startHost()
+  const t = await open(true)
+  try {
+    await until('the dot', hasDot)
+    const { proposals } = (await t.d.get('/v1/snapshot')).body
+    const replies = await Promise.all(proposals.map(p => t.d.post(`/v1/proposals/${p.id}/reject`)))
+    assert.ok(replies.length && replies.every(r => r.status === 200))
+    await until('only the agent to be left', async () => (await t.d.get('/v1/snapshot')).body.counts.proposals === 0)
+    assert.equal(await hasDot(), true)
+    const session = join(t.w.box.claude, 'sessions', 's-perm.json')
+    t.w.box.write(session, { ...JSON.parse(readFileSync(session, 'utf8')), status: 'busy', statusUpdatedAt: Date.now() })
+    await until('the dot to go', async () => !(await hasDot()))
   } finally {
     await t.close()
     await stopHost()
