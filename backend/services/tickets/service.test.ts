@@ -179,6 +179,20 @@ test('starting an agent runs the skill on the ticket with its facts, never the t
   assert.deepEqual(timers, [30_000, 120_000])
 })
 
+for (const coder of ['claude', 'antigravity'] as const) {
+  test(`a ticket’s worker and reviewer start in ${coder} when Settings names it`, async t => {
+    const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    const started: unknown[] = []
+    const { w } = fakeWorld(dir)
+    const fx = ticketsService(start(setup, prefs), { ...w, settings: () => ({ ...SETTINGS, 'general.coder': coder }), start: async plan => (started.push(plan.coder), { err: '', ran: true, out: '', name: plan.name, jobId: 'job1' }) })
+    await fx.refresh()
+    assert.ok((await fx.start(BOARD.unassigned[0], 'work', true)).isOk)
+    assert.ok((await fx.start(BOARD.unassigned[1], 'review', false)).isOk)
+    assert.deepEqual(started, [coder, coder])
+  })
+}
+
 test('a reviewer runs its own skill and Settings, read-only facts, and the half it was given', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))

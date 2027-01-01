@@ -30,7 +30,7 @@ async function hosted(t, { draft = '', columns = 160 } = {}) {
   const program = box.write('bin/prompt-box', `#!/bin/sh\nexec '${process.execPath}' '${join(REPO, 'tests/fixtures/hub/prompt-box.mjs')}' '${server}' '${pidFile}' '${draft}'\n`)
   chmodSync(program, 0o755)
   const host = createHost({ dir: join(box.root, 'jobs'), tmux: tabs, log })
-  const started = await host.start({ cwd: box.home, program, argv: [], name: 'a tester' })
+  const started = await host.start({ coder: 'claude', cwd: box.home, program, argv: [], name: 'a tester' })
   assert.ok(started.ok, JSON.stringify(started))
   const pid = () => (existsSync(pidFile) ? Number(readFileSync(pidFile, 'utf8')) : 0)
   const servers = () => playwrightServers(pid(), processes())

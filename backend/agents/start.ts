@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 
+import type { CoderId } from './coders/coder.ts'
 import { APPEND_SYSTEM, type BgSpawn, type LaunchPlan, jobIdOf, startBg, withEnv } from './launch.ts'
 import type { Host } from './coders/host.ts'
 import { startIn } from './folders.ts'
@@ -56,6 +57,11 @@ function claimSlot(slot: TestRun, id: string, jobId: string): void {
 
 const loggedCmd = (argv: readonly string[]): string[] => ['claude', ...argv.slice(1, -1).map((a, i) => (argv[i] === APPEND_SYSTEM ? '…' : a))]
 
+const CODERS: Record<CoderId, { program: (claude: string) => string; asksTrust: boolean }> = {
+  claude: { program: claude => claude, asksTrust: true },
+  antigravity: { program: () => agyBin(), asksTrust: false },
+}
+
 export type Start = (plan: LaunchPlan, cwd: string, what: BgWhat) => Promise<BgStarted>
 export const starter =
   (w: BgStart): Start =>
@@ -85,14 +91,14 @@ async function startInBackground(w: BgStart, plan: LaunchPlan, cwd: string, what
   const slot = plan.takesEnvironment ? openSlot(what.id) : null
   const finalPlan = slot ? withEnv(plan, slot.env) : plan
   if (w.host) {
-    if (finalPlan.coder !== 'antigravity' && untrustedOf(cwd, w.home)) {
+    const { program, asksTrust } = CODERS[finalPlan.coder]
+    if (asksTrust && untrustedOf(cwd, w.home)) {
       slot?.drop()
       const msg = held.hold({ key, title: what.title ?? plan.name, cwd, isAuto: what.isAuto ?? false, again: what.again })
       w.log.error(said.failed, { id: what.id, cmd, err: msg })
       return untrusted(msg)
     }
-    const program = finalPlan.coder === 'antigravity' ? agyBin() : w.claude
-    const startedHost = await w.host.start({ cwd, program, argv: finalPlan.argv, name: finalPlan.name, coder: finalPlan.coder, now: started })
+    const startedHost = await w.host.start({ cwd, program: program(w.claude), argv: finalPlan.argv, name: finalPlan.name, coder: finalPlan.coder, now: started })
     if (!startedHost.ok) {
       slot?.drop()
       w.log.error(said.failed, { id: what.id, cmd, err: startedHost.err })

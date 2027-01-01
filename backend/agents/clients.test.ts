@@ -26,7 +26,7 @@ test('a claude program that moves while dominusd runs is used by the next start 
   const uses = async (id: string) => {
     const path = program(id)
     process.env.AGENT_HUB_CLAUDE = path
-    const { err, jobId } = await clients.start({ cwd: home, name: id, argv: ['claude', '--bg', 'hi'] }, home, { id, kind: 'agent', again: async () => ({ isOk: true, message: '' }) })
+    const { err, jobId } = await clients.start({ coder: 'claude', cwd: home, name: id, argv: ['claude', '--bg', 'hi'] }, home, { id, kind: 'agent', again: async () => ({ isOk: true, message: '' }) })
     assert.equal(err, '')
     programs[id] = listHostJobs(JOBS_DIR, log).find(j => j.id === jobId)?.program ?? ''
     assert.deepEqual([clients.claude(), programs[id]], [path, path])

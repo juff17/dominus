@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { agentClients } from '../../agents/clients.ts'
+import { CoderId } from '../../agents/coders/coder.ts'
 import { readHostJob } from '../../agents/coders/jobs.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { CLAUDE_DIR, JOBS_DIR, RUN } from '../../core/paths.ts'
@@ -109,7 +110,7 @@ export function openMonitors(ctx: Context, deps: CleanupDeps): Partial<Module> &
 function resumeMonitors(ctx: Context, start: Start, log: ReturnType<typeof logger>): ReturnType<typeof monitorResumer> {
   const transcripts = transcriptReader(join(CLAUDE_DIR, 'projects'))
   const resume = async (id: string, s: Watching): Promise<string> => {
-    const plan = { cwd: s.cwd, name: s.title, argv: resumeArgv(id, s.monitors) }
+    const plan = { coder: CoderId.Claude, cwd: s.cwd, name: s.title, argv: resumeArgv(id, s.monitors) }
     const again = async (): Promise<AgainResult> => {
       const err = await resume(id, s)
       return { isOk: !err, message: err || t('monitors.notes.resumed', { title: s.title }) }

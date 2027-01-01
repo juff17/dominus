@@ -17,7 +17,7 @@ const { leaveFolder } = await import('./folders.ts')
 
 const again = async () => ({ isOk: true, message: '' })
 const log = { info: () => {}, error: () => {} }
-const plan = (p: Partial<LaunchPlan>): LaunchPlan => ({ cwd: '/p', argv: ['claude', '--bg', 'hi'], name: 'a', ...p })
+const plan = (p: Partial<LaunchPlan>): LaunchPlan => ({ coder: 'claude', cwd: '/p', argv: ['claude', '--bg', 'hi'], name: 'a', ...p })
 
 test('a failed start logs its options, never the prompt or the system prompt', async () => {
   const logged: unknown[] = []

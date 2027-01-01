@@ -7,6 +7,7 @@ import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 
 import type { Agent } from '../../agents/classify.ts'
 import type { Again } from '../../agents/holds.ts'
+import type { CoderId } from '../../agents/coders/coder.ts'
 import { type DraftSpec, launch } from '../../agents/launch.ts'
 import { CONF } from '../../core/paths.ts'
 import type { Settings } from '../../settings/catalog.ts'
@@ -26,7 +27,7 @@ const FIELDS: TicketFields = {
   defaults: {},
 }
 
-function world(o: { agents?: Agent[]; hasSession?: boolean; startErr?: (s: DraftSpec) => string; closeFiled?: boolean; told?: () => Nudged['how']; file?: (t: NewTicket) => Result<FiledTicket> } = {}) {
+function world(o: { coder?: CoderId; agents?: Agent[]; hasSession?: boolean; startErr?: (s: DraftSpec) => string; closeFiled?: boolean; told?: () => Nudged['how']; file?: (t: NewTicket) => Result<FiledTicket> } = {}) {
   let now = 1_800_000_000_000
   const started: DraftSpec[] = []
   const stopped: string[] = []
@@ -61,7 +62,7 @@ function world(o: { agents?: Agent[]; hasSession?: boolean; startErr?: (s: Draft
     writer: () => writer,
     board: () => ({ id: '3', name: 'AB board', sprint: { id: '7', name: 'AB Sprint 2' } }),
     provider: 'jira',
-    settings: () => ({ 'tickets.write.model': 'sonnet', 'tickets.write.effort': 'medium', 'tickets.write.skill': 'dominus:ticket-write', automations: rulesWith({ 'jira-filed-draft-close': { isOn: o.closeFiled ?? false } }) }) as unknown as Settings,
+    settings: () => ({ 'general.coder': o.coder ?? 'claude', 'tickets.write.model': 'sonnet', 'tickets.write.effort': 'medium', 'tickets.write.skill': 'dominus:ticket-write', automations: rulesWith({ 'jira-filed-draft-close': { isOn: o.closeFiled ?? false } }) }) as unknown as Settings,
     folder: () => repo,
     installed: s => s === 'docify:ticket-write',
   }
@@ -101,6 +102,15 @@ test('another installed skill writes the draft by its own name; one not installe
   const r = await svc.create({ ask: 'x', skill: 'nope:skill' })
   assert.ok(!r.ok)
   assert.equal(started.length, 1)
+})
+
+test('a new writer runs in the coding agent in Settings, and a resumed one in Claude Code, where its session is', async () => {
+  const { svc, started, tick, id, rest } = await savedDraft({ coder: 'antigravity' })
+  assert.equal(launch(started[0]).coder, 'antigravity')
+  rest('job1')
+  tick(6000)
+  assert.ok((await svc.note(id, { text: 'split it' })).ok)
+  assert.deepEqual([started[1].resume, launch(started[1]).coder], ['a-job1', 'claude'])
 })
 
 async function savedDraft(o: Parameters<typeof world>[0] = {}) {

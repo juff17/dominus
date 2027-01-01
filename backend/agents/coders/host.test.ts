@@ -84,7 +84,7 @@ test('host starts, lists, stops, restarts and removes a hosted job', withDir(asy
     return ok()
   }
   const host = createHost({ dir, tmux, log: quietLog, now: () => 500 })
-  const started = await host.start({ cwd: dir, program: 'claude', argv: ['claude', '--bg', '--model', 'haiku', 'hello'], name: 'hi' })
+  const started = await host.start({ coder: 'claude', cwd: dir, program: 'claude', argv: ['claude', '--bg', '--model', 'haiku', 'hello'], name: 'hi' })
   assert.equal(started.ok, true)
   const id = started.job.id
   assert.equal(listHostJobs(dir, quietLog).length, 1)
@@ -135,10 +135,10 @@ test('resuming an ended hosted session keeps its job id and the flags the resume
     return ok()
   }
   const host = createHost({ dir, tmux, log: quietLog, now: () => 500 })
-  const first = await host.start({ cwd: dir, program: 'claude', argv: ['claude', '--bg', '--model', 'haiku', '--permission-mode', 'auto', '--append-system-prompt', 'rules', '--settings', '{"env":{}}', 'watch it'], name: 'monitor #1' })
+  const first = await host.start({ coder: 'claude', cwd: dir, program: 'claude', argv: ['claude', '--bg', '--model', 'haiku', '--permission-mode', 'auto', '--append-system-prompt', 'rules', '--settings', '{"env":{}}', 'watch it'], name: 'monitor #1' })
   assert.ok(first.ok)
   const { id, sessionId } = first.job
-  const resume = () => host.start({ cwd: dir, program: 'claude', argv: ['claude', '--bg', '--resume', sessionId, 'arm it again'], name: 'monitor #1' })
+  const resume = () => host.start({ coder: 'claude', cwd: dir, program: 'claude', argv: ['claude', '--bg', '--resume', sessionId, 'arm it again'], name: 'monitor #1' })
 
   paneOut = `${id}\t%1\t42\t0\t\t${dir}`
   assert.equal((await resume()).ok, false, 'two processes must never share a session')
@@ -162,7 +162,7 @@ test('the hidden server takes no keys of its own and passes copies, links and mo
   const calls: string[][] = []
   const tmux = async (...args: string[]): Promise<RunResult> => (calls.push(args), ok())
   const host = createHost({ dir, tmux, log: quietLog })
-  const started = await host.start({ cwd: dir, program: 'claude', argv: ['claude', '--bg', 'hello'], name: 'hi' })
+  const started = await host.start({ coder: 'claude', cwd: dir, program: 'claude', argv: ['claude', '--bg', 'hello'], name: 'hi' })
   assert.ok(started.ok)
   await host.restart(started.job.id)
   const starts = calls.filter(c => c.includes('new-session')).map(c => c.join(' '))
@@ -175,7 +175,7 @@ test('an ended job is kept two weeks from when it ended, and a job that only jus
   let clock = 0
   const tmux = async (): Promise<RunResult> => ok()
   const host = createHost({ dir, tmux, log: quietLog, now: () => clock })
-  const started = await host.start({ cwd: dir, program: 'claude', argv: ['claude', '--bg', 'hello'], name: 'hi' })
+  const started = await host.start({ coder: 'claude', cwd: dir, program: 'claude', argv: ['claude', '--bg', 'hello'], name: 'hi' })
   assert.ok(started.ok)
   const states = async () => {
     const r = await host.listJobs()
@@ -193,7 +193,7 @@ test('an ended job is kept two weeks from when it ended, and a job that only jus
 test('a restart resumes a conversation only when there is one, and sends the first prompt only if no session ever took it', withDir(async dir => {
   const projects = join(dir, 'projects')
   const host = createHost({ dir, tmux: async () => ok(), log: quietLog, projects })
-  const started = await host.start({ cwd: '/repo', program: 'claude', argv: ['claude', '--bg', 'hello'], name: 'hi' })
+  const started = await host.start({ coder: 'claude', cwd: '/repo', program: 'claude', argv: ['claude', '--bg', 'hello'], name: 'hi' })
   assert.ok(started.ok)
   const { id, sessionId } = started.job
   const restarted = async () => {
@@ -226,7 +226,7 @@ test('a job is marked stopped before its pane is killed, so a listing in between
     return isKilled ? ok() : { ok: false, out: '', err: 'server busy', exit: 1 }
   }
   const host = createHost({ dir, tmux, log: quietLog })
-  const started = await host.start({ cwd: dir, program: 'claude', argv: ['claude', '--bg', 'hello'], name: 'hi' })
+  const started = await host.start({ coder: 'claude', cwd: dir, program: 'claude', argv: ['claude', '--bg', 'hello'], name: 'hi' })
   assert.ok(started.ok)
   id = started.job.id
   isKilled = false

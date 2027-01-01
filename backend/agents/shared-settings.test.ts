@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import type { LaunchSpec } from './launch.ts'
+import { launchSpec } from '../../tests/fixtures/launch-spec.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'shared-settings-root-'))
 process.env.DOMINUS_HOME = root
@@ -55,15 +56,15 @@ test('an installed Dominus names the current link, never the version behind it, 
   t.after(() => unlinkSync(link))
   const source = { source: 'directory', path: link }
   assert.deepEqual((sharedSettings() as typeof file).extraKnownMarketplaces.dominus.source, source)
-  assert.deepEqual(settingsOf(launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv).extraKnownMarketplaces.dominus.source, source)
+  assert.deepEqual(settingsOf(launch(launchSpec({ kind: 'task', cwd: '/p', prompt: 'go' })).argv).extraKnownMarketplaces.dominus.source, source)
 })
 
 test('every agent starts with the shared settings', () => {
   const specs: LaunchSpec[] = [
-    { kind: 'task', cwd: '/p', prompt: 'go' },
-    { kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [] },
-    { kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [], readOnly: true },
-    { kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' },
+    launchSpec({ kind: 'task', cwd: '/p', prompt: 'go' }),
+    launchSpec({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [] }),
+    launchSpec({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [], readOnly: true }),
+    launchSpec({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' }),
   ]
   for (const spec of specs) {
     const argv = launch(spec).argv
@@ -79,36 +80,36 @@ test('every agent starts with the shared settings', () => {
 test('a monitor and a ticket draft writer start without the browser server, and every other agent keeps it, one that reviews without testing too', () => {
   const BROWSER = 'playwright@claude-plugins-official'
   const without: LaunchSpec[] = [
-    { kind: 'draft', cwd: '/p', id: 'd1', lines: [] },
-    { kind: 'draft', cwd: '/p', id: 'd1', lines: [], revise: true, resume: 's-1' },
-    { kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' },
-    { kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://github.com/a/b/actions/runs/1' },
-    { kind: 'monitor', skill: 'logs', cwd: '/p', target: 'api' },
-    { kind: 'task', cwd: '/p', resume: 's-1', label: 'monitor' },
+    launchSpec({ kind: 'draft', cwd: '/p', id: 'd1', lines: [] }),
+    launchSpec({ kind: 'draft', cwd: '/p', id: 'd1', lines: [], revise: true, resume: 's-1' }),
+    launchSpec({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' }),
+    launchSpec({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://github.com/a/b/actions/runs/1' }),
+    launchSpec({ kind: 'monitor', skill: 'logs', cwd: '/p', target: 'api' }),
+    launchSpec({ kind: 'task', cwd: '/p', resume: 's-1', label: 'monitor' }),
   ]
   for (const spec of without) assert.deepEqual(settingsOf(launch(spec).argv).enabledPlugins, { ...file.enabledPlugins, [BROWSER]: false })
   const workers: LaunchSpec[] = [
-    { kind: 'task', cwd: '/p', prompt: 'go' },
-    { kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [] },
-    { kind: 'ticket', cwd: '/p', url: 'https://x/pull/1', lines: [], role: 'review', scope: 'review', readOnly: true },
+    launchSpec({ kind: 'task', cwd: '/p', prompt: 'go' }),
+    launchSpec({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [] }),
+    launchSpec({ kind: 'ticket', cwd: '/p', url: 'https://x/pull/1', lines: [], role: 'review', scope: 'review', readOnly: true }),
   ]
   for (const spec of workers) assert.equal(settingsOf(launch(spec).argv).enabledPlugins[BROWSER], true)
 })
 
 test('a monitor compacts at 300,000 tokens on every model, and every other agent as the file says', () => {
-  const s = settingsOf(launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' }).argv)
+  const s = settingsOf(launch(launchSpec({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' })).argv)
   assert.equal(s.autoCompactWindow, 300_000, 'for a model the file doesn’t list')
   const models: [string, Record<string, unknown>][] = Object.entries(file.modelSettings)
   assert.ok(models.length > 0)
   for (const [model, own] of models) assert.deepEqual(s.modelSettings[model], { ...own, autoCompactWindow: 300_000 }, model)
-  const worker = settingsOf(launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv)
+  const worker = settingsOf(launch(launchSpec({ kind: 'task', cwd: '/p', prompt: 'go' })).argv)
   assert.deepEqual([worker.modelSettings, worker.autoCompactWindow], [file.modelSettings, undefined])
 })
 
 test('a model, mode or effort picked in Dominus goes as a flag; Default leaves the file’s', () => {
-  const picked = launch({ kind: 'task', cwd: '/p', prompt: 'go', model: 'sonnet', mode: 'plan', effort: 'low' }).argv
+  const picked = launch(launchSpec({ kind: 'task', cwd: '/p', prompt: 'go', model: 'sonnet', mode: 'plan', effort: 'low' })).argv
   for (const [flag, v] of [['--model', 'sonnet'], ['--permission-mode', 'plan'], ['--effort', 'low']]) assert.equal(picked[picked.indexOf(flag) + 1], v)
-  const left = launch({ kind: 'task', cwd: '/p', prompt: 'go', model: 'default', mode: 'default', effort: 'default' }).argv
+  const left = launch(launchSpec({ kind: 'task', cwd: '/p', prompt: 'go', model: 'default', mode: 'default', effort: 'default' })).argv
   for (const flag of ['--model', '--permission-mode', '--effort']) assert.ok(!left.includes(flag), flag)
   const s = settingsOf(left)
   assert.equal(s.model, file.model)
@@ -117,7 +118,7 @@ test('a model, mode or effort picked in Dominus goes as a flag; Default leaves t
 })
 
 test('a logs watcher that is resumed keeps every read-only flag it started with', () => {
-  const spec = { kind: 'logs', role: 'watcher', cwd: '/code', name: 'watch x', model: 'haiku', effort: 'low', prompt: 'go on', command: 'wait w1', gate: "/a b/gate's" } as const
+  const spec = launchSpec({ kind: 'logs', role: 'watcher', cwd: '/code', name: 'watch x', model: 'haiku', effort: 'low', prompt: 'go on', command: 'wait w1', gate: "/a b/gate's" })
   const first = launch(spec).argv
   const again = launch({ ...spec, resume: 'session-1' }).argv
   assert.deepEqual(again.filter((a, i) => a !== '--resume' && again[i - 1] !== '--resume'), first)
@@ -129,13 +130,13 @@ test('a logs watcher that is resumed keeps every read-only flag it started with'
 
 test('every agent’s settings go inline as one JSON value, never as a file the next agent would read', () => {
   const specs: LaunchSpec[] = [
-    { kind: 'task', cwd: '/p', prompt: 'go' },
-    { kind: 'task', cwd: '/p', prompt: 'go', readOnly: true },
-    { kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [] },
-    { kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' },
-    { kind: 'draft', cwd: '/p', id: 'd1', lines: [] },
-    { kind: 'logs', role: 'chat', cwd: '/code', name: 'chat x', gate: '/g' },
-    { kind: 'logs', role: 'watcher', cwd: '/code', name: 'watch x', gate: '/g', command: 'wait w1' },
+    launchSpec({ kind: 'task', cwd: '/p', prompt: 'go' }),
+    launchSpec({ kind: 'task', cwd: '/p', prompt: 'go', readOnly: true }),
+    launchSpec({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [] }),
+    launchSpec({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' }),
+    launchSpec({ kind: 'draft', cwd: '/p', id: 'd1', lines: [] }),
+    launchSpec({ kind: 'logs', role: 'chat', cwd: '/code', name: 'chat x', gate: '/g' }),
+    launchSpec({ kind: 'logs', role: 'watcher', cwd: '/code', name: 'watch x', gate: '/g', command: 'wait w1' }),
   ]
   const message = 'Agent settings must go as one inline JSON --settings value, never a file, because agents can write the cache and state folders and the next agent’s claude would read what they wrote.'
   for (const spec of specs) {
@@ -173,8 +174,8 @@ test('a logs agent gets only its own system prompt, never the general one that t
   const general = [...GENERAL.split('\n\n'), ...instructions(PromptFile.General).split('\n\n')].filter(Boolean)
   assert.ok(general.length > 0)
   const specs: LaunchSpec[] = [
-    { kind: 'logs', role: 'chat', cwd: '/code', name: 'chat x', gate: '/g', prompt: 'go' },
-    { kind: 'logs', role: 'watcher', cwd: '/code', name: 'watch x', gate: '/g', command: 'wait w1', prompt: 'go' },
+    launchSpec({ kind: 'logs', role: 'chat', cwd: '/code', name: 'chat x', gate: '/g', prompt: 'go' }),
+    launchSpec({ kind: 'logs', role: 'watcher', cwd: '/code', name: 'watch x', gate: '/g', command: 'wait w1', prompt: 'go' }),
   ]
   for (const spec of specs) {
     const argv = launch(spec).argv
@@ -188,14 +189,14 @@ test('a logs agent runs on Claude Code whichever coding agent new agents get, as
   t.after(() => set('general.coder', 'claude'))
   set('general.coder', 'antigravity')
   for (const role of ['chat', 'watcher'] as const) {
-    const plan = launch({ kind: 'logs', role, cwd: '/code', name: 'x', gate: '/g', command: 'wait w1', prompt: 'go' })
-    assert.deepEqual([plan.argv[0], plan.coder], ['claude', undefined])
+    const plan = launch(launchSpec({ kind: 'logs', role, cwd: '/code', name: 'x', gate: '/g', command: 'wait w1', prompt: 'go' }))
+    assert.deepEqual([plan.argv[0], plan.coder], ['claude', 'claude'])
     assert.ok(settingsOf(plan.argv).hooks.PreToolUse.length)
   }
 })
 
 test('Antigravity takes no prompt when it resumes, so a draft writer there starts anew with the whole prompt', () => {
-  const { argv } = launch({ kind: 'draft', cwd: '/p', id: 'd1', lines: ['Open notes: 1.'], coder: 'antigravity', revise: true, resume: 'conv-1' })
+  const { argv } = launch(launchSpec({ kind: 'draft', cwd: '/p', id: 'd1', lines: ['Open notes: 1.'], coder: 'antigravity', revise: true, resume: 'conv-1' }))
   assert.ok(!argv.includes('--conversation'))
   assert.match(argv[argv.indexOf('-i') + 1] ?? '', /revise draft d1\nOpen notes: 1\./)
 })
@@ -205,13 +206,13 @@ test('an Antigravity agent with its own worktree gets one made in its repo, unle
   mkdirSync(join(repo, '.git'))
   mkdirSync(join(repo, 'src'))
   const made = (o: object) => {
-    const spec = { kind: 'task', cwd: repo, prompt: 'go', worktree: true, coder: 'antigravity', ...o } as const
+    const spec = launchSpec({ kind: 'task', cwd: repo, prompt: 'go', worktree: true, coder: 'antigravity', ...o })
     return worktreeRepo(spec, launch(spec))
   }
   assert.deepEqual([made({}), made({ cwd: join(repo, 'src') })], [repo, repo])
   assert.deepEqual([made({ worktree: false }), made({ readOnly: true }), made({ cwd: root }), made({ coder: 'claude' })], [null, null, null, null])
   const rules = (coder: 'claude' | 'antigravity') => {
-    const { argv } = launch({ kind: 'task', cwd: repo, prompt: 'go', worktree: true, coder })
+    const { argv } = launch(launchSpec({ kind: 'task', cwd: repo, prompt: 'go', worktree: true, coder }))
     return argv[argv.indexOf(APPEND_SYSTEM) + 1] ?? ''
   }
   assert.deepEqual([rules('claude').includes(OWN_WORKTREE), rules('antigravity').includes(OWN_WORKTREE)], [true, false], 'Antigravity has no EnterWorktree tool')

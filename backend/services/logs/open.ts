@@ -67,7 +67,7 @@ export function openLogs(ctx: Context, { agents: svc, isCut }: LogsNeeds): Parti
     start: async (env, again) => {
       if (!hasClaude()) return noClaude()
       const v = settings()
-      return started(await svc.start({ kind: 'logs', role: LogsRole.Chat, cwd: defaultFolder(), name: `${env} logs`.slice(0, 60), model: v['newAgent.task.model'], effort: v['newAgent.task.effort'], hook: stable(bin('dominus-logs-context')), gate: stable(bin('dominus-logs-gate')) }, again))
+      return started(await svc.start({ kind: 'logs', coder: CoderId.Claude, role: LogsRole.Chat, cwd: defaultFolder(), name: `${env} logs`.slice(0, 60), model: v['newAgent.task.model'], effort: v['newAgent.task.effort'], hook: stable(bin('dominus-logs-context')), gate: stable(bin('dominus-logs-gate')) }, again))
     },
     restart: async a => ({ ...actionBody(await svc.restart(a)), jobId: a.jobId ?? '' }),
     turnsOf: async a => (await transcriptPage(a, null, TURNS_READ)).turns.toReversed(),
@@ -94,7 +94,7 @@ export function openLogs(ctx: Context, { agents: svc, isCut }: LogsNeeds): Parti
   const begin = async (x: { id: string; name: string; cwd: string }, prompt: string, again: () => Promise<AgainResult>, resume?: string): Promise<ActionResult> => {
     if (!hasClaude()) return noClaude()
     const v = settings()
-    return started(await svc.start({ kind: 'logs', role: LogsRole.Watcher, cwd: x.cwd, name: nameOf(x), model: picked(v['newAgent.logs.model'], 'haiku'), effort: picked(v['newAgent.logs.effort'], 'low'), prompt, command: waitCommand(x.id), gate: stable(bin('dominus-logs-gate')), ...(resume ? { resume } : {}) }, again, holdKey(x.id)))
+    return started(await svc.start({ kind: 'logs', coder: CoderId.Claude, role: LogsRole.Watcher, cwd: x.cwd, name: nameOf(x), model: picked(v['newAgent.logs.model'], 'haiku'), effort: picked(v['newAgent.logs.effort'], 'low'), prompt, command: waitCommand(x.id), gate: stable(bin('dominus-logs-gate')), ...(resume ? { resume } : {}) }, again, holdKey(x.id)))
   }
   const watchers = watcherService({
     hub,

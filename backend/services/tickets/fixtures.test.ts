@@ -59,6 +59,7 @@ export const SETTINGS = {
   'agents.skill': 'dominus:work',
   'tickets.review.skill': 'dominus:check',
   'tickets.showDone': false,
+  'general.coder': 'claude',
   'general.folder': '',
 } as unknown as Settings
 

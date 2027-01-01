@@ -403,6 +403,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       key: ticket.key,
       ...(role === Role.Review ? { role, scope } : { role }),
       fix,
+      coder: v['general.coder'],
       cwd,
       model: run.model,
       mode: run.mode,

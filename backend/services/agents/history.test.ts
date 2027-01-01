@@ -5,8 +5,10 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import type { Past } from '../../agents/history.ts'
-import type { BgChild } from '../../agents/launch.ts'
-import { starter } from '../../agents/start.ts'
+import type { CoderId } from '../../agents/coders/coder.ts'
+import type { BgChild, LaunchPlan } from '../../agents/launch.ts'
+import { type Start, starter } from '../../agents/start.ts'
+import { set } from '../../settings/settings.ts'
 import { run } from '../../core/proc.ts'
 import { reopen, reopenRefusal, reopenSpec } from './history.ts'
 
@@ -53,9 +55,28 @@ test('a reopened agent resumes the same session with the shared settings a new t
   assert.deepEqual(spec, { kind: 'task', cwd: '/r/payments', coder: 'claude', resume: 'sess-1', name: 'Retry payouts', model: 'opus', mode: 'auto', effort: 'high', label: null })
 })
 
-test('a reopened agent runs in the coding agent it ran in, whichever one new agents get', () => {
-  assert.equal(reopenSpec(past({}), '/r/payments', { ...VALUES, 'general.coder': 'antigravity' }).coder, 'claude')
-  assert.equal(reopenSpec(past({ coder: 'antigravity' }), '/r/payments', VALUES).coder, 'antigravity')
+test('a reopened agent runs in the coding agent it ran in while Settings names the other, and a record with none in Claude Code', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'reopen-coder-'))
+  const was = process.env.AGENT_HUB_SETTINGS
+  process.env.AGENT_HUB_SETTINGS = join(root, 'settings.json')
+  t.after(() => {
+    if (was === undefined) delete process.env.AGENT_HUB_SETTINGS
+    else process.env.AGENT_HUB_SETTINGS = was
+    rmSync(root, { recursive: true, force: true })
+  })
+  const reopened = async (p: Partial<Past>, inSettings: CoderId): Promise<LaunchPlan> => {
+    set('general.coder', inSettings)
+    const plans: LaunchPlan[] = []
+    const start: Start = async plan => (plans.push(plan), { err: '', ran: true, out: '', name: plan.name, jobId: 'job-9' })
+    const r = await reopen({ run, start, claudeDir: '/c', log }, past(p), 'same')
+    assert.equal(r.isOk, true, r.message)
+    assert.equal(plans.length, 1)
+    return plans[0]
+  }
+  const claude = await reopened({}, 'antigravity')
+  assert.deepEqual([claude.coder, ...claude.argv.slice(0, 4)], ['claude', 'claude', '--bg', '--resume', 'sess-1'])
+  const agy = await reopened({ coder: 'antigravity' }, 'claude')
+  assert.deepEqual([agy.coder, agy.argv[0], agy.argv[agy.argv.indexOf('--conversation') + 1]], ['antigravity', 'agy', 'sess-1'])
 })
 
 test('Reopen runs claude --bg --resume with the session id in its own folder', async () => {

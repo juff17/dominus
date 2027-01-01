@@ -10,6 +10,7 @@ import { type LaunchSpec, launch } from '../agents/launch.ts'
 import { DOMINUS, GENERAL, SKILL_ARGS, workSkillLine } from '../core/prompts/shared.ts'
 import { PromptId, bodyOf, fileOf, instructions, promptsDir, resetPrompt, savePrompt, systemPrompt, typedPart, viewOf } from './prompts.ts'
 import { handoffSpec } from '../services/workspace/todos/store.ts'
+import { launchSpec } from '../../tests/fixtures/launch-spec.ts'
 
 const systemOf = (argv: readonly string[]): string => (argv.includes('--append-system-prompt') ? argv[argv.indexOf('--append-system-prompt') + 1] : '')
 
@@ -39,20 +40,20 @@ test('launch gives every kind of agent its own instructions in the system prompt
   write('task', 'TASK RULES')
   write('todo-handoff', 'HANDOFF RULES')
   write('ticket', 'TICKET RULES')
-  const task = launch({ kind: 'task', cwd: '/p', prompt: 'write docs' })
+  const task = launch(launchSpec({ kind: 'task', cwd: '/p', prompt: 'write docs' }))
   assert.equal(task.argv.at(-1), 'write docs', 'only what you typed')
   assert.equal(systemOf(task.argv), `${DOMINUS}\n\n${GENERAL}\n\nTASK RULES`, 'your instructions come after the general prompt, so they can refine it')
   assert.equal(task.name, 'write-docs', 'the name comes from what you typed')
   const item = { id: 'k2x', title: 'Fix it', note: '', cat: 'bug', repo: 'dot', branch: '', root: '/r', worktree: '', cwd: '/r', created: 0, done: null }
-  const handoff = launch(handoffSpec(item, {}, () => true)!)
+  const handoff = launch(handoffSpec(item, { coder: 'claude' }, () => true)!)
   assert.match(handoff.argv.at(-1)!, /^Fix it\n\nThis is todo k2x from my todo list, a bug in dot\. [^\n]*finish_todo, ids \["k2x"\]\.$/)
   assert.match(systemOf(handoff.argv), /make your own worktree [\s\S]*todo's id, k2x[\s\S]*Never add code comments[\s\S]*\n\nHANDOFF RULES$/)
   assert.doesNotMatch(systemOf(handoff.argv), /TASK RULES/, 'a hand-off isn’t a task from New agent')
-  const ticket = launch({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [] })
+  const ticket = launch(launchSpec({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [] }))
   assert.equal(ticket.argv.at(-1), 'https://x/browse/A-1')
   assert.equal(systemOf(ticket.argv), `${DOMINUS}\n\n${WORK_LINE}\n\n${GENERAL}\n\nTICKET RULES`)
   for (const [skill, target, prompt] of [['pr', 'https://x/pull/1', '/dominus:pr-babysit https://x/pull/1'], ['logs', 'docker logs api', '/dominus:log-watcher watch docker logs api']] as const) {
-    const { argv } = launch({ kind: 'monitor', skill, cwd: '/p', target })
+    const { argv } = launch(launchSpec({ kind: 'monitor', skill, cwd: '/p', target }))
     assert.deepEqual([argv.at(-1), systemOf(argv)], [prompt, `${DOMINUS}\n\n${GENERAL}`])
   }
 })
@@ -60,7 +61,7 @@ test('launch gives every kind of agent its own instructions in the system prompt
 test('a new session and one reopened from History get the same rules as a task, with no prompt', () => {
   write('task', 'TASK RULES')
   for (const how of [{ blank: true }, { resume: 'sess-1' }]) {
-    const open = launch({ kind: 'task', cwd: '/p', ...how })
+    const open = launch(launchSpec({ kind: 'task', cwd: '/p', ...how }))
     assert.equal(systemOf(open.argv), `${DOMINUS}\n\n${GENERAL}\n\nTASK RULES`)
     assert.equal(open.argv.at(-2), '--settings', 'no prompt follows the options')
   }
@@ -72,16 +73,16 @@ test('the general prompt is the built-in rule until you save your own, which eve
   mkdirSync(promptsDir(), { recursive: true })
   writeFileSync(fileOf('general'), 'Keep diffs small.\n')
   const specs: LaunchSpec[] = [
-    { kind: 'task', cwd: '/p', prompt: 'go' },
-    { kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [] },
-    { kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/actions/runs/1' },
+    launchSpec({ kind: 'task', cwd: '/p', prompt: 'go' }),
+    launchSpec({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [] }),
+    launchSpec({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/actions/runs/1' }),
   ]
   for (const spec of specs) {
     const { argv } = launch(spec)
     assert.equal(systemOf(argv), `${DOMINUS}\n\n${spec.kind === 'ticket' ? `${WORK_LINE}\n\n` : ''}Keep diffs small.`, spec.kind)
   }
   writeFileSync(fileOf('general'), '')
-  assert.equal(systemOf(launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv), DOMINUS, 'an emptied file sends nothing of its own')
+  assert.equal(systemOf(launch(launchSpec({ kind: 'task', cwd: '/p', prompt: 'go' })).argv), DOMINUS, 'an emptied file sends nothing of its own')
 })
 
 test('saving writes a file only when it differs from the default, and reset puts the default back', () => {

@@ -5,7 +5,7 @@ import type { Session } from './sessions.ts'
 import { type Subagent, readLines } from './tail.ts'
 import { type Transcript, addEntry, emptyTranscript, eventTag, parseNotification } from './transcript.ts'
 import { counts, monitorsOf, watches } from './board.ts'
-import { type LaunchSpec, MONITORS, ROLES, Role, coderRefusal, jobIdOf, launch, ticketSessionOf } from './launch.ts'
+import { type LaunchPlan, type LaunchSpec, MONITORS, ROLES, Role, coderRefusal, jobIdOf, launch, ticketSessionOf } from './launch.ts'
 import { agentSettings, monitorSettings } from './shared-settings.ts'
 import { pullUrl, REPO_NAME } from '../../tests/fixtures/names.ts'
 
@@ -18,6 +18,7 @@ import { EventEmitter } from 'node:events'
 import { lanes } from './lanes-fixture.test.ts'
 import { GENERAL, READ_ONLY, SKILL_ARGS, workSkillLine } from '../core/prompts/shared.ts'
 import { ROLE_LINE, TICKET_CORE } from '../core/prompts/ticket.ts'
+import { launchSpec } from '../../tests/fixtures/launch-spec.ts'
 
 const SYSTEM = ['--append-system-prompt', systemPrompt([GENERAL])]
 const systemOf = (argv: readonly string[]): string => (argv.includes('--append-system-prompt') ? argv[argv.indexOf('--append-system-prompt') + 1] : '')
@@ -708,7 +709,7 @@ test('lanes: a session started as a monitor stays out of Done and Idle once its 
 
 test('lanes: a ticket draft writer shows only while it needs you, whatever skill it runs or is told later', () => {
   for (const spec of [{}, { skill: 'my-team:tickets' }, { revise: true }]) {
-    const first = launch({ kind: 'draft', cwd: '/p/gizmo', id: 'dmabc123f00', lines: ['Board: AB'], ...spec }).argv.at(-1)!
+    const first = launch(launchSpec({ kind: 'draft', cwd: '/p/gizmo', id: 'dmabc123f00', lines: ['Board: AB'], ...spec })).argv.at(-1)!
     const said = feed([user(1, first), user(5, 'Make it shorter')])
     const inLane = (status: string) => lanes([classify({ session: session(status), t: said })])
     for (const status of ['busy', 'idle']) assert.deepEqual(Object.values(inLane(status)).flat(), [], `${first} ${status}`)
@@ -720,12 +721,12 @@ test('lanes: a ticket draft writer shows only while it needs you, whatever skill
 })
 
 test('launch: every task is a background agent, its options as claude --bg flags, with no --name so Claude titles it', () => {
-  const p = launch({ kind: 'task', cwd: '/p/gizmo', prompt: "fix the user's page", model: 'sonnet', mode: 'default', effort: 'high' })
+  const p = launch(launchSpec({ kind: 'task', cwd: '/p/gizmo', prompt: "fix the user's page", model: 'sonnet', mode: 'default', effort: 'high' }))
   assert.deepEqual(p.argv, ['claude', '--bg', '--model', 'sonnet', '--effort', 'high', ...SYSTEM, '--settings', SHARED('new'), "fix the user's page"])
   assert.equal(p.name, 'fix-the-user-s-page', 'its name still names its worktree and log lines')
-  const b = launch({ kind: 'task', cwd: '/p', prompt: 'write docs', mode: 'plan' })
+  const b = launch(launchSpec({ kind: 'task', cwd: '/p', prompt: 'write docs', mode: 'plan' }))
   assert.deepEqual(b.argv, ['claude', '--bg', '--permission-mode', 'plan', ...SYSTEM, '--settings', SHARED('new'), 'write docs'])
-  const bw = launch({ kind: 'task', cwd: '/p', prompt: 'write docs', worktree: true })
+  const bw = launch(launchSpec({ kind: 'task', cwd: '/p', prompt: 'write docs', worktree: true }))
   assert.deepEqual(bw.argv.slice(0, 2), ['claude', '--bg'])
   assert.ok(!bw.argv.includes('--name'))
   assert.equal(bw.argv.at(-1), 'write docs')
@@ -735,10 +736,10 @@ test('launch: every task is a background agent, its options as claude --bg flags
 
 test('launch: images pasted into a task follow its prompt with their paths, and stay out of its name', () => {
   const images = [{ n: 1, path: '/s/images/agent/a.png' }]
-  const p = launch({ kind: 'task', cwd: '/p', prompt: 'fix [Image #1] layout', images })
+  const p = launch(launchSpec({ kind: 'task', cwd: '/p', prompt: 'fix [Image #1] layout', images }))
   assert.equal(p.name, 'fix-layout')
   assert.equal(p.argv.at(-1), 'fix [Image #1] layout\n\nThe prompt has images attached: [Image #1] is /s/images/agent/a.png. Read each one with the Read tool before you start.')
-  const odd = launch({ kind: 'task', cwd: '/p', prompt: 'go', images: [{ n: 'x' }] as never })
+  const odd = launch(launchSpec({ kind: 'task', cwd: '/p', prompt: 'go', images: [{ n: 'x' }] as never }))
   assert.equal(odd.argv.at(-1), 'go')
 })
 
@@ -751,24 +752,24 @@ test('jobIdOf: the job claude --bg printed, or its attach hint, else nothing', (
 })
 
 test('launch: PR babysitters and log watchers', () => {
-  const pr = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: ' https://github.com/jd/gizmo/pull/91 ' })
+  const pr = launch(launchSpec({ kind: 'monitor', skill: 'pr', cwd: '/p', target: ' https://github.com/jd/gizmo/pull/91 ' }))
   assert.deepEqual(pr.argv, ['claude', '--bg', '--name', 'monitor #91', ...SYSTEM, '--settings', monitorSettings(false, { DOMINUS_ROLE: 'monitor' }), '/dominus:pr-babysit https://github.com/jd/gizmo/pull/91'])
-  const attached = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: pullUrl(91), extra: 'until: merged;\n brief: be  quick ' })
+  const attached = launch(launchSpec({ kind: 'monitor', skill: 'pr', cwd: '/p', target: pullUrl(91), extra: 'until: merged;\n brief: be  quick ' }))
   assert.equal(attached.argv.at(-1), `/dominus:pr-babysit https://github.com/jd/gizmo/pull/91 until: merged; brief: be quick`)
-  const shot = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: pullUrl(91), extra: 'brief: like [Image #1]', images: [{ n: 1, path: '/i/a.png' }] })
+  const shot = launch(launchSpec({ kind: 'monitor', skill: 'pr', cwd: '/p', target: pullUrl(91), extra: 'brief: like [Image #1]', images: [{ n: 1, path: '/i/a.png' }] }))
   assert.equal(shot.argv.at(-1), `/dominus:pr-babysit https://github.com/jd/gizmo/pull/91 brief: like [Image #1]\nThe prompt has images attached: [Image #1] is /i/a.png. Read each one with the Read tool before you start.`)
-  const logs = launch({ kind: 'monitor', skill: 'logs', cwd: '/p', target: 'docker compose logs api' })
+  const logs = launch(launchSpec({ kind: 'monitor', skill: 'logs', cwd: '/p', target: 'docker compose logs api' }))
   assert.equal(logs.argv.at(-1), `/dominus:log-watcher watch docker compose logs api`)
-  assert.equal(launch({ kind: 'task', cwd: '/p', prompt: '-rf everything' }).argv.at(-1), ' -rf everything')
+  assert.equal(launch(launchSpec({ kind: 'task', cwd: '/p', prompt: '-rf everything' })).argv.at(-1), ' -rf everything')
 })
 
 test('launch: what you typed is sent as typed, and a monitor’s goes last', () => {
-  const two = launch({ kind: 'task', cwd: '/p', prompt: '  fix the page\r\n\n  and the footer \n', worktree: true })
+  const two = launch(launchSpec({ kind: 'task', cwd: '/p', prompt: '  fix the page\r\n\n  and the footer \n', worktree: true }))
   assert.equal(two.argv.at(-1), 'fix the page\n\n  and the footer')
-  assert.equal(launch({ kind: 'task', cwd: '/p', prompt: '/dominus:review https://x/pull/1' }).argv.at(-1), '/dominus:review https://x/pull/1', 'a slash command stays the first thing in the prompt')
-  const brief = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: pullUrl(91), extra: 'Attach options: until merged or closed.', typed: { label: 'Brief:', text: ' flaky e2e,\nretry once ' } })
+  assert.equal(launch(launchSpec({ kind: 'task', cwd: '/p', prompt: '/dominus:review https://x/pull/1' })).argv.at(-1), '/dominus:review https://x/pull/1', 'a slash command stays the first thing in the prompt')
+  const brief = launch(launchSpec({ kind: 'monitor', skill: 'pr', cwd: '/p', target: pullUrl(91), extra: 'Attach options: until merged or closed.', typed: { label: 'Brief:', text: ' flaky e2e,\nretry once ' } }))
   assert.equal(brief.argv.at(-1), `/dominus:pr-babysit https://github.com/jd/gizmo/pull/91 Attach options: until merged or closed.\n\nBrief:\nflaky e2e,\nretry once`)
-  const none = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: pullUrl(91), typed: { label: 'Brief:', text: '  ' } })
+  const none = launch(launchSpec({ kind: 'monitor', skill: 'pr', cwd: '/p', target: pullUrl(91), typed: { label: 'Brief:', text: '  ' } }))
   assert.equal(none.argv.at(-1), `/dominus:pr-babysit https://github.com/jd/gizmo/pull/91`, 'no brief, no paragraph')
 })
 
@@ -787,11 +788,11 @@ test('clean strips escape sequences from other people\'s text', () => {
 
 test('every agent the hub starts gets the general prompt once: tasks, hand-offs, ticket roles and monitors', () => {
   const specs: LaunchSpec[] = [
-    { kind: 'task', cwd: '/p', prompt: 'go' },
-    { kind: 'task', cwd: '/p', prompt: 'go', agent: 'todo-handoff', worktree: true },
-    ...ROLES.map(role => ({ kind: 'ticket' as const, cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'], role })),
-    { kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [], role: Role.Review, readOnly: true },
-    ...MONITORS.map(m => ({ kind: 'monitor' as const, skill: m.id, cwd: '/p', target: 'https://x/pull/1' })),
+    launchSpec({ kind: 'task', cwd: '/p', prompt: 'go' }),
+    launchSpec({ kind: 'task', cwd: '/p', prompt: 'go', agent: 'todo-handoff', worktree: true }),
+    ...ROLES.map(role => launchSpec({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'], role })),
+    launchSpec({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [], role: Role.Review, readOnly: true }),
+    ...MONITORS.map(m => launchSpec({ kind: 'monitor', skill: m.id, cwd: '/p', target: 'https://x/pull/1' })),
   ]
   for (const spec of specs) {
     const { argv } = launch(spec)
@@ -811,11 +812,19 @@ test('a ticket session’s role and key are read back from its first prompt', ()
 
 test('no agent runs in a sandbox, and only a read-only one is told so', () => {
   const settings = (argv: string[]) => JSON.parse(argv[argv.indexOf('--settings') + 1])
-  const ticket: LaunchSpec = { kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'] }
-  const specs: LaunchSpec[] = [{ kind: 'task', cwd: '/p', prompt: 'go' }, ticket, { ...ticket, readOnly: true }, { kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' }]
+  const ticket: LaunchSpec = launchSpec({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'] })
+  const specs: LaunchSpec[] = [launchSpec({ kind: 'task', cwd: '/p', prompt: 'go' }), ticket, { ...ticket, readOnly: true }, launchSpec({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' })]
   for (const spec of specs) assert.equal(settings(launch(spec).argv).sandbox, undefined, spec.kind)
   assert.equal(systemOf(launch(ticket).argv), systemPrompt([`${workSkillLine('dominus:work')} ${SKILL_ARGS}`, GENERAL]))
   assert.equal(systemOf(launch({ ...ticket, readOnly: true }).argv), systemPrompt([`${workSkillLine('dominus:work')} ${SKILL_ARGS}`, READ_ONLY, GENERAL]))
+})
+
+test('a start that names no coding agent is a type error', () => {
+  // @ts-expect-error a spec must name its agent
+  const spec: LaunchSpec = { kind: 'task', cwd: '/p', prompt: 'go' }
+  // @ts-expect-error a plan must name its agent
+  const plan: LaunchPlan = { cwd: '/p', argv: [], name: 'a' }
+  assert.deepEqual(['coder' in spec, 'coder' in plan], [false, false])
 })
 
 test('only a read-only start on Antigravity is refused, since agy doesn’t follow the deny rules', () => {
@@ -825,13 +834,13 @@ test('only a read-only start on Antigravity is refused, since agy doesn’t foll
 
 test('a ticket agent carries its role and key, and a PR review carries neither', () => {
   const settings = (argv: string[]) => JSON.parse(argv[argv.indexOf('--settings') + 1])
-  const keyed = launch({ kind: 'ticket', key: 'A-1', role: 'review', scope: 'test', cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'] }).argv
+  const keyed = launch(launchSpec({ kind: 'ticket', key: 'A-1', role: 'review', scope: 'test', cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'] })).argv
   assert.equal(systemOf(keyed), systemPrompt([`${workSkillLine('dominus:check')} ${SKILL_ARGS}`, TICKET_CORE, ROLE_LINE.review, GENERAL]))
   assert.deepEqual([settings(keyed).env.DOMINUS_TICKET_ROLE, settings(keyed).env.DOMINUS_TICKET], ['review', 'A-1'])
-  assert.equal(settings(launch({ kind: 'ticket', cwd: '/p', url: 'https://x/pull/1', lines: [] }).argv).env?.DOMINUS_TICKET_ROLE, undefined, 'a PR review is no ticket session')
+  assert.equal(settings(launch(launchSpec({ kind: 'ticket', cwd: '/p', url: 'https://x/pull/1', lines: [] })).argv).env?.DOMINUS_TICKET_ROLE, undefined, 'a PR review is no ticket session')
 })
 
-const PLAN = launch({ kind: 'task', cwd: '/p', prompt: 'go' })
+const PLAN = launch(launchSpec({ kind: 'task', cwd: '/p', prompt: 'go' }))
 const child = () => Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), unref: () => {} })
 
 test('startBg collects what claude --bg says and its exit code', async () => {
