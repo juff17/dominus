@@ -29,7 +29,7 @@ export function agentPrs({ hosts, openedBy, reviewedBy, proposals }: AgentPrsWor
   return {
     prsOf,
     listedPrsOf: a => withOpened(prsOf(a), urlsOf(a.id), hosts()),
-    workPrsOf: a => withOpened(prsOfAgent(a, hosts(), remotes, p => p.mine && !isWatcher(a)), [...urlsOf(a.id), reviewUrl(a.prompt), ...reviewedBy(a)].filter(Boolean), hosts()),
+    workPrsOf: a => withOpened(prsOfAgent(a, hosts(), remotes, p => p.mine && !isWatcher(a)), [...urlsOf(a.id), reviewUrl(a), ...reviewedBy(a)].filter(Boolean), hosts()),
     prOf: url => withOpened([], [url], hosts())[0] ?? null,
     isOpeningPr: a => isOpeningPr(a.id, proposals(), openedBy(a.id), hosts()),
   }

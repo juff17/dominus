@@ -76,8 +76,8 @@ place of what the prompt says.
 
 Started on its own on a PR you're asked to review, or one a rule in
 Automations names, the prompt is the PR link with `--feedback`, and `--proof`
-when the PR is the user's own and you test it. Then come `Repo:` and a
-`Worktree:` the hub made detached at the PR's head. Never edit the repo's
+when the PR is the user's own and you test it. Then come `Role:`, `Repo:` and
+a `Worktree:` the hub made detached at the PR's head. Never edit the repo's
 files, commit or push there. With `--review-only` those are denied too, so
 don't try. Read the code there and propose comments.
 
