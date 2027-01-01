@@ -799,6 +799,13 @@ test('two processes on one session make one agent, the one in a tab', async () =
   )
 })
 
+test('a resting agent in a folder where another one works or waits is marked, since its changes can still move', async () => {
+  const { toReview } = await import('./tick.ts')
+  const a = (id: string, cwd: string, state: string) => ({ id, cwd, state, since: 1, monitors: [] }) as unknown as import('./classify.ts').Agent
+  const listed = toReview([a('done', '/a', 'done'), a('works', '/a', 'working'), a('idle', '/b', 'idle'), a('asks', '/c', 'needs'), a('beside', '/c', 'idle'), a('nowhere', '', 'idle')])
+  assert.deepEqual(listed.map(x => [x.id, x.isMoving]), [['done', true], ['idle', false], ['beside', true]])
+})
+
 test('every tmux and claude call from the tick has a time limit, so one hung tmux server or claude call can’t stall every later tick', async () => {
   setRestart(true)
   const run = join(box.root, `run-${Math.random().toString(36).slice(2)}`)
