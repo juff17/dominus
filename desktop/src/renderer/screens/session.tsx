@@ -11,6 +11,7 @@ import { type Got, actOn, send, useGotCurrent, useGotFirst, useGotOn } from '../
 import { isAgentView } from '../agentview.ts'
 import { mainTab, tabAt, useAgentView } from '../agentpane.ts'
 import { useChangesBeat } from '../changesbeat.ts'
+import { everySeen } from '../sight.ts'
 import { AgentView } from '../../../../backend/settings/agent-view.ts'
 import { Chat } from './chat/chat.tsx'
 import { chatTyper } from './chat/talk.ts'
@@ -80,8 +81,7 @@ export function useChangesPane(a: Agent, isShown: boolean, ended = false) {
   const [tick, setTick] = useState(0)
   useEffect(() => {
     if (!isShown) return
-    const t = setInterval(() => setTick(n => n + 1), CHANGES_EVERY_MS)
-    return () => clearInterval(t)
+    return everySeen(() => setTick(n => n + 1), CHANGES_EVERY_MS)
   }, [isShown])
   const beat = useChangesBeat(a, isShown)
   const changes = useGotOn([beat, tick], !ended, 'GET /v1/agents/{agentId}/changes', { agentId: a.id, ...seenAs(view) })

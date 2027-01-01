@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Status } from '../../../../../backend/services/logs/types.ts'
 import { D, messageOf, say } from '../../api.ts'
 import { send } from '../../endpoints.ts'
+import { onceSeen } from '../../sight.ts'
 import { type LogLine, isReadable, merged, placeOf } from './model.ts'
 
 const KEPT = 5000
 const KEPT_PAUSED = 12_000
 const EARLIER = 500
+const MOST_UNDRAWN = KEPT / 2
 const PAGE = Math.random().toString(36).slice(2, 8)
 let next = 0
 
@@ -49,16 +51,25 @@ export function useStream(path: readonly string[], time: PaneTime, isPaused: boo
     bump()
     if (!place) return
     const id = `l${PAGE}-${++next}`
-    const set = (o: Partial<Loaded>) => {
+    const set = (o: Partial<Loaded>, draw = bump) => {
       live.current = { ...live.current, ...o, version: live.current.version + 1 }
+      draw()
+    }
+    let undrawn = 0
+    const drawLines = () => {
+      undrawn = 0
       bump()
+    }
+    const hearLines = (lines: readonly LogLine[]) => {
+      undrawn += lines.length
+      set(withLines(lines), undrawn < MOST_UNDRAWN ? () => onceSeen(drawLines) : drawLines)
     }
     const off = D().logs.onEvent((from, e) => {
       if (from !== id) return
       const d = e.data as { lines?: LogLine[]; status?: Status; problem?: string | null; isSettled?: boolean; isUp?: boolean; err?: string }
       if (e.type === 'open') set({ ...withLines(d.lines ?? []), status: d.status ?? live.current.status, problem: d.problem ?? null, isLoading: !d.isSettled })
       else if (e.type === 'settled') set({ isLoading: false })
-      else if (e.type === 'lines') set(withLines(d.lines ?? []))
+      else if (e.type === 'lines') hearLines(d.lines ?? [])
       else if (e.type === 'status') set({ status: d.status ?? null })
       else if (e.type === 'problem') set({ problem: d.problem ?? null, isLoading: false })
       else if (e.type === 'connection' && !d.isUp) {
