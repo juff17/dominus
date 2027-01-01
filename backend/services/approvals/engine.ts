@@ -15,7 +15,7 @@ import { JobKind } from './babysit-kinds.ts'
 import { titled } from './headline.ts'
 import { decide } from './policy.ts'
 import { dueRunner } from './scheduled.ts'
-import { historyEntry, isLongSettled, mayBePosted } from './settled.ts'
+import { historyEntry, isLongSettled, mayBeSent, maybeText } from './settled.ts'
 import { type SettledApproval, addTry, pinTries, withLateTries } from './tries.ts'
 import type { Clock, Exec, Fetch, HandBack, HistoryEntry, Kind, ProposeCx, RunCx, Stored, Who } from './types.ts'
 import { By, OnlyUserError, OutdatedError, ProposeError } from './types.ts'
@@ -396,7 +396,7 @@ export function engine(w: World): Engine {
     return work
   }
 
-  const needsYou = (p: Stored, kind: Kind, cx: ProposeCx): boolean => kind.mustAsk?.(p, cx) === true || mayBePosted(p, cx.history())
+  const needsYou = (p: Stored, kind: Kind, cx: ProposeCx): boolean => kind.mustAsk?.(p, cx) === true || mayBeSent(p, cx.history())
 
   function mayAgentApprove(p: Stored): boolean {
     const kind = w.kind(p.kind)
@@ -425,7 +425,7 @@ export function engine(w: World): Engine {
       pane: who.pane,
       tmux: who.tmux,
     }
-    if (mayBePosted(p, cx.history())) p.briefing = [t('approvals.maybePosted'), str(p.briefing)].filter(Boolean).join('\n\n')
+    if (mayBeSent(p, cx.history())) p.briefing = [maybeText(p.kind), str(p.briefing)].filter(Boolean).join('\n\n')
     const said = decide(p, w.rules())
     const policy: Policy = isByUser ? Policy.Ask : said.policy !== Policy.Off && needsYou(p, kind, cx) ? Policy.Ask : said.policy
     let replaced: string | null

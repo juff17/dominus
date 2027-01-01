@@ -1,18 +1,20 @@
 import { isAbsolute, join } from 'node:path'
 import { existsSync } from 'node:fs'
 
-import { ForgeKind, type Repo, api, forHost, parseRemote, repoAt } from '../../core/forge.ts'
+import { ApiError, ForgeKind, type Repo, Why, api, forHost, isUnanswered, listOf, parseRemote, repoAt } from '../../core/forge.ts'
 import { rec, str } from '../../core/json.ts'
+import { errorMessage } from '../../core/log.ts'
 import { prWord } from '../../core/pr-label.ts'
 import { isDir } from '../../core/repos.ts'
+import { t } from '../../core/text.ts'
 import { shotsWord } from '../../core/video.ts'
 import { illustrated, texts } from './attachments.ts'
-import { type CommitInfo, OPEN_HANDOFF_MOST, checksOf, commitInfo, handoffOf, lfsFirst, midRebase, pushArgs, pushCommand, pushesTo, remoteHead } from './babysit.ts'
+import { type CommitInfo, OPEN_HANDOFF_MOST, checksOf, commitInfo, handoffOf, lfsFirst, midRebase, pushCommand, pushesTo, remoteHead, sendPush } from './babysit.ts'
 import { headed, subjectOf } from './headline.ts'
 import { checkHeadings } from './pr-body.ts'
-import { type Caller, type Sender, GitError, call, git, isDirty, proj, proposing, running, send, text, words } from './forge.ts'
+import { type Caller, type Sender, GitError, call, git, isDirty, log, proj, proposing, running, send, text, words } from './forge.ts'
 import type { Kind, PrInfo, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
-import { ProposeError } from './types.ts'
+import { OnlyUserError, ProposeError } from './types.ts'
 import { uiShots } from './ui-shots.ts'
 
 const invalid = (message: string, field = ''): ProposeError => new ProposeError(422, 'invalid', message, field)
@@ -46,8 +48,7 @@ async function openFor(cx: Caller, f: Repo, branch: string): Promise<string> {
     f.kind === ForgeKind.Github
       ? `repos/${f.project}/pulls?state=open&head=${encodeURIComponent(f.project.split('/')[0])}:${b}`
       : `${proj(f)}/merge_requests?state=opened&source_branch=${b}`
-  const list = await api(call(cx), f, path)
-  const first = Array.isArray(list) ? rec(list[0]) : {}
+  const first = rec(listOf(await api(call(cx), f, path), 'open PRs')[0])
   return str(first.html_url || first.web_url)
 }
 
@@ -159,7 +160,22 @@ async function create(cx: Sender, f: Repo, p: Stored, body: string): Promise<str
       ? await send(cx, f, `repos/${f.project}/pulls`, 'POST', { title, head: branch, base, body })
       : await send(cx, f, `${proj(f)}/merge_requests`, 'POST', { title, source_branch: branch, target_branch: base, description: body })
   const url = str(rec(made).html_url || rec(made).web_url)
-  if (!url) throw new Error(`${f.cli} answered without the ${prWord(f.kind)}’s link`)
+  if (!url) throw new ApiError(`${f.cli} answered without the ${prWord(f.kind)}’s link`, Why.Failed, [], 0)
+  return url
+}
+
+async function openedAnyway(cx: Caller, f: Repo, p: Stored, lost: unknown): Promise<string> {
+  const branch = str(p.branch)
+  const unknown = new OnlyUserError(t('approvals.unansweredOpen', { branch, word: prWord(f.kind), err: errorMessage(lost) }))
+  log.warn('open got no answer', { id: p.id, err: lost })
+  let url: string
+  try {
+    url = await openFor(cx, f, branch)
+  } catch (err) {
+    log.warn('pr not looked for', { id: p.id, err })
+    throw unknown
+  }
+  if (!url) throw unknown
   return url
 }
 
@@ -173,21 +189,23 @@ async function runOpen(p: Stored, cx: RunCx): Promise<Ran> {
   const now = await git(cx, wt, 'rev-parse', 'HEAD')
   if (now !== head) throw new Error(`${branch} moved since the proposal (${head.slice(0, 7)} → ${now.slice(0, 7)}); propose it again`)
   const open = await openFor(cx, f, branch)
-  if (open) throw new Error(`${open} is already open for ${branch}; nothing was pushed`)
   const theirs = await remoteHead(cx, wt, remote, branch)
   const isPushed = theirs === head
+  if (open && isPushed && rec(p.result).isForUser === true) return { message: `The earlier try opened ${open}`, extra: { url: open, head } }
+  if (open) throw new Error(`${open} is already open for ${branch}; nothing was pushed`)
   if (!isPushed && theirs !== text(p.lease)) throw new Error(`Someone pushed to ${branch} since the proposal (now ${theirs.slice(0, 7) || 'gone'}); nothing was pushed`)
   const { body, refused } = await illustrated(p, cx, f, str(p.body), `## ${shotsWord(texts(p.images))}`)
   if (!isPushed) {
     await lfsFirst(cx, wt, p)
     cx.clock.inTime('the push')
-    await git(cx, wt, ...pushArgs(p))
+    await sendPush(cx, wt, p)
   }
   let url: string
   try {
     url = await create(cx, f, p, body)
   } catch (e) {
-    throw new Error(`Pushed ${branch}, but the ${prWord(f.kind)} wasn’t opened (${e instanceof Error ? e.message : String(e)}). Try again opens it`)
+    if (!isUnanswered(e)) throw new Error(`Pushed ${branch}, but the ${prWord(f.kind)} wasn’t opened (${errorMessage(e)}). Try again opens it`)
+    url = await openedAnyway(cx, f, p, e)
   }
   const n = Array.isArray(p.commits) ? p.commits.length : 0
   return { message: `Pushed ${n} commit${plural(n)} to ${branch} and opened ${url}${refused}`, extra: { url, head } }

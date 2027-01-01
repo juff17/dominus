@@ -8,7 +8,7 @@ import { type FakeForge, clock, execWith, fakeForge, git } from '../../../tests/
 import { open, openReview } from './open.ts'
 import { SAFE_GIT } from '../../core/git.ts'
 import type { Exec, Fetch, ProposeCx, RunCx, Stored } from './types.ts'
-import { ProposeError } from './types.ts'
+import { OnlyUserError, ProposeError } from './types.ts'
 import { CLONE_URL, mrUrl, pullUrl, REPO_NAME } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'proposals-open-'))
@@ -193,13 +193,28 @@ test('someone pushing to the branch after the proposal stops it before anything 
 })
 
 test('when the push went out but opening failed, trying again only opens it', async t => {
-  const b = box(t, { ...GH_ROUTES, 'POST repos/jd/gizmo/pulls': { _exit: 1, _stderr: 'HTTP 502: Bad Gateway' } })
+  const b = box(t, { ...GH_ROUTES, 'POST repos/jd/gizmo/pulls': { _exit: 1, _stderr: 'HTTP 422: Validation Failed' } })
   const p = await b.propose({})
-  await assert.rejects(b.approve(p), /Pushed .* but the PR wasn’t opened \(.*502.*\)\. Try again opens it/)
+  await assert.rejects(b.approve(p), /Pushed .* but the PR wasn’t opened \(.*422.*\)\. Try again opens it/)
   assert.equal(git(b.remote, 'rev-parse', BRANCH), p.head)
   b.forge.serve({ 'POST repos/jd/gizmo/pulls': { html_url: pullUrl(8) } })
   assert.match((await b.approve(p)).message, /opened https:\/\/github\.com\/jd\/gizmo\/pull\/8$/)
   assert.equal(b.forge.posts().length, 2)
+})
+
+test('opening a PR that got no answer looks for it, and says it may be open when it can’t tell', async t => {
+  const b = box(t, { ...GH_ROUTES, 'POST repos/jd/gizmo/pulls': { _exit: 1, _stderr: 'HTTP 502: Bad Gateway' } })
+  const p = await b.propose({})
+  const isUnknown = (e: unknown) => e instanceof OnlyUserError && /^Pushed .*502.*may be open already/.test(e.message)
+  await assert.rejects(b.approve(p), isUnknown)
+  b.forge.serve({ [GH_LIST]: { message: 'not a list' } })
+  await assert.rejects(b.approve(p), /no list in the answer/)
+  assert.equal(b.forge.posts().length, 1)
+  b.forge.serve({ [GH_LIST]: [{ html_url: pullUrl(7) }] })
+  const ran = await b.approve({ ...p, result: { isForUser: true } })
+  assert.deepEqual(ran, { message: `The earlier try opened ${pullUrl(7)}`, extra: { url: pullUrl(7), head: p.head } })
+  await assert.rejects(b.approve(p), /already open/, 'a PR this proposal did not open is not claimed as its own')
+  assert.equal(b.forge.posts().length, 1)
 })
 
 test('a branch that moved since the proposal, or a command changed in the file, is refused', async t => {

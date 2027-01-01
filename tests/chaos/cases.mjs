@@ -7,6 +7,9 @@ import { asAgentOf, asker, until } from '../e2e/ask.mjs'
 import { changeJobs } from '../e2e/jobs.mjs'
 import { world } from '../e2e/world.mjs'
 import { GITLAB_HOST } from '../fixtures/names.ts'
+import { LATE } from './late.mjs'
+import { UNREAD } from './unread.mjs'
+import { UNANSWERED } from './unanswered.mjs'
 
 /**
  * @typedef {{ file: string, from: string, to: string, says: RegExp }} Gap
@@ -459,7 +462,7 @@ const DEATHS = [
 ]
 
 /** @type {Case[]} */
-export const CASES = [...KILLED, ...ASKED_AGAIN, ...DISK, ...ANSWERS, ...DEATHS]
+export const CASES = [...KILLED, ...ASKED_AGAIN, ...DISK, ...ANSWERS, ...UNANSWERED, ...UNREAD, ...LATE, ...DEATHS]
 
 /** @param {string} name */
 export const repeatOf = name => `npm run chaos -- ${name}`

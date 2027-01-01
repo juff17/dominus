@@ -2,7 +2,7 @@ import { list, text as str } from '../../core/coerce.ts'
 import { rec } from '../../core/json.ts'
 import { errorMessage, type Logger } from '../../core/log.ts'
 import { t as say } from '../../core/text.ts'
-import { type FetchLike, type JiraConfig, JiraFailed, browseUrl, fail, isSprintless, jiraCall, mayHaveWorked, trimSite } from './jira.ts'
+import { type FetchLike, type JiraConfig, JiraFailed, browseUrl, fail, isSprintless, jiraCall, listIn, mayHaveWorked, trimSite } from './jira.ts'
 import { OWN_INPUT, SET_BY_US, fieldKind, isSprint, optionsOf } from './field-values.ts'
 import { readTeams } from './jira-teams.ts'
 import { fieldDefaults } from './options.ts'
@@ -57,7 +57,7 @@ const typesOf = (v: unknown): { id: string; name: string }[] =>
     .filter(t => t.id && t.name)
 
 const sprintsOf = (v: unknown): SprintChoice[] =>
-  list(rec(v).values)
+  list(v)
     .map(rec)
     .flatMap(s => {
       const state = str(s.state)
@@ -172,7 +172,7 @@ export function jiraWriter(o: JiraWriterOptions): TicketWriter {
       }),
     )
     const field = full.flatMap(t => t.fields).find(f => f.kind === FieldKind.Team)?.id
-    return { project: key, types: full, sprints: sprintsOf(sprints), defaults: fieldDefaults(full, config.teamId, config.fieldDefaults), ...(field ? await teams(b, key, field) : { teams: [] }) }
+    return { project: key, types: full, sprints: sprintsOf(listIn(sprints, 'values', 'sprints')), defaults: fieldDefaults(full, config.teamId, config.fieldDefaults), ...(field ? await teams(b, key, field) : { teams: [] }) }
   }
 
   async function teams(b: string, key: string, field: string): Promise<{ teams: TeamChoice[]; teamsErr?: string }> {

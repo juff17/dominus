@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 
-import { ApiError, CLI, CallFailed, ForgeId, Why, failure, jsonCall, keepsData } from '../../core/forge.ts'
+import { ApiError, CLI, CallFailed, ForgeId, Why, failure, jsonCall, keepsData, listOf } from '../../core/forge.ts'
 import { list, time } from '../../core/coerce.ts'
 import { type JsonRecord, isRecord, maybeNum, num, rec, str } from '../../core/json.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
@@ -119,6 +119,11 @@ function withWatched(prs: readonly Pr[], found: readonly (Pr | null)[]): Pr[] {
   const out = new Map(prs.map(p => [p.url, p]))
   for (const pr of found) if (pr && !out.has(pr.url)) out.set(pr.url, { ...pr, watched: true })
   return [...out.values()]
+}
+
+function withLost(prs: readonly Pr[], before: HostResult | undefined, wasIn: (p: Pr) => boolean): Pr[] {
+  const listed = new Set(prs.map(p => p.url))
+  return [...prs, ...(before?.prs ?? []).filter(p => !p.watched && !listed.has(p.url) && wasIn(p)).map(p => ({ ...p, mark: '', sha: '' }))]
 }
 
 const githubWatched = (data: unknown, host: string): (Pr | null)[] => nodes(rec(data).search).map(n => githubPr(n, host))
@@ -253,7 +258,7 @@ const SEARCHES = {
 
 const losesPrs = (answer: JsonRecord): boolean => {
   const data = rec(answer.data)
-  return list(answer.errors).some(e => !list(rec(e).path).length) || Object.keys(SEARCHES).some(k => data[k] === null || list(rec(data[k]).nodes).some(n => !isRecord(n)))
+  return list(answer.errors).some(e => !list(rec(e).path).length) || Object.keys(SEARCHES).some(k => !isRecord(data[k]) || list(rec(data[k]).nodes).some(n => !isRecord(n)))
 }
 
 const graphqlArgs = (host: string, query: string, vars: Record<string, string>): string[] => [
@@ -312,15 +317,16 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
     }
   }
 
-  async function githubMore(host: string, data: JsonRecord): Promise<boolean> {
+  async function githubMore(host: string, data: JsonRecord): Promise<{ isWhole: boolean; lost: string[] }> {
     let isWhole = true
+    const lost = Object.keys(SEARCHES).filter(k => !isRecord(data[k]))
     for (const [key, q] of Object.entries(SEARCHES)) {
       const isRead = await partly(host, key, '', () =>
         graphqlPages(data[key], async after => (await gql(host, SEARCH_PAGE, { q, after })).search, GITHUB_PAGES.search, pages => {
           cut(host, key)(pages)
           isWhole = false
         }))
-      if (!isRead) isWhole = false
+      if (!isRead) lost.push(key)
     }
     const seen = new Set<string>()
     for (const pr of Object.keys(SEARCHES).flatMap(k => nodes(data[k]))) {
@@ -347,7 +353,7 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
             cut(host, 'checks', url),
           ))
     }
-    return isWhole
+    return { isWhole: isWhole && !lost.length, lost }
   }
 
   async function partial(cmd: string[]): Promise<unknown> {
@@ -372,9 +378,12 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
     const cmd = [CLI.gh, ...githubArgs(host)]
     const answer = await partial(cmd)
     const data = rec(rec(answer).data)
-    let isWhole = isRecord(data.viewer) && (await githubMore(host, data)) && !losesPrs(rec(answer))
+    if (!isRecord(data.viewer)) throw new ApiError('not a GraphQL answer', Why.Failed, cmd, 0)
+    const more = await githubMore(host, data)
+    let isWhole = more.isWhole && !losesPrs(rec(answer))
     const parsed = parseGithub(answer, host)
     if (!parsed) throw new ApiError('not a GraphQL answer', Why.Failed, cmd, 0)
+    const listed = withLost(parsed.prs, before, p => more.lost.some(k => (k === 'mine' ? p.mine : p.review)))
     const found: (Pr | null)[] = []
     const unread: string[] = []
     for (const q of watchedSearches(othersThan(watching?.authors ?? [], parsed.me), watching?.repos ?? [], watching?.isAnyone)) {
@@ -385,15 +394,16 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
     }
     if (unread.length) isWhole = false
     found.push(...(before?.prs ?? []).filter(p => p.watched && unread.some(q => covers(q, p))).map(p => ({ ...p, mark: '', sha: '' })))
-    return { me: parsed.me, prs: withWatched(parsed.prs, found), ...(isWhole ? {} : { isPartial: true as const }) }
+    return { me: parsed.me, prs: withWatched(listed, found), ...(isWhole ? {} : { isPartial: true as const }) }
   }
 
   async function gitlab(host: string, before?: HostResult, watching?: Watching): Promise<Read> {
     const api = (path: string) => [CLI.gl, ...gitlabArgs(host, path)]
     const cutGl = (what: string, id = '') => (pages: number) => log.debug('pages truncated', { forge: 'gl', host, what, pages, ...(id ? { id } : {}) })
     const pages = (path: string, most: number, what: string, id = '') =>
-      restPages(async page => list(await json(api(withPage(path, PER, page)))), PER, most, cutGl(what, id))
+      restPages(async page => listOf(await json(api(withPage(path, PER, page))), what), PER, most, cutGl(what, id))
     let isWhole = true
+    let isAssignedLost = false
     const lists = async (path: string, what: string): Promise<unknown[]> => {
       const most = GITLAB_PAGES.mrs * PER
       const items = await pages(path, GITLAB_PAGES.mrs, what)
@@ -408,6 +418,7 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
         if (why !== Why.Failed) throw err
         log.warn('pages not fetched', { forge: 'gl', host, what: 'assigned', why, err: message, ...fields })
         isWhole = false
+        isAssignedLost = true
         return []
       }
     }
@@ -485,7 +496,8 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
       return { ...pr, pipeline: shown, reviews, mine, review, asked, ...seen, gitlab, mark }
     })
     const kept = (before?.prs ?? []).filter(p => p.watched && unread.some(u => u.project.toLowerCase() === p.repo.toLowerCase() && (!u.author || sameLogin(u.author, p.author)))).map(p => ({ ...p, mark: '' }))
-    return { me, prs: withWatched(prs.filter((p): p is Pr => p !== null), kept), ...(isWhole && !unread.length ? {} : { isPartial: true as const }) }
+    const listed = withLost(prs.filter((p): p is Pr => p !== null), before, p => isAssignedLost && p.review && !p.mine && !p.asked)
+    return { me, prs: withWatched(listed, kept), ...(isWhole && !unread.length ? {} : { isPartial: true as const }) }
   }
 
   async function resetAt(forge: ForgeId, host: string): Promise<number> {

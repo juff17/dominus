@@ -190,7 +190,7 @@ const shlexQuote = (s: string): string => (s === '' ? "''" : /[^\w@%+=:,./-]/.te
 
 type PushPlan = Record<string, unknown>
 
-export const pushArgs = (p: PushPlan): string[] => [
+const pushArgs = (p: PushPlan): string[] => [
   'push',
   '--receive-pack=git-receive-pack',
   '--no-follow-tags',
@@ -447,6 +447,22 @@ export async function lfsFirst(cx: Sender, wt: string, p: Stored): Promise<void>
   await git(cx, wt, 'lfs', 'push', '--end-of-options', str(p.remote), str(p.head))
 }
 
+export async function sendPush(cx: Sender, wt: string, p: Stored): Promise<void> {
+  try {
+    await git(cx, wt, ...pushArgs(p))
+  } catch (err) {
+    let now: string
+    try {
+      now = await remoteHead(cx, wt, str(p.remote), str(p.branch))
+    } catch (e) {
+      log.warn('branch not read after a failed push', { id: p.id, err: e })
+      throw err
+    }
+    if (now !== str(p.head)) throw err
+    log.warn('push got no answer but went through', { id: p.id, err })
+  }
+}
+
 const AFTER_PUSH_S = 30
 
 async function postShots(p: Stored, cx: RunCx, body: string): Promise<string> {
@@ -483,7 +499,7 @@ async function runPush(p: Stored, cx: RunCx): Promise<Ran> {
   cx.clock.inTime('the push')
   const isDescribed = await describe(cx, p)
   try {
-    if (!isPushed) await git(cx, wt, ...pushArgs(p))
+    if (!isPushed) await sendPush(cx, wt, p)
   } catch (e) {
     if (!isDescribed) throw e
     throw new Error(`The description was updated, but the push failed (${errorMessage(e)}). Try again pushes it`)

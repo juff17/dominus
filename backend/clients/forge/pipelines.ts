@@ -1,7 +1,7 @@
 import { own } from '../../core/own.ts'
 import type { Logger } from '../../core/log.ts'
 import type { Runner } from '../../core/proc.ts'
-import { CLI, CallFailed, ForgeId, Why, failure, jsonCall, keepsData } from '../../core/forge.ts'
+import { CLI, CallFailed, ForgeId, Why, failure, jsonCall, keepsData, listOf } from '../../core/forge.ts'
 import { LONGEST_LINK, isNumbered, isProject } from '../../core/pr-label.ts'
 import { time } from '../../core/coerce.ts'
 import { type JsonRecord as Json, num, rec, records as list, str } from '../../core/json.ts'
@@ -339,10 +339,10 @@ function jobPages(c: Client, forge: ForgeId, host: string, path: string, id: num
 }
 
 export const gitlabJobs = (c: Client, host: string, p: string, id: number) =>
-  jobPages(c, ForgeId.Gl, host, `${p}/pipelines/${id}/jobs`, id, page => (Array.isArray(page) ? page : []))
+  jobPages(c, ForgeId.Gl, host, `${p}/pipelines/${id}/jobs`, id, page => listOf(page, 'jobs'))
 
 export async function githubJobs(c: Client, host: string, r: string, id: number): Promise<{ jobs: unknown[] }> {
-  return { jobs: await jobPages(c, ForgeId.Gh, host, `${r}/actions/runs/${id}/jobs`, id, page => list(rec(page).jobs)) }
+  return { jobs: await jobPages(c, ForgeId.Gh, host, `${r}/actions/runs/${id}/jobs`, id, page => listOf(rec(page).jobs, 'jobs')) }
 }
 
 type Reading = { forge: ForgeId; host: string; before?: PipeHost; missed: string[] }

@@ -1,8 +1,10 @@
 import { num, rec, str } from '../../core/json.ts'
+import { t } from '../../core/text.ts'
 import type { HistoryEntry, Stored } from './types.ts'
 
 const SETTLED_KEEP_MS = 7 * 24 * 3600_000
-const POSTS: ReadonlySet<string> = new Set(['reply', 'comment', 'general', 'resolve', 'jira'])
+const RUNS: ReadonlySet<string> = new Set(['retry', 'manual', 'deploy'])
+const ONCE: ReadonlySet<string> = new Set(['reply', 'comment', 'general', 'resolve', 'jira', ...RUNS])
 
 const placeOf = (key: unknown): string => str(key).replace(/^(general|comment:.*):[0-9a-f]{12}$/, '$1')
 
@@ -23,8 +25,10 @@ export function historyEntry(p: Stored, at: number): HistoryEntry {
   }
 }
 
-export function mayBePosted(p: Stored, history: readonly HistoryEntry[]): boolean {
-  if (!POSTS.has(p.kind)) return false
+export const maybeText = (kind: string): string => t(RUNS.has(kind) ? 'approvals.maybeRan' : 'approvals.maybePosted')
+
+export function mayBeSent(p: Stored, history: readonly HistoryEntry[]): boolean {
+  if (!ONCE.has(p.kind)) return false
   const tries = history.filter(h => h.kind === p.kind && h.pr === p.pr?.key && h.place === placeOf(p.key))
   return tries.findLast(h => h.ok || h.isUnsure)?.isUnsure === true
 }

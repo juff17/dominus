@@ -2,10 +2,12 @@ import { list, text as str } from '../../core/coerce.ts'
 import { maybeNum, rec } from '../../core/json.ts'
 import { errCode, errorMessage, type Logger } from '../../core/log.ts'
 import { parseJson } from '../../core/parse.ts'
-import { type Board, type BoardChoice, type Column, type Failure, type Person, Phase, Refusal, type Sprint, type Ticket, type Tracker, Why } from './tracker.ts'
+import { type Board, type BoardChoice, type Column, type Failure, type Person, Phase, Refusal, type Standing, type Ticket, type Tracker, Why } from './tracker.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { TokenKind } from '../../settings/env.ts'
+import { adfText } from './adf-text.ts'
 import { iconPath } from './icons.ts'
+import { pickSprint } from './sprints.ts'
 import { COMMENTS_SHOWN, TEXT_QUERY, parseText } from './ticket-text.ts'
 
 export type JiraLogin = { site: string; email: string; token: string; kind: 'scoped' | 'classic' }
@@ -111,9 +113,10 @@ export async function jiraCall(fetch: FetchLike, c: JiraLogin, url: string, { me
   }
 }
 
-function issuesIn(v: Record<string, unknown>, path: string): unknown[] {
-  if (!Array.isArray(v.issues)) throw new JiraFailed(Why.Failed, `No list of tickets from ${path}`)
-  return v.issues
+export function listIn(v: unknown, key: string, what: string): unknown[] {
+  const found = rec(v)[key]
+  if (!Array.isArray(found)) throw new JiraFailed(Why.Failed, `No list of ${what} in Jira’s answer`)
+  return found
 }
 
 export async function cloudBase(fetch: FetchLike, c: JiraLogin, timeoutMs?: number): Promise<{ base: string; cloudId: string }> {
@@ -179,26 +182,6 @@ export function parseMeta(config: unknown, statuses: unknown): BoardMeta {
   return { name: str(rec(config).name), columns, pointsField: str(rec(rec(rec(config).estimation).field).fieldId) }
 }
 
-const sprintOf = (s: unknown): Sprint => ({
-  id: str(rec(s).id),
-  name: str(rec(s).name),
-  ends: str(rec(s).endDate) || undefined,
-  starts: str(rec(s).startDate) || undefined,
-})
-
-export function pickSprint(values: unknown): { sprint: Sprint | null; others: string[]; next?: Sprint } {
-  const all = list(values).map(s => ({ s: sprintOf(s), state: str(rec(s).state) }))
-  const active = all
-    .filter(x => x.state === 'active')
-    .map(x => x.s)
-    .sort((a, b) => (b.starts ?? '').localeCompare(a.starts ?? ''))
-  const future = all
-    .filter(x => x.state === 'future')
-    .map(x => x.s)
-    .sort((a, b) => (a.starts ?? '9').localeCompare(b.starts ?? '9'))
-  return { sprint: active[0] ?? null, others: active.slice(1).map(s => s.name), next: future[0] }
-}
-
 const personOf = (v: unknown): Person | undefined => (str(rec(v).accountId) ? { id: str(rec(v).accountId), name: str(rec(v).displayName) } : undefined)
 
 function parseTicket(issue: unknown, site: string, columns: readonly Column[], pointsField: string): Ticket | null {
@@ -222,24 +205,6 @@ function parseTicket(issue: unknown, site: string, columns: readonly Column[], p
     assignee: personOf(f.assignee),
     updated: str(f.updated),
   }
-}
-
-const BLOCKS = new Set(['paragraph', 'heading', 'listItem', 'codeBlock', 'blockquote', 'tableRow', 'rule'])
-export function adfText(node: unknown): string {
-  if (typeof node === 'string') return node.trim()
-  const out: string[] = []
-  const walk = (n: unknown): void => {
-    const r = rec(n)
-    const type = str(r.type)
-    if (type === 'text') out.push(str(r.text))
-    else if (type === 'hardBreak') out.push('\n')
-    else if (type === 'mention' || type === 'emoji') out.push(str(rec(r.attrs).text))
-    else if (type === 'inlineCard' || type === 'blockCard') out.push(str(rec(r.attrs).url))
-    for (const c of list(r.content)) walk(c)
-    if (BLOCKS.has(type)) out.push('\n')
-  }
-  walk(node)
-  return out.join('').replace(/\n{3,}/g, '\n\n').trim()
 }
 
 export const DESCRIPTION_MAX = 6000
@@ -317,7 +282,8 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
         return { values: [] }
       }),
     ])
-    const value = { ...parseMeta(conf, statuses), ...pickSprint(rec(sprints).values) }
+    listIn(rec(conf).columnConfig, 'columns', 'columns')
+    const value = { ...parseMeta(conf, listIn({ statuses }, 'statuses', 'statuses')), ...pickSprint(listIn(sprints, 'values', 'sprints')) }
     meta = { at: now(), value }
     return value
   }
@@ -354,7 +320,7 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
       let token = ''
       for (let page = 0; page < 20; page++) {
         const v = rec(await call(`${b}/rest/software/1.0/${path}?${q(token ? { nextPageToken: token } : {})}`))
-        out.push(...issuesIn(v, path))
+        out.push(...listIn(v, 'issues', 'tickets'))
         token = str(v.nextPageToken)
         if (!token || v.isLast === true) return out
       }
@@ -367,12 +333,37 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
     out.length = 0
     for (let at = 0, page = 0; page < 20; page++) {
       const v = rec(await call(`${b}/rest/agile/1.0/${path}?${q({ startAt: String(at) })}`))
-      const issues = issuesIn(v, path)
+      const issues = listIn(v, 'issues', 'tickets')
       out.push(...issues)
       at += issues.length
       if (!issues.length || at >= Number(v.total ?? 0)) break
     }
     return out
+  }
+
+  async function readStanding(key: string): Promise<Standing> {
+    const f = rec(rec(await call(`${await base()}/rest/api/3/issue/${encodeURIComponent(key)}?fields=assignee,status`)).fields)
+    const statusId = str(rec(f.status).id)
+    if (!statusId) throw new JiraFailed(Why.Failed, `No status for ${key}`)
+    return { statusId, assignee: personOf(f.assignee) }
+  }
+
+  async function unconfirmed(key: string, sent: Promise<unknown>, isDone: (now: Standing) => boolean): Promise<Failure | null> {
+    try {
+      await sent
+      return null
+    } catch (e) {
+      if (!mayHaveWorked(e)) throw e
+      const lost = fail(e)
+      try {
+        const went = isDone(await readStanding(key))
+        log.warn('change got no answer', { id: key, went, err: lost.err })
+        return went ? null : lost
+      } catch (err) {
+        log.warn('change got no answer and was not checked', { id: key, err: errorMessage(err), lost: lost.err })
+        return { ...lost, isUnsure: true }
+      }
+    }
   }
 
   return {
@@ -433,10 +424,7 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
       const gone = missing()
       if (gone) return gone
       try {
-        const f = rec(rec(await call(`${await base()}/rest/api/3/issue/${encodeURIComponent(key)}?fields=assignee,status`)).fields)
-        const statusId = str(rec(f.status).id)
-        if (!statusId) throw new JiraFailed(Why.Failed, `No status for ${key}`)
-        return { ok: true, value: { statusId, assignee: personOf(f.assignee) } }
+        return { ok: true, value: await readStanding(key) }
       } catch (e) {
         return fail(e)
       }
@@ -446,8 +434,9 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
       if (gone) return gone
       try {
         const url = `${await base()}/rest/api/3/issue/${encodeURIComponent(key)}/assignee`
-        await jiraCall(fetch, config, url, { method: 'PUT', body: JSON.stringify({ accountId }), headers: { 'Content-Type': 'application/json' }, timeoutMs })
-        return { ok: true, value: null }
+        const sent = jiraCall(fetch, config, url, { method: 'PUT', body: JSON.stringify({ accountId }), headers: { 'Content-Type': 'application/json' }, timeoutMs })
+        const lost = await unconfirmed(key, sent, now => now.assignee?.id === accountId)
+        return lost ?? { ok: true, value: null }
       } catch (e) {
         return fail(e)
       }
@@ -466,8 +455,9 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
           return { ok: false, why: Why.Failed, err: `the transition needs ${fields.join(', ')}`, refused: Refusal.NeedsFields, fields }
         }
         log.debug('transition picked', { id: key, transition: str(pick.id), n: reach.length })
-        await jiraCall(fetch, config, url, { method: 'POST', body: JSON.stringify({ transition: { id: str(pick.id) } }), headers: { 'Content-Type': 'application/json' }, timeoutMs })
-        return { ok: true, value: { status: str(rec(pick.to).name) } }
+        const sent = jiraCall(fetch, config, url, { method: 'POST', body: JSON.stringify({ transition: { id: str(pick.id) } }), headers: { 'Content-Type': 'application/json' }, timeoutMs })
+        const lost = await unconfirmed(key, sent, now => statusIds.includes(now.statusId))
+        return lost ?? { ok: true, value: { status: str(rec(pick.to).name) } }
       } catch (e) {
         return fail(e)
       }
@@ -481,7 +471,7 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
         for (let page = 0; page < 10; page++) {
           const q = new URLSearchParams({ maxResults: '50', startAt: String(all.length), ...(name.trim() ? { name: name.trim() } : {}) })
           const v = rec(await call(`${b}/rest/agile/1.0/board?${q}`))
-          const got = list(v.values)
+          const got = listIn(v, 'values', 'boards')
           all.push(...got)
           if (v.isLast !== false || !got.length) break
           if (page === 9) log.debug('pages truncated', { what: 'boards', pages: 10, n: all.length })

@@ -1,4 +1,4 @@
-import { ApiError, ForgeKind, type Repo, Why, api, pages } from '../../core/forge.ts'
+import { ApiError, ForgeKind, type Repo, Why, api, listOf, pages } from '../../core/forge.ts'
 import { isRecord, num, rec, records, str } from '../../core/json.ts'
 import { type Caller, call, proj, text } from './forge.ts'
 
@@ -56,7 +56,7 @@ async function githubThreads(cx: Caller, f: Repo, number: number): Promise<Threa
     const data = rec(rec(JSON.parse(await call(cx)(cmd))).data)
     const found = rec(rec(data.repository).pullRequest).reviewThreads
     if (!isRecord(found)) throw new ApiError(`GitHub gave no review threads for ${f.project}#${number}`, Why.Failed, [], 0)
-    out.push(...records(found.nodes).flatMap(githubThread))
+    out.push(...records(listOf(found.nodes, 'review threads')).flatMap(githubThread))
     const page = rec(found.pageInfo)
     after = page.hasNextPage === true ? str(page.endCursor) : ''
     if (!after) return out

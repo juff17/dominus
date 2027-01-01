@@ -15,6 +15,8 @@ export type ClaimDeps = {
   log: Logger
 }
 
+const STALE_MS = 2000
+
 type Claimed = { notes: string[]; left: string }
 
 export function ticketMoves(d: ClaimDeps) {
@@ -87,7 +89,9 @@ export function ticketMoves(d: ClaimDeps) {
     const { key } = ticket
     const isTodo = (column?: string): boolean => b.columns.find(c => c.id === column)?.phase === Phase.Todo
     if (ticket.assignee && !isTodo(ticket.column)) return { notes: [], left: '' }
-    const now = await standing(key)
+    const asked = d.now()
+    let now = await standing(key)
+    if (now.ok && d.now() - asked > STALE_MS) now = await standing(key)
     if (!now.ok) {
       d.log.warn('ticket not claimed', { id: key, why: now.why, err: now.err })
       return { notes: [notClaimed(now.err)], left: t('tickets.notes.unread', { err: now.err }) }

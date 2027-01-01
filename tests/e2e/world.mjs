@@ -276,12 +276,16 @@ function jiraServer(callsFile, said) {
       res.writeHead(200, { 'content-type': 'image/svg+xml' }).end(drawn)
       return
     }
-    const other = [...said].find(([part]) => url.includes(part))?.[1]
-    const found = other ? other.body : answer(req.method, url, sent)
-    if (!other && !found) {
+    const other = [...said].find(([part, a]) => url.includes(part) && (!a.method || a.method === req.method))?.[1]
+    const isTold = !!other && 'body' in other
+    const found = structuredClone(isTold ? other.body : answer(req.method, url, sent))
+    if (!isTold && !found) {
       res.writeHead(404).end()
       return
     }
+    other?.asked?.()
+    if (other?.lost === 'drop') req.socket.destroy()
+    if (other?.lost) return
     await other?.after
     res.writeHead(other?.status ?? 200, { 'content-type': 'application/json' }).end(JSON.stringify(found))
   })
@@ -340,7 +344,7 @@ export async function world({ pushesTo = '' } = {}) {
   writeFileSync(join(root, 'forge-calls'), '')
 
   writeFileSync(join(root, 'jira-calls'), '')
-  /** @type {Map<string, { status?: number, body: unknown, after?: Promise<unknown> }>} */
+  /** @type {Map<string, { method?: string, status?: number, body?: unknown, after?: Promise<unknown>, asked?: () => void, lost?: 'drop' | 'silence' }>} */
   const jiraSaid = new Map()
   const jira = await jiraServer(join(root, 'jira-calls'), jiraSaid)
   const envFile = join(root, 'dominus.env')
@@ -560,6 +564,7 @@ export async function world({ pushesTo = '' } = {}) {
     killGroup(monAgentProc.pid)
     for (const c of procs) await /** @type {Promise<void>} */ (new Promise(r => (c.exitCode !== null || c.signalCode !== null ? r() : c.once('exit', () => r()))))
     jira.close()
+    jira.closeAllConnections()
     box.cleanup()
   }
 
