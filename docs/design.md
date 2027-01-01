@@ -29,7 +29,7 @@ Paths are inside `desktop/src/renderer`. `styles/index.css` lists the files in t
 - **A card that must stand off its column is `card lifted`,** a step above other cards. Tickets use it, on the board, in the Hub and in a ticket's side column, which is `--aside`.
 - **A ticket is drawn from `ticket-marks.tsx`:** `TicketKey`, `TypeIcon`, `JiraIcon` and `Epic`. The icons are the tracker's own, and the word stands in when one won't load. An epic is a `Chip` in a color from `epicColors`.
 - **A state is a `Badge`** with its mark and word. Color never says something alone.
-- **The working ring turns** wherever something runs right now. It holds still in headings, counts and the event history, and when the system asks for less motion.
+- **The working ring turns** wherever something runs right now. It holds still in headings, counts and the event history, behind an open dialog, and when the system asks for less motion. Inside the dialog it turns.
 - **Words shimmer while they say what an agent is doing now:** a light runs along them, left to right. A `Badge` with the working ring does it by itself, and other lines take `shimmer`. Use it on grey or colored text, since the light is `--fg`. It holds still wherever the ring does.
 - **A quick read shows nothing.** Where a page opens onto something that usually arrives at once, give its loading line `late`, or `isLate` on `Empty`: it appears only after a second, so the text doesn't flash. A chat waits five seconds, and so does its "Nothing said yet."
 - **What must stay in sight while a chat goes on** goes on the strip above its message box, `strip.tsx`: one line when closed, five rows of each list when open, and gone when nothing is left to do.
