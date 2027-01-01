@@ -16,7 +16,7 @@ import { antigravityLaunchArgs } from './coders/antigravity.ts'
 import { CoderId } from './coders/coder.ts'
 import { AgentRole, RESUMED_ENV, ROLE_ENV } from './roles.ts'
 import { TEST_ENV } from './test-env.ts'
-import { LogsRole, agentSettings, logsBuiltIns, logsSettings, monitorSettings } from './shared-settings.ts'
+import { LogsRole, agentSettings, draftSettings, logsBuiltIns, logsSettings, monitorSettings } from './shared-settings.ts'
 import { LOGS_CHAT, LOGS_WATCHER } from '../core/prompts/logs.ts'
 
 export const SpecKind = { Task: 'task', Monitor: 'monitor', Ticket: 'ticket', Draft: 'draft', Logs: 'logs' } as const
@@ -159,7 +159,7 @@ function options(spec: AgentSpec): string[] {
   const opts = chosen(spec)
   opts.push(APPEND_SYSTEM, systemPrompt(standingRules(spec)))
   const env = launchEnv(spec)
-  const settingsFor = agentRole(spec) === AgentRole.Monitor ? monitorSettings : agentSettings
+  const settingsFor = agentRole(spec) === AgentRole.Monitor ? monitorSettings : spec.kind === SpecKind.Draft ? draftSettings : agentSettings
   opts.push(SETTINGS, settingsFor(cannotWrite(spec), env))
   return opts
 }

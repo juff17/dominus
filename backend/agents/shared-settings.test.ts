@@ -76,18 +76,21 @@ test('every agent starts with the shared settings', () => {
   assert.deepEqual(settingsOf(launch(specs[0]).argv), { ...shared, env: { ...shared.env, DOMINUS_ROLE: 'new' } }, 'the shared settings as they are, with the role it was started for')
 })
 
-test('a monitor starts without the browser server, and every other agent keeps it', () => {
+test('a monitor and a ticket draft writer start without the browser server, and every other agent keeps it, one that reviews without testing too', () => {
   const BROWSER = 'playwright@claude-plugins-official'
-  const monitors: LaunchSpec[] = [
+  const without: LaunchSpec[] = [
+    { kind: 'draft', cwd: '/p', id: 'd1', lines: [] },
+    { kind: 'draft', cwd: '/p', id: 'd1', lines: [], revise: true, resume: 's-1' },
     { kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' },
     { kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://github.com/a/b/actions/runs/1' },
     { kind: 'monitor', skill: 'logs', cwd: '/p', target: 'api' },
     { kind: 'task', cwd: '/p', resume: 's-1', label: 'monitor' },
   ]
-  for (const spec of monitors) assert.deepEqual(settingsOf(launch(spec).argv).enabledPlugins, { ...file.enabledPlugins, [BROWSER]: false })
+  for (const spec of without) assert.deepEqual(settingsOf(launch(spec).argv).enabledPlugins, { ...file.enabledPlugins, [BROWSER]: false })
   const workers: LaunchSpec[] = [
     { kind: 'task', cwd: '/p', prompt: 'go' },
     { kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [] },
+    { kind: 'ticket', cwd: '/p', url: 'https://x/pull/1', lines: [], role: 'review', scope: 'review', readOnly: true },
   ]
   for (const spec of workers) assert.equal(settingsOf(launch(spec).argv).enabledPlugins[BROWSER], true)
 })
