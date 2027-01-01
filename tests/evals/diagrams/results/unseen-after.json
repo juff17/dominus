@@ -14,39 +14,12 @@
    "run": 1,
    "model": "claude-opus-5-6",
    "shown": true,
-   "seconds": 9.8,
-   "readSeconds": 1.8,
+   "tool": "show_layout",
+   "seconds": 9.7,
+   "readSeconds": 1.7,
    "firstSeconds": 8,
    "retrySeconds": 0,
-   "tokens": 697,
-   "attempts": 1,
-   "problems": [
-    0
-   ],
-   "isForced": false,
-   "quality": 8,
-   "correct": 4,
-   "readable": 2,
-   "clean": 2,
-   "faults": [
-    "dashed 'yes, after 8 tries' line crosses the blue '8 answer' arrow",
-    "labels '5 take delivery' and '6 signing key' fill their short gaps, tight against the boxes",
-    "small label text for such a wide picture",
-    "flow reverses direction between rows, so the order relies on the step numbers",
-    "answer checks and pausing are drawn as separate steps, not clearly done by the sender"
-   ]
-  },
-  {
-   "request": "pull-request-states",
-   "mode": "quality",
-   "run": 1,
-   "model": "claude-opus-5-6",
-   "shown": true,
-   "seconds": 8.1,
-   "readSeconds": 2,
-   "firstSeconds": 6.1,
-   "retrySeconds": 0,
-   "tokens": 499,
+   "tokens": 670,
    "attempts": 1,
    "problems": [
     0
@@ -57,22 +30,25 @@
    "readable": 2,
    "clean": 3,
    "faults": [
-    "Approved to In review 'new push' is dashed, though the legend gives 'back into review' a solid line",
-    "three separate arrows all labelled 'closed', with a needless jog in the one from Draft",
-    "'reviewer asks for changes' and 'author adds to queue' sit close under box edges, but do not touch them"
+    "edge labels and sublabels are small for such a wide picture",
+    "pause step is not linked to the subscriptions table it updates",
+    "retry arrow label omits the 8-try limit, which appears only in the subtitle and the other branch",
+    "no answer arrow from the customer endpoint back to the sender, so step 8 needs a second look",
+    "failure branch steps are unnumbered while the others are numbered"
    ]
   },
   {
-   "request": "hiring",
+   "request": "pull-request-states",
    "mode": "quality",
    "run": 1,
    "model": "claude-opus-5-6",
    "shown": true,
-   "seconds": 11.5,
-   "readSeconds": 1.8,
-   "firstSeconds": 9.8,
+   "tool": "show_layout",
+   "seconds": 8.9,
+   "readSeconds": 2.4,
+   "firstSeconds": 6.5,
    "retrySeconds": 0,
-   "tokens": 989,
+   "tokens": 495,
    "attempts": 1,
    "problems": [
     0
@@ -83,10 +59,37 @@
    "readable": 2,
    "clean": 2,
    "faults": [
-    "'Interview them?' breaks mid-word as 'Intervie / w them?'",
-    "the 'asks for changes' line crosses the blue 'yes' line to Send the offer",
-    "the 'asks for changes' and hire 'yes' lines run close together in parallel",
-    "application arrow enters the screening diamond off its point, with the 'no' line leaving right beside it"
+    "'author marks ready' sits tight above the dashed 'reviewer asks for changes' line, so it could be read as that line's label",
+    "three similar grey dashed lines run close together between In review and the left-hand boxes, so they need careful tracing",
+    "the 'closed' label for In review to Closed is far from where the arrow starts"
+   ]
+  },
+  {
+   "request": "hiring",
+   "mode": "quality",
+   "run": 1,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "tool": "show_layout",
+   "seconds": 12.4,
+   "readSeconds": 1.7,
+   "firstSeconds": 10.6,
+   "retrySeconds": 0,
+   "tokens": 1079,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 8,
+   "correct": 4,
+   "readable": 2,
+   "clean": 2,
+   "faults": [
+    "the blue 'yes' line to Sends an offer crosses the grey 'asks for changes' line",
+    "those two lines run close together in parallel between the Hiring manager and Recruiter lanes, so they need a second look",
+    "the flow starts mid-picture, goes left to Holds a call, then doubles back right",
+    "'Rejects application' and 'No interview' are dead ends that never reach the candidate"
    ]
   },
   {
@@ -95,11 +98,12 @@
    "run": 1,
    "model": "claude-opus-5-6",
    "shown": true,
-   "seconds": 8.1,
+   "tool": "show_layout",
+   "seconds": 8,
    "readSeconds": 1.8,
-   "firstSeconds": 6.3,
+   "firstSeconds": 6.2,
    "retrySeconds": 0,
-   "tokens": 478,
+   "tokens": 496,
    "attempts": 1,
    "problems": [
     0
@@ -107,12 +111,11 @@
    "isForced": false,
    "quality": 9,
    "correct": 4,
-   "readable": 3,
-   "clean": 2,
+   "readable": 2,
+   "clean": 3,
    "faults": [
-    "dotted guides for the 'Customers move' bar pass behind the 'Both systems run side by side' bar",
-    "dotted guides from First 5% and All moved are broken by their labels, so the link to the lower bar needs a second look",
-    "'both systems start' is slightly vague on its own, and 'switched off' repeats its heading"
+    "the two duration bars sit far below the timeline with no guide lines or dates, so their start and end must be matched to the dots by eye",
+    "the single filled dot among hollow ones could be read as current status rather than the turn-back point"
    ]
   },
   {
@@ -121,28 +124,26 @@
    "run": 2,
    "model": "claude-opus-5-6",
    "shown": true,
-   "seconds": 9.6,
-   "readSeconds": 1.8,
-   "firstSeconds": 7.8,
+   "tool": "show_layout",
+   "seconds": 9.4,
+   "readSeconds": 1.7,
+   "firstSeconds": 7.7,
    "retrySeconds": 0,
-   "tokens": 677,
+   "tokens": 655,
    "attempts": 1,
    "problems": [
     0
    ],
    "isForced": false,
    "quality": 7,
-   "correct": 4,
-   "readable": 1,
+   "correct": 3,
+   "readable": 2,
    "clean": 2,
    "faults": [
-    "label 'subscription paused' is broken mid-word as 'subscripti / on paused'",
-    "label text is very small for such a wide picture",
-    "delivery row reads right to left from the queue to the sender, then jumps by a long line to the 2xx check, so the order needs a second look",
-    "'yes, after 8 tries' sits tight in the corner of its dashed line",
-    "the answer check and retry steps are not shown as done by the sender",
-    "pausing is not linked to the subscriptions table",
-    "steps after 8 are not numbered"
+    "the 2xx decision sits apart from the sender, so it is unclear that the sender writes the log, requeues, pauses and notifies",
+    "the retry limit of 8 is not on the retry arrow, only in the subtitle and the after-8 labels",
+    "the answer arrow enters the diamond's left side right beside the outgoing retry arrow, which needs a second look",
+    "the '5 take delivery' and '6 signing key' labels sit tight against box edges"
    ]
   },
   {
@@ -151,25 +152,25 @@
    "run": 2,
    "model": "claude-opus-5-6",
    "shown": true,
-   "seconds": 8.8,
-   "readSeconds": 1.9,
-   "firstSeconds": 6.9,
+   "tool": "show_layout",
+   "seconds": 7.7,
+   "readSeconds": 1.7,
+   "firstSeconds": 6.1,
    "retrySeconds": 0,
-   "tokens": 493,
+   "tokens": 453,
    "attempts": 1,
    "problems": [
     0
    ],
    "isForced": false,
-   "quality": 8,
+   "quality": 9,
    "correct": 4,
    "readable": 2,
-   "clean": 2,
+   "clean": 3,
    "faults": [
-    "'reviewer asks for changes' is squeezed between the In review to Closed line and its own arrow, so it sits tight under the wrong line",
-    "'closed' label for In review sits in the corner under its line, close to the box and away from the long run",
-    "'checks fail' label sits close to the Queued box edge",
-    "new push is solid from Changes requested but dashed from Approved, a slightly unclear style difference"
+    "the approve arrow leaves In review on the left and doubles back to reach Approved, so the main path needs a second look",
+    "'reviewer asks for changes' fits tightly between the In review and Changes requested boxes",
+    "new push from Changes requested is solid while new push from Approved is dashed, though both go back to In review"
    ]
   },
   {
@@ -178,11 +179,12 @@
    "run": 2,
    "model": "claude-opus-5-6",
    "shown": true,
-   "seconds": 13.4,
+   "tool": "show_layout",
+   "seconds": 12.2,
    "readSeconds": 1.8,
-   "firstSeconds": 11.6,
+   "firstSeconds": 10.4,
    "retrySeconds": 0,
-   "tokens": 1146,
+   "tokens": 976,
    "attempts": 1,
    "problems": [
     0
@@ -193,10 +195,10 @@
    "readable": 2,
    "clean": 2,
    "faults": [
-    "the 'asks for changes' line crosses the 'yes' line to Send offer",
-    "those two lines run close together in parallel, so the crossing needs a second look",
-    "flow goes left from screening to the call, then back right, against the main reading direction",
-    "'No interview' is a dead end the facts do not spell out"
+    "'asks for changes' line crosses the blue 'yes' line into Send offer",
+    "those two lines run close together in parallel between Hire? and Send offer, so they need a second look",
+    "edge labels are small for such a wide picture",
+    "'no' label by Good fit? sits tight under its dashed line"
    ]
   },
   {
@@ -205,11 +207,12 @@
    "run": 2,
    "model": "claude-opus-5-6",
    "shown": true,
-   "seconds": 8.7,
-   "readSeconds": 1.9,
-   "firstSeconds": 6.8,
+   "tool": "show_layout",
+   "seconds": 6.8,
+   "readSeconds": 1.7,
+   "firstSeconds": 5,
    "retrySeconds": 0,
-   "tokens": 525,
+   "tokens": 457,
    "attempts": 1,
    "problems": [
     0
@@ -217,13 +220,11 @@
    "isForced": false,
    "quality": 9,
    "correct": 4,
-   "readable": 3,
-   "clean": 2,
+   "readable": 2,
+   "clean": 3,
    "faults": [
-    "dotted guides for 'Customers move' pass behind the 'Both systems run side by side' bar",
-    "dotted guides from the 5% and everyone dots are broken by their labels, so the link to the lower bar needs a second look",
-    "'first customers' repeats 'First 5% move' and adds nothing",
-    "dotted guides are very faint against the dark background"
+    "the two duration bars sit far below the timeline with no dates or guide lines, so the reader must line up their ends with the dots by eye",
+    "the filled blue dot for 2030-03-04 could be read as current status, though the subtitle says all dates are planned"
    ]
   }
  ]

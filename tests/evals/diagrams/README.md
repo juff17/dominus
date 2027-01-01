@@ -36,12 +36,12 @@ Opus 5.6 at medium effort, 2027-01-01. Medians over 3 runs of 8 requests, and 2 
 | | Seconds | Output tokens | Quality | Mean quality |
 |---|---|---|---|---|
 | High quality, before (`baseline`) | 37.6 | 4299 | 9 | 9.4 |
-| High quality, after (`after`) | 7.8 | 540.5 | 9 | 9.3 |
+| High quality, after (`after`) | 7.05 | 504.5 | 9 | 9.3 |
 | Mermaid, before | 10.75 | 860 | 7.5 | 7.0 |
-| Mermaid, after | 9.95 | 664.5 | 8 | 7.6 |
+| Mermaid, after | 9 | 699 | 8 | 7.8 |
 | High quality, unseen requests, before | 48.45 | 5240 | 9 | 9.1 |
-| High quality, unseen requests, after | 9.2 | 601 | 8 | 8.3 |
+| High quality, unseen requests, after | 9.15 | 575.5 | 8.5 | 8.4 |
 
-The `after` runs measured the layout code before its last fixes (word breaks, label clearance, crossings, time limits), so they need one more run.
+The layouts were tuned on `requests.json`. On requests they weren't tuned on, high-quality mode is five times faster and scores slightly lower than before. Lines that cross in swimlanes and labels close to another line are the usual faults.
 
 High-quality mode is both faster and clearer than Mermaid on complex requests, so the skill uses it for those without being asked.
