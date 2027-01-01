@@ -79,6 +79,7 @@ function claudeJobs(t: TestContext, { first }: { first: Listed[] }) {
       jobs.delete(id)
       rmSync(join(folder, id), { recursive: true })
     },
+    loseFolder: (id: string) => rmSync(join(folder, id), { recursive: true }),
     live: (id: string, jobId: string) => writeFileSync(join(claude, 'sessions', `${id}.json`), JSON.stringify({ sessionId: id, pid: process.pid, cwd: '/p/api', kind: 'bg', jobId, status: 'busy', startedAt: BASE - HOUR })),
     ended: (id: string) => rmSync(join(claude, 'sessions', `${id}.json`)),
     pass: async (seconds: number) => {
@@ -253,6 +254,55 @@ test('where the job files can’t be watched, a stopped job still shows within f
       chmodSync(w.folder, 0o755)
     }
   })
+})
+
+test('a finished job whose folder was deleted does not have claude asked more often, and shows when it starts again', async t => {
+  const w = claudeJobs(t, { first: [WAITING, DONE, { id: 'j3', sessionId: 's3', state: 'stopped' }] })
+  await w.pass(7)
+  w.loseFolder('j2')
+  w.loseFolder('j3')
+  await w.pass(7)
+  const asked = await w.askedIn(120)
+  assert.ok(asked >= 3 && asked <= 4, `asked ${asked} times in two minutes`)
+  w.jobs.set('j2', { ...DONE, state: 'working', pid: process.pid })
+  w.live('s2', 'j2')
+  isShownIn(await w.secondsUntil(() => w.recorded('j2')?.live === true), 4, 'a start')
+  w.job({ ...DONE, state: 'blocked' })
+  w.ended('s2')
+  isShownIn(await w.secondsUntil(isStopped('s2')), 4, 'a file that is back')
+})
+
+test('a running agent whose folder was deleted does not have claude asked more often, and its end still shows', async t => {
+  const w = claudeJobs(t, { first: [{ ...WAITING, state: 'working', pid: process.pid }] })
+  w.live('s1', 'j1')
+  await w.pass(7)
+  w.loseFolder('j1')
+  await w.pass(7)
+  const asked = await w.askedIn(120)
+  assert.ok(asked >= 3 && asked <= 4, `asked ${asked} times in two minutes`)
+  w.ended('s1')
+  await w.pass(4)
+  w.jobs.set('j1', WAITING)
+  isShownIn(await w.secondsUntil(isStopped('s1')), 5, 'an end claude noticed late')
+})
+
+test('a running agent with neither a file nor a session has claude asked often, so its end shows within five seconds', async t => {
+  const w = claudeJobs(t, { first: [DONE] })
+  w.jobs.set('j1', { ...WAITING, pid: process.pid })
+  await w.pass(40)
+  const asked = await w.askedIn(60)
+  assert.ok(asked >= 15, `asked ${asked} times in a minute it could not see the agent`)
+  w.jobs.set('j1', WAITING)
+  isShownIn(await w.secondsUntil(isStopped('s1')), 5, 'an end')
+})
+
+test('a finished job whose file is there but is not JSON still has claude asked often', async t => {
+  const w = claudeJobs(t, { first: [DONE] })
+  await w.pass(7)
+  writeFileSync(w.file('j2'), '{')
+  await w.pass(7)
+  const asked = await w.askedIn(60)
+  assert.ok(asked >= 15, `asked ${asked} times in a minute it could not read the file`)
 })
 
 test('a job file that can be read again is watched again, though its time never changed', { skip: process.getuid?.() === 0 && 'root reads every file' }, async t => {

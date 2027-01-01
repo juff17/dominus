@@ -4,7 +4,7 @@ import { setImmediate as othersTurn } from 'node:timers/promises'
 import { isRecord, readJsonFile, str } from '../core/json.ts'
 import { errCode, logger, onceLogger, warnOnce } from '../core/log.ts'
 import { type Session, isHeadless } from './sessions.ts'
-import type { Job } from './stopped.ts'
+import { type Job, isFinished } from './stopped.ts'
 
 const log = logger('watch')
 const SLICE_MS = 2
@@ -108,8 +108,14 @@ export function jobChanges(claudeDir: string): JobChanges {
   }
 
   function restAfter(look: JobLook, jobs: readonly Job[]): number {
-    if (look.isBlind || jobs.some(j => typeof look.marks.get(j.id)?.state !== 'string')) return ListAgain.Blind
-    const agrees = (j: Job): boolean => (j.live ? look.jobIds.has(j.id) || look.sessionIds.has(j.sessionId) : !look.jobIds.has(j.id) && look.marks.get(j.id)?.state === j.state)
+    const runs = (j: Job): boolean => look.jobIds.has(j.id) || look.sessionIds.has(j.sessionId)
+    const isUnseen = (j: Job): boolean => {
+      const mark = look.marks.get(j.id)
+      if (mark) return mark.state === null
+      return j.live ? !runs(j) : !isFinished(j)
+    }
+    if (look.isBlind || jobs.some(isUnseen)) return ListAgain.Blind
+    const agrees = (j: Job): boolean => (j.live ? runs(j) : !look.jobIds.has(j.id) && (look.marks.get(j.id)?.state ?? j.state) === j.state)
     return jobs.every(agrees) ? ListAgain.Anyway : ListAgain.Soon
   }
 
