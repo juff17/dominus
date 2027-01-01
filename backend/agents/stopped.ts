@@ -7,7 +7,7 @@ import { type Agent, AgentKind, AgentState, namedBy, repoOf, titleOf } from './c
 import type { HookedId } from './coders/coder.ts'
 import { type AgentRole, roleOf } from './roles.ts'
 import { findTranscript, readLines } from './tail.ts'
-import { promptLine, short } from './text.ts'
+import { promptLine, promptTitle } from './text.ts'
 import { type Names, emptyTranscript } from './transcript.ts'
 
 const log = logger('watch')
@@ -152,7 +152,7 @@ export function headOf(path: string | null, coder?: HookedId): { head: Head | nu
 export function jobTitle(j: Pick<Job, 'name' | 'nameSource'>, head: Head | null, repo: string): string {
   const named = j.nameSource ? namedBy(j.nameSource) : !head?.names.ai
   const given = head && named && !head.said.trim().startsWith(j.name.trim()) ? j.name : ''
-  const listed = j.nameSource && namedBy(j.nameSource) ? j.name : short(promptLine(j.name), 60)
+  const listed = j.nameSource && namedBy(j.nameSource) ? j.name : promptTitle(j.name)
   return head ? titleOf(head.names, head.prompt, given) : listed || repo
 }
 

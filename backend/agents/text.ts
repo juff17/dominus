@@ -24,6 +24,9 @@ export function promptLine(s: unknown): string {
   return firstLine(typedPart(sent.text)) || firstLine(sent.text) || (sent.images ? t('chat.image') : '')
 }
 
+const TITLE_MOST = 60
+export const promptTitle = (s: unknown): string => short(promptLine(s), TITLE_MOST)
+
 const GIST_MOST = 280
 
 export const gist = (s: unknown, n = GIST_MOST): string =>

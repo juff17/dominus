@@ -678,7 +678,7 @@ test('a hosted Claude session, whose own file says interactive, is a background 
   assert.deepEqual([a?.kind, a?.jobId, a?.role], ['bg', 'aa11bb22', 'logs'])
 })
 
-type HostedWorld = { session: (over?: object) => void; job: (over?: object) => void; read: () => { sessionId: string; worktreePath?: string; hasStarted?: boolean }; shown: () => Promise<unknown[][]>; isStarting: () => Promise<boolean>; tick: (ms: number) => void }
+type HostedWorld = { session: (over?: object) => void; job: (over?: object) => void; read: () => { sessionId: string; worktreePath?: string; hasStarted?: boolean }; shown: () => Promise<unknown[][]>; isStarting: () => Promise<boolean>; title: () => Promise<string | undefined>; tick: (ms: number) => void }
 function hostedWorld(t: { after: (fn: () => void) => void }): HostedWorld {
   const child = spawn('sleep', ['60'], { stdio: 'ignore' })
   t.after(() => child.kill())
@@ -694,6 +694,7 @@ function hostedWorld(t: { after: (fn: () => void) => void }): HostedWorld {
     read: () => JSON.parse(readFileSync(path, 'utf8')),
     shown: async () => (await d.tick()).filter(a => a.jobId === 'aa11bb22' || a.id.startsWith('hosted-') || a.id === 'cleared').map(a => [a.id, a.kind, a.jobId, a.state]),
     isStarting: async () => (await d.tick()).some(a => a.jobId === 'aa11bb22' && a.isStarting === true),
+    title: async () => (await d.tick()).find(a => a.jobId === 'aa11bb22')?.title,
     tick,
   }
 }
@@ -733,6 +734,20 @@ test('a hosted agent is starting until its own session shows, and its job then r
   assert.deepEqual([await w.isStarting(), w.read().hasStarted], [true, undefined])
   w.session()
   assert.deepEqual([await w.isStarting(), w.read().hasStarted], [false, true])
+})
+
+test('a hosted agent that is starting goes by the name you gave it, or by the first line of its prompt, cut short', async t => {
+  const w = hostedWorld(t)
+  w.job({ name: 'speed-up-the-slow', prompt: 'Speed up the slow import\n\nIt takes a minute on big files' })
+  assert.equal(await w.title(), 'Speed up the slow import')
+  w.job({ name: 'speed-up-the-slow', prompt: 'x'.repeat(80) })
+  assert.equal(await w.title(), `${'x'.repeat(59)}…`)
+  w.job({ name: 'speed-up-the-slow', prompt: 'Speed up the import\n\nThe prompt has images attached: [Image #1] is /tmp/a.png. Read each one with the Read tool before you start.' })
+  assert.equal(await w.title(), 'Speed up the import')
+  w.job({ name: 'monitor #12', nameSource: 'user', prompt: '/dominus:pr-babysit https://example.com/pull/12' })
+  assert.equal(await w.title(), 'monitor #12')
+  w.job({ name: 'fix' })
+  assert.equal(await w.title(), 'fix')
 })
 
 test('a session resumed by hand after its hosted job ended is not that job', async t => {
