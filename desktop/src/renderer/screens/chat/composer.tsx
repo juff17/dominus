@@ -120,7 +120,7 @@ export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop
       {isListed && <CommandList id={listId} found={found} isReading={!data} isPartial={data?.isPartial ?? false} at={at} query={query} onPick={pick} onAt={setAt} />}
       <PromptBox
         label={`Message ${a.title}`}
-        placeholder={placeholder || (data && !all.length ? `Message ${a.title}` : `Message ${a.title}, or type / for skills`)}
+        placeholder={placeholder || (data && !all.length ? 'Message the agent' : 'Message the agent, or type / for skills')}
         value={text}
         onChange={setText}
         box={box}

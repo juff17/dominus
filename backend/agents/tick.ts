@@ -14,6 +14,7 @@ import { isHooked } from './coders/hooked.ts'
 import { PANE_FORMAT, type Pane, paneOf, parsePanes, tabMarkArgs } from './panes.ts'
 import { t } from '../core/text.ts'
 import { findTranscript, transcriptReader } from './tail.ts'
+import { promptTitle } from './text.ts'
 import type { Transcript } from './transcript.ts'
 import { type Dismiss, orphanSweeper } from './orphans.ts'
 import { watches } from './board.ts'
@@ -359,8 +360,8 @@ export function createAgentd({
       ...(isAsking ? { waitingFor: t('agents.cmd.startQuestion') } : {}),
       startedAt: job.startedAt,
       statusUpdatedAt: isAsking ? since + STARTS_IN_MS : job.startedAt,
-      name: job.prompt || job.name || '',
-      ...(job.nameSource || job.prompt || job.name ? { nameSource: job.nameSource || 'user' } : {}),
+      name: (job.nameSource && job.name) || promptTitle(job.prompt) || job.name,
+      nameSource: 'user',
     }
   }
 

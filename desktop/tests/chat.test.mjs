@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { appendFileSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { CHOICES, QUESTIONS, chatIn, got, linesOf, parserTalk, plans, reply, said, subagentIn, task, transcriptIn, uses } from '../../tests/e2e/chat-world.mjs'
@@ -618,6 +618,17 @@ test('chat: Open terminal in a pop-out brings the terminal there from the main w
   await pop.getByRole('button', { name: 'Open terminal' }).click()
   await pop.getByTestId('terminal').waitFor()
   await t.page.getByTestId('elsewhere').getByText('This terminal is open in its own window.').waitFor()
+})
+
+test('chat: a new agent’s first message, which names it until it has a name, is not in the message box', async () => {
+  const session = join(t.w.box.claude, 'sessions', 's-perm.json')
+  const { name: _name, nameSource: _source, ...unnamed } = JSON.parse(readFileSync(session, 'utf8'))
+  writeFileSync(session, JSON.stringify(unnamed))
+  chatIn(t.w, { id: 's-perm', job: 'job-perm', folder: 'api', status: 'busy', entries: [said('Speed up the slow import')] })
+  await open('s-perm')
+  await chat().getByRole('textbox', { name: 'Message Speed up the slow import' }).waitFor()
+  await chat().getByRole('log', { name: 'Chat' }).getByText('Speed up the slow import').waitFor()
+  assert.deepEqual([await box().inputValue(), await box().getAttribute('placeholder')], ['', 'Message the agent, or type / for skills'])
 })
 
 test('chat: the setting puts the terminal in the same tab', async () => {
