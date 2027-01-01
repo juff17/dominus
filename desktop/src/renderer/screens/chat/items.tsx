@@ -1,3 +1,4 @@
+import { Fragment } from 'preact'
 import { memo } from 'preact/compat'
 import { useState } from 'preact/hooks'
 import { Glyph, ICON, Icon } from '../../icons.tsx'
@@ -141,4 +142,17 @@ const isSame = (was: BlockProps, now: BlockProps): boolean => {
   return was.b.tools.length === tools.length && was.b.tools.every((x, i) => x === tools[i])
 }
 
-export const ChatBlock = memo(OneBlock, isSame)
+const ChatBlock = memo(OneBlock, isSame)
+
+type BlocksProps = { blocks: readonly Block[]; latest: number; from: number | null; onOpen: OpenAgent }
+
+export const Blocks = ({ blocks, latest, from, onOpen }: BlocksProps) => (
+  <>
+    {blocks.map(b => (
+      <Fragment key={b.n}>
+        {b.n === from && <i hidden data-kept-from />}
+        <ChatBlock b={b} isLatest={b.n === latest} onOpen={onOpen} />
+      </Fragment>
+    ))}
+  </>
+)
