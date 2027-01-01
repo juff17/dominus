@@ -78,6 +78,7 @@ export type Agent = {
   lastWatch?: LastWatch
   stopped?: boolean
   isStarting?: boolean
+  isFree?: boolean
   failed?: boolean
   cut?: boolean
   toReview?: number
@@ -205,7 +206,7 @@ const Status = { Waiting: 'waiting', Busy: 'busy', Idle: 'idle' } as const
 type Status = (typeof Status)[keyof typeof Status]
 const statusOf = (session: Session): Status => (session.status === 'waiting' ? Status.Waiting : session.status === 'busy' ? Status.Busy : Status.Idle)
 
-type Activity = { state: AgentState; need: Need | null; via: string; cmd: string; since: number }
+type Activity = { state: AgentState; need: Need | null; via: string; cmd: string; since: number; isFree?: boolean }
 
 function waiting(session: Session, t: Transcript, subs: Subagent[], since: number): Activity {
   const asked = askingAbout(t, subs, session.startedAt)
@@ -218,8 +219,11 @@ function waiting(session: Session, t: Transcript, subs: Subagent[], since: numbe
   return { state: AgentState.Needs, need: Need.Permission, via: asked.via, cmd, since }
 }
 
-function working(session: Session, t: Transcript, since: number): Activity {
+const isAtWork = (s: Subagent, started: number): boolean => s.t.turn.is !== Turn.Closed && s.t.turn.at >= started
+
+function working(session: Session, t: Transcript, subs: Subagent[], since: number): Activity {
   const started = session.startedAt ?? 0
+  if (t.own.isOver && subs.some(s => isAtWork(s, started))) return { state: AgentState.Working, need: null, via: '', cmd: text.t('agents.cmd.subagents'), since: t.own.at, isFree: true }
   const tool = t.tools.find(c => c.at >= started)
   if (!tool) return { state: AgentState.Working, need: null, via: '', cmd: text.t('agents.cmd.thinking'), since }
   return { state: AgentState.Working, need: null, via: '', cmd: describeTool(tool, session.cwd), since: tool.at }
@@ -320,9 +324,10 @@ export type ClassifyInput = {
 export function classify({ session, t, launched = '', resumed = null, recorded = null, subs = [], pane = null, reviewedAt = 0, review = null, alive = () => null, stopped = new Set(), now = Date.now() }: ClassifyInput): Agent {
   const { repo, worktree } = repoOf(session.cwd)
   const status = statusOf(session)
-  const stateSince = session.statusUpdatedAt ?? session.startedAt ?? 0
+  const statusSince = session.statusUpdatedAt ?? session.startedAt ?? 0
+  const stateSince = status === Status.Busy ? Math.max(statusSince, t.own.at) : statusSince
   const act =
-    status === Status.Waiting ? waiting(session, t, subs, stateSince) : status === Status.Busy ? working(session, t, stateSince) : resting(t, reviewedAt, stateSince, review)
+    status === Status.Waiting ? waiting(session, t, subs, stateSince) : status === Status.Busy ? working(session, t, subs, stateSince) : resting(t, reviewedAt, stateSince, review)
   const monitors = sessionMonitors(t, { session, status, state: act.state, reviewedAt, alive, stopped, now })
   const bg = session.kind === 'bg' || session.kind === 'background'
   const start = t.startPrompt?.text ?? launched
@@ -374,6 +379,7 @@ export function classify({ session, t, launched = '', resumed = null, recorded =
     ...(role ? { role } : {}),
     ...(session.coder ? { coder: session.coder } : {}),
     ...(session.isStarting ? { isStarting: true } : {}),
+    ...(act.isFree ? { isFree: true } : {}),
     monitors,
     ...(lastWatch ? { lastWatch } : {}),
     ...(status === Status.Idle && wasCut(t, session.startedAt ?? 0) ? { cut: true } : {}),

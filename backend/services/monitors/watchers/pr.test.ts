@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, test } from 'node:test'
 import { aRule, rulesWith } from '../../../settings/rule-fixtures.test.ts'
 
 import { Usage } from '../../../agents/watching/args.ts'
+import { type Git, git as realGit } from '../../../core/git.ts'
 import { lockSync } from '../../../core/lock.ts'
 import { withFileLock } from '../../../core/state-file.ts'
 import { babysits, watched } from '../../approvals/watched.ts'
@@ -22,6 +23,7 @@ import { isWatcher, takeLock } from './pr-lock.ts'
 import { findRemote } from './pr-remote.ts'
 import { ShapeError } from '../../../agents/watching/reply.ts'
 import { emitter } from '../../../agents/watching/shared.ts'
+import { git as sh } from '../../../../tests/fixtures/proposals/fake-forge.ts'
 import { CLONE_URL, GROUP_PROJECT, PROJECT, pullUrl } from '../../../../tests/fixtures/names.ts'
 
 const URL = pullUrl(91)
@@ -348,24 +350,27 @@ describe('the watch loop', () => {
   })
 
   test('a merge removes the clean babysit worktree when Settings say so, and the merged line tells', async () => {
-    const clone = join(b.cache, 'clone')
+    const clone = join(realpathSync(b.cache), 'clone')
     const worktree = join(clone, '.claude', 'worktrees', 'babysit-91')
-    mkdirSync(worktree, { recursive: true })
-    const real = realpathSync(worktree)
+    mkdirSync(clone, { recursive: true })
+    sh(clone, 'init', '-q')
+    sh(clone, 'commit', '-q', '--allow-empty', '-m', 'first')
+    sh(clone, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+    sh(clone, 'worktree', 'add', '-q', '-b', 'babysit-PR91', worktree, 'HEAD')
     setNotes(notesPath(prBase({ host: 'github.com', project: PROJECT }, 91), 's1'), [`worktree=${worktree}`, `clone=${clone}`])
     const ran: string[] = []
-    const git = (_cwd: string, args: string[]) => {
+    const git: Git = (cwd, args) => {
       ran.push(args.join(' '))
-      const out = args[0] === 'worktree' && args[1] === 'list' ? `worktree ${realpathSync(clone)}\nbranch refs/heads/main\n\nworktree ${real}\nbranch refs/heads/babysit-PR91\n` : args[0] === 'rev-list' ? '0\n' : ''
-      return { ok: true, out, err: '', exit: 0 }
+      return realGit(cwd, args)
     }
     const [, off] = await watchWith(stand([snap({ state: 'merged' })]), { git }, '--session', 's1')
     assert.equal(off.at(-1), `[merged] ${URL}`)
     assert.deepEqual(ran, [])
     writeFileSync(b.settings, saved({ 'github-merged-monitor-clean': { isOn: true } }))
     const [, on] = await watchWith(stand([snap({ state: 'merged' })]), { git }, '--session', 's1')
-    assert.equal(on.at(-1), `[merged] ${URL} | worktree ${real} and branch babysit-PR91 removed`)
-    assert.deepEqual(ran, ['worktree list --porcelain', 'status --porcelain', 'rev-list --count HEAD --not --remotes', `worktree remove ${real}`, 'branch -D babysit-PR91'])
+    assert.equal(on.at(-1), `[merged] ${URL} | worktree ${worktree} and branch babysit-PR91 removed`)
+    assert.deepEqual(readdirSync(join(clone, '.claude', 'worktrees')), [], 'the files are gone before the watcher ends')
+    assert.equal(sh(clone, 'branch', '--list', 'babysit-PR91'), '')
   })
 
   test('once has no settings line, saves nothing, and ends after one poll', async () => {

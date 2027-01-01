@@ -4,7 +4,7 @@ function keepSame<T>(was: readonly T[], now: readonly T[], keyOf: (x: T) => stri
   const before = new Map(was.map(x => [keyOf(x), x]))
   const list = now.map(x => {
     const old = before.get(keyOf(x))
-    return old !== undefined && JSON.stringify(old) === JSON.stringify(x) ? old : x
+    return old !== undefined && old !== x && JSON.stringify(old) === JSON.stringify(x) ? old : x
   })
   return list.length === was.length && list.every((x, i) => x === was[i]) ? was : list
 }

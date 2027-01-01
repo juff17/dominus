@@ -69,6 +69,7 @@ export const Agent = z.object({
   draftWriter: z.boolean().describe('Started to write a ticket draft').optional(),
   lastWatch: z.object({ kind: z.string(), command: z.string(), event: MonitorEvent.nullable(), endedAt: z.number() }).describe("A watcher's last watch, once none runs; left out otherwise").optional(),
   isStarting: z.boolean().describe('Its process runs but has opened no session yet; left out otherwise').optional(),
+  isFree: z.boolean().describe('Working only through its subagents: its own turn is over, so it can take a message now; left out otherwise').optional(),
   failed: z.boolean().describe('Its background job died mid-turn, so closing it removes it; left out otherwise').optional(),
   lane: z.enum(['needs', 'working', 'done', 'idle']).nullable().describe('The board lane it shows in, as every client draws it. A watcher shows only in needs, and in none while it needs nothing.'),
   where: z.string().describe('Where it runs, in words (core/text.json hub.where): a tab, w2 · tab 3, Background, terminal, stopped'),

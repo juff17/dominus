@@ -3,7 +3,7 @@ import { modelName } from '../../../../backend/settings/models.ts'
 import { type Agent, First, home, messageOf, Need, pin, popped, useLive, useNav, useOnce, usePinned } from '../api.ts'
 import { useAdjust, useRetry, useSync } from '../effects.ts'
 import { Ages, Check, Tabs } from '../parts.tsx'
-import { STATE } from '../states.ts'
+import { STATE, stateLook } from '../states.ts'
 import { Empty, HIGH_CONTEXT, useEscape } from '../ui.tsx'
 import { ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { type ChangeView, ChangesTab, seenAs } from './changes.tsx'
@@ -131,7 +131,7 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
   useAdjust(() => setDetails(false), [tab])
   const isDocked = tab !== 'changes' && tab !== 'diagrams'
   const diagrams = useGotFirst(First.Current, !ended, 'GET /v1/diagrams', { agentId: a.id })
-  const s = a.isStopped ? STATE.stopped : ended ? STATE.ended : STATE[a.state]
+  const s = ended && !a.isStopped ? STATE.ended : stateLook(a)
   const drawnLast = useRef<Diagram[] | null>(null)
   const now = diagrams.data ? diagrams.data.sessions.flatMap(x => x.diagrams) : null
   if (now) drawnLast.current = now

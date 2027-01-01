@@ -2,6 +2,7 @@ import { join } from 'node:path'
 
 import { APPEND_SYSTEM, type BgSpawn, type LaunchPlan, jobIdOf, startBg, withEnv } from './launch.ts'
 import type { Host } from './coders/host.ts'
+import { startIn } from './folders.ts'
 import { type Again, type Holds, heldStarts } from './holds.ts'
 import { SECRETS_ENV, type TestRun, openTestRun } from './test-env.ts'
 import { isUntrusted, untrustedOf } from './trust.ts'
@@ -9,6 +10,7 @@ import { readJsonFile, rec } from '../core/json.ts'
 import { type Fields, type Logger, errorMessage, logger } from '../core/log.ts'
 import { CLAUDE_DIR, agyBin } from '../core/paths.ts'
 import { brief } from '../core/plain.ts'
+import { t } from '../core/text.ts'
 
 const environments = logger('environments')
 
@@ -55,7 +57,15 @@ function claimSlot(slot: TestRun, id: string, jobId: string): void {
 const loggedCmd = (argv: readonly string[]): string[] => ['claude', ...argv.slice(1, -1).map((a, i) => (argv[i] === APPEND_SYSTEM ? '…' : a))]
 
 export type Start = (plan: LaunchPlan, cwd: string, what: BgWhat) => Promise<BgStarted>
-export const starter = (w: BgStart): Start => (plan, cwd, what) => startInBackground(w, plan, cwd, what)
+export const starter =
+  (w: BgStart): Start =>
+  async (plan, cwd, what) => {
+    const started = await startIn(cwd, () => startInBackground(w, plan, cwd, what), r => ({ isOk: !r.err, jobId: r.jobId }))
+    if (started) return started
+    const refused = t('agents.worktreeLeaving', { path: cwd })
+    w.log.error(MESSAGES[what.kind].failed, { id: what.id, cwd, err: refused })
+    return { err: refused, ran: false, out: '', name: plan.name, jobId: '', refused }
+  }
 
 async function startInBackground(w: BgStart, plan: LaunchPlan, cwd: string, what: BgWhat): Promise<BgStarted> {
   const now = w.now ?? Date.now

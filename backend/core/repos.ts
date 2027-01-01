@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { isAbsolute, join, resolve } from 'node:path'
 import { logger, warnOnce } from './log.ts'
 
 const log = logger('folders')
@@ -14,6 +14,7 @@ export const isDir = (path: string): boolean => {
 }
 
 export const TREES = /^(.*)\/\.claude\/worktrees\/(.+)$/
+export const LEAVING = /\/\.claude\/worktrees\/\.remov(?:ing|ed)-[0-9a-f]{6}-/
 
 export function treeAt(dir: string): { repo: string; path: string } | null {
   const [, repo, rest] = TREES.exec(dir) ?? []
@@ -22,6 +23,21 @@ export function treeAt(dir: string): { repo: string; path: string } | null {
   for (const part of rest.split('/').filter(Boolean)) {
     path = join(path, part)
     if (existsSync(join(path, '.git'))) return { repo, path }
+  }
+  return null
+}
+
+export function isSessionTree(repo: string, path: string): boolean {
+  const root = `${join(repo, '.claude', 'worktrees')}/`
+  return isAbsolute(repo) && path.startsWith(root) && path !== root && path === resolve(path)
+}
+
+export const holdsTrees = (porcelain: string, path: string): boolean => porcelain.split('\n').some(l => l.startsWith(`worktree ${path}/`))
+
+export function branchAt(porcelain: string, path: string): string | null {
+  for (const entry of porcelain.split('\n\n')) {
+    if (entry.match(/^worktree (.+)$/m)?.[1] !== path) continue
+    return entry.match(/^branch refs\/heads\/(.+)$/m)?.[1] ?? null
   }
   return null
 }

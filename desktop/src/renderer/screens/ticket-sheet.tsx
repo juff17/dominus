@@ -5,7 +5,7 @@ import { PromptBox } from '../dictation/promptbox.tsx'
 import { type Agent, D, State, openAgent, opened, useOnce, useSetting, useAges } from '../api.ts'
 import { type Got, actOn, useGot, useGotOn } from '../endpoints.ts'
 import { Ago, Ages, Badge, Banner, Check, CloseButton, Ink, Pill, Tag } from '../parts.tsx'
-import { STATE, Tone } from '../states.ts'
+import { Tone, stateLook } from '../states.ts'
 import { Glyph, ICON, Icon } from '../icons.tsx'
 import { Empty, Switch, useEscape } from '../ui.tsx'
 import { TicketMarkdown } from './draft-markdown.tsx'
@@ -196,7 +196,7 @@ function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ti
   const environment = environments.list.find(e => e.id === environmentId)
   const takesEnvironment = role === Role.Work || isTesting
   const picker = takesEnvironment && environments.isLoaded && <EnvironmentPicker environments={environments} value={environment?.id ?? ''} set={setEnvironmentId} />
-  const s = a ? (a.isStopped ? STATE.stopped : STATE[a.state]) : null
+  const s = a ? stateLook(a) : null
   const e = a ? undefined : t.ended?.[role]
   const ended = useAges(ago => (e ? endedText(e, ago) : '')) || undefined
   const h = e ? howOf(e) : null

@@ -8,7 +8,8 @@ import { git } from '../../../tests/fixtures/proposals/fake-forge.ts'
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'worktree-kind-'))
 
 const { runExec } = await import('./engine.ts')
-const { worktreeKind, branchAt } = await import('./worktree.ts')
+const { worktreeKind } = await import('./worktree.ts')
+const { branchAt } = await import('../../core/repos.ts')
 type TreeUsers = import('./worktree.ts').TreeUsers
 let users: ReturnType<TreeUsers> = []
 const worktree = worktreeKind(() => users)

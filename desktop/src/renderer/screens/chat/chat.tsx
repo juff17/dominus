@@ -25,7 +25,7 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
   const [opened, setOpened] = useState<Subagent | null>(null)
   const { ask, reload } = useAsk(a, isShown && !ended)
   const [isRestarting, once] = useOnce()
-  const isBusy = isLive && a.state === State.Working
+  const isBusy = isLive && a.state === State.Working && !a.isFree
   const blocks = useMemo(() => blocksOf([...talk.items, ...talk.running]), [talk.items, talk.running])
   const isReading = !ended && !chat.isRead && !talk.items.length
   const latest = openGroup(blocks, isBusy || a.state === State.Needs)
@@ -33,7 +33,7 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
     reload()
     setTimeout(reload, SAME_TURN_MS)
   }
-  const placeholder = ask?.kind === 'permission' ? 'Say what to do instead, which denies it' : ask?.kind === 'question' ? 'Say something else, which skips the question' : ''
+  const placeholder = ask?.kind === 'permission' ? 'Say what to do instead, which denies it' : ask?.kind === 'question' ? 'Say something else, which skips the question' : isLive && a.isFree ? 'The agent is free to chat while its subagents work' : ''
   return (
     <div class="chat" hidden={!isShown} data-testid="chat">
       {opened && <SubChat key={opened.id} a={a} x={latestOf(talk, opened)} isShown={isShown} isLive={isLive} ended={ended} back="Back to chat" onBack={() => setOpened(null)} />}

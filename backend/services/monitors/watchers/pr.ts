@@ -2,8 +2,8 @@ import { resolve } from 'node:path'
 
 import { ApiError, AuthError, CLI, ForgeKind, loginHint } from '../../../core/forge.ts'
 import { Level, errorMessage } from '../../../core/log.ts'
+import type { Git } from '../../../core/git.ts'
 import { rec } from '../../../core/json.ts'
-import type { Git } from '../merge-cleanup.ts'
 import type { HostResult } from '../../../clients/forge/prs.ts'
 import { type Spec, OptKind, fail, parse } from '../../../agents/watching/args.ts'
 import { type Notes, NotesError, loadNotes, notesPath, prBase, prKey, setNotes, showNotes } from './babysit.ts'
@@ -314,13 +314,13 @@ class Watch {
 
   async end(snap: Snap): Promise<number | null> {
     const expired = await withdrawn(this.desk, { what: 'everything', pr: prKey(this.forge, this.n) }, this.log)
-    this.emit(show(snap.state), show(snap.url) + (snap.state === 'merged' ? this.cleaned(show(snap.url)) : ''))
+    this.emit(show(snap.state), show(snap.url) + (snap.state === 'merged' ? await this.cleaned(show(snap.url)) : ''))
     if (await this.goesOn(snap)) return null
     this.log.info('watch ended', { state: snap.state, expired: expired.length })
     return 0
   }
 
-  cleaned(url: string): string {
+  async cleaned(url: string): Promise<string> {
     if (!this.path) return ''
     const forge = this.forge.cli === CLI.gh ? 'gh' : 'gl'
     const pr = { forge, host: this.forge.host, repo: this.forge.project, number: this.n, url, head: '' } as const
