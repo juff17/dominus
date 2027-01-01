@@ -29,7 +29,7 @@ const held = new Map<string, { token: string; at: number }>()
 
 function tokenFrom(keyring: Keyring | null, file: string): string {
   const kept = held.get(file)
-  if (kept && Date.now() - kept.at < TOKEN_MS) return kept.token
+  if (kept && Math.abs(Date.now() - kept.at) < TOKEN_MS) return kept.token
   const token = keyring?.get(TOKEN_ACCOUNT) ?? ''
   if (!token) log.warn('jira token not in keyring', { path: file, keyring: !!keyring })
   held.set(file, { token, at: Date.now() })

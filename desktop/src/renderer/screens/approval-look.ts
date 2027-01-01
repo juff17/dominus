@@ -1,9 +1,10 @@
 import { named } from '../../../../backend/core/pr-label.ts'
 import { shotsWord } from '../../../../backend/core/video.ts'
-import type { ProposalSummary } from '../api.ts'
+import { type ProposalSummary, isStillFree } from '../api.ts'
 import type { Mark } from '../marks.ts'
 import { type Look, STATE, Tone, lookOf } from '../states.ts'
 import type { Pasted } from '../ui.tsx'
+import { keptBy } from '../unsent.ts'
 
 const GLYPH: Record<string, Mark> = { push: '↑', open: '↑', reply: '↩', comment: '✎', general: '✎', delete: '✕', resolve: '✓', jira: '✎', retry: '↻', manual: '▶', deploy: '▶', move: '⇢', notice: '▲', follow: '◉' }
 export const VERB: Record<string, string> = { push: 'Push', open: 'Push and open', reply: 'Post', comment: 'Post', general: 'Post', delete: 'Delete', resolve: 'Reply and resolve', jira: 'Post', retry: 'Retry', manual: 'Run', deploy: 'Deploy', move: 'Move', worktree: 'Delete', follow: 'Watch' }
@@ -12,6 +13,10 @@ const DOING: Record<string, string> = { push: 'Pushing…', open: 'Pushing…', 
 export const doingOf = (p: { kind: string }): string => DOING[p.kind] ?? 'Approving…'
 
 export const HANDED = lookOf('↩', Tone.Info, 'Handed back')
+export const handedWord = (p: { isUntold?: true }): string => (p.isUntold ? 'its session wasn’t told' : 'its session does it now')
+export function handedGroups<P extends { isUntold?: true }>(handed: readonly P[]): { name: string; items: P[] }[] {
+  return [...Map.groupBy(handed, handedWord)].map(([name, items]) => ({ name, items })).sort((a, b) => Number(Boolean(b.items[0].isUntold)) - Number(Boolean(a.items[0].isUntold)))
+}
 const SENDING = lookOf(STATE.working.glyph, Tone.Quiet, 'Being sent')
 export const hasFailed = (p: { status: string; isRunning?: boolean }): boolean => p.status === 'failed' && !p.isRunning
 export const lookOfApproval = (p: { kind: string; status: string; isRunning?: boolean }): Look => (p.isRunning ? SENDING : hasFailed(p) ? STATE.failed : lookOf(GLYPH[p.kind] ?? STATE.needs.glyph, Tone.Warn, STATE.needs.name))
@@ -31,11 +36,13 @@ export const nameOfApproval = (p: Said): string => [...new Set([aboutOf(p), acti
 export const isOffItsWork = (p: Pick<ProposalSummary, 'kind'>): boolean => p.kind === 'jira'
 export const rowTop = (p: Said): string => (isOffItsWork(p) ? aboutOf(p) : p.headline ? [p.headline.action, p.headline.detail].filter(Boolean).join(' · ') : p.title)
 
-export const drafts = new Map<string, string>()
-export const pictures = new Map<string, { added: readonly Pasted[]; removed: readonly string[] }>()
+const waits = (id: string): boolean => isStillFree({ id })
+const EDIT = 'sending your edit'
+export const drafts = keptBy<string>(EDIT, (_, id) => waits(id))
+export const pictures = keptBy<{ added: readonly Pasted[]; removed: readonly string[] }>(EDIT, ({ added }, id) => added.length > 0 && waits(id))
 
 export type Choices = { drop: ReadonlySet<string>; skipping: boolean | null }
-export const choices = new Map<string, Choices>()
+export const choices = keptBy<Choices>('using what you picked for an approval', ({ drop, skipping }, id) => (drop.size > 0 || skipping !== null) && waits(id))
 
 export function typedInto(id: string): { body?: string; images?: string[]; dropImages?: string[] } {
   const body = drafts.get(id)

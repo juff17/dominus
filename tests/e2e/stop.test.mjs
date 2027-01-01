@@ -115,6 +115,16 @@ test('a request to stop that doesn’t say who asks, or says more, stops nothing
   assert.equal((await d.post('/v1/todos', { title: 'Still here', folder: own.root })).status, 201)
 })
 
+test('one whose socket and pid file were removed leaves, so the next start answers', async t => {
+  const { w: own, run, running } = await fresh(t)
+  const first = await own.dominusd()
+  for (const name of ['api.sock', 'dominusd.pid', 'api.token', 'mcp.token']) rmSync(join(run, name))
+  await until('the one nobody can reach to leave', () => first.child.exitCode !== null)
+  const second = await own.dominusd()
+  assert.equal((await second.get('/v1/health')).body.pid, second.child.pid)
+  assert.deepEqual(running(), [second.child.pid])
+})
+
 test('the app, an agent and the command start it at the same moment, and one runs', async t => {
   const { w: own, running } = await fresh(t)
   const starters = ['app', 'agent', 'hook', 'command', 'app', 'command'].map(by => spawn(process.execPath, ['--input-type=module', '-e', 'const c = await import(process.argv[1]); process.exit((await c.ensureApi(process.argv[2], { waitMs: 20000 })) ? 0 : 3)', START, by], { env: own.env, stdio: 'ignore' }))

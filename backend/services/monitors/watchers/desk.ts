@@ -15,6 +15,7 @@ export class Unreachable extends Error {}
 type Asked = { prUrl: string; branch: string; base: string; sha: string; until: string }
 export type Desk = {
   outcomes: (pr: string, session: string) => Promise<Outcome[]>
+  isRetryScheduled: (pr: string, session: string, isStarting: boolean) => Promise<boolean>
   told: (id: string, seen: string) => Promise<void>
   withdraw: (w: Withdrawal) => Promise<string[]>
   statusOf: (id: string) => Promise<string | null>
@@ -45,9 +46,12 @@ const get = (path: string, isStarting = false) => answered({ method: 'GET', path
 const post = (path: string, body: unknown) => answered({ method: 'POST', path, body, isStarting: true })
 const texts = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 
+const outcomesOf = (pr: string, session: string, isStarting = false) => get(`/v1/watched/outcomes?${new URLSearchParams({ pr, session })}`, isStarting)
+
 export const apiDesk: Desk = {
+  isRetryScheduled: async (pr, session, isStarting) => (await outcomesOf(pr, session, isStarting)).isRetryScheduled === true,
   outcomes: async (pr, session) =>
-    records((await get(`/v1/watched/outcomes?${new URLSearchParams({ pr, session })}`)).outcomes).map(o => ({
+    records((await outcomesOf(pr, session)).outcomes).map(o => ({
       id: str(o.id),
       seen: str(o.seen),
       text: str(o.text),
@@ -127,6 +131,16 @@ export async function tellOutcomes(desk: Pick<Desk, 'outcomes' | 'told'>, pr: st
     }
   }
   return now
+}
+
+export async function retryScheduled(desk: Pick<Desk, 'isRetryScheduled'>, pr: string, session: string, wasScheduled: boolean): Promise<boolean> {
+  try {
+    return await desk.isRetryScheduled(pr, session, wasScheduled)
+  } catch (err) {
+    if (!(err instanceof Unreachable)) throw err
+    log[wasScheduled ? 'warn' : 'debug']('scheduled retry not looked up', { id: pr, err: err.message })
+    return false
+  }
 }
 
 function leaveWithdrawal(withdrawal: Withdrawal, from: Pick<Logger, 'warn' | 'error'>): void {

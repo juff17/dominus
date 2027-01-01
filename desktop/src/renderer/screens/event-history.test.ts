@@ -69,6 +69,18 @@ test('check updates in a row for one commit fold into one item, a lone one stays
   assert.equal(checksHead(first.checks), 'api failed')
 })
 
+test('a folded group keeps its key while updates come and old events go, and no other group takes it', () => {
+  const keys = (...events: [at: number, tag: string, sha: string][]) =>
+    foldChecks(eventRows([{ task: 'a', startedAt: 1, ended: null, events: events.map(([at, tag, sha]) => ({ at, tag, line: `update ${at} for ${sha} | lint ✓` })) }])).flatMap(i => (i.kind === 'checks' ? [i.key] : []))
+  const [a1, a2, a3, a4] = [1, 2, 3, 4].map(at => [at, 'stage', 'feab753'] as [number, string, string])
+  const [was] = keys(a1, a2)
+  assert.deepEqual(keys(a1, a2, a3), [was], 'another update')
+  assert.deepEqual(keys(a2, a3, a4), [was], 'the oldest update dropped')
+  const later = keys(a1, a2, [5, 'failed', 'feab753'], [6, 'stage', 'feab753'], [7, 'stage', 'feab753'], [8, 'push', '1111111'], [9, 'stage', '1111111'], [10, 'stage', '1111111'])
+  assert.equal(later.at(-1), was)
+  assert.equal(new Set(later).size, 3)
+})
+
 test('a folded group is named for its newest state', () => {
   assert.equal(checksHead(progressOf('x | a ✓ · b ⏳')), 'checks running')
   assert.equal(checksHead(progressOf('x | a ✓ · b')), 'checks running')

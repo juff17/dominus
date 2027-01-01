@@ -585,7 +585,7 @@ test('dropping a commit hands the push back to the session', async t => {
   const p = await b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone })
   const drop = (p.commits as { sha: string }[])[0].sha
   assert.deepEqual(handBack(p, [drop.slice(0, 7)]), {
-    message: 'Approved without 1 commit(s): the session drops them, checks and asks again',
+    message: `Approved without ${drop.slice(0, 7)}: the session drops it, checks and asks again`,
     extra: { drop: [drop] },
   })
   assert.equal(handBack(p, []), null, 'nothing dropped: it runs')

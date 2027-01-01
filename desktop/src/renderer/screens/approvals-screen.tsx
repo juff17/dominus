@@ -8,7 +8,7 @@ import { ICON } from '../icons.tsx'
 import { Empty } from '../ui.tsx'
 import { groupWork, orderOf } from '../worknames.ts'
 import { ApprovalHistory, ApprovalsHead, ApprovalsTab } from './approval-history.tsx'
-import { HANDED, aboutOf, actionLine, doingOf, hasFailed, isOffItsWork, lookOfApproval, rowTop } from './approval-look.ts'
+import { HANDED, aboutOf, actionLine, doingOf, handedGroups, hasFailed, isOffItsWork, lookOfApproval, rowTop } from './approval-look.ts'
 import { IconBox, RowText } from './approval-parts.tsx'
 import { UnderWay } from './approvals-scheduled.tsx'
 import { Detail } from './approvals.tsx'
@@ -69,11 +69,12 @@ function Waiting() {
           </div>
         )}
         {!list.length && !notes.length && <Empty>Nothing is waiting for you.</Empty>}
-        {handed.length > 0 && (
-          <div data-testid="handed" class="ap-group">
-            <span class="side-label">Handed back · its session does it now</span>
-            {handed.map(p => {
+        {handedGroups(handed).map(({ name, items }) => (
+          <div key={name} data-testid="handed" class="ap-group">
+            <span class="side-label">Handed back · {name}</span>
+            {items.map(p => {
               const agent = agentOf(p.agentId)
+              const dismiss = () => void actOn('DELETE /v1/proposals/{proposalId}', { proposalId: p.id })
               return (
                 <UnderWay
                   key={p.id}
@@ -81,12 +82,13 @@ function Waiting() {
                   title={aboutOf(p)}
                   message={[actionLine(p), p.result?.message].filter(Boolean).join(' · ')}
                   action={agent ? 'Go to session' : 'Dismiss'}
-                  onClick={() => void (agent ? openAgent(agent) : actOn('DELETE /v1/proposals/{proposalId}', { proposalId: p.id }))}
+                  onClick={() => (agent ? void openAgent(agent) : dismiss())}
+                  dismiss={agent && p.isUntold ? dismiss : undefined}
                 />
               )
             })}
           </div>
-        )}
+        ))}
       </aside>
       {chosen ? (
         <Detail key={chosen.id} id={chosen.id} list={list} />

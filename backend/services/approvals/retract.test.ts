@@ -6,7 +6,7 @@ import { test } from 'node:test'
 
 import { clock, execWith, fakeForge } from '../../../tests/fixtures/proposals/fake-forge.ts'
 import { postedComments, retractKinds } from './retract.ts'
-import { type Fetch, OutdatedError, type ProposeCx, type Stored } from './types.ts'
+import { type Fetch, OnlyUserError, OutdatedError, type ProposeCx, type Stored } from './types.ts'
 import { LOGIN, pullUrl } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'proposals-retract-'))
@@ -131,6 +131,33 @@ test('when resolving fails after the reply, trying again does not post the reply
     ['PUT', `${GL_MR}/discussions/d1`],
     ['PUT', `${GL_MR}/discussions/d1`],
   ])
+})
+
+async function repliedOnly() {
+  const b = box(glRoutes([glNote(7, LOGIN)]))
+  const p = await b.propose('resolve', { prUrl: GL_URL, commentId: 'note:7' })
+  b.forge.serve({ [`PUT ${GL_MR}/discussions/d1`]: { _exit: 1, _stderr: 'HTTP 502' } })
+  await assert.rejects(b.approve(p), (e: unknown) => e instanceof OnlyUserError && /The reply is posted/.test(e.message))
+  b.forge.serve({ [`PUT ${GL_MR}/discussions/d1`]: {}, [`${GL_MR}/discussions`]: [{ id: 'd1', notes: [glNote(7, LOGIN), glNote(8, LOGIN, { body: 'Fixed since.\n' })] }] })
+  const replies = () => b.sent().filter(c => c.method === 'POST').map(c => c.fields.body)
+  return { b, p, replies }
+}
+
+test('a reply that is in the thread already is not posted again by a new proposal, which only resolves it', async () => {
+  const { b, replies } = await repliedOnly()
+  await b.approve(await b.propose('resolve', { prUrl: GL_URL, commentId: 'note:7' }))
+  assert.deepEqual(replies(), ['Fixed since.'])
+  assert.equal(b.sent().filter(c => c.method === 'PUT').length, 2)
+})
+
+test('a reply you edited after the first went out is posted, once', async () => {
+  const { b, p, replies } = await repliedOnly()
+  const edited = { ...p, body: 'Fixed in the last push.', edited: true }
+  await b.approve(edited)
+  assert.deepEqual(replies(), ['Fixed since.', 'Fixed in the last push.'])
+  b.forge.serve({ [`${GL_MR}/discussions`]: [{ id: 'd1', notes: [glNote(7, LOGIN), glNote(8, LOGIN, { body: 'Fixed since.' }), glNote(9, LOGIN, { body: 'Fixed in the last push.' })] }] })
+  await b.approve(edited)
+  assert.equal(replies().length, 2)
 })
 
 test('GitLab: a system note is no reply, an emoji keeps the comment, and deleting removes the note', async () => {

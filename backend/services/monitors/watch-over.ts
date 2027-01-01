@@ -3,13 +3,16 @@ import { rec } from '../../core/json.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
 import { own } from '../../core/own.ts'
 import { readStateFile, writeStateFile } from '../../core/state-file.ts'
+import { steadyClock } from '../../core/steady.ts'
 import { Closable } from '../../agents/control.ts'
+import { idsOf } from '../../agents/owner.ts'
 import type { Result } from '../../core/result.ts'
 import { MonitorKind, kindOf, monitorUrl, pipeTargetOf, promptPrUrl } from './rows.ts'
 import { WatchEnd } from './watch-end.ts'
 
 export const IDLE_MS = 5 * 60_000
 const AGAIN_MS = 10 * 60_000
+const JUST_FOUND_MS = 1000
 export const POLLS_ON_MS = 30 * 60_000
 const KEEP_MS = 30 * 24 * 3600_000
 
@@ -53,6 +56,7 @@ type Over = { end: WatchEnd; foundAt?: number }
 
 export function closeOverWatches(w: WatchOverWorld): () => Promise<void> {
   const closed = new Map(readStateFile({ file: w.file, parse: parseClosed, log: w.log, unreadable: 'closed monitors file unreadable' }))
+  const passed = steadyClock(w.now)
   const readAt = new Map<string, number>()
   const notBefore = new Map<string, number>()
   const found = new Map<string, Over>()
@@ -69,15 +73,17 @@ export function closeOverWatches(w: WatchOverWorld): () => Promise<void> {
 
   const track = (a: Agent) => {
     if (a.state !== AgentState.Idle) readAt.delete(a.id)
-    else if (!readAt.has(a.id)) readAt.set(a.id, w.now())
+    else if (!readAt.has(a.id)) readAt.set(a.id, passed())
     if (!isWatching(a)) return
     notBefore.delete(a.id)
     found.delete(a.id)
-    if (closed.delete(a.id)) save()
+    const was = idsOf(a).filter(id => closed.has(id))
+    for (const id of was) closed.delete(id)
+    if (was.length) save()
   }
 
   const isClear = (a: Agent): boolean =>
-    Boolean(a.watcher && a.jobId) && !a.stopped && !a.pane && !isWatching(a) && !closed.has(a.id) && w.now() >= (notBefore.get(a.id) ?? 0) && w.closable(a) === Closable.Yes && !w.hasProposal(a)
+    Boolean(a.watcher && a.jobId) && !a.stopped && !a.pane && !isWatching(a) && !idsOf(a).some(id => closed.has(id)) && passed() >= (notBefore.get(a.id) ?? 0) && w.closable(a) === Closable.Yes && !w.hasProposal(a)
 
   async function ask(a: Agent): Promise<WatchEnd | null> {
     const target = targetOf(a)
@@ -91,34 +97,34 @@ export function closeOverWatches(w: WatchOverWorld): () => Promise<void> {
     if (had) return had
     const end = await ask(a)
     if (!end) return null
-    const over = { end, foundAt: w.now() }
+    const over = { end, foundAt: passed() }
     found.set(a.id, over)
     return over
   }
 
   async function isStillOver(a: Agent, { end, foundAt }: Over): Promise<boolean> {
-    if (foundAt === undefined || foundAt === w.now()) return true
+    if (foundAt === undefined || passed() - foundAt < JUST_FOUND_MS) return true
     const now = await ask(a)
     if (now === end) return true
-    if (now) found.set(a.id, { end: now, foundAt: w.now() })
+    if (now) found.set(a.id, { end: now, foundAt: passed() })
     else {
       found.delete(a.id)
-      notBefore.set(a.id, w.now() + AGAIN_MS)
+      notBefore.set(a.id, passed() + AGAIN_MS)
     }
     return false
   }
 
   const isDue = (a: Agent, { end, foundAt }: Over): boolean => {
-    const now = w.now()
+    const now = passed()
     if (end === WatchEnd.Failed) return now - Math.max(readAt.get(a.id) ?? now, foundAt ?? 0) >= IDLE_MS
     if (a.coder && foundAt !== undefined && now - foundAt >= POLLS_ON_MS) return true
-    return now - Math.max(a.stateSince, a.lastWatch?.endedAt ?? 0) >= IDLE_MS
+    return w.now() - Math.max(a.stateSince, a.lastWatch?.endedAt ?? 0) >= IDLE_MS
   }
 
   async function settle(a: Agent): Promise<void> {
     try {
       const over = await overOf(a)
-      if (!over) notBefore.set(a.id, w.now() + AGAIN_MS)
+      if (!over) notBefore.set(a.id, passed() + AGAIN_MS)
       if (!over || !isDue(a, over) || !(await isStillOver(a, over))) return
       const r = await w.close(a)
       if (r.isOk) {
@@ -132,7 +138,7 @@ export function closeOverWatches(w: WatchOverWorld): () => Promise<void> {
     } catch (err) {
       w.log.warn('ended monitor not closed', { id: a.id, err: errorMessage(err) })
     }
-    notBefore.set(a.id, w.now() + AGAIN_MS)
+    notBefore.set(a.id, passed() + AGAIN_MS)
   }
 
   return async () => {

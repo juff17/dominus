@@ -27,7 +27,7 @@ export function closesWhenMergedOf(picks: ClosePicks, hosts: () => readonly Host
     return hosts().flatMap(h => (keys.some(k => k.startsWith(repoKey(h.host, ''))) ? [h.forge] : []))
   }
   return a =>
-    isWatcher(a) || closeQuestion(a, '', true).refuse !== undefined ? null : (picks.of(a.id) ?? closesByRule(settings().automations, forgesOf(a)))
+    isWatcher(a) || closeQuestion(a, '', true).refuse !== undefined ? null : (picks.of(a.id, a.formerIds) ?? closesByRule(settings().automations, forgesOf(a)))
 }
 
 export function closePickRoutes(ctx: Context, picks: ClosePicks, closesWhenMerged: ClosesWhenMerged): Part {

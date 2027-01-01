@@ -210,6 +210,20 @@ test('a start that failed says why, and is tried again only after a while', asyn
   }
 })
 
+test('with the clock set back an hour, a start that failed is still tried again', async () => {
+  const b = box({ failStart: 'claude not found' })
+  try {
+    await b.agents.check([host([PR])], b.checkouts)
+    b.later(-3_600_000)
+    await b.agents.check([host([PR])], b.checkouts)
+    b.later(RETRY_MS)
+    await b.agents.check([host([PR])], b.checkouts)
+    assert.equal(b.starts.length, 2)
+  } finally {
+    b.done()
+  }
+})
+
 test('a start that can’t be written down is still not started twice', { skip: process.getuid?.() === 0 }, async () => {
   const b = box()
   try {

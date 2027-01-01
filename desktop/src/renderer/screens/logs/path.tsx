@@ -160,7 +160,7 @@ export function ChoiceList({ parent, current, pick, any, title }: { parent: read
     <>
       <label class="field log-find">
         <Icon d={ICON.search} size={14} width={2} />
-        <input ref={autoFocus} aria-label={`Filter ${many}`} placeholder={parent.length ? `Filter ${many}` : `Filter ${many}, or type a whole path`} value={find} onInput={e => setFind((e.target as HTMLInputElement).value)} onKeyDown={e => e.key === 'Enter' && submit()} />
+        <input ref={autoFocus} aria-label={`Filter ${many}`} placeholder={parent.length ? `Filter ${many}` : `Filter ${many}, or type a whole path`} value={find} onInput={e => setFind((e.target as HTMLInputElement).value)} onKeyDown={e => e.key === 'Enter' && (e.preventDefault(), submit())} />
       </label>
       <div class="log-list" aria-busy={!isSure && !problem}>
         {any && !q && <Row name={any.name} meta="merged by time" tone={Tone.Ok} isOn={any.isOn} isMenu onClick={any.pick} />}

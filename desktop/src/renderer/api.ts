@@ -4,10 +4,13 @@ import { HOME, PageId } from '../../../backend/settings/pages.ts'
 import { PopKind, popOfHash } from '../main/popaddress.ts'
 import { type ChangeMessage, covers } from '../../../backend/core/changes.ts'
 import { type Stale, type Whole, followState } from '../../../backend/core/follow-state.ts'
+import { agentAt } from './agentids.ts'
 import { changes, useSync } from './effects.ts'
 import type { Ask } from './memory.ts'
 import { followOlder, isFromOlder } from '../older/state.ts'
-import { backTo, sessionLeft } from './lastsession.ts'
+import { type Left, backTo, sessionLeft } from './lastsession.ts'
+import { isGuarded, mayLeave } from './leaving.ts'
+import { onlyOne } from './onlyone.ts'
 import { CallOutcome, outcomeOf } from './outcome.ts'
 import { sends } from './sends.ts'
 import { onceSeen } from './sight.ts'
@@ -139,6 +142,11 @@ export function useLive(): Live {
   return live
 }
 export const useLiveNow = <T>(pick: (now: Live) => T): T => useSyncExternalStore(liveChanges.listen, () => pick(live))
+export const followAgents = (heard: (agents: readonly Agent[]) => void): (() => void) =>
+  liveChanges.listen(() => {
+    if (live.snapshot) heard(live.snapshot.agents)
+  })
+export const agentNow = (id: string): Agent | undefined => agentAt(live.snapshot?.agents ?? [], id)
 const useIsUp = (): boolean => useLiveNow(now => now.isUp)
 
 export type IdempotencyKey = { key: string; heard: (status: number) => void }
@@ -234,17 +242,6 @@ export function stopMonitor(m: Pick<Monitor, 'key' | 'description'>, owner: stri
     if (askFirst && !(await ask(`Stop monitor ${m.description}? ${watchesWithSession(m.key) ? `This also closes its session, ${owner}.` : `${owner} and its other monitors keep running.`}`, 'Stop monitor', true, 'hub.askStopMonitor'))) return null
     return act(...split('POST /v1/monitors/{monitorKey}/stop', { monitorKey: m.key }))
   })
-}
-
-const underWay = new Set<string>()
-export async function onlyOne<T>(key: string, f: () => Promise<T>): Promise<T | null> {
-  if (underWay.has(key)) return null
-  underWay.add(key)
-  try {
-    return await f()
-  } finally {
-    underWay.delete(key)
-  }
 }
 
 export function useOnce(): [boolean, <T>(f: () => Promise<T>) => Promise<T | undefined>] {
@@ -422,21 +419,15 @@ export function useSetting(key: string): unknown {
 
 export const Screen = { ...PageId, Settings: 'settings' } as const
 export type Screen = (typeof Screen)[keyof typeof Screen]
-export type Route = { screen: Screen; agentId?: string; tab?: string; id?: string; isReturn?: boolean; visit?: number }
+export type Route = { screen: Screen; agentId?: string; tab?: string; id?: string; isPast?: boolean; isReturn?: boolean; visit?: number }
 export const Dialog = { NewAgent: 'newAgent', Palette: 'palette', ReleaseNotes: 'releaseNotes' } as const
 export type Dialog = (typeof Dialog)[keyof typeof Dialog]
-type Nav = { route: Route; dialog: Dialog | null; newAgent: { folder?: string; prompt?: string } | null; opened: number; visits: number; lastAgent: string | null; lastSession?: string }
+type Nav = { route: Route; dialog: Dialog | null; newAgent: { folder?: string; prompt?: string } | null; opened: number; visits: number; lastAgent: string | null; lastSession?: Left }
 export const popped = popOfHash(globalThis.location?.hash ?? '')
 let nav: Nav = { route: { screen: HOME }, dialog: null, newAgent: null, opened: 0, visits: 0, lastAgent: null }
 const navChanges = changes()
 const setNav = (next: Partial<Nav>) => {
   nav = { ...nav, ...next }
-  navChanges.tell()
-}
-type Leaving = (to: Route) => Promise<boolean>
-let leaving: Leaving | null = null
-export function guardLeaving(check: Leaving | null): void {
-  leaving = check
   navChanges.tell()
 }
 function arrive(route: Route): void {
@@ -446,20 +437,19 @@ function arrive(route: Route): void {
 const staysHere = (to: Route): boolean => !popped || (popped.kind === PopKind.Page ? to.screen === popped.page : to.screen === Screen.Session && to.agentId === popped.id)
 export function go(route: Route): Promise<boolean> {
   if (!staysHere(route)) {
-    D().win.showMain({ screen: route.screen, agentId: route.agentId, tab: route.tab, id: route.id })
+    D().win.showMain({ screen: route.screen, agentId: route.agentId, tab: route.tab, id: route.id, isPast: route.isPast })
     return Promise.resolve(true)
   }
-  const check = leaving
-  if (!check) {
+  if (!isGuarded()) {
     arrive(route)
     return Promise.resolve(true)
   }
-  return check(route).then(yes => {
+  return mayLeave().then(yes => {
     if (yes) arrive(route)
     return yes
   })
 }
-export const asking = (): boolean => question !== null || leaving !== null
+export const asking = (): boolean => question !== null || isGuarded() || nav.dialog !== null
 export const pin = (part: Partial<Route>): void => setNav({ route: { ...nav.route, ...part } })
 export const openDialog = (dialog: Nav['dialog'], newAgent: Nav['newAgent'] = null) => setNav({ dialog, newAgent, opened: nav.opened + (dialog ? 1 : 0) })
 export const currentNav = (): Nav => nav

@@ -13,6 +13,8 @@ const LOG = logger('approval')
 
 export const prKey = (forge: Pick<Forge, 'host' | 'project'>, n: number): string => `${forge.host}/${forge.project}#${n}`
 
+export const pipelineKey = (forge: Pick<Forge, 'host' | 'project'>, id: unknown): string => `${forge.host}/${forge.project}/pipelines/${String(id)}`
+
 const NOTE_KEYS = ['lease_sha', 'worktree', 'clone', 'branch', 'remote', 'base', 'base_remote', 'cleanup', 'follows', 'options'] as const
 export type Notes = Record<string, string>
 

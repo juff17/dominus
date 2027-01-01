@@ -153,7 +153,7 @@ export function logins({ run, targets, log, changed, now = Date.now, staleMs = 1
       const all = targets()
       for (const t of all) {
         const l = known.get(keyOf(t))
-        if (!busy.has(keyOf(t)) && (!l || now() - l.at > staleMs)) void one(t)
+        if (!busy.has(keyOf(t)) && (!l || Math.abs(now() - l.at) > staleMs)) void one(t)
       }
       return all.map(current)
     },
@@ -164,7 +164,7 @@ export function logins({ run, targets, log, changed, now = Date.now, staleMs = 1
     },
     stale(only) {
       const l = known.get(keyOf(only))
-      if (l?.state === LoginState.In && !busy.has(keyOf(only)) && now() - l.at > recheckMs) void one(only)
+      if (l?.state === LoginState.In && !busy.has(keyOf(only)) && Math.abs(now() - l.at) > recheckMs) void one(only)
     },
     version: () => [...known.values()].map(l => [l.cli, l.host, l.state, l.at, l.account, l.missingScopes.length]).concat([[...busy.keys()]]),
   }

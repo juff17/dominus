@@ -36,6 +36,7 @@ type Outside = {
   lastSaid: (a: Agent) => Last | null
   data: Data
   stop: (by: string) => void
+  isEnding: () => boolean
 }
 
 export type Connected = {
@@ -44,21 +45,23 @@ export type Connected = {
   engine: ApprovalsModule['engine']
   carryOn: CarryOn
   past: History
+  isResuming: () => boolean
+  isInstalling: () => boolean
   syncDiagrams: () => void
   sweepImages: () => void
 }
 
-export function connect({ log, tokens, mcp, bgJobs, lastSaid, data, stop }: Outside): Connected {
+export function connect({ log, tokens, mcp, bgJobs, lastSaid, data, stop, isEnding }: Outside): Connected {
   const links: SnapshotLinks = {
     prsOf: a => monitors.prs.prsOf(a),
     listedPrsOf: a => monitors.prs.listedPrsOf(a),
     prOf: url => monitors.prs.prOf(url),
     openersOf: url => approvals.history.openersOf(url),
     ticketsOf: () => tickets.ofAgents(),
-    linksOf: id => agents.linksOf(id),
+    linksOf: a => agents.linksOf(a),
     closesOf: a => monitors.closesWhenMerged(a),
   }
-  const hub = createHub({ log, apis: APIS, sendsChanges: () => load()['api.sendChanges'], modules: () => modules, snapshot: seen => buildSnapshot({ ...seen, proposals: readProposals() }, links) })
+  const hub = createHub({ log, isEnding, apis: APIS, sendsChanges: () => load()['api.sendChanges'], modules: () => modules, snapshot: seen => buildSnapshot({ ...seen, proposals: readProposals() }, links) })
   const openedBy: ApprovalsModule['history']['openedBy'] = session => approvals.history.openedBy(session)
 
   const agents: AgentsModule = openAgentsModule(hub, {
@@ -98,12 +101,12 @@ export function connect({ log, tokens, mcp, bgJobs, lastSaid, data, stop }: Outs
   const logs = openLogsModule(hub, { agents: agents.control, isCut: agents.carryOn.isWaiting })
   const workspace = openWorkspaceModule(hub, { past: agents.past, noteDismissed: logs.noteDismissed })
   const settings = openSettingsModule(hub, monitors.hosts)
-  const automations = openAutomationsModule(hub, { hosts: monitors.hosts, clones: monitors.clones, board: tickets.board })
+  const automations = openAutomationsModule(hub, { hosts: monitors.hosts, clones: monitors.clones, board: tickets.board, site: tickets.site })
 
   const saved = openDataModule(hub, data, (title, message) => void writeNote(title, message, { session: '', pane: '', pid: process.pid }, { isKept: true }))
 
   const modules: readonly Module[] = [joined(ownRoutes(hub, { tokens, mcp, stop })), saved, agents, chat, search, approvals, monitors, tickets, logs, workspace, settings, automations]
   approvals.engine.settleCutOff()
   const all = joined(...modules)
-  return { hub, module: { ...all, routes: [...all.routes, ...oldRoutes(hub, all.routes)] }, engine: approvals.engine, carryOn: agents.carryOn, past: agents.past, syncDiagrams: workspace.syncDiagrams, sweepImages: workspace.sweepImages }
+  return { hub, module: { ...all, routes: [...all.routes, ...oldRoutes(hub, all.routes)] }, engine: approvals.engine, carryOn: agents.carryOn, past: agents.past, isResuming: logs.isResuming, isInstalling: workspace.isInstalling, syncDiagrams: workspace.syncDiagrams, sweepImages: workspace.sweepImages }
 }

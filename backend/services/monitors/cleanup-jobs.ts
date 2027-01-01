@@ -15,7 +15,7 @@ import type { Monitors } from './model.ts'
 import { MonitorKind } from './rows.ts'
 import { isPrWatched, targetEnd } from './watch-end.ts'
 import { closeOverWatches } from './watch-over.ts'
-import { sessionOf } from '../../agents/owner.ts'
+import { byId, isIdOf, sessionOf } from '../../agents/owner.ts'
 import { load as settings } from '../../settings/settings.ts'
 import type { Result } from '../../core/result.ts'
 import type { AgentPrs } from './agent-work.ts'
@@ -40,18 +40,18 @@ export function watchMerges(ctx: Context, m: Monitors, { prs, picks, close }: Cl
     removals: removalsDir(),
     isUsed: (worktree, session) => !ctx.state()?.isListed || agentsIn(worktree, ctx.agents(), session).length > 0,
     note: (title, message, session) => {
-      const a = ctx.agent(session)
+      const a = byId(ctx.agents(), session)
       writeNote(title, message, { session, pane: a?.pane?.pane ?? '', pid: a?.pid ?? process.pid })
     },
     log,
     agents: () => ctx.agents(),
     prsOf: prs.workPrsOf,
-    pickOf: picks.of,
+    pickOf: session => picks.of(session, ctx.agent(session)?.formerIds),
     isOpeningPr: prs.isOpeningPr,
     hasProposal,
     closable,
     close,
-    babysitLive: (pr, session) => m.running().some(r => r.kind === MonitorKind.Pr && r.m.agent.id === session && r.m.state !== MonitorState.Ended && sameUrl(r.url) === sameUrl(pr.url)),
+    babysitLive: (pr, session) => m.running().some(r => r.kind === MonitorKind.Pr && isIdOf(r.m.agent, session) && r.m.state !== MonitorState.Ended && sameUrl(r.url) === sameUrl(pr.url)),
     file: join(monitorsDir(), 'merge-cleanup.json'),
     now: Date.now,
   })

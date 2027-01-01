@@ -1,5 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
-import { ask, guardLeaving, messageOf, say, useOnce } from '../api.ts'
+import { ask, messageOf, say } from '../api.ts'
+import { useOnlyOne } from '../onlyone.ts'
+import { guardLeaving } from '../leaving.ts'
+import { keptBy } from '../unsent.ts'
 import type { Environment } from '../../../../backend/services/settings/api.ts'
 import { PromptBox } from '../dictation/promptbox.tsx'
 import { send, useGot } from '../endpoints.ts'
@@ -14,7 +17,7 @@ import { Button } from '../button.tsx'
 
 const text = (e: Event): string => (e.target as HTMLInputElement).value
 
-export function EnvironmentsPanel() {
+export function EnvironmentsPanel({ isHidden }: { isHidden: boolean }) {
   const { data, error } = useGot('GET /v1/environments')
   const [draft, setDraft] = useState<Draft | null>(null)
   const [q, setQ] = useState('')
@@ -62,7 +65,7 @@ export function EnvironmentsPanel() {
       }
     }
     const next = list.find(e => e.id !== draft.id)
-    setDraft(next ? draftOf(next) : null)
+    setDraft(now => (now?.id !== draft.id ? now : next ? draftOf(next) : null))
   }
   const isNew = !!draft && !draft.id
   return (
@@ -90,7 +93,7 @@ export function EnvironmentsPanel() {
           </Button>
         </div>
         {draft ? (
-          <Editor key={draft.id ?? 'new'} draft={draft} set={setDraft} busy={busy} isDirty={isDirty} save={() => void save()} remove={() => void remove()} />
+          <Editor key={draft.id ?? 'new'} draft={draft} set={setDraft} busy={busy} isDirty={isDirty} isHidden={isHidden} save={() => void save()} remove={() => void remove()} />
         ) : (
           <Empty isSmall>No environments yet. Add one to give agents a URL, a login and instructions.</Empty>
         )}
@@ -99,9 +102,9 @@ export function EnvironmentsPanel() {
   )
 }
 
-type EditorProps = { draft: Draft; set: (d: Draft) => void; busy: boolean; isDirty: boolean; save: () => void; remove: () => void }
+type EditorProps = { draft: Draft; set: (d: Draft) => void; busy: boolean; isDirty: boolean; isHidden: boolean; save: () => void; remove: () => void }
 
-function Editor({ draft, set, busy, isDirty, save, remove }: EditorProps) {
+function Editor({ draft, set, busy, isDirty, isHidden, save, remove }: EditorProps) {
   const change = (key: number, next: DraftVariable) => set({ ...draft, variables: draft.variables.map(v => (v.key === key ? next : v)) })
   return (
     <form
@@ -148,7 +151,7 @@ function Editor({ draft, set, busy, isDirty, save, remove }: EditorProps) {
           <b class="sect">Instructions</b>
           <span class="sub">Given to every agent that uses this environment</span>
         </label>
-        <PromptBox id="env-instructions" label="Instructions" rows={4} maxLength={4000} placeholder="Optional" value={draft.instructions} onChange={instructions => set({ ...draft, instructions })} />
+        <PromptBox id="env-instructions" label="Instructions" rows={4} maxLength={4000} placeholder="Optional" isDisabled={isHidden} value={draft.instructions} onChange={instructions => set({ ...draft, instructions })} />
       </section>
       <Button kind="main" isSubmit disabled={busy || !isDirty || !draft.name.trim()}>
         {busy ? 'Saving…' : 'Save'}
@@ -293,19 +296,29 @@ function EnvironmentList({ list, value, pick, create, shut }: { list: readonly E
   )
 }
 
+const NOTHING: Quick = { name: '', url: '', username: '', password: '' }
+const THE_ONE = ''
+const quicks = keptBy<Quick>('saving the environment you wrote', q => Object.values(q).some(Boolean))
+
 function NewEnvironment({ saved, shut }: { saved: (e: Environment) => void; shut: () => void }) {
-  const [quick, setQuick] = useState<Quick>({ name: '', url: '', username: '', password: '' })
-  const [hasLogin, setHasLogin] = useState(false)
-  const [busy, once] = useOnce()
+  quicks.useChanges()
+  const quick = quicks.get(THE_ONE) ?? NOTHING
+  const [hasLogin, setHasLogin] = useState(Boolean(quick.username || quick.password))
+  const [busy, once] = useOnlyOne('new environment')
   const save = () =>
     void once(async () => {
       const r = await send('POST /v1/environments', {}, quickBody(quick))
       const res = messageOf(r)
       if (!res.isOk) return say(res)
       say({ isOk: true, message: `Saved ${r.body.name}` })
+      if (quicks.get(THE_ONE) === quick) quicks.delete(THE_ONE)
       saved(r.body)
     })
-  const change = (key: keyof Quick) => (e: Event) => setQuick({ ...quick, [key]: text(e) })
+  const change = (key: keyof Quick) => (e: Event) => quicks.set(THE_ONE, { ...(quicks.get(THE_ONE) ?? NOTHING), [key]: text(e) })
+  const cancel = () => {
+    quicks.delete(THE_ONE)
+    shut()
+  }
   return (
     <form
       aria-label="New environment"
@@ -343,7 +356,7 @@ function NewEnvironment({ saved, shut }: { saved: (e: Environment) => void; shut
           </button>
         )}
         <span class="grow" />
-        <Button onClick={shut}>
+        <Button onClick={cancel}>
           Cancel
         </Button>
         <Button kind="main" isSubmit disabled={busy || !quick.name.trim()}>

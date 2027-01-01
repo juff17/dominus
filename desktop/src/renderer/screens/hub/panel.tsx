@@ -3,6 +3,8 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { PopTab } from '../../../main/popaddress.ts'
 import { mainTab, useAgentView } from '../../agentpane.ts'
 import { type Agent, D, First, Screen, go, openAgent, useLive } from '../../api.ts'
+import { type View, agentAt, viewOf } from '../../agentids.ts'
+import { useSync } from '../../effects.ts'
 import { useGotCurrent, useGotFirst } from '../../endpoints.ts'
 import { CloseButton, Tabs } from '../../parts.tsx'
 import { Tone } from '../../states.ts'
@@ -27,9 +29,12 @@ export function PeekPanel({ peek, set }: { peek: Peek; set: (p: Peek | null) => 
   const me = useRef<HTMLDivElement>(null)
   useClickAway(me, true, close)
   useEscape(() => peek.kind !== PeekKind.Ticket && close())
+  const a = agentAt(useLive().snapshot?.agents ?? [], peek.kind === PeekKind.Agent ? peek.id : undefined)
+  const view = useRef<View | null>(null)
+  if (a) view.current = viewOf(view.current, a)
   return (
     <div ref={me} class="over hub-peek" data-peek={peek.kind}>
-      <PanelGuard key={`${peek.kind}:${peek.id}`} peek={peek} close={close}>
+      <PanelGuard key={`${peek.kind}:${a ? view.current?.key : peek.id}`} peek={peek} close={close}>
         <PeekBody peek={peek} set={set} close={close} />
       </PanelGuard>
     </div>
@@ -91,7 +96,11 @@ function Settled({ close }: { close: () => void }) {
   return null
 }
 
-function AgentPeek({ a, close }: { a: Agent; close: () => void }) {
+function AgentPeek({ a, id, follow, close }: { a: Agent; id: string; follow: (id: string) => void; close: () => void }) {
+  useSync(() => {
+    if (a.id !== id) follow(a.id)
+    return null
+  }, [a.id, id])
   const main = mainTab(useAgentView())
   const [isChanges, setChanges] = useState(false)
   const tab = isChanges ? PopTab.Changes : main
@@ -171,9 +180,9 @@ function PeekBody({ peek, set, close }: { peek: Peek; set: (p: Peek | null) => v
     )
   }
   if (peek.kind === PeekKind.Agent) {
-    const a = snapshot.agents.find(x => x.id === peek.id)
+    const a = agentAt(snapshot.agents, peek.id)
     if (!a) return <Gone close={close} text="This agent has ended." />
-    return <AgentPeek a={a} close={close} />
+    return <AgentPeek a={a} id={peek.id} follow={id => set({ kind: PeekKind.Agent, id })} close={close} />
   }
   if (peek.kind === PeekKind.Monitor) return <MonitorPeek id={peek.id} close={close} />
   if (peek.kind === PeekKind.NewMonitor)

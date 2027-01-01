@@ -146,7 +146,7 @@ function standingRules(spec: AgentSpec): (string | false | undefined)[] {
     spec.kind === SpecKind.Task && !spec.resume && spec.skill && workSkillLine(spec.skill),
     loadsTicketSkill(spec) && `${workSkillLine(ticketSkill(spec))} ${SKILL_ARGS}`,
     spec.kind === SpecKind.Task && spec.worktree && CODERS[spec.coder].isOwnWorktreeMaker && OWN_WORKTREE,
-    spec.readOnly && READ_ONLY,
+    spec.readOnly && (agentRole(spec) === AgentRole.Writer ? DRAFT_WRITER : READ_ONLY),
     ...(spec.hub ?? []),
     ...(spec.key && role ? [TICKET_CORE, ROLE_LINE[role]] : []),
     ...(spec.readOnly ? [] : flagRules()),

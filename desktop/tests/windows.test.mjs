@@ -129,3 +129,35 @@ test('the main window closes on its own, and starting Dominus again brings it ba
   await ready(await until('the main window to come back', main))
   assert.deepEqual((await listed(pop)).map(w => w.address), [SESSION, null])
 })
+
+test('the main window loads again after its page crashed, closes when it crashes again, and starting Dominus then opens a new one', async () => {
+  const pop = await opened(SESSION, 'pop/agent/s-work')
+  const mains = () =>
+    app.evaluate(({ BrowserWindow }) =>
+      Promise.all(
+        BrowserWindow.getAllWindows()
+          .filter(w => !w.webContents.getURL().includes('#pop/'))
+          .map(async w => ({ id: w.id, isDrawn: !w.webContents.isCrashed() && (await w.webContents.executeJavaScript("Boolean(document.querySelector('[data-testid=titlebar]'))")) })),
+      ),
+    )
+  const crash = async () => {
+    await app.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find(w => !w.webContents.getURL().includes('#pop/'))
+      globalThis.crashed = new Promise(done => win.webContents.once('render-process-gone', done))
+      win.webContents.forcefullyCrashRenderer()
+      return globalThis.crashed.then(() => {})
+    })
+  }
+  const [{ id }] = await mains()
+  await crash()
+  await until('the same window to draw its page again', async () => (await mains()).some(w => w.id === id && w.isDrawn))
+  await crash()
+  await until('the window to close', async () => (await mains()).length === 0)
+  assert.deepEqual((await listed(pop)).map(w => w.address), [SESSION])
+  await app.evaluate(({ app: a }) => void a.emit('second-instance'))
+  const [fresh] = await until('a new main window', async () => {
+    const now = await mains()
+    return now.some(w => w.isDrawn) && now
+  })
+  assert.notEqual(fresh.id, id)
+})

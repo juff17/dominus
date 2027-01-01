@@ -768,6 +768,17 @@ paths:
                       required: [ text, images ]
                       additionalProperties: false
                     description: Messages that wait for the agent’s step to end
+                  undelivered:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        n: { type: integer, description: 'Where it was sent, as the n of an item' }
+                        text: { type: string }
+                        images: { type: array, items: { type: string }, description: 'The paths of its images, in order' }
+                      required: [ n, text, images ]
+                      additionalProperties: false
+                    description: Messages that waited when the agent’s process ended, so it never read them. One leaves once it is sent again
                   problem: { type: string, description: 'Why the conversation can’t be read, or empty' }
                   tasks:
                     type: array
@@ -785,7 +796,7 @@ paths:
                   isWatched:
                     type: boolean
                     description: For the next 15 seconds, GET /v1/events?changes=true names this read as out of date whenever the conversation changes. Without changes=true it never does. Asking again starts them over. When false, only asking tells
-                required: [ version, isWhole, items, hasOlder, running, queued, problem, tasks, agents, commands, mode, isWatched ]
+                required: [ version, isWhole, items, hasOlder, running, queued, undelivered, problem, tasks, agents, commands, mode, isWatched ]
                 additionalProperties: false
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -1533,7 +1544,13 @@ paths:
                   properties:
                     paths: { minItems: 1, type: array, items: { type: string, pattern: \S }, description: 'The files, as the list names them' }
                     isOn: { default: true, description: false takes the marks off, type: boolean }
-                    base: { description: "The base the list was read against: work, branch or a commit's id", type: string }
+                    base: { description: "The base the list was read against: work or branch. A commit's id is refused, as its files have no mark", type: string }
+                    space: { default: false, description: Whether the list was read with space, type: boolean }
+                    revs:
+                      description: Each file's `rev` as it was shown. One that changed since is refused (`409 changed-since`), and then none is marked. A file left out is marked as it is now
+                      type: object
+                      propertyNames: { type: string }
+                      additionalProperties: { type: string }
                   required: [ paths ]
                 reviewed:
                   type: object
@@ -1680,7 +1697,8 @@ paths:
                         isUnreadable: { description: The proposal lacks what its outcome needs. It stays until it is withdrawn, type: boolean, const: true }
                       required: [ id, seen, text, ran ]
                       additionalProperties: false
-                required: [ outcomes ]
+                  isRetryScheduled: { type: boolean, description: "Dominus retries a job of it once its run has ended, so that run isn't over yet" }
+                required: [ outcomes, isRetryScheduled ]
                 additionalProperties: false
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1908,7 +1926,7 @@ paths:
       operationId: listPrs
       x-scope: read
       summary: Your PRs, and those you review or are assigned to, on every host
-      description: As dominusd last read them. It reads each forge's again on its own, every Settings › GitHub or GitLab interval (monitors.githubPoll, monitors.gitlabPoll), and a PR's forge as soon as approving its opening ends. Those reads are of the PRs alone; the pipelines are read with a refresh.
+      description: As dominusd last read them. It reads each forge's again on its own, every Settings › GitHub or GitLab interval (monitors.githubPoll, monitors.gitlabPoll), and a PR's forge as soon as approving its opening ends. Those reads are of the PRs alone; the pipelines are read with a refresh, or when a PR's newest pipeline needs you and isn't listed yet.
       tags: [ Forge ]
       x-depends-on: [ prs, approvals, settings ]
       parameters: [ { $ref: '#/components/parameters/Caller' } ]
@@ -1990,11 +2008,23 @@ paths:
             schema:
               oneOf:
                 - type: object
-                  properties: { action: { type: string, enum: [ retry, cancel ] }, jobId: { type: string, minLength: 1 } }
+                  properties:
+                    action: { type: string, enum: [ retry, cancel ] }
+                    jobId: { type: string, minLength: 1 }
+                    prUrl:
+                      description: "Sent from a PR's row: its link. Refused (409) unless the pipeline is of that PR's newest commit"
+                      type: string
+                      minLength: 1
                   required: [ action ]
                   additionalProperties: false
                 - type: object
-                  properties: { action: { type: string, const: run }, gateKey: { type: string, minLength: 1 } }
+                  properties:
+                    action: { type: string, const: run }
+                    gateKey: { type: string, minLength: 1 }
+                    prUrl:
+                      description: "Sent from a PR's row: its link. Refused (409) unless the pipeline is of that PR's newest commit"
+                      type: string
+                      minLength: 1
                   required: [ action, gateKey ]
                   additionalProperties: false
       responses:
@@ -3496,7 +3526,7 @@ paths:
               type: object
               properties:
                 text: { type: string, pattern: \S }
-                folder: { description: 'Left out or empty: Settings’ Default folder, else home', type: string }
+                folder: { description: 'Left out, empty or gone: Settings’ Default folder, else home', type: string }
                 images: { type: array, items: { $ref: '#/components/schemas/Image' } }
               required: [ text ]
       responses:
@@ -4831,6 +4861,10 @@ components:
       type: object
       properties:
         id: { type: string }
+        formerIds:
+          type: array
+          items: { type: string }
+          description: The session ids it had before, one for each /clear, oldest first. What was saved under one of them is still its own; left out when there are none
         pid: { type: integer }
         kind: { type: string, description: 'interactive, or bg for a background job' }
         title: { type: string }
@@ -4889,6 +4923,7 @@ components:
                   additionalProperties: false
                 - { type: 'null' }
             endedAt: { type: number }
+            reason: { type: string, description: 'How it ended, such as stopped or completed; left out while unknown' }
           required: [ kind, command, event, endedAt ]
           additionalProperties: false
           description: A watcher's last watch, once none runs; left out otherwise
@@ -5089,6 +5124,10 @@ components:
               required: [ isOk, message, at ]
               additionalProperties: false
             - { type: 'null' }
+        isUntold:
+          type: boolean
+          const: true
+          description: Handed back, but its session is gone, stopped or couldn't be reached, so it doesn't know; left out otherwise
         work: { $ref: '#/components/schemas/Work' }
       required:
         - id
@@ -5878,6 +5917,10 @@ components:
               required: [ isOk, message, at ]
               additionalProperties: false
             - { type: 'null' }
+        isUntold:
+          type: boolean
+          const: true
+          description: Handed back, but its session is gone, stopped or couldn't be reached, so it doesn't know; left out otherwise
         work: { $ref: '#/components/schemas/Work' }
         pr:
           anyOf:
@@ -6128,7 +6171,9 @@ components:
               add: { type: integer }
               del: { type: integer }
               binary: { type: boolean }
-              viewed: { type: boolean, description: Marked Viewed as the file is now; one that changed since is not }
+              viewed:
+                type: boolean
+                description: Marked Viewed as the file is now; one that changed since is not. Left out for one commit's files, which can't be marked
               review: { $ref: '#/components/schemas/FileReview' }
             required: [ rev, path, status ]
             additionalProperties: false
@@ -6249,6 +6294,8 @@ components:
         isBot: { type: boolean, description: A bot opened it; left out otherwise }
         head: { type: string }
         base: { type: string }
+        headSha: { type: string, description: 'Its newest commit, when it was read' }
+        headPipelineId: { type: integer, description: "On GitLab, the pipeline that tests its newest commit, which a merged result's sha doesn't show" }
         createdAt: { type: number }
         pipeline:
           type: object
@@ -7351,6 +7398,7 @@ components:
         height: { type: number }
         kind: { type: string, enum: [ mermaid, svg ], description: What the source is; missing when the pane that drew it predates sources }
         path: { type: string, description: The picture's file; empty when it's gone }
+        at: { type: number, description: "When it was drawn, in ms since the epoch; 0 when its id doesn't say and it isn't kept yet" }
       required: [ id, title ]
       additionalProperties: false
     Environments:

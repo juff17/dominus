@@ -46,7 +46,8 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
   const { data: fetched, error, reload } = useGot('GET /v1/proposals/{proposalId}', at)
   const [body, setBodyState] = useState<string | null>(drafts.get(id) ?? null)
   const setBody = (text: string) => {
-    drafts.set(id, text)
+    if (text === (fetched?.body ?? '')) drafts.delete(id)
+    else drafts.set(id, text)
     setBodyState(text)
   }
   const bodyNow = useRef('')
@@ -217,7 +218,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
           {p.body !== null && !p.comment && <ProposalBody isDescription={!!p.push} isJira={p.pr?.forge === 'jira'} was={p.bodyWas} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} paste={takesPaste(p) ? pasting : undefined} />}
           {p.images.length > 0 && <Shots paths={p.images} src={n => urlOf('GET /v1/proposals/{proposalId}/images/{n}', { ...at, n: String(n) })} label={shotsLabel(p, isSkipping)} />}
           {maySkipShots(p) && (
-            <Check on={!isSkipping} disabled={busy || p.isRunning} onChange={on => choose({ skipping: !on })}>
+            <Check on={!isSkipping} disabled={busy || p.isRunning} onChange={on => choose({ skipping: !on === p.isSkippingImages ? null : !on })}>
               Post them on the {prWord(p.pr?.forge)}
             </Check>
           )}
@@ -284,7 +285,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
               )}
               <section aria-label="Commits" class="ap-part">
                 <h3 class="sect">
-                  Commits {!p.open && <span class="sub">· untick one to drop it; the monitor rebuilds and proposes again</span>}
+                  Commits {!p.open && <span class="sub">· untick one to drop it; its session rebuilds and proposes again</span>}
                 </h3>
                 {p.push.commits.map(c => (
                   <CommitRow

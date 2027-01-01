@@ -5,7 +5,7 @@ import { Level, errCode, logger, warnOnce } from '../../../core/log.ts'
 import { stateFolder } from '../../../core/state-file.ts'
 import type { ReviewFiles } from './changes.ts'
 import type { Git } from './diff.ts'
-import { type Viewed, markAllViewed, sigOf, viewedOf } from './viewed.ts'
+import { type Marker, type Viewed, markAllViewed, savedName, sigOf, viewedOf } from './viewed.ts'
 import { type Change, isWatched, weakened } from './weakened.ts'
 
 const log = logger('dominusd')
@@ -26,8 +26,6 @@ const MAX_SPAN = 400
 const MAX_WHY = 300
 const MAX_ITEMS = 200
 
-const nameOf = (id: string): string => `${id}.json`
-
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isLine = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 1
 
@@ -37,9 +35,10 @@ function flagOf(v: unknown): Flag | null {
   return { path: v.path, ...lines, kind: v.kind as FlagKind, why: v.why, ...(typeof v.text === 'string' ? { text: v.text } : {}) }
 }
 
-export function checkOf(dir: string, id: string): Check | null {
-  const r = stateFolder(dir).read(nameOf(id))
-  if (!r.found && !r.missing) warnOnce(log, 'review flags unreadable', r.err, { path: join(dir, nameOf(id)) })
+export function checkOf(dir: string, of: Marker): Check | null {
+  const name = savedName(dir, of)
+  const r = stateFolder(dir).read(name)
+  if (!r.found && !r.missing) warnOnce(log, 'review flags unreadable', r.err, { path: join(dir, name) })
   const v = r.found ? r.value : null
   if (!isObj(v) || typeof v.at !== 'number' || !isObj(v.files)) return null
   const files: Record<string, string> = Object.create(null)
@@ -48,7 +47,7 @@ export function checkOf(dir: string, id: string): Check | null {
   return { at: v.at, files, flags }
 }
 
-export const saveCheck = (dir: string, id: string, check: Check): void => stateFolder(dir).write(nameOf(id), check)
+export const saveCheck = (dir: string, id: string, check: Check): void => stateFolder(dir).write(`${id}.json`, check)
 
 export type Lines = (path: string) => Promise<string[] | null>
 
@@ -169,17 +168,17 @@ function flagIds(check: Check): string[] {
   })
 }
 
-const marksOf = (id: string): string => `${id}.flags`
+const FLAG_MARKS = '.flags'
 
-export const reviewedFlags = (dir: string, id: string): Viewed => viewedOf(dir, marksOf(id))
+export const reviewedFlags = (dir: string, of: Marker): Viewed => viewedOf(dir, of, FLAG_MARKS)
 
-export function markFlag(dir: string, id: string, check: Check | null, flag: string, isReviewed: boolean): boolean {
+export function markFlag(dir: string, of: Marker, check: Check | null, flag: string, isReviewed: boolean): boolean {
   const ids = new Set(check ? flagIds(check) : [])
   if (!ids.has(flag)) return false
   const marks = new Map<string, string | null>()
-  for (const old of Object.keys(reviewedFlags(dir, id))) if (!ids.has(old)) marks.set(old, null)
+  for (const old of Object.keys(reviewedFlags(dir, of))) if (!ids.has(old)) marks.set(old, null)
   marks.set(flag, isReviewed ? 'reviewed' : null)
-  markAllViewed(dir, marksOf(id), marks)
+  markAllViewed(dir, of, marks, FLAG_MARKS)
   return true
 }
 

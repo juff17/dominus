@@ -7,9 +7,9 @@ import { rec } from '../../../core/json.ts'
 import type { HostResult } from '../../../clients/forge/prs.ts'
 import { type Spec, OptKind, fail, parse } from '../../../agents/watching/args.ts'
 import { type Notes, NotesError, loadNotes, notesPath, prBase, prKey, setNotes, showNotes } from './babysit.ts'
-import { type Desk, type Tell, Unreachable, apiDesk, leaveNote, tellOutcomes, withdrawn } from './desk.ts'
+import { type Desk, type Tell, Unreachable, apiDesk, leaveNote, retryScheduled, tellOutcomes, withdrawn } from './desk.ts'
 import { sessionOr } from '../../../agents/watching/cli.ts'
-import { type After, type AfterCx, afterOf, answerAfter, askAgain, startAfter, stepAfter } from './pr-after.ts'
+import { type After, type AfterCx, type MergeRun, afterOf, answerAfter, askAgain, startAfter, stepAfter } from './pr-after.ts'
 import { reportChecks } from './pr-checks.ts'
 import { cleanedWorktree } from './pr-cleanup.ts'
 import { type PrForge, type Snap, LOG, prUrl } from './pr-forge.ts'
@@ -138,11 +138,13 @@ class Watch {
   mark: string | null = null
   readAt = 0
   how: string | null = null
+  isHeld = false
   readonly errorAfter: number
   readonly log: typeof LOG
   readonly emit: Emit
   readonly quiet: Emit
   readonly deps: PrDeps
+  readonly pipelines = new Set<string>()
   readonly desk: Desk
   readonly note: Note
 
@@ -176,7 +178,7 @@ class Watch {
     const saved = Object.keys(notes).length ? ` | saved: ${showNotes(notes)}` : ''
     const where = `branch ${show(snap.branch)}${fork} -> ${show(snap.base)}`
     const pace = `polling every ${this.args.interval}s`
-    const say = this.remember('watch', `${where}, remote ${this.remote}, ${pace}`) ? this.emit : this.quiet
+    const say = this.remember('watch', this.whereOf(snap)) ? this.emit : this.quiet
     say('watch', `${filled(this.state.sha) ? 'resumed' : 'attached'} ${show(snap.url)} "${flat(snap.title, 80)}", ${where}, head ${show(snap.sha)}, remote ${this.remote}, ${open} open comment(s), ${pace}${saved}`)
     this.attached = true
     const base = snap.base || ''
@@ -185,6 +187,22 @@ class Watch {
     if (this.path && !facts.every((f, i) => f === now[i])) {
       this.notes = setNotes(notesPath(this.base, this.args.session ?? ''), [`branch=${show(snap.branch)}`, `remote=${this.remote}`, `base=${show(base)}`, `base_remote=${upstream}`])
     }
+  }
+
+  noteMove(snap: Snap): void {
+    const { branch = '', base = '' } = this.notes
+    const now = { branch: show(snap.branch), base: show(snap.base) }
+    if (!this.path || (branch === now.branch && base === now.base)) return
+    this.notes = setNotes(notesPath(this.base, this.args.session ?? ''), [`branch=${now.branch}`, `base=${now.base}`])
+    this.remote = this.notes.remote || this.remote
+    this.remember('watch', this.whereOf(snap))
+    const where = `branch ${now.branch} -> ${now.base}`
+    this.emit('watch', base === now.base ? where : `the PR goes into ${now.base} now, not ${base}: ${where}`)
+  }
+
+  whereOf(snap: Snap): string {
+    const fork = filled(snap.fork) ? ' (from a fork)' : ''
+    return `branch ${show(snap.branch)}${fork} -> ${show(snap.base)}, remote ${this.remote}, polling every ${this.args.interval}s`
   }
 
   now(): number {
@@ -225,7 +243,7 @@ class Watch {
     if (this.state.after) return this.follow()
     const shared = this.args.once ? null : this.sharedRead()
     const mark = shared && 'mark' in shared ? shared.mark : null
-    if (this.attached && mark !== null && mark === this.mark && this.now() - this.readAt < FULL_READ_S * 1000) {
+    if (this.attached && mark !== null && mark === this.mark && Math.abs(this.now() - this.readAt) < FULL_READ_S * 1000) {
       if (this.tellSettings()) this.save()
       await this.tellHandoffs(this.args.url)
       if (this.log.enabled(Level.Debug)) this.log.debug('poll skipped', { mark })
@@ -236,6 +254,7 @@ class Watch {
       const snap = await this.forge.snapshot(this.n)
       if (this.log.enabled(Level.Debug)) this.log.debug('poll done', { ms: Math.round(performance.now() - started), sha: snap.sha, state: snap.state, mark })
       if (!this.attached) this.attach(snap)
+      else this.noteMove(snap)
       this.tellSettings()
       const was = this.state.sha ?? null
       report(snap, this.state, this.me, this.args.stuckAfter, this, this.note)
@@ -290,13 +309,33 @@ class Watch {
     this.attached = true
     try {
       await askAgain(this.afterCx(), { url: this.args.url, branch: this.notes.branch ?? '' }, this.args.session ?? '')
-      const isOver = await stepAfter(this.afterCx(), (sha, base) => this.forge.mergeRun(sha, base))
+      const wasHeld = await this.isRetryScheduled()
+      await this.tellPipelines(this.pipelines)
+      const isOver = await stepAfter(this.afterCx(), (sha, base) => this.mergeRun(sha, base), async () => wasHeld || (await this.isRetryScheduled()))
+      this.isHeld = wasHeld
       this.failures = 0
       this.save()
       return isOver ? 0 : null
     } catch (err) {
       return this.failed(err)
     }
+  }
+
+  async mergeRun(sha: string, base: string): Promise<MergeRun> {
+    const run = await this.forge.mergeRun(sha, base)
+    const fresh = (run.pipelines ?? []).filter(key => !this.pipelines.has(key))
+    for (const key of fresh) this.pipelines.add(key)
+    await this.tellPipelines(fresh)
+    return run
+  }
+
+  async tellPipelines(keys: Iterable<string>): Promise<void> {
+    await Promise.all([...keys].map(key => tellOutcomes(this.desk, key, this.args.session ?? '', one => this.emit('approval', one.text))))
+  }
+
+  async isRetryScheduled(): Promise<boolean> {
+    const found = await Promise.all([...this.pipelines].map(key => retryScheduled(this.desk, key, this.args.session ?? '', this.isHeld)))
+    return found.includes(true)
   }
 
   async goesOn(snap: Snap): Promise<boolean> {

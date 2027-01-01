@@ -35,9 +35,9 @@ export function claim(pidFile: string, pid: number, alivePid: (pid: number) => b
 }
 
 export async function claimSoon(claimNow: () => boolean, isServing: () => Promise<boolean>, waitMs: number): Promise<boolean> {
-  const end = Date.now() + waitMs
+  const end = performance.now() + waitMs
   while (!claimNow()) {
-    if (Date.now() >= end || (await isServing())) return false
+    if (performance.now() >= end || (await isServing())) return false
     await sleep(CLAIM_EVERY_MS)
   }
   return true

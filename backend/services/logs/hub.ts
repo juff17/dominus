@@ -238,9 +238,9 @@ export function logHub(w: LogWorld, kubeFolder: () => string | null): LogHub {
     earlier: (place, before, limit, ask) => keep(earlier(place, w, before, limit, ask.query, ask.levels)),
     reach: place => {
       const key = textOf(place)
-      for (const [k, r] of reaches) if (w.now() - r.at >= REACH_MS) reaches.delete(k)
+      for (const [k, r] of reaches) if (Math.abs(w.now() - r.at) >= REACH_MS) reaches.delete(k)
       const had = reaches.get(key)
-      if (had && w.now() - had.at < REACH_MS) return had.value
+      if (had && Math.abs(w.now() - had.at) < REACH_MS) return had.value
       const value = reach(place, w).catch((err: unknown) => {
         w.log.warn('how far logs go back not read', { path: key, err: errorMessage(err) })
         reaches.delete(key)

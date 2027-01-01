@@ -70,6 +70,12 @@ test('the live session that opened a merged PR is its author while a monitor sti
   assert.deepEqual(parts([agent('writer')], { openers }), [])
 })
 
+test('the author of a PR is still live after a /clear', () => {
+  const sitter = agent('sitter', { prompt: `/dominus:pr-babysit ${url(9)}` })
+  const opener: Opener = { session: 'writer', agent: 'writer', ticket: '', title: '' }
+  assert.deepEqual(parts([agent('cleared', { formerIds: ['writer'] }), sitter], { openers: { 9: [opener, opener] } }), [['#9', ['cleared:author', 'sitter:watcher']]])
+})
+
 test('the state is open while a list has the PR, else what its monitor last said', () => {
   const ended = (tag: string) => agent('s', { prompt: `/dominus:pr-babysit ${url(9)}`, monitors: [monitor(9, { state: 'ended', event: { line: '', tag, at: 1 } })] })
   const state = (a: Agent, open: number[] = []) => prFamilies([a], from({ open }))[0].state

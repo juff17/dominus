@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
 import { basename, dirname } from 'node:path'
-import { isFinal, runningNow } from '../../agents/proposals.ts'
+import { ProposalStatus, type Telling, isFinal, runningNow } from '../../agents/proposals.ts'
 import { type Dict, ShapeError, filled, isDict, items, need, opt, show, textIn } from '../../agents/watching/reply.ts'
 import { num } from '../../core/json.ts'
 import { LockHeld } from '../../core/lock.ts'
 import { errorMessage, logger } from '../../core/log.ts'
+import { JobKind } from './babysit-kinds.ts'
 import { type Store, fileStore } from './engine.ts'
 import type { Stored } from './types.ts'
 
@@ -78,8 +79,14 @@ function isWithdrawn(p: Dict, w: Withdrawal): boolean {
   return w.what === 'follow' ? p.kind === 'follow' && p.status === 'pending' : WAITS.has(p.status) && babysits(p)
 }
 
+export type HandBack = { p: Stored; outcome: Outcome }
+
 export type Watched = {
-  outcomes: (pr: string, session: string) => Outcome[]
+  isRetryScheduled: (pr: string) => boolean
+  handBacks: () => HandBack[]
+  telling: (id: string, seen: string, now: Telling | null) => boolean
+  heard: (id: string) => boolean
+  outcomes: (pr: string, sessions: string | readonly string[]) => Outcome[]
   told: (id: string, seen: string) => boolean
   withdraw: (w: Withdrawal, before?: number) => string[]
 }
@@ -110,6 +117,19 @@ export function watched(store: Store = fileStore()): Watched {
     return true
   }
 
+  const isToTell = (p: Stored | null): p is Stored => p?.status === ProposalStatus.Handed && !filled(p.reported)
+
+  function mark(id: string, isWanted: (p: Stored) => boolean, change: (p: Stored) => Stored): boolean {
+    return tried(id, 'hand-back not marked', () =>
+      store.locked(id, () => {
+        const now = store.load(id)
+        if (!isToTell(now) || !isWanted(now)) return false
+        store.save(change(now))
+        return true
+      }),
+    )
+  }
+
   function outcomeOf(p: Stored): Outcome[] {
     const of = { id: show(p.id), seen: seenOf(p) }
     try {
@@ -122,9 +142,27 @@ export function watched(store: Store = fileStore()): Watched {
   }
 
   return {
-    outcomes: (pr, session) =>
+    isRetryScheduled: pr => store.every({ pr }).some(p => p.pr?.key === pr && p.kind === JobKind.Retry && p.status === ProposalStatus.Scheduled),
+    handBacks: () =>
+      store.every('open').flatMap(p => {
+        const [outcome] = isToTell(p) && !runningNow(p.running) ? outcomeOf(p) : []
+        return outcome && !outcome.isUnreadable ? [{ p, outcome }] : []
+      }),
+    telling: (id, seen, now) =>
+      mark(
+        id,
+        p => seenOf(p) === seen,
+        ({ telling: _, ...p }) => ({ ...(p as Stored), ...(now ? { telling: now } : {}) }),
+      ),
+    heard: id =>
+      mark(
+        id,
+        () => true,
+        p => ({ ...p, reported: true }),
+      ),
+    outcomes: (pr, sessions) =>
       store.every({ pr }).flatMap(p => {
-        if (!isDict(p.pr) || p.pr.key !== pr || p.session !== session || runningNow(p.running)) return []
+        if (!isDict(p.pr) || p.pr.key !== pr || ![sessions].flat().includes(p.session) || runningNow(p.running)) return []
         if (!isGone(p)) return outcomeOf(p)
         tried(p.id, 'told outcome not removed', () => remove(p.id, isGone))
         return []

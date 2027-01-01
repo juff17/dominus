@@ -4,7 +4,7 @@ import { errorMessage } from '../../core/log.ts'
 import { type Caller, type Sender, call, forgeOf, parseUrl, posting, prInfo, prUrlOf, proj, proposing, running, send } from './forge.ts'
 import { headed, prFacts, subjectOf } from './headline.ts'
 import { type Thread, threadsOn } from './threads.ts'
-import { type Kind, OutdatedError, ProposeError, type Ran, type Stored } from './types.ts'
+import { type Kind, OnlyUserError, OutdatedError, ProposeError, type Ran, type Stored } from './types.ts'
 
 const RetractKind = { Delete: 'delete', Resolve: 'resolve' } as const
 type RetractKind = (typeof RetractKind)[keyof typeof RetractKind]
@@ -96,7 +96,9 @@ async function runResolve(p: Stored, cx: Sender): Promise<Ran> {
   const t = await current(RetractKind.Resolve, p, cx)
   const isGithub = f.kind === ForgeKind.Github
   const thread = `${proj(f)}/merge_requests/${number}/discussions/${t.node}`
-  if (p.isReplied !== true) {
+  const body = plainBody(str(p.body))
+  const isThere = (p.isReplied === true && p.edited !== true) || t.replies.some(r => r.isMine && plainBody(r.body) === body)
+  if (!isThere) {
     await posting(p, () => send(cx, f, isGithub ? `repos/${f.project}/pulls/${number}/comments/${t.id.split(':')[1]}/replies` : `${thread}/notes`, 'POST', { body: str(p.body) }))
     p.isReplied = true
   }
@@ -104,7 +106,7 @@ async function runResolve(p: Stored, cx: Sender): Promise<Ran> {
     if (isGithub) await call(cx)([f.cli, 'api', 'graphql', '--hostname', f.host, '-f', `query=${RESOLVE}`, '-f', `id=${t.node}`])
     else await send(cx, f, thread, 'PUT', { resolved: 'true' })
   } catch (err) {
-    throw new Error(`The reply is posted, but its thread wasn’t resolved: ${errorMessage(err)}`)
+    throw new OnlyUserError(`The reply is posted, but its thread wasn’t resolved: ${errorMessage(err)}`)
   }
   return { message: `Replied to the comment on ${placeOf(t)} and resolved its thread` }
 }

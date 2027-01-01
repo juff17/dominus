@@ -58,3 +58,39 @@ test('a download with another sha256 is never unpacked, and can be tried again',
   await m.install()
   assert.deepEqual([m.view().state, downloads - before], [ModelState.Failed, 2])
 })
+
+test('a download is under way until it ends, well or not', async () => {
+  await Promise.all([undefined, '0'.repeat(64)].map(async sha256 => {
+    const m = speechModel({ log, root: join(dir, `way-${sha256}`), archive: archive(sha256) })
+    assert.equal(m.isInstalling(), false)
+    const end = m.install()
+    assert.equal(m.isInstalling(), true)
+    await end
+    assert.equal(m.isInstalling(), false)
+  }))
+})
+
+test('a download cut off by a stop says so until it is tried again, and its files go', async () => {
+  const root = join(dir, 'cut')
+  const part = join(root, '.download')
+  mkdirSync(join(part, 'm'), { recursive: true })
+  writeFileSync(join(part, 'model.tar.bz2'), bytes.subarray(0, 20))
+  writeFileSync(join(part, 'm', 'tokens.txt'), 'half')
+  for (const start of ['the next start', 'the one after']) {
+    const { view } = speechModel({ log, root, archive: archive() })
+    assert.deepEqual(view(), { state: ModelState.Failed, percent: 0, err: 'Dominus stopped before it was done.' }, start)
+    assert.deepEqual(readdirSync(root, { recursive: true }), ['.download'], start)
+  }
+  const m = speechModel({ log, root, archive: archive() })
+  await m.install()
+  assert.equal(m.view().state, ModelState.Ready)
+  assert.deepEqual(readdirSync(root), ['m'])
+})
+
+test('a stop after the model was in place leaves it ready, without the rest of the download', async () => {
+  const root = join(dir, 'late')
+  await speechModel({ log, root, archive: archive() }).install()
+  mkdirSync(join(root, '.download'))
+  assert.equal(speechModel({ log, root, archive: archive() }).view().state, ModelState.Ready)
+  assert.deepEqual(readdirSync(root), ['m'])
+})

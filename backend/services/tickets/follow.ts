@@ -2,6 +2,7 @@ import type { ForgeCall } from '../../clients/forge/call.ts'
 import { failure } from '../../core/forge.ts'
 import type { Logger } from '../../core/log.ts'
 import { pool } from '../../core/proc.ts'
+import { steadyClock } from '../../core/steady.ts'
 import type { Links } from './board.ts'
 import { type Unmatched, branchPath, marksIn, unmatched, withMarks } from './past-prs.ts'
 import { type TrailWorld, goneMarks, markLinks, settleMark } from './trail.ts'
@@ -23,11 +24,12 @@ export type FollowWorld = {
 export type Follow = { step: () => Promise<boolean> }
 
 export function followPrs(w: FollowWorld): Follow {
+  const passed = steadyClock(w.now)
   const asked = new Map<string, number>()
   const lookedUp = new Set<string>()
 
   async function lookUp(u: Unmatched): Promise<boolean> {
-    asked.set(u.id, w.now())
+    asked.set(u.id, passed())
     const started = w.now()
     try {
       const marks = (await Promise.all(u.places.map(async p => marksIn(p, u.branch, await w.call(p.forge, p.host, branchPath(p, u.branch)), w.now())))).flat()
@@ -52,7 +54,7 @@ export function followPrs(w: FollowWorld): Follow {
         w.log.debug('ticket prs matched', { n: Object.keys(marked).length })
       }
       let changed = !!marked
-      const now = w.now()
+      const now = passed()
       for (const [url, at] of asked) if (now - at > ASK_AGAIN_MS) asked.delete(url)
       const missed = unmatched(w.links(), w.tickets(), trail).filter(u => !lookedUp.has(u.id) && !asked.has(u.id))
       if ((await pool(missed, 4, lookUp)).some(Boolean)) changed = true

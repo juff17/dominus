@@ -11,6 +11,7 @@ import { expandHome, tilde } from '../../core/paths.ts'
 import { FOUND_WORKTREE } from '../../core/prompts/shared.ts'
 import { BRANCH_LINE, FOLDER_LINE } from '../../core/prompts/ticket.ts'
 import { updateStateFile } from '../../core/state-file.ts'
+import { steadyClock } from '../../core/steady.ts'
 import { t } from '../../core/text.ts'
 import { workSet } from '../../core/work.ts'
 import type { Settings } from '../../settings/catalog.ts'
@@ -18,14 +19,16 @@ import { JIRA_NEEDED } from '../../settings/env.ts'
 import { defaultFolder } from '../../settings/settings.ts'
 import { type BgStarted, BgWhatKind } from '../../agents/start.ts'
 import { type Result, Tone, bad, ok, warn } from '../../core/result.ts'
-import { type Link, type Links, type TicketsModel, CheckState, FetchState, STARTING_MS, agentOf, agentsOf, isLinked, linksOf, mergeLinks, missing, takeBoard, ticketOf, waitLeft } from './board.ts'
+import { type Link, type Links, type TicketsModel, CheckState, FetchState, agentsOf, isLinked, linksOf, mergeLinks, missing, relinked, rolesLinkedTo, takeBoard, ticketOf, waitLeft } from './board.ts'
 import { ticketMoves } from './claim.ts'
 import { type ContextChip, contextChips, contextLine } from './context.ts'
 import { type Cache, readCache, readLinks } from './files.ts'
 import type { TicketIcon } from '../../clients/jira/icons.ts'
+import { isByPlace, leftSite, rulesByColumn, withColumnIds } from '../../clients/jira/columns.ts'
 import { browseUrl, configOf, siteUrl } from '../../clients/jira/jira.ts'
+import { siteHost } from '../../clients/jira/site.ts'
 import { agentName, moveRefused } from './roles.ts'
-import { type Rule, columnRules } from './rules.ts'
+import { CALLED_OFF, ruleStarts } from './rule-starts.ts'
 import { type JiraTracker, type World, LINK_DAYS, isRepo, log, prefsOf, setupOf, writeJson } from './ticket-world.ts'
 import { type Board, type BoardChoice, type Result as TrackerResult, type Ticket, type TicketWriter, type Tracker, Why, factLines, handoffFacts, scoutText } from '../../clients/jira/tracker.ts'
 import { pickEnvironment, roleSettings, roleSkill } from '../settings/public.ts'
@@ -44,19 +47,25 @@ export type TicketsService = {
   start: (ticket: Ticket, role: Role, fix: boolean, context?: string, environmentId?: string, scope?: TicketSpec['scope']) => Promise<Result>
   chips: (key: string, role: Role) => ContextChip[]
   setLinks: (links: Record<string, Links>) => void
+  relink: (key: string, role: Role, jobId: string) => void
+  reopened: (from: string, jobId: string) => void
   checkMcp: (force?: boolean) => Promise<void>
   url: (key: string) => string
   icon: (path: string) => Promise<TrackerResult<TicketIcon>>
   writer: (board?: string) => TicketWriter | null
   tracker: () => Tracker
+  site: () => string
+  isStarting: (key: string, role: Role) => boolean
   busy: () => boolean
   settled: () => Promise<void>
 }
 
 export function ticketsService(s: TicketsModel, io: World): TicketsService {
-  let client: { key: string; tracker: JiraTracker } | null = null
+  const passed = steadyClock(io.now)
+  let client: { key: string; login: string; tracker: JiraTracker } | null = null
   let cloudFor = ''
   let meFor = ''
+  let boardSite = ''
   function tracker(): JiraTracker {
     const config = configOf(io.env(), io.settings())
     const who = `${config.site} ${config.email}`
@@ -67,10 +76,12 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       s.me = null
       meFor = who
     }
-    const key = JSON.stringify({ ...config, token: createHash('sha256').update(config.token).digest('hex') })
+    const login = JSON.stringify([who, config.kind, createHash('sha256').update(config.token).digest('hex')])
+    const key = JSON.stringify({ ...config, token: login })
     if (!client || client.key !== key)
       client = {
         key,
+        login,
         tracker: io.tracker(config, () => {
           cloudFor = config.site
           saveCache()
@@ -78,6 +89,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       }
     return client.tracker
   }
+  const siteNow = (): string => siteHost(configOf(io.env(), io.settings()).site)
   let mcp: Cache['mcp'] = null
   let writing: { tracker: JiraTracker; writers: Map<string, TicketWriter> } | null = null
 
@@ -94,7 +106,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
 
   function saveCache(): void {
     try {
-      writeJson(io.cacheFile, { boardId: s.setup.board, board: s.board, fetchedAt: s.fetchedAt, me: s.me, mcp, cloudFor, meFor } satisfies Cache)
+      writeJson(io.cacheFile, { boardId: s.setup.board, board: s.board, fetchedAt: s.fetchedAt, me: s.me, mcp, cloudFor, meFor, boardSite } satisfies Cache)
     } catch (err) {
       log.warn('cache not written', { path: io.cacheFile, err: errorMessage(err) })
     }
@@ -102,17 +114,56 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
 
   function saveLinks(): void {
     const keep = io.now() - LINK_DAYS * DAY
-    const listed = io.agents()
+    const listed = (io.isListed?.() ?? true) ? io.agents() : null
     const isListed = (link: Link) => !listed || listed.some(a => isLinked(a, link))
     try {
-      s.links = updateStateFile({ file: io.linksFile, parse: linksOf, log }, onDisk => mergeLinks(onDisk, s.links, keep, isListed))
+      s.links = updateStateFile({ file: io.linksFile, parse: linksOf, log }, onDisk => mergeLinks(onDisk, s.links, keep, isListed, io.now()))
     } catch (err) {
       log.warn('links not written', { path: io.linksFile, err: errorMessage(err) })
     }
   }
 
+  function carryRules(cached: Board): void {
+    try {
+      const rules = rulesByColumn(io.settings().automations, cached)
+      if (!rules) return
+      io.setRules?.(rules)
+      log.info('column rules carried over', { id: cached.id })
+    } catch (err) {
+      log.error('column rules not carried over', { id: cached.id, err: errorMessage(err) })
+    }
+  }
+
+  function keptBoard(board: Board | null | undefined): Board | null {
+    if (!board || !isByPlace(board)) return board ?? null
+    carryRules(board)
+    return withColumnIds(board)
+  }
+
+  function leaveSite(): void {
+    const site = siteNow()
+    if (!site || !boardSite || site === boardSite) return
+    const id = io.settings()['jira.board']
+    try {
+      const rules = leftSite(io.settings().automations, boardSite)
+      if (rules) io.setRules?.(rules)
+      io.setSetting('jira.board', '')
+      io.setSetting('jira.boardName', '')
+    } catch (err) {
+      log.error('board choice not cleared', { id, err: errorMessage(err) })
+      return
+    }
+    boardSite = ''
+    s.board = null
+    s.fetchedAt = 0
+    saveCache()
+    log.info('board choice cleared', { id, why: 'another site' })
+  }
+
   function load(): void {
     const c = readCache(io.cacheFile)
+    const board = keptBoard(c?.board)
+    boardSite = c?.boardSite || siteHost(c?.meFor?.split(' ')[0] ?? '')
     cloudFor = c?.cloudFor ?? ''
     meFor = c?.meFor ?? ''
     s.links = readLinks(io.linksFile)
@@ -121,9 +172,11 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       mcp = c.mcp
       s.setup.mcp = c.mcp.ok
     }
-    if (c && c.boardId === s.setup.board && c.board) {
+    leaveSite()
+    if (!io.settings()['jira.board']) s.setup = setupOf(io, s.setup.mcp)
+    if (c && c.boardId === s.setup.board && board) {
       s.me = c.me
-      takeBoard(s, c.board, c.fetchedAt)
+      takeBoard(s, board, c.fetchedAt)
     }
   }
 
@@ -145,6 +198,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
   }
 
   function reread(): void {
+    leaveSite()
     const fresh = setupOf(io, s.setup.mcp)
     const boardChanged = fresh.board !== s.setup.board
     s.setup = { ...fresh, check: boardChanged ? { state: CheckState.Idle } : s.setup.check }
@@ -203,7 +257,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
   }
 
   async function readBoard(fresh: boolean): Promise<Result> {
-    const wait = waitLeft(s.fetch, io.now())
+    const wait = waitLeft(s.fetch, passed())
     if (wait) {
       if (owed.size && !owedLater) {
         owedLater = true
@@ -223,7 +277,12 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     const keys = [...owed]
     owed.clear()
     for (let tries = 0; ; tries++) {
+      if (tries && !s.setup.board) {
+        s.fetch = { state: FetchState.Idle, at: io.now() }
+        return ok('')
+      }
       const tr = tracker()
+      const login = client?.login
       let me: Awaited<ReturnType<JiraTracker['me']>> | null
       let r: Awaited<ReturnType<JiraTracker['board']>>
       try {
@@ -233,6 +292,11 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
         r = { ok: false, why: Why.Failed, err: errorMessage(err) }
         me = null
       }
+      tracker()
+      if (client?.login !== login && tries < 3) {
+        log.info('board read dropped', { id: s.setup.board, why: 'another login' })
+        continue
+      }
       if (me?.ok) s.me = me.value
       if (r.ok && s.setup.board && r.value.id !== s.setup.board && tries < 3) {
         log.info('board read dropped', { id: r.value.id, board: s.setup.board })
@@ -240,12 +304,13 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       }
       if (r.ok) {
         takeBoard(s, r.value, io.now())
+        boardSite = siteNow() || boardSite
         rememberName(r.value.name)
         if (s.setup.check.state !== CheckState.Ok) s.setup.check = { state: CheckState.Ok, name: s.me?.name ?? '' }
         saveCache()
         return ok('')
       }
-      s.fetch = { state: FetchState.Failed, why: r.why, err: r.err, retryAfter: r.retryAfter, at: io.now() }
+      s.fetch = { state: FetchState.Failed, why: r.why, err: r.err, retryAfter: r.retryAfter, at: passed() }
       if (!s.board && (checking || r.why === Why.Auth)) s.setup.check = { state: CheckState.Failed, why: r.why, err: r.err }
       for (const key of keys) owed.add(key)
       return bad(r.err, r.why)
@@ -270,6 +335,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       log.error('board not saved', { id: board.id, err: errorMessage(err) })
       return bad(t('tickets.notes.notSaved', { err: errorMessage(err) }))
     }
+    boardSite = siteNow()
     log.info('board picked', { id: board.id, project: board.project })
     s.setup = { ...setupOf(io, s.setup.mcp), check: s.setup.check }
     rememberName(board.name)
@@ -297,7 +363,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       fire(key, to.id)
       return ok(t('tickets.notes.moved', { key, column: to.name }))
     }
-    if (r.isUnsure) void refresh({ reconcile: [key] })
+    if (r.isUnsure || r.why === Why.Failed) void refresh({ reconcile: [key] })
     return bad(moveRefused(key, to.name, r), r.refused ?? r.why)
   }
 
@@ -317,46 +383,18 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
   const starting = new Map<string, Promise<Result>>()
   const work = workSet()
 
-  function fire(key: string, column: string): void {
-    const rules = columnRules(io.settings().automations, s.setup.board, column)
-    if (!rules.length) return
-    const listed = io.agents()
-    if (listed) s.agents = listed
-    for (const rule of rules) {
-      const link = s.links[key]?.[rule.role]
-      if (agentOf(s, key, rule.role) || (link && io.now() - link.at < STARTING_MS)) {
-        log.debug('rule skipped', { id: key, role: rule.role, column, why: 'running' })
-        continue
-      }
-      void work.track(fireOne(key, rule))
-    }
-  }
+  const { fire } = ruleStarts(s, io, { site: siteNow, standing: moves.standing, track: work.track, start: (ticket, rule, isWanted) => start(ticket, rule.role, rule.isFix, '', rule.env, rule.scope, true, isWanted) })
 
-  async function fireOne(key: string, rule: Rule): Promise<void> {
-    const ticket = ticketOf(s.board, key)
-    if (!ticket) return
-    log.info('rule fired', { id: key, role: rule.role, column: rule.column, ...(rule.role === Role.Review ? { scope: rule.scope } : {}), ...(rule.env ? { env: rule.env } : {}) })
-    let r: Result
-    try {
-      r = await start(ticket, rule.role, rule.isFix, '', rule.env, rule.scope, true)
-    } catch (err) {
-      r = bad(t('tickets.notes.startFailed', { key, err: errorMessage(err) }))
-    }
-    if (r.isOk || r.code === 'starting') return
-    s.failed[key] = { role: rule.role, message: r.message, at: io.now() }
-    log.error('rule start failed', { id: key, role: rule.role, column: rule.column, err: r.message })
-  }
-
-  function start(ticket: Ticket, role: Role, fix: boolean, context = '', environmentId = '', scope?: TicketSpec['scope'], isAuto = false): Promise<Result> {
+  function start(ticket: Ticket, role: Role, fix: boolean, context = '', environmentId = '', scope?: TicketSpec['scope'], isAuto = false, isWanted?: () => Promise<boolean>): Promise<Result> {
     const id = `${ticket.key}:${role}`
     const under = starting.get(id)
     if (under) return Promise.resolve({ ...warn(t('tickets.notes.starting', { key: ticket.key, role: t(`tickets.roles.${role}`) }), true), code: 'starting' })
-    const p = work.track(startOnce(ticket, role, fix, context, environmentId, scope ?? io.settings()['tickets.review.scope'], isAuto)).finally(() => starting.delete(id))
+    const p = work.track(startOnce(ticket, role, fix, context, environmentId, scope ?? io.settings()['tickets.review.scope'], isAuto, isWanted)).finally(() => starting.delete(id))
     starting.set(id, p)
     return p
   }
 
-  async function startOnce(ticket: Ticket, role: Role, fix: boolean, context: string, environmentId: string, scope: NonNullable<TicketSpec['scope']>, isAuto: boolean): Promise<Result> {
+  async function startOnce(ticket: Ticket, role: Role, fix: boolean, context: string, environmentId: string, scope: NonNullable<TicketSpec['scope']>, isAuto: boolean, isWanted?: () => Promise<boolean>): Promise<Result> {
     if (!io.plugin()) return bad(pluginMissing())
     const picked = environmentId ? pickEnvironment(ticket.key, role, scope, environmentId, io) : null
     if (picked && 'isOk' in picked) return picked
@@ -392,6 +430,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       }
     }
     if (!where.some(w => w.startsWith('Worktree:')) && (!repo || role === Role.Work)) hub.unshift(repo ? BRANCH_LINE : FOLDER_LINE)
+    if (isWanted && !(await isWanted())) return bad('', CALLED_OFF)
     const now = s.board?.id === b.id ? s.board : b
     const live = ticketOf(now, ticket.key)
     const { notes, left } = role === Role.Work && live ? await moves.claim(live, s.me, now) : { notes: [], left: '' }
@@ -431,6 +470,19 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     return { ...(left ? warn(t('tickets.notes.startedLeft', { ...what, why: left }), true) : ok(t('tickets.notes.started', what))), data: { name } }
   }
 
+  function setLinks(links: Record<string, Links>): void {
+    s.links = links
+    saveLinks()
+    s.agents = io.agents() ?? s.agents
+  }
+
+  function relink(key: string, role: Role, jobId: string): void {
+    const links = relinked(s.links, key, role, jobId, io.now())
+    if (!links) return
+    if (s.failed[key]?.role === role) delete s.failed[key]
+    setLinks(links)
+  }
+
   return {
     load,
     agents(): void {
@@ -443,10 +495,10 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     move,
     start,
     chips: (key, role) => contextChips(role, { agents: agentsOf(s, key), transcript: a => io.transcript?.(a) ?? null }),
-    setLinks(links: Record<string, Links>): void {
-      s.links = links
-      saveLinks()
-      s.agents = io.agents() ?? s.agents
+    setLinks,
+    relink,
+    reopened(from, jobId): void {
+      for (const { key, role } of rolesLinkedTo(s.links, from)) relink(key, role, jobId)
     },
     checkMcp,
     url(key: string): string {
@@ -456,6 +508,8 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     icon: async path => (await io.icon?.(siteUrl(configOf(io.env(), io.settings()).site), path)) ?? { ok: false, why: Why.Missing, err: 'no icons here' },
     writer,
     tracker,
+    site: siteNow,
+    isStarting: (key, role) => starting.has(`${key}:${role}`),
     busy: work.busy,
     settled: work.settled,
   }

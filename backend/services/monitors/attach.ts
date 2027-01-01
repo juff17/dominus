@@ -5,6 +5,7 @@ import { type Logger, errorMessage } from '../../core/log.ts'
 import { settingsFile } from '../../settings/settings.ts'
 import { Until } from '../../settings/catalog.ts'
 import { readStateFile, updateStateFile } from '../../core/state-file.ts'
+import { isJustNow } from '../../core/steady.ts'
 import { sameUrl } from '../../core/pr-label.ts'
 import type { RunRow } from './rows.ts'
 
@@ -76,7 +77,7 @@ export const ARMING_MS = 3 * 60_000
 export function isArming(url: string, attached: Attached, rows: readonly RunRow[], now: number): boolean {
   const want = sameUrl(url)
   const at = Math.max(0, ...Object.entries(attached).flatMap(([u, r]) => (sameUrl(u) === want ? [r.at] : [])))
-  return now - at < ARMING_MS && !rows.some(r => !r.standIn && sameUrl(r.url) === want && r.m.startedAt > at - ARMING_MS)
+  return isJustNow(at, ARMING_MS, now) && !rows.some(r => !r.standIn && sameUrl(r.url) === want && r.m.startedAt > at - ARMING_MS)
 }
 
 export function disarm(d: { attached: Attached }, urls: Iterable<string>, startedAt: number, log: Pick<Logger, 'warn'>, now = Date.now(), file = attachedFile()): void {

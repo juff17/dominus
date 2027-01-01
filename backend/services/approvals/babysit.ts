@@ -412,7 +412,7 @@ export function handBack(p: Stored, drop: readonly string[]): HandBack | null {
   if (p.kind === 'push' && drop.length) {
     const wanted = drop.filter(Boolean)
     const gone = (Array.isArray(p.commits) ? p.commits : []).map(c => str(rec(c).sha)).filter(sha => sha && wanted.some(d => sha.startsWith(d)))
-    if (gone.length) return { message: `Approved without ${gone.length} commit(s): the session drops them, checks and asks again`, extra: { drop: gone } }
+    if (gone.length) return { message: `Approved without ${gone.map(sha => sha.slice(0, 7)).join(', ')}: the session drops ${gone.length > 1 ? 'them' : 'it'}, checks and asks again`, extra: { drop: gone } }
   }
   return null
 }

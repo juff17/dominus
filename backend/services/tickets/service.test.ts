@@ -472,7 +472,10 @@ test('pressing start again while an agent is starting starts no second one', asy
   const fx = ticketsService(start(setup, prefs), w)
   await fx.refresh()
   const act = () => fx.start(BOARD.unassigned[0], 'work', true)
-  const [first, second] = await Promise.all([act(), act()])
+  const both = [act(), act()] as const
+  assert.deepEqual([fx.isStarting('ENG-1', 'work'), fx.isStarting('ENG-1', 'review')], [true, false])
+  const [first, second] = await Promise.all(both)
+  assert.equal(fx.isStarting('ENG-1', 'work'), false)
   assert.equal(first.isOk, true)
   assert.equal(second.code, 'starting')
   assert.equal(spawned.filter(x => x.cmd === 'claude').length, 1)
@@ -748,6 +751,20 @@ test('a move into a column with a reviewer rule starts it with the rule’s half
   await ticketsService(h, byHand.w).start(BOARD.unassigned[0], 'review', true, '', '', 'test')
   const withoutSlot = ({ args, ...run }: (typeof started)[number]) => ({ ...run, args: args.map(a => a.replaceAll(/\b[0-9a-f]{16}\b/g, 'slot')) })
   assert.deepEqual(withoutSlot(started[0]), withoutSlot(claudes(byHand.spawned)[0]))
+})
+
+test('a reviewer rule that only reads the code starts without the environment it still names', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const { w, spawned } = fakeWorld(dir)
+  withRules(w, [column('2', 'review', { opt: 'fix', scope: 'review', env: '0123456789ab' })])
+  const s = start(setup, prefs)
+  s.board = structuredClone(BOARD)
+  const fx = ticketsService(s, { ...w, environment: () => assert.fail('no environment is read') })
+  assert.ok((await fx.move('ENG-1', '2')).isOk)
+  await fx.settled()
+  assert.equal(s.failed['ENG-1'], undefined)
+  assert.match(claudes(spawned)[0]?.args.at(-1) ?? '', / --review-only --fix\n/)
 })
 
 test('a rule that is off starts nothing', async t => {

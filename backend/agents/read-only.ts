@@ -1,5 +1,7 @@
 import type { ClaudeSettings } from './shared-settings.ts'
 
+export const READ_ONLY_ENV = 'DOMINUS_READ_ONLY'
+
 export const READ_ONLY_DENY = [
   'Read(**/.env.production)',
   'Read(**/.env.prod)',
@@ -85,6 +87,6 @@ export function withoutWrites(settings: ClaudeSettings): ClaudeSettings {
       allow: (p.allow ?? []).filter(r => !WRITE_ALLOWS.test(r)),
       deny: [...new Set([...(p.deny ?? []), ...READ_ONLY_DENY])],
     },
-    env: { ...settings.env, DOMINUS_READ_ONLY: '1' },
+    env: { ...settings.env, [READ_ONLY_ENV]: '1' },
   }
 }

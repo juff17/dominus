@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type Notices, noticeBoard } from './notices.ts'
+import { MOST_DROPS, STEADY_MS, watchConnection } from './connection.ts'
+import { type Notices, SkewWhy, allWell, noticeBoard, showMet } from './notices.ts'
 
 function board() {
   const sent: Notices[] = []
@@ -82,4 +83,54 @@ test('an update installs once at a time, can’t be dismissed meanwhile, and is 
   assert.equal(await installing, 1)
   assert.equal(runs, 1)
   assert.deepEqual(notices.now().update, waiting('0.1.2'))
+})
+
+test('a backend that crashes again and again stays called down, whatever else there is to say, until it stays up', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const plugin = { kind: 'plugin', app: '0.1.1', plugin: '0.1.0' } as const
+  const oldBuild = { kind: 'skew', why: SkewWhy.OldBuild, app: '0.1.1', daemon: '' } as const
+  for (const [built, want] of [[null, plugin], [oldBuild, oldBuild]] as const) {
+    const { notices } = board()
+    const answered = () => allWell(notices, { isSteady: connection.isSteady(), oldBuild: built, checkPlugin: () => notices.show(plugin) })
+    const connection = watchConnection({ showDown: () => notices.show({ kind: 'skew', why: SkewWhy.Down, app: '0.1.1', daemon: '' }), settled: answered })
+    const start = () => {
+      connection.up()
+      answered()
+    }
+    for (let i = 0; i < MOST_DROPS; i++) {
+      start()
+      connection.dropped()
+    }
+    start()
+    const { warning } = notices.now()
+    assert.equal(warning?.kind === 'skew' && warning.why, SkewWhy.Down)
+    t.mock.timers.tick(STEADY_MS)
+    assert.deepEqual(notices.now().warning, want)
+    connection.stop()
+  }
+})
+
+test('a backend that keeps crashing stays called down when its version or its code is another one too', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const plugin = { kind: 'plugin', app: '0.1.1', plugin: '0.1.0' } as const
+  const met = [...[SkewWhy.NewCode, SkewWhy.Newer, SkewWhy.Differs].map(why => ({ kind: 'skew', why, app: '0.1.1', daemon: '0.1.2' }) as const), plugin]
+  for (const notice of met) {
+    const { notices } = board()
+    const answered = () => showMet(notices, notice, connection.isSteady())
+    const connection = watchConnection({ showDown: () => notices.show({ kind: 'skew', why: SkewWhy.Down, app: '0.1.1', daemon: '' }), settled: answered })
+    connection.up()
+    answered()
+    assert.deepEqual(notices.now().warning, notice, 'nothing is down yet')
+    for (let i = 0; i < MOST_DROPS; i++) {
+      connection.up()
+      connection.dropped()
+    }
+    connection.up()
+    answered()
+    const { warning } = notices.now()
+    assert.equal(warning?.kind === 'skew' && warning.why, SkewWhy.Down)
+    t.mock.timers.tick(STEADY_MS)
+    assert.deepEqual(notices.now().warning, notice)
+    connection.stop()
+  }
 })

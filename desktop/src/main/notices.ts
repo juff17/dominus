@@ -54,3 +54,23 @@ export function noticeBoard(onChange: (n: Notices) => void): NoticeBoard {
     },
   }
 }
+
+function staysDown(board: NoticeBoard, isSteady: boolean): boolean {
+  const { warning } = board.now()
+  return !isSteady && warning?.kind === WarningKind.Skew && warning.why === SkewWhy.Down
+}
+
+export function showMet(board: NoticeBoard, notice: Notice, isSteady: boolean): void {
+  if (!staysDown(board, isSteady)) board.show(notice)
+}
+
+type Well = { isSteady: boolean; oldBuild: Notice | null; checkPlugin: () => void }
+export function allWell(board: NoticeBoard, { isSteady, oldBuild, checkPlugin }: Well): void {
+  if (staysDown(board, isSteady)) return
+  if (oldBuild) {
+    board.show(oldBuild)
+    return
+  }
+  board.settle(WarningKind.Skew)
+  checkPlugin()
+}

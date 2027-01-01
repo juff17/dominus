@@ -1,7 +1,9 @@
 import { randomBytes } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
-import type { Agent } from './classify.ts'
+import { type Agent, AgentState } from './classify.ts'
 import type { Host } from './coders/host.ts'
+import { byId } from './owner.ts'
+import { plainScreen, promptBox } from './screen.ts'
 import { brief } from '../core/plain.ts'
 import type { RunResult } from '../core/proc.ts'
 import type { Tmux } from '../core/tmux.ts'
@@ -31,13 +33,13 @@ const failed = (err: string): Nudged => ({ how: Nudged.Failed, err })
 
 const RULE = /^\s*─{8,}/
 export function isPromptEmpty(screen: string): boolean {
-  const lines = screen.split('\n')
-  const at = lines.findLastIndex(l => /^\s*❯/.test(l))
-  return at > 0 && /^\s*❯\s*$/.test(lines[at]) && RULE.test(lines[at - 1]) && RULE.test(lines[at + 1] ?? '')
+  const lines = plainScreen(screen).split('\n')
+  const last = lines.findLastIndex(l => /^\s*❯/.test(l))
+  return last > 0 && RULE.test(lines[last - 1]) && promptBox(screen)?.typed === ''
 }
 
 const unwrapped = (text: string): string => text.replace(/\s+/g, '')
-export const showsText = (screen: string, text: string): boolean => unwrapped(screen).includes(unwrapped(text))
+export const showsText = (screen: string, text: string): boolean => unwrapped(plainScreen(screen)).includes(unwrapped(text))
 
 async function isSoon(ms: number, isSo: () => boolean | Promise<boolean>): Promise<boolean> {
   const until = performance.now() + ms
@@ -47,6 +49,13 @@ async function isSoon(ms: number, isSo: () => boolean | Promise<boolean>): Promi
   }
   return false
 }
+
+export const movedSince =
+  (agents: () => readonly Agent[], at: number) =>
+  (id: string): boolean => {
+    const now = byId(agents(), id)
+    return !!now && !now.stopped && (now.state === AgentState.Working || now.state === AgentState.Needs || now.since > at)
+  }
 
 const isSent = (w: NudgeWorld, id: string): Promise<boolean> => isSoon(w.sentMs ?? SENT_MS, () => w.isMoving(id))
 
@@ -71,7 +80,7 @@ const throughClient = (w: NudgeWorld, a: Reached, prompt: string): Promise<Nudge
 type Keyboard = { capture: () => Promise<RunResult>; type: (text: string) => Promise<RunResult>; enter: () => Promise<RunResult> }
 
 const paneKeys = (tmux: Tmux, pane: string): Keyboard => ({
-  capture: () => tmux('capture-pane', '-p', '-t', pane),
+  capture: () => tmux('capture-pane', '-e', '-p', '-t', pane),
   type: text => tmux('send-keys', '-t', pane, '-l', text),
   enter: () => tmux('send-keys', '-t', pane, 'Enter'),
 })
@@ -107,7 +116,7 @@ export function runCommand(w: Clients, a: Reached, command: string, isDone: (scr
 }
 
 async function throughTab(w: NudgeWorld, a: Reached, pane: string, prompt: string): Promise<Nudged> {
-  const screen = await w.tabs('capture-pane', '-p', '-t', pane)
+  const screen = await w.tabs('capture-pane', '-e', '-p', '-t', pane)
   if (!screen.ok) return failed(brief(screen.err))
   if (!isPromptEmpty(screen.out)) return { how: Nudged.Busy, err: '' }
   const typed = await w.tabs('send-keys', '-t', pane, '-l', prompt)

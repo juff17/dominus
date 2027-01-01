@@ -67,6 +67,20 @@ test('GitHub checks: none, all canceled, and a status still pending', () => {
   assert.deepEqual(githubPipeline(status), { state: 'running', job: '', done: 0, total: 1, tally: { ...noTally(), waiting: 1, job: 'ci/x' } })
 })
 
+test('GitHub checks: a run canceled part way is canceled, unless the workflow ran again for the commit', () => {
+  const check = (databaseId: number, name: string, conclusion: string, status = 'COMPLETED') => ({ __typename: 'CheckRun', databaseId, name, status, conclusion })
+  const read = (...nodes: object[]) => {
+    const { state, done, total, tally } = githubPipeline({ contexts: { nodes } })
+    return [state, done, total, tally?.canceled]
+  }
+  const canceled = [check(1, 'lint', 'SUCCESS'), check(2, 'unit', 'CANCELLED'), check(3, 'e2e', 'CANCELLED')]
+  assert.deepEqual(read(...canceled), ['canceled', 3, 3, 2])
+  assert.deepEqual(read(...canceled, check(4, 'lint', 'SUCCESS'), check(5, 'unit', 'SUCCESS'), check(6, 'e2e', 'SUCCESS')), ['passed', 4, 4, 0])
+  assert.deepEqual(read(...canceled, check(5, 'unit', 'SUCCESS'), check(6, 'e2e', '', 'IN_PROGRESS')), ['running', 2, 3, 0])
+  assert.deepEqual(read(check(1, 'unit', 'SUCCESS'), check(2, 'unit', 'CANCELLED')), ['canceled', 2, 2, 1])
+  assert.deepEqual(read(check(1, 'unit', 'FAILURE'), check(2, 'e2e', 'CANCELLED')), ['failed', 2, 2, 1])
+})
+
 test('GitLab: the lists, then each PR’s detail, approvals, threads and jobs', async () => {
   const r = await forgeClient({ run: fake(), log: quiet }).fetch('gl', GITLAB_HOST)
   assert.equal(r.ok, true)
@@ -386,4 +400,30 @@ test('onPath: finds an executable in a PATH folder', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('GitLab: a PR carries its head commit and the pipeline that tests it, and none from an older commit', async () => {
+  const sha = 'b'.repeat(40)
+  const ref = 'refs/merge-requests/9/merge'
+  let detail: object | null = {}
+  const mr = { iid: 9, project_id: 4, web_url: mrUrl(9, TEAM_PROJECT, GITLAB_HOST), author: { username: LOGIN }, references: { full: `${TEAM_PROJECT}!9` }, sha }
+  const runner: Runner = async args => {
+    const path = args.at(-1) ?? ''
+    if (path === 'user') return answer({ username: LOGIN })
+    if (path.includes('scope=created_by_me')) return answer([mr])
+    if (path.includes('include_diverged_commits_count')) return detail ? answer({ ...mr, ...detail }) : { ok: false, out: '', err: 'glab: 502', exit: 1 }
+    return answer([])
+  }
+  const client = forgeClient({ run: runner, log: quiet })
+  const read = async (next: object | null, before?: Awaited<ReturnType<typeof client.fetch>>) => {
+    detail = next
+    return client.fetch('gl', GITLAB_HOST, before)
+  }
+  const head = (r: Awaited<ReturnType<typeof read>>) => [r.prs[0].sha, r.prs[0].headPipeline]
+  const tested = await read({ head_pipeline: { id: 7, ref: 'feat', sha, status: 'success' } })
+  assert.deepEqual(head(tested), [sha, 7])
+  assert.deepEqual(head(await read({ head_pipeline: { id: 8, ref, sha: 'c'.repeat(40), status: 'success' } })), [sha, 8])
+  assert.deepEqual(head(await read({ head_pipeline: { id: 6, ref: 'feat', sha: 'a'.repeat(40), status: 'failed' } })), [sha, undefined])
+  assert.deepEqual(head(await read(null, tested)), [sha, 7])
+  assert.deepEqual(head(await read(null, { ...tested, prs: [{ ...tested.prs[0], sha: 'a'.repeat(40) }] })), [sha, undefined])
 })

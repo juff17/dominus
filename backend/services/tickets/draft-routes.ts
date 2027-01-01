@@ -99,6 +99,7 @@ export function draftRoutes(ctx: Context, d: DraftsService): Part {
       const id = draftId(params.draftId)
       try {
         if (caller && !d.owns(id, caller)) throw notFound(`no draft ${id} of yours`)
+        if (caller) d.writerRead(id)
         return answer(200, d.view(d.get(id)))
       } catch (err) {
         return problemOf(err)

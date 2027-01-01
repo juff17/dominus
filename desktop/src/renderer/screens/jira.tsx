@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
 import { JIRA_CLASSIC, JIRA_SCOPES, JIRA_TOKEN_PAGE } from '../../../../backend/settings/scopes.ts'
 import { D, ask, messageOf, opened, say } from '../api.ts'
+import { useOnlyOne } from '../onlyone.ts'
 import type { JiraLogin } from '../../../../backend/services/tickets/api.ts'
 import { send, useGot } from '../endpoints.ts'
 import { useAdjust } from '../effects.ts'
@@ -10,14 +11,15 @@ import { Tone } from '../states.ts'
 import { Chevron, ICON, Icon } from '../icons.tsx'
 import { Pick } from '../ui.tsx'
 import { forgetBoards } from './boardpicker.tsx'
+import { keptBy } from '../unsent.ts'
 import { SettingRow } from './settingrow.tsx'
 import { Button } from '../button.tsx'
 
 export const Field = { Site: 'site', Email: 'email', Kind: 'kind', Token: 'token' } as const
 export type Field = (typeof Field)[keyof typeof Field]
 const EnvStore = { Keyring: 'keyring', File: 'file', Env: 'env', None: 'none' } as const
-export const TokenKind = { Scoped: 'scoped', Classic: 'classic' } as const
-export type TokenKind = (typeof TokenKind)[keyof typeof TokenKind]
+const TokenKind = { Scoped: 'scoped', Classic: 'classic' } as const
+type TokenKind = (typeof TokenKind)[keyof typeof TokenKind]
 type Changes = Partial<Pick<JiraLogin, 'site' | 'email' | 'kind'> & { token: string }>
 
 function storeNote(d: Pick<JiraLogin, 'store' | 'hasKeyring' | 'file'>): { text: string; isWarning: boolean } | null {
@@ -39,20 +41,23 @@ function changesOf(now: JiraLogin, draft: { site: string; email: string; kind: T
   return out
 }
 
+const LOGIN = ''
+const logins = keptBy<Changes>('saving the Jira login', c => Object.values(c).some(v => v !== undefined))
+const typeLogin = (part: Changes): void => logins.set(LOGIN, { ...logins.get(LOGIN), ...part })
+
 export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
   const { data, error } = useGot('GET /v1/jira')
-  const [site, setSite] = useState('')
-  const [email, setEmail] = useState('')
-  const [kind, setKind] = useState<TokenKind>('scoped')
-  const [token, setToken] = useState('')
-  const [busy, setBusy] = useState(false)
+  logins.useChanges()
+  const { site = data?.site ?? '', email = data?.email ?? '', kind = data?.kind ?? TokenKind.Scoped, token = '' } = logins.get(LOGIN) ?? {}
+  const type = (f: Field, v: string) => typeLogin({ [f]: v === (f === Field.Token ? '' : data?.[f]) ? undefined : v })
+  const [busy, once] = useOnlyOne('jira login')
   const [isListed, setListed] = useState(false)
+  const [was, setWas] = useState(data)
   useAdjust(() => {
-    if (!data) return
-    setSite(data.site)
-    setEmail(data.email)
-    setKind(data.kind)
-  }, [data?.site, data?.email, data?.kind])
+    const saved = [Field.Site, Field.Email, Field.Kind].filter(f => was && data && was[f] !== data[f] && logins.get(LOGIN)?.[f] !== undefined)
+    if (saved.length) typeLogin(Object.fromEntries(saved.map(f => [f, undefined])))
+    setWas(data)
+  }, [data])
   if (!data)
     return (
       <SettingRow isStacked data={{ 'data-setting-fact': 'jira-login' }} label={label} sub={sub}>
@@ -70,9 +75,8 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
       </span>
     )
   const put = async (body: { [K in keyof Changes]: Changes[K] | null }, done: string): Promise<boolean> => {
-    setBusy(true)
-    const r = await send('PUT /v1/jira', {}, body)
-    setBusy(false)
+    const r = await once(() => send('PUT /v1/jira', {}, body))
+    if (!r) return false
     const res = messageOf(r)
     if (!res.isOk) {
       say(res)
@@ -80,15 +84,15 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
     }
     const name = r.body.name
     say({ isOk: true, message: name ? `${done} Jira knows you as ${name}.` : done })
-    setToken('')
+    typeLogin(Object.fromEntries(Object.entries(body).flatMap(([f, sent]) => (sent === null || logins.get(LOGIN)?.[f as Field]?.trim() === sent ? [[f, undefined]] : []))))
     forgetBoards()
     return true
   }
   const save = () => void put(changes, 'Saved the Jira login.')
   const seal = async () => {
-    setBusy(true)
-    const res = messageOf(await send('PUT /v1/jira', {}, { store: 'keyring' }))
-    setBusy(false)
+    const r = await once(() => send('PUT /v1/jira', {}, { store: 'keyring' }))
+    if (!r) return
+    const res = messageOf(r)
     say(res.isOk ? { isOk: true, message: 'The token is in your system keyring now' } : res)
   }
   const clear = async (f: Field) => {
@@ -101,10 +105,10 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
       Clear
     </Button>
   )
-  const input = (f: 'site' | 'email', value: string, set: (v: string) => void, placeholder: string) => (
+  const input = (f: 'site' | 'email', value: string, placeholder: string) => (
     <div class="jira-value">
       <div class="jira-typed">
-        <input aria-label={f === Field.Site ? 'Jira site' : 'Jira email'} class="field mono" disabled={env(f)} placeholder={placeholder} value={value} onInput={e => set((e.target as HTMLInputElement).value)} />
+        <input aria-label={f === Field.Site ? 'Jira site' : 'Jira email'} class="field mono" disabled={env(f)} placeholder={placeholder} value={value} onInput={e => type(f, (e.target as HTMLInputElement).value)} />
         {!env(f) && data[f] && clearer(f)}
       </div>
       {envNote(f)}
@@ -129,12 +133,12 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
         }}
       >
         <span class="lbl">Site</span>
-        {input(Field.Site, site, setSite, 'https://<site>.atlassian.net')}
+        {input(Field.Site, site, 'https://<site>.atlassian.net')}
         <span class="lbl">Email</span>
-        {input(Field.Email, email, setEmail, 'you@company.com')}
+        {input(Field.Email, email, 'you@company.com')}
         <span class="lbl">Token kind</span>
         <div class="jira-value">
-          {env(Field.Kind) ? <span class="mono">{data.kind}</span> : <Pick label="Token kind" value={kind} options={[TokenKind.Scoped, TokenKind.Classic] as const} onChange={setKind} />}
+          {env(Field.Kind) ? <span class="mono">{data.kind}</span> : <Pick label="Token kind" value={kind} options={[TokenKind.Scoped, TokenKind.Classic] as const} onChange={k => type(Field.Kind, k)} />}
           {envNote(Field.Kind)}
         </div>
         <span class="lbl">API token</span>
@@ -148,7 +152,7 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
               disabled={env(Field.Token)}
               placeholder={data.isTokenSet ? 'set: paste a new one to replace it' : 'not set: paste the token'}
               value={token}
-              onInput={e => setToken((e.target as HTMLInputElement).value)}
+              onInput={e => type(Field.Token, (e.target as HTMLInputElement).value)}
             />
             {!env(Field.Token) && data.isTokenSet && clearer(Field.Token)}
           </div>

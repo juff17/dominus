@@ -119,6 +119,7 @@ test('a filing fails on an error, or once it has run too long', () => {
   assert.equal(filingState({ filing: { started: now - 1000 } }, now), 'filing')
   assert.equal(filingState({ filing: { started: now - 1000, error: 'claude exited' } }, now), 'failed')
   assert.equal(filingState({ filing: { started: now - FILING_TIMEOUT_MS - 1 } }, now, FILING_TIMEOUT_MS), 'failed')
+  assert.equal(filingState({ filing: { started: now + 3_600_000 } }, now, FILING_TIMEOUT_MS), 'failed', 'the clock was set back')
   const late = { filing: { started: now - FILING_TIMEOUT_MS - 1, pid: 4321 } }
   assert.equal(filingState(late, now, FILING_TIMEOUT_MS, () => true), 'filing')
   assert.equal(filingState(late, now, FILING_TIMEOUT_MS, () => false), 'failed')

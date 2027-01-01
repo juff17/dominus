@@ -1,8 +1,10 @@
 import { LEVELS, Level, type LogLine, LogLineKind, type Query, QueryError, fieldsOf, normalize, parseQuery } from '../../core/logline.ts'
+import { SET_BACK_MS, steadyClock } from '../../core/steady.ts'
 import type { LogHub } from './hub.ts'
 import { parsePlace } from '../../core/log-place.ts'
 import { SlowRegex, filterLines } from './search.ts'
 import { when } from './say.ts'
+import { WINDOW_MS } from './stamp.ts'
 import type { StreamEvent } from './stream.ts'
 import { RolloutState, type Status, Tone } from './types.ts'
 import { RULE_LIMITS, WATCHER_LIMITS } from './words.ts'
@@ -32,7 +34,7 @@ export const sayRule = (r: WakeRule): string => {
 
 export type Timing = { gather: number; hush: number; flood: number }
 type Hush = { count: number; until: number; step: number; last: number; line: LogLine }
-type Tally = { from: number; levels: Record<Level, number>; texts: Map<string, { text: string; n: number }>; fields: Map<string, number[]> }
+type Tally = { since: number; levels: Record<Level, number>; texts: Map<string, { text: string; n: number }>; fields: Map<string, number[]> }
 type Compiled = { rule: Extract<WakeRule, { on: 'lines' }>; query: Query; levels: readonly Level[] | null; isOff: boolean }
 
 type Mark = { seen: number; tone: Tone; isStalled: boolean }
@@ -40,7 +42,7 @@ export type Marks = { places: Record<string, Mark>; digests: Record<string, numb
 export const Ending = { Replaced: 'replaced', Ended: 'ended' } as const
 export type Ending = (typeof Ending)[keyof typeof Ending]
 type Taker = { wake: (events: WakeEvent[]) => void; end: (why: Ending) => void }
-type Open = { close: () => void; tally: Tally; status: Status | null; mark: Mark | null; problem: string | null; from: number; seen: number; openedAt: number; isCaughtUp: boolean; tailOf: () => number }
+type Open = { close: () => void; tallies: Map<number, Tally>; status: Status | null; mark: Mark | null; problem: string | null; from: number; seen: number; openedAt: number; isCaughtUp: boolean; tailOf: () => number }
 type Held = { mark?: Pick<Mark, 'tone' | 'isStalled'>; digest?: { every: number; at: number }; step?: number }
 
 const CATCH_UP_MS = MIN
@@ -54,19 +56,20 @@ export function readMarks(v: unknown): Marks | null {
   return { places: Object.fromEntries(places), digests: Object.fromEntries(digests), step: typeof v.step === 'number' ? v.step : 0 }
 }
 
-const freshTally = (from: number): Tally => ({ from, levels: { error: 0, warn: 0, info: 0, debug: 0 }, texts: new Map(), fields: new Map() })
+const freshTally = (since: number): Tally => ({ since, levels: { error: 0, warn: 0, info: 0, debug: 0 }, texts: new Map(), fields: new Map() })
 const percentile = (sorted: readonly number[], p: number): number => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] ?? 0
 const round = (n: number): number => (Math.abs(n) >= 100 ? Math.round(n) : Math.round(n * 100) / 100)
 
-function sayTally(t: Tally, now: number): string {
-  const mins = Math.max(1 / 60, (now - t.from) / MIN)
+function sayTally(t: Tally, now: number, passed: number): string {
+  const from = now - (passed - t.since)
+  const mins = Math.max(1 / 60, (now - from) / MIN)
   const total = LEVELS.reduce((n, l) => n + t.levels[l], 0)
   const top = [...t.texts.values()].sort((a, b) => b.n - a.n).slice(0, 5)
   const fields = [...t.fields].map(([f, list]) => {
     const s = [...list].sort((a, b) => a - b)
     return `${f}: middle ${round(percentile(s, 0.5))}, 95th percentile ${round(percentile(s, 0.95))}, ${s.length} values`
   })
-  return [`${when(t.from, now)} to ${when(now, now)}: ${round(total / mins)} lines a minute, ${round(t.levels.error / mins)} errors a minute, ${round(t.levels.warn / mins)} warnings a minute`, ...fields, ...(top.length ? ['Most common:', ...top.map(x => `  ${x.n}× ${x.text}`)] : ['No lines at all'])].join('\n')
+  return [`${when(from, now)} to ${when(now, now)}: ${round(total / mins)} lines a minute, ${round(t.levels.error / mins)} errors a minute, ${round(t.levels.warn / mins)} warnings a minute`, ...fields, ...(top.length ? ['Most common:', ...top.map(x => `  ${x.n}× ${x.text}`)] : ['No lines at all'])].join('\n')
 }
 
 function gapEnd(lines: readonly LogLine[], from: number, tail: number): number | null {
@@ -93,37 +96,66 @@ export class Watch {
   private gathering: NodeJS.Timeout | null = null
   private dropped = 0
   private lastStep: number
-  private readonly from: number
+  private lost = 0
+  private from: number
   private readonly was: Marks | null
+  private owed: Marks['digests']
   private readonly hub: LogHub
   private readonly now: () => number
+  private readonly passed: () => number
   private readonly timing: () => Timing
 
   constructor(hub: LogHub, o: { from: number; marks?: Marks | null; now: () => number; timing: () => Timing }) {
     this.hub = hub
     this.now = o.now
+    this.passed = steadyClock(o.now)
     this.timing = o.timing
     this.from = o.from
     this.was = o.marks ?? null
+    this.owed = this.was?.digests ?? {}
     this.lastStep = this.was ? Math.max(this.was.step, o.now() - DAY) : o.now()
   }
 
+  private followClock(): void {
+    const now = this.now()
+    const lost = this.passed() - now
+    const back = lost - this.lost
+    if (back < SET_BACK_MS) return
+    this.lost = lost
+    const moved = (at: number): number => (at > now ? at - back : at)
+    this.from = moved(this.from)
+    for (const o of this.open.values()) Object.assign(o, { from: moved(o.from), seen: moved(o.seen) })
+  }
+
+  private tallyFrom(at: number): Tally {
+    return freshTally(this.passed() - (this.now() - at))
+  }
+
   set(reads: readonly string[], rules: readonly WakeRule[]): void {
+    this.followClock()
     this.rules = rules
     this.compiled = rules.flatMap((rule): Compiled[] => (rule.on === RuleKind.Lines ? [{ rule, query: parseQuery(rule.query ?? ''), levels: rule.level ? LEVELS.slice(0, LEVELS.indexOf(rule.level) + 1) : null, isOff: false }] : []))
     const had = this.digestAt
-    this.digestAt = new Map(rules.flatMap((r): [number, number][] => (r.on === RuleKind.Digest ? [[r.everyMins, had.get(r.everyMins) ?? this.was?.digests[r.everyMins] ?? this.now() + r.everyMins * MIN]] : [])))
+    this.digestAt = new Map(rules.flatMap((r): [number, number][] => (r.on === RuleKind.Digest ? [[r.everyMins, had.get(r.everyMins) ?? this.owed[r.everyMins] ?? this.now() + r.everyMins * MIN]] : [])))
+    this.owed = {}
+    const talliesFrom = (from: number, kept?: Map<number, Tally>) => new Map([...this.digestAt.keys()].map((every): [number, Tally] => [every, kept?.get(every) ?? this.tallyFrom(from)]))
     for (const [place, o] of [...this.open]) {
-      if (reads.includes(place)) continue
+      if (reads.includes(place)) {
+        o.tallies = talliesFrom(this.now(), o.tallies)
+        continue
+      }
       o.close()
       this.open.delete(place)
     }
     for (const place of reads) {
       if (this.open.has(place)) continue
       const mark = this.hasOpened ? null : (this.was?.places[place] ?? null)
-      const from = mark?.seen ?? (this.hasOpened ? this.now() : this.from) - 1
-      const entry: Open = { close: () => {}, tally: freshTally(mark?.seen ?? this.now()), status: null, mark, problem: null, from, seen: from, openedAt: this.now(), isCaughtUp: !mark, tailOf: () => 0 }
+      const isMarkAhead = mark !== null && mark.seen > this.now() + WINDOW_MS
+      const seen = isMarkAhead ? this.now() - 1 : mark?.seen
+      const from = seen ?? (this.hasOpened ? this.now() : this.from) - 1
+      const entry: Open = { close: () => {}, tallies: talliesFrom(seen ?? this.now()), status: null, mark, problem: null, from, seen: from, openedAt: this.passed(), isCaughtUp: !mark, tailOf: () => 0 }
       this.open.set(place, entry)
+      if (isMarkAhead) this.add({ kind: WakeEventKind.Note, at: this.now(), place, text: `The computer’s clock was set back, so lines of ${place} from before ${when(this.now(), this.now())} may not have been checked: search_logs finds them.`, line: null, count: 1, isSoft: true })
       const { stream, close } = this.hub.open(parsePlace(place), e => this.hear(place, e))
       entry.close = close
       entry.tailOf = () => stream.tail
@@ -140,6 +172,7 @@ export class Watch {
   }
 
   marks(): Marks {
+    this.followClock()
     const places = Object.fromEntries(
       [...this.open].map(([place, o]): [string, Mark] => {
         const held = this.queue.flatMap(e => (e.place === place && e.line ? [e.line.at - 1] : []))
@@ -184,21 +217,21 @@ export class Watch {
   }
 
   private hearLines(place: string, entry: Open, all: readonly LogLine[]): void {
-    const { tally } = entry
-    const lines = all.filter(l => l.at > entry.from)
+    this.followClock()
+    const isOld = (l: LogLine): boolean => !entry.isCaughtUp && l.at > this.now() + WINDOW_MS
+    const lines = all.filter(l => l.at > entry.from && !isOld(l))
     if (!entry.isCaughtUp) {
       entry.isCaughtUp = true
       const first = gapEnd(all, entry.from, entry.tailOf())
       if (first) this.add({ kind: WakeEventKind.Note, at: this.now(), place, text: `Lines of ${place} between ${when(entry.from, this.now())} and ${when(first, this.now())} came while Dominus was not running and were not checked: search_logs finds them.`, line: null, count: 1, isSoft: true })
     }
     const fields = this.rules.flatMap(r => (r.on === RuleKind.Digest ? (r.fields ?? []) : [])).slice(0, RULE_LIMITS.fields)
-    const hasDigest = this.digestAt.size > 0
     for (const l of lines) {
       if (l.kind === LogLineKind.Event) {
         if (this.isOnPods && l.level === Level.Warn) this.add({ kind: WakeEventKind.Pods, at: l.at, place, text: l.text, line: l, count: 1, isSoft: false })
         continue
       }
-      if (hasDigest && !l.head) this.count(tally, l, fields)
+      if (!l.head) for (const t of entry.tallies.values()) this.count(t, l, fields)
     }
     const heads = lines.filter(l => l.kind === LogLineKind.Line && !l.head)
     const hits = new Map<string, LogLine>()
@@ -233,7 +266,7 @@ export class Watch {
   }
 
   private match(place: string, l: LogLine): void {
-    const now = this.now()
+    const now = this.passed()
     const key = `${place} ${normalize(l.text)}`
     const had = this.hushed.get(key)
     if (had && now - had.last < FORGET) {
@@ -320,13 +353,16 @@ export class Watch {
   }
 
   step(): void {
+    this.followClock()
     const now = this.now()
-    for (const [every, at] of this.digestAt) {
-      if (now < at || [...this.open.values()].some(o => !o.isCaughtUp && now - o.openedAt < CATCH_UP_MS)) continue
+    for (const [every, due] of this.digestAt) {
+      const at = Math.min(due, now + every * MIN)
+      this.digestAt.set(every, at)
+      if (now < at || [...this.open.values()].some(o => !o.isCaughtUp && this.passed() - o.openedAt < CATCH_UP_MS)) continue
       this.digestAt.set(every, now + every * MIN)
       for (const [place, o] of this.open) {
-        this.add({ kind: WakeEventKind.Digest, at: now, place, text: `${o.problem ? `This can’t be read right now: ${o.problem}\n` : ''}${sayTally(o.tally, now)}`, line: null, count: 1, isSoft: false }, { digest: { every, at } })
-        o.tally = freshTally(now)
+        this.add({ kind: WakeEventKind.Digest, at: now, place, text: `${o.problem ? `This can’t be read right now: ${o.problem}\n` : ''}${sayTally(o.tallies.get(every) ?? this.tallyFrom(now), now, this.passed())}`, line: null, count: 1, isSoft: false }, { digest: { every, at } })
+        o.tallies.set(every, this.tallyFrom(now))
       }
     }
     for (const r of this.rules) {

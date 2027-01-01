@@ -1,8 +1,12 @@
 import { type Route, Screen } from './api.ts'
 
-export const sessionLeft = (from: Route, before: string | undefined): string | undefined => (from.screen === Screen.Session ? from.agentId : before)
+export type Left = Pick<Route, 'agentId' | 'isPast'>
+export function sessionLeft(from: Route, before: Left | undefined): Left | undefined {
+  if (from.screen !== Screen.Session) return before
+  return from.isPast ? { agentId: from.agentId, isPast: true } : { agentId: from.agentId }
+}
 
-export const backTo = (to: Route, last: string | undefined): Route => (to.screen === Screen.Session && !to.agentId && last ? { ...to, agentId: last, isReturn: true } : to)
+export const backTo = (to: Route, last: Left | undefined): Route => (to.screen === Screen.Session && !to.agentId && last?.agentId ? { ...to, ...last, isReturn: true } : to)
 
 export const Found = { Yes: 'yes', No: 'no', Loading: 'loading' } as const
 export type Found = (typeof Found)[keyof typeof Found]

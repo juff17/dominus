@@ -41,7 +41,7 @@ beforeEach(() => {
 const rule = (o: { gate?: 'ask' | 'auto'; opt?: string; isOn?: boolean }): void =>
   writeFileSync(b.settings, JSON.stringify({ automations: rulesWith({ 'github-after-monitored-follow': { isOn: true, gate: 'auto', ...o } }) }))
 
-async function watch(runs: (MergeRun | Error)[], deps: Partial<PrDeps> = {}, tick: () => void = () => {}): Promise<[number, string[], string[]]> {
+async function watch(runs: (MergeRun | Error)[] | (() => MergeRun), deps: Partial<PrDeps> = {}, tick: () => void = () => {}): Promise<[number, string[], string[]]> {
   const c = capture()
   const asked: string[] = []
   const forge: PrForge = {
@@ -53,7 +53,7 @@ async function watch(runs: (MergeRun | Error)[], deps: Partial<PrDeps> = {}, tic
     snapshot: async () => merged,
     mergeRun: async (sha, base) => {
       asked.push(`${sha.slice(0, 4)}@${base}`)
-      const r = runs.length > 1 ? runs.shift() : runs[0]
+      const r = typeof runs === 'function' ? runs() : runs.length > 1 ? runs.shift() : runs[0]
       if (!r || r instanceof Error) throw r ?? new Error('no run')
       return r
     },
@@ -221,4 +221,39 @@ test('when it cannot ask, it says so and ends at the merge', async () => {
   const [code, lines] = await watch([run()], { desk: { ...localDesk(), ask } })
   assert.equal(code, 0)
   assert.equal(lines.at(-1), "[error] couldn't ask whether to watch main after the merge, so the watch ends: no folder")
+})
+
+const KEY = `github.com/${PROJECT}/pipelines/5`
+const onRun = (...checks: Job[]): MergeRun => ({ ...run(...checks), pipelines: [KEY] })
+function retry(id: string, status: string, more: Record<string, unknown> = {}): void {
+  mkdirSync(file('approvals'), { recursive: true })
+  writeFileSync(join(file('approvals'), `${id}.json`), JSON.stringify({ id, kind: 'retry', status, session, title: 'Retry job: unit', pr: { key: KEY, isPipeline: true }, job: { id: '1', name: 'unit' }, ...more }))
+}
+
+test('a run on main that ends while its retry is scheduled is watched on, and what became of the retry is told', async () => {
+  rule({})
+  retry('a1', 'scheduled', { reported: true })
+  const ended = onRun(job(1, 'unit', 'failed'))
+  let polls = 0
+  const tick = () => {
+    if (++polls === 40) retry('a1', 'done', { result: { message: 'Retried unit' } })
+  }
+  const again = [onRun(job(9, 'unit', 'running')), onRun(job(9, 'unit', 'success'))]
+  const [code, lines] = await watch(() => (polls < 40 ? ended : (again.shift() ?? ended)), {}, tick)
+  assert.equal(code, 0)
+  assert.deepEqual(lines.slice(2).map(l => l.split(' ')[0]), ['[failed]', '[pipeline]', '[approval]', '[pipeline]', '[done]'])
+  assert.equal(lines.at(-1), '[done] the pipeline on main passed for cccccccc, so the watch ends')
+})
+
+test('it ends on the failed run once the scheduled retry is settled without running, and says what became of it', async () => {
+  rule({})
+  retry('a2', 'scheduled', { reported: true })
+  let polls = 0
+  const tick = () => {
+    if (++polls === 40) retry('a2', 'rejected')
+  }
+  const [code, lines] = await watch([onRun(job(1, 'unit', 'failed'))], {}, tick)
+  assert.equal(code, 0)
+  assert.ok(polls >= 40, 'ended while the retry was still to run')
+  assert.deepEqual(lines.slice(-2), ['[approval] retry a2 (Retry job: unit) rejected by the user; keep it for the briefing', '[done] the pipeline on main failed for cccccccc, so the watch ends'])
 })

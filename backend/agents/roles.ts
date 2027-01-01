@@ -3,6 +3,7 @@ import { HUB_PLUGIN } from '../core/hub-skills.ts'
 import { isRecord, readJsonFile } from '../core/json.ts'
 import { logger, onceLogger, warnOnce } from '../core/log.ts'
 import { readHostJob } from './coders/jobs.ts'
+import { READ_ONLY_ENV } from './read-only.ts'
 
 const log = logger('watch')
 
@@ -101,6 +102,21 @@ export type JobRoles = (jobId: string | null | undefined) => AgentRole | null
 export function jobRoles(claudeDir: string, jobsDir: string): JobRoles {
   const facts = jobFacts(claudeDir, jobsDir)
   return jobId => facts(jobId).role
+}
+
+export type JobReadOnly = (jobId: string) => boolean | null
+
+export function jobReadOnly(claudeDir: string, jobsDir: string): JobReadOnly {
+  const known = new Map<string, boolean>()
+  return jobId => {
+    const had = known.get(jobId)
+    if (had !== undefined) return had
+    const flags = flagsOf(claudeDir, jobsDir, jobId)
+    if (!flags) return null
+    const isReadOnly = envOfFlags(flags)?.[READ_ONLY_ENV] === '1'
+    known.set(jobId, isReadOnly)
+    return isReadOnly
+  }
 }
 
 export const roleOf = (recorded: AgentRole | null | undefined, said: string | undefined): AgentRole | null => recorded ?? roleOfStart(said)

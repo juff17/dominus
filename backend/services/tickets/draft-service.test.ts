@@ -41,8 +41,10 @@ function world(o: { agents?: Agent[]; hasSession?: boolean; startErr?: (s: Draft
       return o.file ? o.file(t) : { ok: true, value: { key: 'AB-71', url: 'https://x/browse/AB-71', attached: t.images.length, warnings: [] } }
     },
   }
-  const w: DraftWorld = {
-    store: draftStore(mkdtempSync(join(tmpdir(), 'drafts-'))),
+  const dir = mkdtempSync(join(tmpdir(), 'drafts-'))
+  const w: DraftWorld & { dir: string } = {
+    dir,
+    store: draftStore(dir),
     now: () => now,
     agents: () => o.agents ?? [],
     start: async spec => {
@@ -196,6 +198,40 @@ test('a note sent while the writer works wakes it once its turn ends, and only o
   assert.equal(started.length, 2)
 })
 
+test('a draft answered, submitted or discarded while another’s writer is woken starts no writer', async () => {
+  const x = await savedDraft()
+  const { svc, w, agents, started, tick } = x
+  const write = async (job: string) => {
+    const made = await svc.create({ ask: job })
+    assert.ok(made.ok)
+    const agent = bg(job)
+    agents.push(agent)
+    svc.saveFromAgent(made.value.id, agent, { title: job, body: 'b', version: 0, fields: { type: 'Story' } })
+    return { id: made.value.id, agent }
+  }
+  const others = [await write('job2'), await write('job3'), await write('job4')]
+  for (const id of [x.id, ...others.map(o => o.id)]) {
+    tick(1)
+    assert.ok((await svc.note(id, { text: 'split it' })).ok)
+  }
+  tick(60_000)
+  for (const a of agents) Object.assign(a, { state: 'done', since: w.now() - 10_000 })
+  w.store.all = () => [x.id, ...others.map(o => o.id)].flatMap(id => w.store.get(id) ?? [])
+  const { start } = w
+  const before = started.length
+  w.start = async (...asked) => {
+    if (started.length === before) {
+      const [answered, submitted, discarded] = others
+      svc.saveFromAgent(answered.id, answered.agent, { title: 'done', body: 'b2', version: 1, answering: svc.get(answered.id).notes.map(n => n.id) })
+      assert.ok((await svc.file(submitted.id, 1)).ok)
+      svc.discard(discarded.id)
+    }
+    return start(...asked)
+  }
+  await svc.wakeWriters()
+  assert.deepEqual(started.slice(before).map(s => s.id), [x.id])
+})
+
 test('a writer that cannot start for a left-over note is tried once, not on every tick', async () => {
   let isDown = false
   const { svc, started, tick, id, rest } = await savedDraft({ startErr: () => (isDown ? 'claude not found' : '') })
@@ -332,6 +368,23 @@ test('a draft is submitted to the board it was made for, after another one is ch
   assert.deepEqual(asked, ['3', undefined, '3'])
   assert.equal(svc.writtenBy({ ...bg('job1'), draftWriter: true }), id)
   assert.equal(svc.writtenBy(bg('job1')), undefined)
+})
+
+test('a draft is submitted only to the Jira site it was made on, also after a restart; one that names no site as before', async () => {
+  const { w, filed } = world()
+  let site = 'acme.atlassian.net'
+  const at: DraftWorld = { ...w, site: () => site }
+  const made = draftsService(at).createFromSession(chat(), WRITTEN)
+  const old = draftsService(w).createFromSession(chat(), WRITTEN)
+  site = 'other.atlassian.net'
+  const svc = draftsService({ ...at, store: draftStore(w.dir) })
+  const no = await svc.file(made.id, 1)
+  assert.equal(no.ok, false)
+  assert.match(no.ok ? '' : no.err, /acme\.atlassian\.net/)
+  assert.deepEqual([svc.get(made.id).state, filed.length, (await svc.fields(false, made.id)).ok], ['ready', 0, false])
+  assert.equal((await svc.file(old.id, 1)).ok, true)
+  site = ''
+  assert.equal((await svc.file(made.id, 1)).ok, true, 'a login with no site is left to the writer to refuse')
 })
 
 test('a ticket Jira kept out of its sprint is filed in the backlog, with what went wrong, through a restart', async () => {
@@ -609,6 +662,21 @@ test('a session whose prompt box holds text is told later, and still counts as w
   assert.deepEqual([told.length, started.length], [2, 0])
 })
 
+test('with the clock set back an hour, a session that was busy is still told later', async () => {
+  let how: Nudged['how'] = Nudged.Busy
+  const { svc, told, tick, id, rest } = chatDraft({ told: () => how })
+  rest()
+  assert.ok((await svc.note(id, { text: 'split it' })).ok)
+  how = Nudged.Sent
+  tick(-3_600_000)
+  rest()
+  await svc.wakeWriters()
+  assert.equal(told.length, 1)
+  tick(10_000)
+  await svc.wakeWriters()
+  assert.equal(told.length, 2)
+})
+
 test('a note starts a writer agent when the session has ended or can’t be reached, and never resumes the session', async () => {
   const ended = chatDraft()
   ended.agents.length = 0
@@ -662,4 +730,55 @@ test('discarding a draft stops its writer agent, one that was still starting too
   const own = chatDraft()
   own.svc.discard(own.id)
   assert.deepEqual(own.stopped, [])
+})
+
+test('a session that wrote a draft still owns it after a /clear, and is told of a note', async () => {
+  const agents = [{ ...bg('job-s', 'idle'), id: 's-chat', cwd: '/', since: 0 }] as Agent[]
+  const x = world({ agents })
+  const { id } = x.svc.createFromSession(agents[0], { title: 'T', body: 'b' })
+  agents[0] = { ...agents[0], id: 's-cleared', formerIds: ['s-chat'] }
+  x.tick(60_000)
+  assert.equal(x.svc.owns(id, agents[0]), true)
+  assert.ok((await x.svc.note(id, { text: 'split it' })).ok)
+  assert.deepEqual([x.told.map(([to]) => to), x.started.length], [['s-cleared'], 0])
+  x.svc.saveFromAgent(id, agents[0], { title: 'T', body: 'c', version: 1 })
+  assert.equal(x.svc.get(id).writer?.session, 's-cleared')
+})
+
+test('a writer reopened under a new job still owns its draft, and a note goes to it, not to a second writer', async () => {
+  const { svc, started, stopped, tick, id, agents } = await savedDraft()
+  agents[0] = { ...bg('job-new', 'done'), id: 'a-job1', since: 0 }
+  tick(60_000)
+  assert.equal(svc.owns(id, agents[0]), false)
+  svc.reopened('job-other', 'job-x')
+  assert.equal(svc.owns(id, agents[0]), false)
+  svc.reopened('job1', 'job-new')
+  assert.equal(svc.owns(id, agents[0]), true)
+  assert.ok((await svc.note(id, { text: 'split it' })).ok)
+  assert.deepEqual([stopped, started.length, started[1].resume], [['job-new'], 2, 'a-job1'])
+})
+
+test('a writer that started or ended just before the clock was set back is not starting or at work for hours', async () => {
+  const gone = world()
+  const made = await gone.svc.create({ ask: 'x' })
+  assert.ok(made.ok)
+  const state = () => gone.svc.view(gone.svc.get(made.value.id)).writer.state
+  assert.equal(state(), 'starting')
+  gone.tick(-3_600_000)
+  assert.equal(state(), 'ended')
+  const rested = chatDraft()
+  rested.rest()
+  rested.tick(-3_600_000)
+  assert.equal(rested.writer().state, 'waiting')
+})
+
+test('a note sent after the clock was set back still wakes the writer', async () => {
+  const { svc, started, tick, id, rest } = await savedDraft()
+  tick(-3_600_000)
+  assert.ok((await svc.note(id, { text: 'split it' })).ok)
+  tick(1000)
+  rest('job1')
+  tick(6000)
+  await svc.wakeWriters()
+  assert.deepEqual(started.map(s => s.resume), [undefined, 'a-job1'])
 })

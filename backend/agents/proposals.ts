@@ -42,6 +42,8 @@ export function takeOut(dir: string, name: string): boolean {
 
 export const ProposalStatus = { Pending: 'pending', Failed: 'failed', Handed: 'handed', Scheduled: 'scheduled' } as const
 export type ProposalStatus = (typeof ProposalStatus)[keyof typeof ProposalStatus]
+export const Telling = { Sending: 'sending', Failed: 'failed' } as const
+export type Telling = (typeof Telling)[keyof typeof Telling]
 export type ProposalPr = { url?: string; host?: string; project?: string; forge?: string; repo?: string; ref?: string; title?: string; number?: string | number; isPipeline?: boolean }
 export type ProposalJob = { id?: string | number; run_id?: string | number; name?: string; stage?: string; reason?: string; url?: string; pr_number?: string | number }
 export type ProposalThread = { url?: string; where?: string; id?: string | number; author?: string; body?: string }
@@ -99,6 +101,8 @@ export type Proposal = {
   isWatched?: boolean
   pushes_to?: string
   scheduled_by?: string
+  reported?: boolean
+  telling?: string
   job?: ProposalJob
   result?: { message?: string; at?: number; isFinal?: boolean }
 }

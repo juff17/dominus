@@ -100,6 +100,11 @@ test('links another process wrote since this one read them are kept, and the new
     mergeLinks({ 'PAY-1': { work: { name: 'a', at: now - 5 } }, 'PAY-2': { work: { name: 'old', at: 1 } } }, { 'PAY-1': { work: { name: 'b', at: now }, review: { name: 't', at: now } } }, now - 1000),
     { 'PAY-1': { work: { name: 'b', at: now }, review: { name: 't', at: now } } },
   )
+  assert.deepEqual(
+    mergeLinks({ 'PAY-1': { work: { name: 'since', at: now } } }, { 'PAY-1': { work: { name: 'before', at: now + 3_600_000 } } }, now - 1000, () => false, now),
+    { 'PAY-1': { work: { name: 'since', at: now } } },
+    'the clock was set back between them',
+  )
   assert.deepEqual(mergeLinks({ 'PAY-2': { work: { name: 'old', at: 1 } } }, {}, now - 1000, l => l.name === 'old'), { 'PAY-2': { work: { name: 'old', at: 1 } } })
   writeFileSync(file, JSON.stringify({ 'PAY-9': { review: { name: 'theirs', at: now } } }))
   const { w } = world(dir, { now })

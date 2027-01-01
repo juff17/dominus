@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import { asAgent } from '../../tests/fixtures/logs/agent.mjs'
 import { addLong, withLogs } from '../../tests/fixtures/logs/box.mjs'
+import { stays } from '../../tests/stays.ts'
 import { launch, until } from './harness.mjs'
 import { PROD, STAGE, STAGE_STORE, STAGE_WORKER, STORE_API, STORE_WORKER } from '../../tests/fixtures/names.ts'
 
@@ -95,6 +98,46 @@ test('a comment being written keeps its words and its place while lines stream p
   await line('passing 399').waitFor()
 })
 
+test('leaving a comment or a reply that is not sent asks first, and so does another service', async () => {
+  await open(STAGE_WORKER)
+  await page.locator('.log-line').last().locator('.log-text').click()
+  await toolbar().getByRole('button', { name: 'Comment' }).click()
+  const text = page.getByRole('textbox', { name: 'Comment on these lines' })
+  await text.fill('half a comment')
+  await t.nav('board')
+  assert.equal(await t.answer(false), 'Leave without sending your comment?')
+  await page.keyboard.press('Control+k')
+  await page.getByRole('textbox', { name: 'Search or run' }).fill('board')
+  await page.getByRole('option', { name: /^Board/ }).waitFor()
+  await page.keyboard.press('Enter')
+  assert.equal(await t.answer(false), 'Leave without sending your comment?')
+  await moveTo(PROD, 'petstore', 'petstore-api')
+  assert.equal(await t.answer(false), 'Leave without sending your comment?')
+  assert.equal(await text.inputValue(), 'half a comment')
+  await page.keyboard.press('Escape')
+  await moveTo(PROD, 'petstore', 'petstore-api')
+  await t.answer()
+  await line('GET /v1/renders').first().waitFor()
+  await t.nav('board')
+  await page.locator('nav[aria-label=Dominus] [data-screen=board][aria-current=page]').waitFor()
+})
+
+test('what a watcher should watch is there again after a click beside it, and on the Watchers page', async () => {
+  await open(STAGE_WORKER)
+  const watch = page.getByPlaceholder('What should I watch?')
+  const add = button('Add a watcher')
+  await add.click()
+  await watch.fill('Tell me if uploads stall')
+  await page.locator('.log-lines').click({ position: { x: 5, y: 5 } })
+  await watch.waitFor({ state: 'detached' })
+  await add.click()
+  assert.equal(await watch.inputValue(), 'Tell me if uploads stall')
+  await page.keyboard.press('Escape')
+  await page.getByRole('tab', { name: /^Watchers/ }).click()
+  assert.equal(await watch.inputValue(), 'Tell me if uploads stall')
+  await watch.fill('')
+})
+
 test('a comment that its filter hides does not take the toolbar away', async () => {
   await open(STORE_WORKER)
   await line('TimeoutError').locator('.log-text').click({ position: { x: 20, y: 10 } })
@@ -103,6 +146,35 @@ test('a comment that its filter hides does not take the toolbar away', async () 
   await page.getByRole('textbox', { name: 'Filter these logs' }).fill('heartbeat')
   await line('heartbeat').first().locator('.log-text').click()
   await toolbar().waitFor()
+})
+
+test('a half-written comment that a filter hides stays when you press Comment again, and asks before another takes its place', async () => {
+  await open(STORE_WORKER)
+  const text = page.getByRole('textbox', { name: 'Comment on these lines' })
+  const filter = page.getByRole('textbox', { name: 'Filter these logs' })
+  const comment = () => toolbar().getByRole('button', { name: 'Comment' }).click()
+  await line('TimeoutError').locator('.log-text').click({ position: { x: 20, y: 10 } })
+  await comment()
+  await text.fill('half a comment')
+  await filter.fill('heartbeat')
+  await text.waitFor({ state: 'detached' })
+  await comment()
+  await t.settled()
+  await filter.fill('')
+  assert.equal(await text.inputValue(), 'half a comment')
+  await filter.fill('heartbeat')
+  await line('heartbeat').first().locator('.log-text').click()
+  await button('Clear selection').click()
+  await line('heartbeat').first().locator('.log-text').click()
+  await comment()
+  assert.equal(await t.answer(false), 'Leave without sending your comment?')
+  await filter.fill('')
+  assert.equal(await text.inputValue(), 'half a comment')
+  await filter.fill('heartbeat')
+  await comment()
+  await t.answer()
+  await until('an empty comment on the other line', async () => (await text.count()) === 1 && (await text.inputValue()) === '')
+  await page.keyboard.press('Escape')
 })
 
 test('downloaded lines hold their stack traces', async () => {
@@ -173,6 +245,28 @@ test('Enter twice sends a reply once', async () => {
   assert.deepEqual(thread, ['Was this the limit?', 'Yes.', 'thanks'])
 })
 
+test('what you write on while a comment or a reply is being sent stays', async () => {
+  await open(STORE_WORKER)
+  const writesOn = async (box_, release) => {
+    await box_.fill('First part')
+    await page.keyboard.press('Enter')
+    await release.isHeld()
+    await box_.fill('First part, and more')
+    await release()
+    await t.settled()
+    assert.equal(await box_.inputValue(), 'First part, and more')
+    await box_.fill('')
+  }
+  await line('worker killed').first().locator('.log-text').click()
+  await toolbar().getByRole('button', { name: 'Comment' }).click()
+  await writesOn(page.getByRole('textbox', { name: 'Comment on these lines' }), await t.holdReplies('/v1/logs/comments', 'POST'))
+  await page.keyboard.press('Escape')
+  const { id } = (await d.get('/v1/logs/comments')).body.comments.find(c => c.thread[0].text === 'First part')
+  const card = page.locator(`[data-comment=${id}]`).first()
+  await card.getByRole('button', { name: 'Reply' }).click()
+  await writesOn(card.getByRole('textbox', { name: 'Reply' }), await t.holdReplies(`/v1/logs/comments/${id}`, 'PATCH'))
+})
+
 test('lines the chat can’t take yet say so once, wait, and go when it can', async () => {
   const calls = () => t.app.evaluate(() => globalThis.typedElsewhere)
   await t.app.evaluate(({ ipcMain }) => {
@@ -208,6 +302,82 @@ test('lines the chat can’t take yet say so once, wait, and go when it can', as
   }
 })
 
+test('in the Chat view, a comment the chat refuses waits and goes when it can, and one left typed there is never sent again', async () => {
+  await t.app.evaluate(({ ipcMain }) => {
+    const real = ipcMain._invokeHandlers.get('api:call')
+    globalThis.realCall = real
+    globalThis.chatSends = []
+    globalThis.chatSays = { isOk: false, message: 'Its terminal shows a menu. Finish there first.', isTyped: false, isMenu: false }
+    ipcMain._invokeHandlers.set('api:call', async (e, method, path, body, ...rest) => {
+      if (method !== 'POST' || !/^\/v1\/agents\/[^/]+\/chat$/.test(path)) return real(e, method, path, body, ...rest)
+      globalThis.chatSends.push(body.text)
+      return { status: 200, type: 'application/json', body: globalThis.chatSays }
+    })
+  })
+  const says = more => t.app.evaluate((_, o) => void Object.assign(globalThis.chatSays, o), more)
+  const sends = text => t.app.evaluate((_, part) => globalThis.chatSends.filter(x => x.includes(part)).length, text)
+  const comment = async text => {
+    await line('worker killed').first().locator('.log-text').click()
+    await toolbar().getByRole('button', { name: 'Comment' }).click()
+    await page.getByRole('textbox', { name: 'Comment on these lines' }).fill(text)
+    await page.keyboard.press('Enter')
+  }
+  await d.call('PATCH', '/v1/settings', { 'general.agentView': 'chat' })
+  try {
+    await open(STORE_WORKER)
+    await comment('Is it the pool?')
+    await until('the reason', async () => /so it waits: Its terminal shows a menu/.test(await t.toast().innerText()))
+    await until('another try', async () => (await sends('Is it the pool?')) >= 2, 20000)
+    await says({ isOk: true, message: '' })
+    const card = page.locator('[data-comment]').filter({ hasText: 'Is it the pool?' })
+    await card.getByText(/^(Waiting for an answer…|No answer yet\.)$/).waitFor({ timeout: 20000 })
+    const tries = await sends('Is it the pool?')
+    await says({ isOk: false, message: 'It’s typed in the agent’s terminal but not sent. Finish it there.', isTyped: true })
+    await comment('Left half way?')
+    await until('where it is', async () => /before you send that again: It’s typed in the agent’s terminal/.test(await t.toast().innerText()))
+    await says({ isOk: true, message: '', isTyped: false })
+    await comment('And after that?')
+    await until('the one after it', async () => (await sends('And after that?')) === 1, 20000)
+    await t.settled()
+    assert.deepEqual([await sends('Is it the pool?'), await sends('Left half way?')], [tries, 1])
+  } finally {
+    await t.app.evaluate(({ ipcMain }) => void ipcMain._invokeHandlers.set('api:call', globalThis.realCall))
+    await d.call('PATCH', '/v1/settings', { 'general.agentView': 'terminal' })
+  }
+})
+
+test('the logs chat’s own terminal stays open through a /clear', async () => {
+  const file = join(t.w.box.claude, 'sessions', `${chat.agent.id}.json`)
+  const was = readFileSync(file, 'utf8')
+  await t.app.evaluate(({ ipcMain }) => {
+    const real = ipcMain._invokeHandlers.get('api:call')
+    globalThis.realCall = real
+    ipcMain._invokeHandlers.set('api:call', async (e, method, path, ...rest) => {
+      if (method !== 'POST' || !/^\/v1\/agents\/[^/]+\/chat$/.test(path)) return real(e, method, path, ...rest)
+      return { status: 200, type: 'application/json', body: { isOk: false, message: 'Its terminal shows a menu. Finish there first.', isTyped: false, isMenu: false } }
+    })
+  })
+  await d.call('PATCH', '/v1/settings', { 'general.agentView': 'chat' })
+  try {
+    await open(STORE_WORKER)
+    const inChat = page.getByTestId('chat')
+    if (!(await inChat.isVisible())) await button(/^Open .* logs$/).click()
+    const message = inChat.getByRole('textbox', { name: /^Message/ })
+    await message.fill('Why is it slow?')
+    await message.press('Enter')
+    await inChat.getByRole('button', { name: 'Open terminal' }).click()
+    await button('Back to chat').waitFor()
+    const { id, pid } = chat.agent
+    writeFileSync(file, JSON.stringify({ ...JSON.parse(was), pid, sessionId: 's-logs-cleared' }))
+    await until('the agent under its new id', async () => (await d.get('/v1/snapshot')).body.agents.some(a => a.id === 's-logs-cleared' && a.formerIds?.includes(id)))
+    await stays('the terminal', async () => (await button('Back to chat').count()) === 1, 3000)
+  } finally {
+    writeFileSync(file, was)
+    await t.app.evaluate(({ ipcMain }) => void ipcMain._invokeHandlers.set('api:call', globalThis.realCall))
+    await d.call('PATCH', '/v1/settings', { 'general.agentView': 'terminal' })
+  }
+})
+
 let watcher
 test('starting a watcher does not pull the user back from another screen', async () => {
   await t.nav('logs')
@@ -238,6 +408,24 @@ test('Open in Logs reaches a line inside a folded trace, and the right service w
   await button(/^Overview/).click()
   await page.getByRole('article', { name: 'No line for this' }).getByRole('button', { name: 'Open in Logs' }).click()
   await line('GET /v1/renders').first().waitFor()
+})
+
+test('a report open in front of the user is marked seen after every update, however many there were', async () => {
+  const made = await d.call('POST', '/v1/reports', { kind: 'worth_knowing', title: 'Slow for an hour', why: 'because' }, watcher.headers)
+  assert.equal(made.status, 201)
+  const { id, watcherId } = made.body
+  const tell = async n => assert.equal((await d.call('POST', `/v1/reports/${id}/updates`, { news: `Still slow ${n}` }, watcher.headers)).status, 201)
+  const isSeen = async () => (await d.get('/v1/watchers')).body.reports.find(r => r.id === id).isSeen
+  await Promise.all(Array.from({ length: 19 }, (_, i) => tell(i + 1)))
+  await tell(20)
+  const { name } = (await d.get('/v1/watchers')).body.watchers.find(w => w.id === watcherId)
+  await page.getByRole('tab', { name: /^Watchers/ }).click()
+  await page.locator('.log-side').getByRole('button', { name: new RegExp(`^${name}`) }).first().click()
+  await page.getByText('Still slow 20').first().waitFor()
+  await until('it to be seen', isSeen)
+  await tell(21)
+  await page.getByText('Still slow 21').first().waitFor()
+  await until('the newest update to be seen', isSeen)
 })
 
 test('in a narrow window, a level hidden behind “…” opens its own menu', async () => {
@@ -292,4 +480,63 @@ test('a saved view that can’t be read starts fresh and says so', async () => {
   await t.nav('logs')
   await until('the reason', async () => /Couldn’t read your saved Logs view, so it starts fresh/.test(await t.toast().innerText()))
   await page.getByRole('heading', { name: 'Where are the logs?' }).waitFor()
+})
+
+test('a line sent here a second time is shown again', async () => {
+  await open(STAGE_WORKER)
+  const { lines } = (await d.get(`/v1/logs/search?place=${encodeURIComponent(STAGE_WORKER)}&q=${encodeURIComponent('"passing 20"')}`)).body
+  const { at, ref } = lines[0]
+  const id = JSON.stringify([STAGE_WORKER.split('/'), { kind: 'line', at, ref }])
+  const isInSight = () => page.evaluate(r => {
+    const box = document.querySelector(`[data-ref="${r}"]`)?.getBoundingClientRect()
+    return box !== undefined && box.top > 80 && box.bottom < innerHeight
+  }, ref)
+  const showIt = async time => {
+    await page.evaluate(route => window.dominus.win.showMain(route), { screen: 'logs', tab: 'live', id })
+    await until(`the line to be in sight the ${time} time`, isInSight)
+  }
+  await showIt('first')
+  await button('Follow new lines').click()
+  await until('the newest lines', async () => !(await isInSight()))
+  await showIt('second')
+})
+
+test('while Ask starts the chat, the same lines are not asked twice and newly picked ones stay', async () => {
+  await open('local/petstore/worker')
+  const release = await t.holdReplies('/v1/logs/chats?wait=true', 'POST')
+  const ask = toolbar().getByRole('button', { name: 'Ask' })
+  await line('ConnectionResetError').locator('.log-text').click()
+  await ask.click()
+  await release.isHeld()
+  assert.equal(await ask.isDisabled(), true)
+  await line('heartbeat').first().locator('.log-text').click()
+  assert.equal(await ask.isDisabled(), false)
+  await release()
+  await until('the tag at the prompt', async () => /\[1 line · .* #k\d+\]/.test(await typed()), 20000)
+  await t.settled()
+  assert.match(await toolbar().innerText(), /^1 line\b/)
+  assert.equal(await line('heartbeat').first().getByRole('button', { name: 'Select this line' }).getAttribute('aria-pressed'), 'true')
+})
+
+test('a time range that could not be read is read again on a click, and once dominusd is back', async () => {
+  await open(STORE_API)
+  const shown = () => page.locator('.log-line').first()
+  const pickHour = async () => {
+    await button(/^Time/).click()
+    await pops().getByRole('menuitemradio', { name: /^Last hour/ }).click()
+  }
+  await t.failOnce('GET', '/v1/logs/search')
+  await pickHour()
+  await page.getByRole('alert').filter({ hasText: 'socket hang up' }).waitFor()
+  await page.getByRole('alert').getByRole('button', { name: 'Try again' }).click()
+  await shown().waitFor()
+  assert.equal(await page.getByRole('alert').count(), 0)
+
+  await t.failOnce('GET', '/v1/logs/search')
+  await pickHour()
+  await page.getByRole('alert').filter({ hasText: 'socket hang up' }).waitFor()
+  await t.app.evaluate(({ BrowserWindow }) => {
+    for (const isUp of [false, true]) for (const w of BrowserWindow.getAllWindows()) w.webContents.send('api:event', { type: 'connection', data: { isUp } })
+  })
+  await shown().waitFor()
 })

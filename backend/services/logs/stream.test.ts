@@ -215,3 +215,44 @@ test('a dead stream that was replaced does not take its replacement with it when
     hub.close()
   }
 })
+
+test('after the clock was set back, a container that restarts is read on from then, not from its last line', async () => {
+  const cmds: (readonly string[])[] = []
+  const says: ((line: string) => void)[] = []
+  const at = { now: Date.UTC(2026, 11, 16, 14), started: Date.UTC(2026, 11, 16, 10) }
+  const run = async (cmd: readonly string[]) =>
+    cmd[1] === 'ps'
+      ? { ok: true, out: `${[ID, 'proj-api-1', 'running', 'Up 2 hours', 'api:1', 'proj', 'api', '/srv', '1'].join('\t')}\n`, err: '', code: undefined }
+      : { ok: true, out: `${ID}|running|${new Date(at.started).toISOString()}|0|false|0\n`, err: '', code: undefined }
+  const ends: (() => void)[] = []
+  const start = (cmd: readonly string[], onLine: (line: string) => void): Streaming => {
+    cmds.push(cmd)
+    says.push(onLine)
+    const exited = new Promise<number>(resolve => ends.push(() => resolve(0)))
+    return { proc: Object.assign(new EventEmitter(), { kill: () => true, stdout: null }), exited, ended: exited.then(() => {}), code: () => null, done: () => false } as unknown as Streaming
+  }
+  const until = async (isSo: () => boolean) => {
+    for (const end = Date.now() + 5000; !isSo() && Date.now() < end; ) await sleep(5)
+    assert.ok(isSo())
+  }
+  const timing = { ...TIMING, poll: 20, settle: 20, settleMost: 100, flush: 10 }
+  const s = new Stream(parsePlace('local/proj/api'), { run, start, now: () => at.now, log: logger('logs'), kubeconfig: () => '', contexts: () => [], timing } as never, () => null)
+  const texts = () => s.lines.filter(l => l.kind === 'line').map(l => l.text)
+  try {
+    await until(() => says.length === 1)
+    says[0]?.(`${stamp(at.now)} before`)
+    await until(() => texts().length === 1)
+    at.now -= 2 * 3_600_000
+    at.started = at.now
+    ends[0]?.()
+    await until(() => says.length === 2)
+    const since = Date.parse(cmds[1]?.[cmds[1].indexOf('--since') + 1] ?? '')
+    assert.ok(since <= at.now && since > at.now - 3_600_000, 'docker leaves out every line before --since')
+    at.now += 1000
+    says[1]?.(`${stamp(at.now)} after`)
+    await until(() => texts().length === 2)
+    assert.deepEqual(texts(), ['before', 'after'])
+  } finally {
+    s.close()
+  }
+})

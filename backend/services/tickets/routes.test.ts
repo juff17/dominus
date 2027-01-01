@@ -5,11 +5,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import type { Agent } from '../../agents/classify.ts'
+import type { Past } from '../../agents/history.ts'
 import { logger } from '../../core/log.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import type { HostResult, Pr } from '../../clients/forge/prs.ts'
 import type { PrMonitor } from '../monitors/public.ts'
 import type { Context } from '../../server/context.ts'
+import type { Events } from '../../server/module.ts'
 import { Problem, type Reply } from '../../server/http.ts'
 import { startModel } from './board.ts'
 import { draftRoutes } from './draft-routes.ts'
@@ -33,7 +35,7 @@ const FIELDS: TicketFields = { project: 'ENG', types: [{ id: '1', name: 'Story',
 
 const wire = (reply: Reply) => ({ status: reply.status, json: JSON.parse(JSON.stringify('json' in reply ? reply.json : null)) })
 
-async function open() {
+async function open({ pasts = [] as Past[] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ticket-routes-'))
   dirs.push(dir)
   const { w } = fakeWorld(dir)
@@ -42,13 +44,13 @@ async function open() {
   const searched: string[] = []
   const tracker = w.tracker({ site: '', email: '', token: '', kind: 'scoped', board: '', cloudId: '', teamId: '' } as unknown as Parameters<typeof w.tracker>[0])
   const m = startModel(setup, prefsAt('/work'))
-  const seen = { agents: [] as Agent[], hosts: [] as HostResult[], monitors: [] as PrMonitor[], transcripts: {} as Record<string, string>, pasts: '', opened: [] as ReturnType<TicketNeeds['openedBy']> }
+  const seen = { agents: [] as Agent[], hosts: [] as HostResult[], monitors: [] as PrMonitor[], transcripts: {} as Record<string, string>, pasts: '', opened: [] as ReturnType<TicketNeeds['openedBy']>, isListed: true }
   const real = ticketsService(m, { ...w, agents: () => seen.agents, transcript: a => seen.transcripts[a.id] ?? null, tracker: () => ({ ...tracker, boards: async q => (searched.push(q), { ok: true, value: [] }) }) })
   const started: unknown[][] = []
   const svc: typeof real = { ...real, pick: async b => (picked.push(b), ok('')), start: async (t, ...o) => (started.push([t.key, ...o]), ok('')) }
   await svc.refresh()
   const log = logger('tickets')
-  const ctx = { log, publish: () => {}, state: () => ({ at: 1, agents: seen.agents }), agents: () => seen.agents, act: async (_asked: unknown, _name: string, _fields: unknown, work: () => Promise<unknown>): Promise<Reply> => ({ status: 200, json: await work() }) } as unknown as Context
+  const ctx = { log, publish: () => {}, state: () => ({ at: 1, agents: seen.agents, isListed: seen.isListed }), agents: () => seen.agents, act: async (_asked: unknown, _name: string, _fields: unknown, work: () => Promise<unknown>): Promise<Reply> => ({ status: 200, json: await work() }) } as unknown as Context
   const drafting: DraftWorld = {
     store: draftStore(join(dir, 'drafts')),
     now: Date.now,
@@ -68,7 +70,7 @@ async function open() {
   const needs: Omit<TicketNeeds, 'closeWriter'> = {
     hosts: () => seen.hosts,
     monitorsNow: () => () => seen.monitors,
-    past: { record: () => {}, list: () => [], readAhead: async () => {}, among: () => [], find: () => undefined, hide: () => false, version: () => seen.pasts },
+    past: { record: () => {}, list: () => pasts, readAhead: async () => {}, among: () => [], find: () => undefined, hide: () => false, isReadOnly: () => false, version: () => seen.pasts },
     openedBy: () => seen.opened,
     reopenRefused: () => null,
     reopen: async () => ({ ...ok(''), data: { jobId: 'job-2' } }),
@@ -86,8 +88,11 @@ async function open() {
     return assert.fail(`${name} took ${JSON.stringify(asked).slice(0, 200)}`)
   }
   const versionOf = (topic: string) => parts.flatMap(p => p.resources ?? []).find(r => r.topic === topic)?.version()
+  const hear = <E extends keyof Events>(event: E, what: Events[E]) => {
+    for (const on of parts.flatMap(p => p.on ?? [])) on[event]?.(what)
+  }
   const envText = () => readFileSync(w.envFile, 'utf8')
-  return { ask, refused, versionOf, envText, envFile: w.envFile, picked, searched, started, drafts, m, seen }
+  return { svc, ask, refused, versionOf, hear, started, envText, envFile: w.envFile, picked, searched, drafts, m, seen }
 }
 
 test('the Jira login: null clears a value, an unknown one is refused, and nothing to change is refused', async () => {
@@ -281,4 +286,80 @@ test('a new draft asks for words and only takes pictures pasted for a ticket, an
   assert.deepEqual([(await fieldsAt('')).length, (await fieldsAt('all=true')).length], [0, 1])
   assert.equal((await refused('GET /v1/tickets/fields', { query: 'draftId=' }))[0], 404)
   assert.deepEqual(await refused('GET /v1/tickets/fields', { query: 'fresh=1' }), [422, 'invalid', ['fresh']])
+})
+
+test('a ticket keeps its agent when the session is reopened from Past, and a rule’s old failure to start it is over', async () => {
+  const { ask, hear, m, seen } = await open()
+  const failed = { role: 'work', message: 'no repo', at: 1 } as const
+  const prs = [{ forge: 'gh', host: 'github.com', repo: PROJECT, number: 77, url: pullUrl(77), title: 'Retry the sync job', ref: '#77', at: 1, state: 'open' }] as const
+  m.links = { 'ENG-1': { work: { name: 'x', at: 1, jobId: 'job-1', prs: [...prs] }, review: { name: 'y', at: 1, jobId: 'job-r' } }, 'ENG-2': { work: { name: 'z', at: 1, jobId: 'job-z' } } }
+  m.failed = { 'ENG-1': failed, 'ENG-2': failed }
+  const others = [m.links['ENG-1']?.review, m.links['ENG-2']]
+  hear('agent reopened', { id: 's1', from: 'job-1', jobId: 'job-2' })
+  seen.agents = [{ ...SESSION, jobId: 'job-2' }]
+  const shown = (await ask('GET /v1/tickets')).json.tickets.find((x: { key: string }) => x.key === 'ENG-1')
+  assert.deepEqual([shown.agents.work, shown.ended.work, shown.startFailed, shown.pr.number ?? shown.pr.ref], ['s1', undefined, null, '#77'])
+  assert.deepEqual([m.links['ENG-1']?.review, m.links['ENG-2']], others, 'no other link moves')
+  assert.deepEqual(m.failed['ENG-2'], failed)
+  hear('agent reopened', { id: 's9', from: 'job-9', jobId: 'job-10' })
+  assert.equal(m.links['ENG-1']?.work?.jobId, 'job-2', 'a session of no ticket changes nothing')
+})
+
+test('reopening a ticket’s agent ends a rule’s old failure to start that role, and no other', async () => {
+  const past = { id: 's1', jobId: 'job-1', title: 'x', startedAt: 1, endedAt: 2 } as Past
+  const { ask, m } = await open({ pasts: [past] })
+  m.links = { 'ENG-1': { work: { name: 'x', at: 1, jobId: 'job-1' } }, 'ENG-2': { work: { name: 'x', at: 1, jobId: 'job-1' } } }
+  m.failed = { 'ENG-1': { role: 'work', message: 'no repo', at: 1 }, 'ENG-2': { role: 'review', message: 'no repo', at: 1 } }
+  const reopen = (ticketKey: string) => ask('POST /v1/tickets/{ticketKey}/agents/{role}/reopen', { params: { ticketKey, role: 'work' } })
+  assert.equal((await reopen('ENG-1')).json.isOk, true)
+  assert.deepEqual([m.links['ENG-1']?.work?.jobId, m.failed['ENG-1']], ['job-2', undefined])
+  assert.equal((await reopen('ENG-2')).json.isOk, true)
+  assert.equal(m.failed['ENG-2']?.role, 'review')
+})
+
+test('no agent starts on a ticket before every agent is known', async () => {
+  const { ask, refused, seen, started } = await open()
+  const start = ['POST /v1/tickets/{ticketKey}/agents', { params: { ticketKey: 'ENG-1' }, body: { role: 'work' } }] as const
+  seen.isListed = false
+  assert.deepEqual(await refused(...start), [503, 'starting', []])
+  assert.equal(started.length, 0)
+  seen.isListed = true
+  assert.equal((await ask(...start)).status, 200)
+  assert.equal(started.length, 1)
+})
+
+test('a start by hand is refused while a rule is still starting that agent, so what was typed for it is kept', async () => {
+  const { refused, ask, svc, started } = await open()
+  let under = ''
+  Object.assign(svc, { isStarting: (key: string, role: string) => under === `${key}:${role}` })
+  const start = ['POST /v1/tickets/{ticketKey}/agents', { params: { ticketKey: 'ENG-1' }, body: { role: 'work', context: 'mind the retries' } }] as const
+  under = 'ENG-1:work'
+  assert.deepEqual(await refused(...start), [409, 'starting', []])
+  assert.equal(started.length, 0)
+  under = 'ENG-1:review'
+  assert.equal((await ask(...start)).status, 200)
+})
+
+test('a field the user changed after the writer read its draft is not written over until it reads again', async () => {
+  const { ask, refused, drafts } = await open()
+  const { id } = (await ask('POST /v1/tickets/session-drafts', { caller: SESSION, body: { title: '[api] Limit exports', body: 'b', fields: { type: 'Story' } } })).json
+  const params = { draftId: String(id) }
+  const read = (caller?: Agent) => ask('GET /v1/tickets/drafts/{draftId}', { params, ...(caller ? { caller } : {}) })
+  const save = { params, caller: SESSION, body: { version: 1, title: '[api] Limit exports', body: 'b2', fields: { type: 'Story' } } }
+  await read(SESSION)
+  await ask('PUT /v1/tickets/drafts/{draftId}', { params, body: { version: 1, fields: { type: 'Bug' } } })
+  await read()
+  assert.deepEqual(await refused('POST /v1/tickets/drafts/{draftId}/versions', save), [409, 'stale', []])
+  assert.equal(drafts.fieldsOf(String(id)).type, 'Bug')
+  await read(SESSION)
+  assert.equal((await ask('POST /v1/tickets/drafts/{draftId}/versions', save)).status, 201, 'the writer has seen it, so what it sends now is meant')
+})
+
+test('Start works when the last agent started just before the clock was set back and is gone', async () => {
+  const { ask, refused, m } = await open()
+  const start = ['POST /v1/tickets/{ticketKey}/agents', { params: { ticketKey: 'ENG-1' }, body: { role: 'work' } }] as const
+  m.links['ENG-1'] = { work: { name: 'x', at: Date.now(), jobId: 'job-1' } }
+  assert.deepEqual(await refused(...start), [409, 'starting', []])
+  m.links['ENG-1'] = { work: { name: 'x', at: Date.now() + 3_600_000, jobId: 'job-1' } }
+  assert.equal((await ask(...start)).status, 200)
 })

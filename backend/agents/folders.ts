@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { realOf } from '../core/paths.ts'
 import { LEAVING, TREES, treeAt } from '../core/repos.ts'
 import type { Agent } from './classify.ts'
+import { isIdOf } from './owner.ts'
 
 const LISTED_MS = 60_000
 
@@ -20,7 +21,7 @@ export const sessionTree = (cwd: string): { repo: string; path: string } | null 
 
 const isInside = (cwd: string, path: string): boolean => `${realCwd(cwd)}/`.startsWith(`${path}/`)
 
-export const agentsIn = (path: string, agents: readonly Agent[], but = ''): Agent[] => agents.filter(o => o.id !== but && isInside(o.cwd, path))
+export const agentsIn = (path: string, agents: readonly Agent[], but = ''): Agent[] => agents.filter(o => !isIdOf(o, but) && isInside(o.cwd, path))
 
 export async function startIn<T>(cwd: string, start: () => Promise<T>, endOf: (started: T) => { isOk: boolean; jobId: string }): Promise<T | null> {
   if (LEAVING.test(cwd) || [...leaving].some(path => isInside(cwd, path))) return null

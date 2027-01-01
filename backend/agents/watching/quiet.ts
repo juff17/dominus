@@ -2,6 +2,7 @@ import { statSync } from 'node:fs'
 import { num, readJsonFile, rec, records, str } from '../../core/json.ts'
 import { logger, onceLogger } from '../../core/log.ts'
 import { parsePrUrl } from '../../core/pr-url.ts'
+import { isAfter } from '../../core/steady.ts'
 import { type MonitorEvent, type Transcript, type TranscriptMonitor, eventTag } from '../transcript.ts'
 import { type State, prBase, settings } from './shared.ts'
 
@@ -18,7 +19,7 @@ function stateOf(command: string, session: string): string {
 }
 
 type Kept = { session: string; stamp: string; events: MonitorEvent[] }
-export type QuietReader = { withQuiet: (t: Transcript, session: string) => Transcript; keep: (live: ReadonlySet<string>) => void }
+export type QuietReader = { withQuiet: (t: Transcript, session: string, now?: number) => Transcript; keep: (live: ReadonlySet<string>) => void }
 
 export function quietReader(): QuietReader {
   const kept = new Map<string, Kept>()
@@ -34,13 +35,13 @@ export function quietReader(): QuietReader {
     return events
   }
 
-  function withQuiet(t: Transcript, session: string): Transcript {
+  function withQuiet(t: Transcript, session: string, now = Date.now()): Transcript {
     const byState = Map.groupBy(Object.values(t.monitors), m => stateOf(m.command, session))
     byState.delete('')
     const fuller: Record<string, TranscriptMonitor> = {}
     for (const [path, runs] of byState) {
-      const newest = runs.toSorted((a, b) => b.at - a.at)
-      for (const [run, events] of Map.groupBy(eventsIn(path, session), e => newest.find(m => m.at <= e.at))) {
+      const newest = runs.toSorted((a, b) => Number(isAfter(b.at, a.at, now)) - Number(isAfter(a.at, b.at, now)))
+      for (const [run, events] of Map.groupBy(eventsIn(path, session), e => newest.find(m => !isAfter(m.at, e.at, now)))) {
         if (run) fuller[run.task] = { ...run, events: [...run.events, ...events].sort((a, b) => a.at - b.at) }
       }
     }

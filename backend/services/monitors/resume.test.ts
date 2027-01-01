@@ -239,3 +239,37 @@ test('an Antigravity monitor cut off by a restart can’t be told to watch again
   await stopped.step()
   assert.deepEqual(stopped.seen.notes, [], 'one the user stopped just before says nothing')
 })
+
+test('with the clock set back an hour, an ended monitor is still forgotten after a while, and a failed resume still tried again', async () => {
+  const h = hub({ agents: [agent()] })
+  await h.step()
+  h.seen.agents = []
+  await h.step()
+  h.seen.now -= 3_600_000
+  await h.step()
+  h.seen.now += GONE_MS
+  await h.step()
+  assert.deepEqual(onDisk(h.file), [])
+  const f = hub({ file: await beforeRestart(), login: 'b', errs: ['no claude'] })
+  await f.step()
+  f.seen.now -= 3_600_000
+  await f.step()
+  f.seen.now += RETRY_MS
+  await f.step()
+  assert.deepEqual(f.seen.resumed, ['s1', 's1'])
+})
+
+test('a monitor armed again after the clock was set back counts as resumed', async () => {
+  const h = hub({ file: await beforeRestart(), login: 'b' })
+  h.seen.now = 10_000_000
+  await h.step()
+  h.seen.now -= 3_600_000
+  const armed = { ...monitor(), startedAt: h.seen.now }
+  h.seen.agents = [agent({ monitors: [armed] })]
+  await h.step()
+  h.seen.agents = [agent({ monitors: [{ ...armed, state: 'ended', ended: { reason: 'done', at: h.seen.now } }] })]
+  await h.step()
+  h.seen.now += REARM_MS
+  await h.step()
+  assert.deepEqual([h.seen.notes, onDisk(h.file)], [[], []])
+})

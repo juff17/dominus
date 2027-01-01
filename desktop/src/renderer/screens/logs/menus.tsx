@@ -1,14 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { RolloutState, type Status, Tone, type UnitGroup } from '../../../../../backend/services/logs/types.ts'
-import { currentNav, messageOf, useIdempotencyKey, useOnce } from '../../api.ts'
+import { currentNav, messageOf, useIdempotencyKey } from '../../api.ts'
+import { useOnlyOne } from '../../onlyone.ts'
 import { actOnce, send } from '../../endpoints.ts'
 import { PromptBox, SubmitOn } from '../../dictation/promptbox.tsx'
 import { Banner, CloseButton, Dot } from '../../parts.tsx'
 import { Tone as Look, colorOf } from '../../states.ts'
 import { Chevron, ICON, Icon } from '../../icons.tsx'
-import { Empty, Search } from '../../ui.tsx'
+import { Empty, Search, forget } from '../../ui.tsx'
+import { keptForms } from '../../keptform.ts'
 import { couldntRead } from '../../read-names.ts'
 import { everySeen } from '../../sight.ts'
+import { useSync } from '../../effects.ts'
 import { DOT } from './lines.tsx'
 import { type FieldNode, type Level, type LogLine, fieldTree, isLocal, isReadable, moment, placeOf, sayField, serviceName, termFor, withTerm } from './model.ts'
 import { LOOK } from './path.tsx'
@@ -326,15 +329,18 @@ const UNTIL: readonly [string, string, number][] = [
   ['24h', 'For a day', 1440],
 ]
 
+const AGAIN = 'Tell me if this happens again.'
+const watches = keptForms<{ until: string }>(forget, 'adding the watcher you described')
+const [anyWatch, linesWatch] = [watches.at('any'), watches.at('lines', AGAIN)]
+
 type StartWatch = { prompt: string; place: string; selection?: string; until: number | null }
-export function WatchForm({ place, from, selection, label, typed = '', onTyped, onStarted, isBig = false, focus = 0 }: { place: string; from: string; selection?: string; label?: string; typed?: string; onTyped?: (text: string) => void; onStarted: (id: string) => void; isBig?: boolean; focus?: number }) {
-  const [text, setTextState] = useState(selection ? 'Tell me if this happens again.' : typed)
-  const setText = (next: string) => {
-    setTextState(next)
-    onTyped?.(next)
-  }
-  const [until, setUntil] = useState('stop')
-  const [busy, once] = useOnce()
+export function WatchForm({ place, from, selection, label, onStarted, isBig = false, focus = 0 }: { place: string; from: string; selection?: string; label?: string; onStarted: (id: string) => void; isBig?: boolean; focus?: number }) {
+  const form = selection ? linesWatch : anyWatch
+  form.useChanges()
+  useSync(() => form.leave, [])
+  const text = form.text()
+  const { until = 'stop' } = form.picks()
+  const [busy, once] = useOnlyOne(form.id)
   const keyOf = useIdempotencyKey()
   const box = useRef<HTMLTextAreaElement>(null)
   const focused = useRef(focus)
@@ -349,7 +355,10 @@ export function WatchForm({ place, from, selection, label, typed = '', onTyped, 
       const mins = UNTIL.find(u => u[0] === until)?.[2] ?? 0
       const body: StartWatch = { prompt: text.trim(), place, ...(selection ? { selection } : {}), until: mins ? Math.floor(Date.now() / MIN) * MIN + mins * MIN : null }
       const r = await actOnce(keyOf(body), 'POST /v1/watchers', {}, body)
-      if (r.isOk && currentNav().route === from) onStarted(r.body.name ?? '')
+      if (!r.isOk) return
+      form.sent(text)
+      form.leave()
+      if (currentNav().route === from) onStarted(r.body.name ?? '')
     })
   return (
     <form
@@ -360,10 +369,10 @@ export function WatchForm({ place, from, selection, label, typed = '', onTyped, 
         if (text.trim() && !busy) void start()
       }}
     >
-      <PromptBox box={box} label="What should I watch?" placeholder="What should I watch?" rows={isBig ? 1 : 3} maxLength={4000} value={text} onChange={setText} submitOn={SubmitOn.Enter} onSubmit={() => text.trim() && !busy && void start()} note={label && <span class="mono log-ask">[{label}]</span>} />
+      <PromptBox box={box} label="What should I watch?" placeholder="What should I watch?" rows={isBig ? 1 : 3} maxLength={4000} value={text} onChange={form.type} submitOn={SubmitOn.Enter} onSubmit={() => text.trim() && !busy && void start()} note={label && <span class="mono log-ask">[{label}]</span>} />
       <div class="log-watchfoot">
         <span class="sub grow">{from}</span>
-        <select class="field" aria-label="How long" value={until} onChange={e => setUntil((e.target as HTMLSelectElement).value)}>
+        <select class="field" aria-label="How long" value={until} onChange={e => form.pick({ until: (e.target as HTMLSelectElement).value })}>
           {UNTIL.map(([id, name]) => (
             <option key={id} value={id}>
               {name}

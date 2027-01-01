@@ -25,8 +25,9 @@ const { appCommand } = await import(join(REPO, 'backend', 'release', 'layout.ts'
 const { BWRAP_COPY, BWRAP_PROFILE, BWRAP_SETTINGS } = await import('../../install/walkthrough/old-sandbox.ts')
 const ELECTRON_NPM = [
   ...(packagesCurrent(join(REPO, 'desktop')) && existsSync(ELECTRON) ? [] : ['npm ci --no-audit --no-fund']),
-  ...(existsSync(ELECTRON) && needsProfile('dev') ? ['sudo tee /etc/apparmor.d/dominus-dev'] : []),
+  ...(existsSync(ELECTRON) && needsProfile('dev') ? ['sudo apparmor_parser -r', 'sudo tee /etc/apparmor.d/dominus-dev'] : []),
 ]
+const ROOT_NPM = packagesCurrent(REPO) ? [] : ['npm ci --no-audit --no-fund']
 
 const CLAUDE_INSTALLER = `mkdir -p "$HOME/.local/bin"
 printf '#!/bin/sh\\necho "claude $*" >> "$LOG"\\ncase "$*" in *"list --json"*) echo "[]" ;; esac\\n' > "$HOME/.local/bin/claude"
@@ -109,6 +110,7 @@ test('approved, it installs what is missing in order, with one sudo, then links 
   try {
     assert.equal(r.status, 0, r.stderr + r.stdout)
     assert.deepEqual(changes(calls), [
+      ...ROOT_NPM,
       'sudo -v',
       'sudo apt-get update',
       'apt-get update',
@@ -181,6 +183,78 @@ test('packages are installed when any the backend needs is missing, with or with
   } finally {
     box.cleanup()
   }
+})
+
+function packages({ kind = 'dev', names = ['@inquirer/prompts', 'sherpa-onnx-node', 'zod'], markAt = 0, npm = STUBS.npm } = {}) {
+  const box = sandbox('install')
+  const at = join(box.root, 'version')
+  for (const name of names) box.write(join(at, 'node_modules', name, 'index.js'), 'old')
+  symlinkSync(join(REPO, 'backend'), join(at, 'backend'))
+  box.write(join(at, 'package.json'), '{}')
+  box.write(join(at, 'package-lock.json'), '{}')
+  utimesSync(join(at, 'package-lock.json'), 2000, 2000)
+  if (markAt) {
+    box.write(join(at, 'node_modules', '.package-lock.json'), '{}')
+    utimesSync(join(at, 'node_modules', '.package-lock.json'), markAt, markAt)
+  }
+  const log = box.write(join(box.root, 'calls.log'), '')
+  const r = spawnSync('bash', ['-c', 'source "$1"; HERE=$2 NODE=$4 KIND=$3; ensure_packages', 'bash', join(REPO, 'install.sh'), at, kind, process.execPath], {
+    env: { ...box.env, LOG: log, AT: at, PATH: `${stubs(box, { npm })}:/usr/bin:/bin` },
+    encoding: 'utf8',
+  })
+  const calls = readFileSync(log, 'utf8')
+  const zod = join(at, 'node_modules', 'zod', 'index.js')
+  const has = { zod: existsSync(zod) ? readFileSync(zod, 'utf8') : '', stages: readdirSync(at).filter(n => n.startsWith('.packages-')).length }
+  box.cleanup()
+  return { status: r.status, said: r.stderr, hasRunNpm: calls.includes('npm'), calls, has }
+}
+
+test('packages from an npm ci that was cut off, or from before the lockfile changed, are installed again in a checkout', () => {
+  assert.equal(packages().hasRunNpm, true, 'npm writes node_modules/.package-lock.json last, so without it the folders can be half empty')
+  assert.equal(packages({ markAt: 1000 }).hasRunNpm, true, 'the lockfile changed after the install')
+  assert.equal(packages({ markAt: 3000 }).hasRunNpm, false)
+})
+
+const NPM_CI = 'rm -rf node_modules; mkdir -p node_modules/zod; printf new > node_modules/zod/index.js; echo "zod was $(cat "$AT/node_modules/zod/index.js" 2>/dev/null)" >> "$LOG"'
+
+test('a checkout’s packages stay as they are until the new ones are whole, also when npm fails or is cut off', () => {
+  const done = packages({ markAt: 1000, npm: `${NPM_CI}; echo "{}" > node_modules/.package-lock.json` })
+  assert.deepEqual([done.status, done.has], [0, { zod: 'new', stages: 0 }])
+  assert.match(done.calls, /^zod was old$/m, 'the running backend still had its packages while npm worked')
+  const failed = packages({ markAt: 1000, npm: `${NPM_CI}; echo "npm error network down" >&2; exit 1` })
+  assert.deepEqual([failed.status, failed.has], [1, { zod: 'old', stages: 0 }])
+  assert.match(failed.said, /the old ones stay: network down/)
+  const cut = packages({ markAt: 1000, npm: `${NPM_CI}; kill -KILL $PPID $$` })
+  assert.notEqual(cut.status, 0)
+  assert.equal(cut.has.zod, 'old')
+})
+
+test('a release never runs npm: it goes on with its own packages, and one that lacks some stops and says so', () => {
+  const whole = packages({ kind: 'release' })
+  assert.deepEqual([whole.status, whole.said, whole.hasRunNpm], [0, '', false])
+  const lacking = packages({ kind: 'release', names: ['zod'] })
+  assert.deepEqual([lacking.status, lacking.hasRunNpm], [1, false])
+  assert.match(lacking.said, /This release is missing packages/)
+})
+
+function profiling(sudo) {
+  const box = sandbox('install')
+  const script = `source "$1"
+cat() { if [[ \${1:-} == /proc/sys/* ]]; then echo 1; else command cat "$@"; fi; }
+sudo() { printf '%s\\n' "$*" >>"$LOG"; ${sudo}; }
+allow_electron_sandbox dominus-made-up /made/up/electron`
+  const log = box.write(join(box.root, 'calls.log'), '')
+  const r = spawnSync('bash', ['-c', script, 'bash', join(REPO, 'install.sh')], { env: { ...box.env, LOG: log, PATH: '/usr/bin:/bin' }, encoding: 'utf8' })
+  const calls = readFileSync(log, 'utf8').trim().split('\n')
+  box.cleanup()
+  return { status: r.status, said: r.stderr, calls }
+}
+
+test('an AppArmor profile goes on disk only once it is loaded, because the next run takes one on disk as done', () => {
+  assert.deepEqual(profiling('command cat >/dev/null'), { status: 0, said: '', calls: ['apparmor_parser -r', 'tee /etc/apparmor.d/dominus-made-up'] })
+  const failed = profiling('return 1')
+  assert.deepEqual([failed.status, failed.calls], [1, ['apparmor_parser -r']])
+  assert.match(failed.said, /run the installer again where sudo works/)
 })
 
 test('a plugin installed already is updated, since Claude Code runs a copy made when it was installed', () => {
@@ -520,6 +594,53 @@ test('a release, unpacked in versions/, becomes current: no versions/dev, its .e
     assert.ok(existsSync(join(box.config, 'dominus', '.env')), '.env outside the version, so an update keeps it')
   } finally {
     box.cleanup()
+  }
+})
+
+const LAYOUT_FILE = ['backend', 'services', 'data', 'layout.json']
+
+/**
+ * @param {'release' | 'checkout'} kind
+ * @param {{ layout: number, use?: string }} inUse
+ */
+function besideNewerData(kind, { layout, use = 'ln -sfn "versions/$2" "$DOMINUS_HOME/current"' }) {
+  const box = sandbox('install')
+  const root = join(box.home, '.local', 'share', 'dominus')
+  const now = join(root, 'versions', '9.0.0')
+  box.write(join(now, ...LAYOUT_FILE), JSON.stringify({ layout }))
+  chmodSync(box.write(join(now, 'backend', 'bin', 'dominus'), `#!/bin/sh\necho "$*" >>'${box.root}/used'\n${use}\n`), 0o755)
+  symlinkSync(join('versions', '9.0.0'), join(root, 'current'))
+  const source = kind === 'release' ? join(root, 'versions', '1.2.3') : join(box.root, 'checkout')
+  for (const part of ['install.sh', '.env.example', 'install', 'backend', 'theme']) cpSync(join(REPO, part), join(source, part), { recursive: true })
+  if (kind === 'checkout') mkdirSync(join(source, '.git'))
+  const r = spawnSync('bash', [join(source, 'install.sh'), '--links'], { env: { ...box.env, PATH: `${dirname(process.execPath)}:/usr/bin:/bin` }, encoding: 'utf8', timeout: 60_000 })
+  const used = join(box.root, 'used')
+  const found = { status: r.status, said: r.stderr, current: readlinkSync(join(root, 'current')), used: existsSync(used) ? readFileSync(used, 'utf8').trim() : '', isLinked: existsSync(join(root, 'versions', 'dev')) || existsSync(join(box.home, '.local', 'bin', 'dominus')) }
+  box.cleanup()
+  return found
+}
+
+test('a release that can’t read the data of the version in use is switched to by that version, which writes the data back first', () => {
+  const { status, said, current, used } = besideNewerData('release', { layout: 99 })
+  assert.deepEqual([status, current, used], [0, join('versions', '1.2.3'), 'use 1.2.3'], said)
+})
+
+test('when the data can’t be written back the install stops, and the version in use stays', () => {
+  const { status, said, current, isLinked } = besideNewerData('release', { layout: 99, use: 'exit 1' })
+  assert.deepEqual([status, current, isLinked], [1, join('versions', '9.0.0'), false])
+  assert.match(said, /nothing was switched.*dominus use 1\.2\.3/s)
+})
+
+test('a checkout too old for the data of the version in use is not switched to, and says to pull', () => {
+  const { status, said, current, used, isLinked } = besideNewerData('checkout', { layout: 99 })
+  assert.deepEqual([status, current, used, isLinked], [1, join('versions', '9.0.0'), '', false])
+  assert.match(said, /git pull/)
+})
+
+test('a version that reads the same data is switched to by the installer itself', () => {
+  for (const kind of /** @type {const} */ (['release', 'checkout'])) {
+    const { status, said, current, used } = besideNewerData(kind, { layout: 1 })
+    assert.deepEqual([status, current, used], [0, join('versions', kind === 'release' ? '1.2.3' : 'dev'), ''], said)
   }
 })
 

@@ -8,6 +8,7 @@ export const Diagram = z.object({
   height: z.number().optional(),
   kind: z.enum(['mermaid', 'svg']).describe('What the source is; missing when the pane that drew it predates sources').optional(),
   path: z.string().describe("The picture's file; empty when it's gone").optional(),
+  at: z.number().describe("When it was drawn, in ms since the epoch; 0 when its id doesn't say and it isn't kept yet").optional(),
 }).meta({ id: 'Diagram' })
 export type Diagram = z.output<typeof Diagram>
 

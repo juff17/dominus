@@ -2,6 +2,7 @@ import { readdirSync } from 'node:fs'
 
 import { errorMessage, logger, warnOnce } from '../core/log.ts'
 import { type ApprovalResult, type Proposal, ProposalStatus, readProposalFile, readProposals, runningNow, takeOut, withProposalLock } from './proposals.ts'
+import { steadyClock } from '../core/steady.ts'
 import { t } from '../core/text.ts'
 
 const log = logger('watch')
@@ -49,31 +50,35 @@ export function orphanSweeper({ dir, sessionsDir, dismiss = removeFile(dir) }: O
   let sweptAt = Number.NEGATIVE_INFINITY
   let firstAt = Number.POSITIVE_INFINITY
   let busy = false
+  let wallAt = 0
+  const passed = steadyClock(() => wallAt)
 
   const drop = async (p: Proposal): Promise<boolean> => (await dismiss(p)).ok
 
   async function sweep(live: ReadonlySet<string>, at: number, jobsListed = true): Promise<void> {
-    if (busy || at - sweptAt < SWEEP_MS || !listable(sessionsDir)) return
-    sweptAt = at
+    wallAt = at
+    const now = passed()
+    if (busy || now - sweptAt < SWEEP_MS || !listable(sessionsDir)) return
+    sweptAt = now
     firstAt = Math.min(firstAt, at)
     busy = true
     try {
-      await dropOrphans(live, at, jobsListed)
+      await dropOrphans(live, at, now, jobsListed)
     } finally {
       busy = false
     }
   }
 
-  async function dropOrphans(live: ReadonlySet<string>, at: number, jobsListed: boolean): Promise<void> {
+  async function dropOrphans(live: ReadonlySet<string>, at: number, now: number, jobsListed: boolean): Promise<void> {
     const old = (p: Proposal): boolean => p.at !== undefined && at - Math.max(p.at, firstAt) >= UNLISTED_KEEP_MS
     const outlives = (p: Proposal): boolean => p.kind === CLOSED_SESSION_KIND || p.status === ProposalStatus.Scheduled || (p.status === ProposalStatus.Failed && p.scheduled_by !== undefined)
     const orphans = readProposals(dir).filter(p => p.claude_session && !live.has(p.claude_session) && !outlives(p) && (jobsListed || old(p)))
     const ids = new Set(orphans.map(p => p.id))
     for (const id of goneSince.keys()) if (!ids.has(id)) goneSince.delete(id)
     for (const p of orphans) {
-      const since = goneSince.get(p.id) ?? at
+      const since = goneSince.get(p.id) ?? now
       goneSince.set(p.id, since)
-      if (at - since < ORPHAN_GRACE_MS) continue
+      if (now - since < ORPHAN_GRACE_MS) continue
       const started = performance.now()
       const fields = { id: p.id, kind: p.kind, status: p.status, session: p.claude_session }
       try {

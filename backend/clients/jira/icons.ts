@@ -1,4 +1,5 @@
 import { errorMessage, type Logger } from '../../core/log.ts'
+import { steadyClock } from '../../core/steady.ts'
 import { type Result, Why } from './tracker.ts'
 
 export type TicketIcon = { type: string; bytes: Buffer }
@@ -26,6 +27,7 @@ export function iconPath(url: string, site: string): string | undefined {
 }
 
 export function ticketIcons({ fetch, log, now = Date.now, timeoutMs = 10_000 }: { fetch: IconFetch; log: Pick<Logger, 'debug' | 'warn'>; now?: () => number; timeoutMs?: number }) {
+  const passed = steadyClock(now)
   const kept = new Map<string, { until: number; read: Promise<Result<TicketIcon>> }>()
 
   async function read(url: string): Promise<Result<TicketIcon>> {
@@ -52,14 +54,14 @@ export function ticketIcons({ fetch, log, now = Date.now, timeoutMs = 10_000 }: 
     if (!path) return Promise.resolve({ ok: false, why: Why.Missing, err: 'not an icon of the tracker’s site' })
     const url = new URL(path, site).href
     const was = kept.get(url)
-    if (was && now() < was.until) return was.read
+    if (was && passed() < was.until) return was.read
     const entry = { until: Number.POSITIVE_INFINITY, read: read(url) }
     kept.delete(url)
     kept.set(url, entry)
     const [oldest] = kept.keys()
     if (kept.size > KEPT_MOST && oldest !== undefined) kept.delete(oldest)
     return entry.read.then(r => {
-      if (!r.ok) entry.until = now() + AGAIN_MS
+      if (!r.ok) entry.until = passed() + AGAIN_MS
       return r
     })
   }

@@ -151,6 +151,7 @@ async function runComment(p: Stored, cx: RunCx): Promise<Ran> {
   const c = rec(p.comment)
   const body = await uploaded(p, cx, f)
   if (body !== p.body) p.posted_body = body
+  else delete p.posted_body
   if (f.kind === ForgeKind.Github) {
     await posting(p, () => send(cx, f, `repos/${f.project}/pulls/${number}/comments`, 'POST', { body, commit_id: c.sha, path: c.path, side: c.side }, { line: c.line }))
   } else {

@@ -115,3 +115,18 @@ test('--recall tells the saved facts and the settings again, and reads no PR', a
   assert.deepEqual(loadNotes(notesPath(prBase(BASE, 91), 's1')).options, 'skip rebase, until the pipeline passes')
   assert.deepEqual(tags(await arm()), ['[watch]', '[settings]'], 'asking is not being told, so the watch still says both')
 })
+
+test('a PR moved to another base while it is watched has the new base saved and told once, and keeps what the session saved', async () => {
+  const path = notesPath(prBase(BASE, 91), 's1')
+  let polls = 0
+  let saved: Record<string, string> = {}
+  const sleep = async () => {
+    if (++polls === 1) setNotes(path, ['remote=fork'])
+    saved = loadNotes(path)
+  }
+  const on = (base: string) => snap({ base })
+  const lines = await arm({ interval: '2', snaps: [on('step-1'), on('main'), on('main')], deps: { sleep } })
+  assert.deepEqual([saved.branch, saved.base, saved.remote], ['feat', 'main', 'fork'])
+  assert.deepEqual(lines.filter(l => l.startsWith('[watch]')).slice(1), ['[watch] the PR goes into main now, not step-1: branch feat -> main'])
+  assert.deepEqual(await arm({ interval: '2', snaps: [on('main')] }), [])
+})

@@ -43,6 +43,19 @@ test('nothing to press when it passes, runs, or its pipeline isn’t listed', ()
 
 test('pipelines are found by PR and by commit, and a held GitHub run is still live', () => {
   const all = [pipe('p', { pr: pullUrl(1, APP_PROJECT), sha: 'abcdef1234' }), pipe('q')]
-  assert.deepEqual([pipesOfPr(all, 'https://github.com/JD/app/pull/1').length, pipesAt(all, 'abcdef12').length, pipesAt(all, '').length], [1, 1, 0])
+  assert.deepEqual([pipesOfPr(all, { url: 'https://github.com/JD/app/pull/1', headSha: 'abcdef1234' }).length, pipesAt(all, 'abcdef12').length, pipesAt(all, '').length], [1, 1, 0])
   assert.deepEqual([isLive({ state: 'manual', forge: 'gh' }), isLive({ state: 'manual', forge: 'gl' }), isLive({ state: 'failed', forge: 'gh' })], [true, false, false])
+})
+
+test('a PR’s row acts on the pipeline of its newest commit only, and says which PR it came from', () => {
+  const url = pullUrl(1, APP_PROJECT)
+  const old = pipe('old', { id: 1, pr: url, sha: 'aaa', broken: [broken('7')], gates: [gates[1]] })
+  const mine = (pr: object, ...pipes: Pipeline[]) => pipesOfPr(pipes, { url, ...pr }).map(p => p.key)
+  assert.deepEqual(mine({ headSha: 'bbb' }, old), [])
+  assert.deepEqual(mine({}, old), [])
+  assert.deepEqual(mine({ headSha: 'bbb' }, old, pipe('new', { id: 2, pr: url, sha: 'bbb' })), ['new'])
+  assert.deepEqual(mine({ headSha: 'bbb', headPipelineId: 3 }, old, pipe('merged result', { id: 3, pr: url, sha: 'ccc' })), ['merged result'])
+  const retry = actOf(t({ failed: 1 }), [old])
+  const run = actOf(t({ manual: 1 }), [old])
+  assert.deepEqual([retry, run].map(act => act && callsOf(act, url)), [[on('old', { action: 'retry', jobId: '7', prUrl: url })], [on('old', { action: 'run', gateKey: 'b', prUrl: url })]])
 })

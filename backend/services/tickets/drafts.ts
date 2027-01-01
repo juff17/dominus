@@ -51,6 +51,8 @@ export type Draft = {
   filed?: Filed
   seenVersion?: number
   head?: number
+  picked?: string[]
+  site?: string
 }
 
 const TITLE_MOST = 255
@@ -88,7 +90,7 @@ export const openNotes = (d: Pick<Draft, 'notes'>): DraftNote[] => d.notes.filte
 export const isOpen = (d: Pick<Draft, 'state'>): boolean => d.state !== DraftState.Filed
 export const isUnseen = (d: Pick<Draft, 'state' | 'versions' | 'head' | 'seenVersion'>): boolean => d.state === DraftState.Ready && (current(d)?.n ?? 0) > (d.seenVersion ?? 0) && current(d)?.by === VersionBy.Agent
 
-export type NewDraft = { provider: string; board: Draft['board']; ask: string; repo: string; skill: string; images: string[]; sprint?: string }
+export type NewDraft = { provider: string; board: Draft['board']; ask: string; repo: string; skill: string; images: string[]; sprint?: string; site?: string }
 
 export function newDraft(o: NewDraft, now: number, id = draftId()): Draft {
   return {
@@ -109,6 +111,7 @@ export function newDraft(o: NewDraft, now: number, id = draftId()): Draft {
     writers: 0,
     earlier: [],
     closing: [],
+    ...(o.site ? { site: o.site } : {}),
   }
 }
 
@@ -164,12 +167,27 @@ function cleanFields(f: DraftFields): DraftFields {
 
 const mergeFields = (was: DraftFields, next: DraftFields): DraftFields => ({ ...was, ...next, ...(next.custom ? { custom: { ...was.custom, ...next.custom } } : {}) })
 
+const valuesOf = ({ custom, ...own }: DraftFields): Record<string, unknown> => ({ ...own, ...custom })
+
+export function readByWriter(d: Draft): Draft {
+  const { picked, ...rest } = d
+  return picked ? rest : d
+}
+
+function keepPicked(d: Draft, next: DraftFields): void {
+  const [was, now] = [valuesOf(d.fields), valuesOf(next)]
+  const undone = (d.picked ?? []).filter(id => id in now && JSON.stringify(now[id]) !== JSON.stringify(was[id]))
+  if (undone.length) refuse('stale', `the user changed ${undone.join(', ')} on ${d.id} since you read it: read it again with get_ticket_draft, keep the user’s changes, and save on top`)
+}
+
 export type AgentSave = { title: string; body: string; fields?: DraftFields; version: number; answering?: string[]; reply?: string; why?: string }
 
 export function saveByAgent(d: Draft, s: AgentSave, now: number): Draft {
   editable(d)
   const at = current(d)?.n ?? 0
   if (s.version !== at) refuse('stale', `${d.id} is at v${at}, not v${s.version}: read it again with get_ticket_draft, keep the user’s changes, and save on top`)
+  const sent = s.fields && cleanFields(s.fields)
+  if (sent) keepPicked(d, sent)
   const { title, body } = clean(s.title, s.body)
   const answering = new Set(s.answering ?? [])
   for (const id of answering) if (!d.notes.some(n => n.id === id && !n.answered)) refuse('invalid', `no open note ${id} on ${d.id}`)
@@ -180,17 +198,24 @@ export function saveByAgent(d: Draft, s: AgentSave, now: number): Draft {
   const n = isSame ? at : last + 1
   const notes = d.notes.map(x => (answering.has(x.id) ? { ...x, answered: { at: now, version: n, reply: (s.reply ?? '').trim().slice(0, NOTE_MOST) } } : x))
   const left = notes.some(x => !x.answered)
+  const read = readByWriter(reworked(d))
   return {
-    ...(isSame ? reworked(d) : withHead(reworked(d), last)),
+    ...(isSame ? read : withHead(read, last)),
     state: left ? DraftState.Revising : DraftState.Ready,
     updatedAt: now,
     versions: isSame ? d.versions : [...d.versions, { n, by: VersionBy.Agent, at: now, title, body, ...(s.why ? { why: s.why.trim().slice(0, 1000) } : {}), ...(isMinor ? { isMinor } : {}), ...(at === last ? {} : { from: at }) }],
-    fields: s.fields ? mergeFields(d.fields, cleanFields(s.fields)) : d.fields,
+    fields: sent ? mergeFields(d.fields, sent) : d.fields,
     notes,
   }
 }
 
 export type UserEdit = { title?: string; body?: string; fields?: DraftFields; version: number }
+
+function withoutFixed(d: Draft, changed: readonly string[]): Draft {
+  if (changed.includes('type')) return reworked(d)
+  const left = d.refused?.fields?.filter(id => !changed.includes(id)) ?? []
+  return left.length && d.refused && !mayExist(d) ? { ...d, refused: { ...d.refused, fields: left } } : reworked(d)
+}
 
 export function editByUser(d: Draft, e: UserEdit, now: number): Draft {
   editable(d)
@@ -200,17 +225,17 @@ export function editByUser(d: Draft, e: UserEdit, now: number): Draft {
   if (e.version !== at) refuse('stale', `the draft changed to v${currentLabel(d)} while you edited it`)
   const fields = e.fields ? cleanFields(mergeFields(d.fields, e.fields)) : d.fields
   const texts = e.title !== undefined || e.body !== undefined
+  const changed = Object.keys(valuesOf(e.fields ?? {}))
+  const picked = [...new Set([...(d.picked ?? []), ...changed])]
+  const mine: Draft = { ...d, fields, updatedAt: now, ...(picked.length ? { picked } : {}) }
   const reopened = openNotes(d).length ? DraftState.Revising : DraftState.Ready
-  const state = d.state === DraftState.Refused ? reopened : d.state
-  if (!texts) return { ...d, fields, updatedAt: now, state }
+  const settled = (next: Draft): Draft => ({ ...next, state: d.state !== DraftState.Refused ? d.state : next.refused && !mayExist(next) ? DraftState.Refused : reopened })
+  if (!texts) return settled(withoutFixed(mine, changed))
   const { title, body } = clean(e.title ?? was?.title ?? '', e.body ?? was?.body ?? '')
-  if (title === was?.title && body === was?.body) return { ...d, fields, updatedAt: now }
+  if (title === was?.title && body === was?.body) return mine
   const last = newest(d)
   return {
-    ...withHead(d, last),
-    fields,
-    updatedAt: now,
-    state,
+    ...withHead(settled(reworked(mine)), last),
     versions: [...d.versions, { n: last + 1, by: VersionBy.You, at: now, title, body, ...(at === last ? {} : { from: at }) }],
     seenVersion: last + 1,
   }
@@ -330,6 +355,8 @@ export function draftOf(v: unknown): Draft | null {
     ...(filed ? { filed } : {}),
     ...(typeof v.seenVersion === 'number' ? { seenVersion: v.seenVersion } : {}),
     ...(Number.isSafeInteger(v.head) ? { head: v.head as number } : {}),
+    ...(strs(v.picked).length ? { picked: strs(v.picked) } : {}),
+    ...(str(v.site) ? { site: str(v.site) } : {}),
   }
 }
 

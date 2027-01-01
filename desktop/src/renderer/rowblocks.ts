@@ -1,4 +1,4 @@
-import { type InlineRow, RowKind, type SplitRow } from './diffrows.ts'
+import { type InlineRow, RowKind, type SplitRow, changeStarts } from './diffrows.ts'
 
 type Row = SplitRow | InlineRow
 export type Span = { from: number; to: number }
@@ -74,3 +74,22 @@ function textOf(r: Row): string[] {
 }
 
 export const blockText = (rows: readonly Row[], { from, to }: Span): string => rows.slice(from, to).flatMap(textOf).join('\n')
+
+export type Start = { row: number; place: number }
+
+function placeOf(rows: readonly Row[], row: number): number {
+  const own = oldLine(rows[row])
+  if (own !== null) return own
+  for (let i = row - 1; i >= 0; i--) {
+    const before = oldLine(rows[i])
+    if (before !== null) return before + 0.5
+  }
+  return 0.5
+}
+
+export const startsOf = (rows: readonly Row[]): Start[] => changeStarts(rows).map(row => ({ row, place: placeOf(rows, row) }))
+
+export function nextStart(starts: readonly Start[], from: number | null, dir: 1 | -1): Start | undefined {
+  if (from === null) return starts.at(dir === 1 ? 0 : -1)
+  return dir === 1 ? starts.find(s => s.place > from) : starts.findLast(s => s.place < from)
+}

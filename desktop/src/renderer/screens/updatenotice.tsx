@@ -1,11 +1,13 @@
 import { Tone } from '../states.ts'
 import type { Skew } from '../../main/notices.ts'
 import { D, Dialog, openDialog, say, useOnce } from '../api.ts'
+import { mayRestart } from '../leavewindow.ts'
 import { Banner, CloseButton } from '../parts.tsx'
 import { ICON, Icon } from '../icons.tsx'
 import { Button } from '../button.tsx'
 
 export async function install(): Promise<void> {
+  if (!(await mayRestart('Update'))) return
   const exit = await D().app.update()
   if (exit !== 0) say({ isOk: false, message: 'Couldn’t update Dominus. Try again, or run dominus update in a terminal to see why.' })
 }
@@ -16,6 +18,7 @@ function dismiss(): void {
 }
 
 async function restart(): Promise<void> {
+  if (!(await mayRestart('Restart'))) return
   const exit = await D().app.restart()
   if (exit !== 0) say({ isOk: false, message: 'Couldn’t restart Dominus. Run dominus restart in a terminal to see why.' })
 }

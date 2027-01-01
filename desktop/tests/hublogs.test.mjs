@@ -148,3 +148,24 @@ test('Hub: Log watchers adds a watcher from its menu, keeps what you typed, and 
   await add()
   assert.equal(await form.getByLabel('What should I watch?').inputValue(), '')
 })
+
+test('Hub: a watcher that starts after you left the Hub leaves no text behind', async () => {
+  const list = widget('log-watchers')
+  const form = page.getByRole('form', { name: 'Add a watcher' })
+  const add = async () => {
+    await t.nav('hub')
+    await button('Log watchers options', list).click()
+    await list.getByRole('menuitem', { name: 'Add a watcher' }).click()
+  }
+  await t.escape()
+  await add()
+  const release = await t.holdReplies('/v1/watchers?wait=true', 'POST')
+  await form.getByLabel('What should I watch?').fill('Tell me if renders fail')
+  await button('Add watcher', form).click()
+  await release.isHeld()
+  await t.nav('board')
+  await release()
+  await t.settled()
+  await add()
+  assert.equal(await form.getByLabel('What should I watch?').inputValue(), '')
+})

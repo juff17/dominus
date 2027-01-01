@@ -20,12 +20,22 @@ const trimUrl = (url: string): string => url.replace(/[.,;]+$/, '')
 export const promptPrUrl = (prompt: string): string => trimUrl(PR_PROMPT.exec(prompt)?.[1] ?? '')
 const LAST_TAGS: ReadonlySet<string> = new Set(['merged', 'closed', 'done', 'unwatched', 'busy', 'setup', 'auth'])
 
-export function babysitting(agents: readonly Pick<Agent, 'prompt' | 'monitors' | 'stopped' | 'failed'>[]): string[] {
+const PIPE_LAST_TAGS: ReadonlySet<string> = new Set(['pipeline', 'superseded', 'stopped', 'busy', 'setup', 'auth'])
+const ownsPipe = (target: string, last: Agent['lastWatch']): boolean => (parsePipeTarget(target)?.id ? !PIPE_LAST_TAGS.has(last?.event?.tag ?? '') : !last)
+
+function isPrWatchOver({ monitors, lastWatch }: Pick<Agent, 'monitors' | 'lastWatch'>): boolean {
+  if (monitors.some(m => m.state !== MonitorState.Ended)) return false
+  const newest = monitors.reduce<Agent['monitors'][number] | null>((m, x) => (!m || x.startedAt > m.startedAt ? x : m), null)
+  return lastWatch?.reason === 'stopped' || LAST_TAGS.has((lastWatch ?? newest)?.event?.tag ?? '')
+}
+
+export function babysitting(agents: readonly Pick<Agent, 'prompt' | 'monitors' | 'stopped' | 'failed' | 'lastWatch'>[]): string[] {
   return agents.flatMap(a => {
+    const target = pipeTargetOf(a.prompt)
+    if (target) return !a.stopped && !a.failed && ownsPipe(target, a.lastWatch) ? [target] : []
     const url = promptPrUrl(a.prompt)
     if (!url || a.stopped || a.failed) return []
-    const last = a.monitors.reduce<Agent['monitors'][number] | null>((m, x) => (!m || x.startedAt > m.startedAt ? x : m), null)
-    return last?.state === 'ended' && LAST_TAGS.has(last.event?.tag ?? '') ? [] : [url]
+    return isPrWatchOver(a) ? [] : [url]
   })
 }
 

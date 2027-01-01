@@ -25,6 +25,7 @@ import { Problem, conflict, invalid, none, notFound } from '../../server/http.ts
 import { serving } from '../../server/serve.ts'
 import { MONITOR_API, type PrMonitorRequest } from './api.ts'
 import type { Agent } from '../../agents/classify.ts'
+import { isHeadPipe } from '../../clients/forge/head-pipe.ts'
 import { sameUrl } from '../../core/pr-label.ts'
 import { type Part, resource } from '../../server/module.ts'
 import { jobsView, pipesView, prsView, runningView, watchedPrs } from './view.ts'
@@ -53,6 +54,12 @@ async function fromForge<T>(read: () => Promise<T>): Promise<T> {
     if (isMissing(err)) throw notFound(t('desktop.api.jobGone'))
     throw new Problem(502, 'forge-failed', errorMessage(err))
   }
+}
+
+function checkHead(m: Monitors, pipe: Pipe, prUrl: string | undefined): void {
+  if (prUrl === undefined) return
+  const pr = m.data.hosts.flatMap(h => h.prs).find(p => sameUrl(p.url) === sameUrl(prUrl))
+  if (!pr || !isHeadPipe({ sha: pr.sha, pipeline: pr.headPipeline }, pipe)) throw conflict('outdated', t('desktop.api.pipelineOutdated'))
 }
 
 const moved = (job: string): Result => warn(t('desktop.api.jobMoved', { job }))
@@ -100,13 +107,15 @@ export function monitorRoutes(ctx: Context, m: Monitors, { retrying, closeSessio
     if (/[\x00-\x1f\x7f]/.test(target) || !parsePipeTarget(target)) throw invalid('target', t('monitors.pipes.notes.notATarget'))
     return ctx.act(waits, 'watch pipeline', { target }, async () => actionBody(await m.watchPipe(target)))
   }
-  const retry = async (pipe: Pipe, jobId: string | undefined, waits: Waits) => {
+  const retry = async (pipe: Pipe, jobId: string | undefined, prUrl: string | undefined, waits: Waits) => {
     const pipeline = pipeKey(pipe)
     if (jobId !== undefined) {
       const { job, isLive } = await jobNow(pipe, jobId)
+      checkHead(m, pipe, prUrl)
       return ctx.act(waits, 'retry job', { id: job.id, pipeline }, async () => actionBody(RETRIES.has(canOf(pipe.forge, job, isLive)) ? await retryJob(retrying, pipe, job) : moved(job.name)))
     }
     const { jobs, isLive } = await fromForge(() => m.jobsOf(pipe))
+    checkHead(m, pipe, prUrl)
     return ctx.act(waits, 'retry pipeline', { id: pipeline }, async () => actionBody(canRetryAll(pipe.forge, jobs, isLive) ? await m.retryAll(pipe) : moved(pipe.prRef || pipe.ref)))
   }
   const cancel = async (pipe: Pipe, jobId: string | undefined, waits: Waits) => {
@@ -183,8 +192,9 @@ export function monitorRoutes(ctx: Context, m: Monitors, { retrying, closeSessio
 
     serve('POST /v1/pipelines/{pipelineKey}/actions', ({ params, body, isWaiting }) => {
       const pipe = pipeOf(m, params.pipelineKey)
+      checkHead(m, pipe, body.prUrl)
       if (body.action === 'run') return run(pipe, body.gateKey, { isWaiting })
-      return body.action === 'retry' ? retry(pipe, body.jobId, { isWaiting }) : cancel(pipe, body.jobId, { isWaiting })
+      return body.action === 'retry' ? retry(pipe, body.jobId, body.prUrl, { isWaiting }) : cancel(pipe, body.jobId, { isWaiting })
     }),
 
     serve('PUT /v1/pipelines/{pipelineKey}/marks', ({ params: { pipelineKey }, body: { isDismissed } }) => {

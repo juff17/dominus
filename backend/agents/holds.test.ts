@@ -109,3 +109,19 @@ test('a restart is held only when trust refused it', () => {
   assert.equal(holdRestart(a, 'no such job', false, again, holds), null)
   assert.match(holdRestart(a, 'Workspace not trusted. Run `claude` in /no/such/repo once', false, again, holds) ?? '', /to start old one/)
 })
+
+test('a dismissal is kept only while its repo is untrusted and its start has not worked, and the oldest go past 200', () => {
+  const { holds, trusted, one } = world()
+  const keys = () => holds.dismissed().map(d => d.key)
+  for (let i = 0; i < 205; i++) {
+    holds.hold(one(`monitor ${i}`, { isAuto: true }))
+    holds.dismiss(holds.list()[0].id)
+  }
+  assert.deepEqual([keys().length, keys()[0], keys().at(-1)], [200, 'monitor 5', 'monitor 204'])
+  holds.drop('monitor 204')
+  assert.equal(keys().at(-1), 'monitor 203', 'its start worked')
+  holds.restore([], [{ key: 'other', folder: '/no/other' }])
+  trusted.add('/no/third')
+  holds.restore([], [{ key: 'third', folder: '/no/third' }])
+  assert.equal(keys().at(-1), 'other', 'one trusted meanwhile is not taken back')
+})

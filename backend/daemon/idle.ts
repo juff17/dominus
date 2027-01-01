@@ -35,9 +35,9 @@ export function idleCheck({ hasPlace, isUsed, isAwaited, isStopping, settled, re
   }
 }
 
-type Awaited = { holds: Pick<Holds, 'list'>; engine: Pick<Engine, 'hasUnsaved' | 'hasScheduled'>; data: Pick<Data, 'hasOldWatchers'> }
+type Awaited = { holds: Pick<Holds, 'list'>; engine: Pick<Engine, 'hasUnsaved' | 'hasScheduled'>; data: Pick<Data, 'hasOldWatchers'>; isResuming: () => boolean; isInstalling: () => boolean }
 
-export function isAnythingAwaited({ holds, engine, data }: Awaited): boolean {
+export function isAnythingAwaited({ holds, engine, data, isResuming, isInstalling }: Awaited): boolean {
   const isAskingTrust = holds.list().some(r => r.starts.some(s => !s.isAuto))
-  return isAskingTrust || engine.hasUnsaved() || data.hasOldWatchers() || engine.hasScheduled()
+  return isAskingTrust || engine.hasUnsaved() || data.hasOldWatchers() || isResuming() || isInstalling() || engine.hasScheduled()
 }

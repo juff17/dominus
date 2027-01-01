@@ -169,6 +169,7 @@ holding('an agent sees only what it proposed', s => {
   s.settle(stored(), stored({ id: '2-push', claude_session: 's-2' }))
   assert.deepEqual(idsOf(s.open().list({ agentId: 's-2' })), ['2-push'])
   assert.equal(s.open().list({ agentId: 's-2', q: '1-push' }).total, 0)
+  assert.deepEqual([s.open().list({ agentId: ['cleared', 's-2'] }).total, s.open().list({ agentId: ['cleared'] }).total], [1, 0], 'an agent asks with every id it had')
 })
 
 holding('openedBy names the PRs a session opened and their tickets, and nothing that was not opened', s => {

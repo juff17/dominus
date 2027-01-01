@@ -29,7 +29,7 @@ holds('a stream that reconnects and replays its last lines gives each line exact
     done = to
     const newest = log[done - 1]?.at ?? 0
     const from = log.findIndex(l => l.at >= newest - r.back)
-    cursor.rewind()
+    cursor.rewind(Date.UTC(2026, 11, 20, 13))
     read(from < 0 ? done : from, done)
   }
   read(done, log.length)

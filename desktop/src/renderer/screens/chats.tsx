@@ -1,6 +1,6 @@
 import { useRef } from 'preact/hooks'
 import { fromHit, holds } from '../../../../backend/core/find.ts'
-import { type Agent, useLive } from '../api.ts'
+import { type Agent, Screen, go, openAgent, useLive } from '../api.ts'
 import { type Got, urlOf } from '../endpoints.ts'
 import { Glyph } from '../icons.tsx'
 import { useSearch } from '../paging.tsx'
@@ -9,7 +9,6 @@ import { couldntRead } from '../read-names.ts'
 import { SideGroup } from '../sidegroup.tsx'
 import { type Look, STATE } from '../states.ts'
 import { Hit } from '../ui.tsx'
-import { openSession } from './family.tsx'
 import { HOW } from './past.tsx'
 
 export type FoundChat = Got<'GET /v1/search'>['chats'][number]
@@ -33,6 +32,8 @@ export function useChats(q: string): Chats {
   return { chats, isReading: held?.isReading ?? false, isSearching: !isFound && !error && !held?.isReading, hasFailed: error !== null, note }
 }
 
+export const openChat = (id: string, agent: Agent | undefined): void => void (agent ? openAgent(agent) : go({ screen: Screen.Session, agentId: id, isPast: true }))
+
 export function useChatAgent(): (c: FoundChat) => { agent: Agent | undefined; look: Look } {
   const { snapshot } = useLive()
   return c => {
@@ -53,7 +54,7 @@ export function ChatGroup({ q, shown, selected }: { q: string; shown: ReadonlySe
       {c => {
         const { agent, look } = agentOf(c)
         return (
-          <Row key={c.id} class="agent-row" isOn={c.id === selected} data-chat={c.id} onClick={() => openSession(c.id, agent)}>
+          <Row key={c.id} class="agent-row" isOn={c.id === selected} data-chat={c.id} onClick={() => openChat(c.id, agent)}>
             <span class="agent-top">
               <Ink title={look.name} tone={look.tone}>
                 <Glyph mark={look.glyph} />

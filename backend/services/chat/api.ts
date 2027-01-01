@@ -59,6 +59,7 @@ export const CHAT_API = {
           hasOlder: z.boolean().describe('There are items before the first one here. Read it when isWhole is true or before was given'),
           running: z.array(ChatItem).describe('Tool calls that began but are not in the conversation yet'),
           queued: z.array(z.object({ text: z.string(), images: z.int() })).describe('Messages that wait for the agent’s step to end'),
+          undelivered: z.array(z.object({ n: z.int().describe('Where it was sent, as the n of an item'), text: z.string(), images: z.array(z.string()).describe('The paths of its images, in order') })).describe('Messages that waited when the agent’s process ended, so it never read them. One leaves once it is sent again'),
           problem: z.string().describe('Why the conversation can’t be read, or empty'),
           tasks: z.array(Task).describe('The agent’s own task list, in order. A new list takes the place of one that is all done'),
           agents: z.array(Subagent).describe('The subagents that work now, and the ones started since your last message'),

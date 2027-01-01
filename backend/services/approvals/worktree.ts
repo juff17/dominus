@@ -4,6 +4,7 @@ import { basename, join } from 'node:path'
 import type { Agent } from '../../agents/classify.ts'
 import { LIST_FILTERS, SAFE_GIT, withoutRepoFilters } from '../../core/git.ts'
 import { branchAt, holdsTrees, isSessionTree } from '../../core/repos.ts'
+import { isJustNow } from '../../core/steady.ts'
 import { t } from '../../core/text.ts'
 import { ForgeApp } from '../../settings/automations.ts'
 import { headed } from './headline.ts'
@@ -71,7 +72,7 @@ const shown = (tree: TreeInfo) => ({
 function refuseInUse(p: Stored, tree: TreeInfo, usersOf: TreeUsers): void {
   const users = usersOf(tree.path)
   if (!users) throw new Error(t('approvals.worktree.unlisted', { path: tree.path }))
-  const isClosing = (a: User): boolean => a.id === p.session && a.pid === tree.closing && Date.now() - p.at < CLOSING_MS
+  const isClosing = (a: User): boolean => a.id === p.session && a.pid === tree.closing && isJustNow(p.at, CLOSING_MS, Date.now())
   const user = users.find(a => !isClosing(a))
   if (user) throw new Error(t('approvals.worktree.inUse', { path: tree.path, agent: user.title }))
 }

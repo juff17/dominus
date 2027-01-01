@@ -40,6 +40,7 @@ export type Running = {
 
 export type Stopping = {
   isStopping: () => boolean
+  isEnding: () => boolean
   settled: () => Promise<void>
   stop: (reason: StopReason) => Promise<void>
   finish: (by: string) => Promise<void>
@@ -111,10 +112,8 @@ export function stopping({ engine, hub, requests, runner, mcp, server, watching,
       closeData()
       letGo()
     } else {
-      if (reason !== StopReason.Replaced) {
-        await watching.clearTabs()
-        letGo()
-      }
+      if (reason !== StopReason.Replaced) await watching.clearTabs()
+      letGo()
       await lastWork()
     }
     log.info('stopped', { pid: process.pid, reason })
@@ -144,5 +143,5 @@ export function stopping({ engine, hub, requests, runner, mcp, server, watching,
     if (!isStopping) await stop(StopReason.Asked)
   }
 
-  return { isStopping: () => isStopping, settled, stop, finish }
+  return { isStopping: () => isStopping, isEnding: () => isFinishing || isStopping, settled, stop, finish }
 }

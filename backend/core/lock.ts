@@ -113,11 +113,11 @@ const pause = (ms: number): void => void Atomics.wait(new Int32Array(new SharedA
 
 export function lockSync(path: string, { staleMs, timeoutMs = waitOut(staleMs), waitMs = 20, log = sharedLog }: LockOptions): Release {
   mkdirSync(dirname(path), { recursive: true })
-  const until = Date.now() + timeoutMs
+  const until = performance.now() + timeoutMs
   for (;;) {
     const taken = take(path, staleMs, log)
     if (taken) return releaser(path, taken, log)
-    if (Date.now() >= until) throw new LockHeld(path)
+    if (performance.now() >= until) throw new LockHeld(path)
     pause(waitMs)
   }
 }
@@ -126,11 +126,11 @@ const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, m
 
 export async function lock(path: string, { staleMs, timeoutMs = waitOut(staleMs), waitMs = 50, log = sharedLog }: LockOptions): Promise<Release> {
   mkdirSync(dirname(path), { recursive: true })
-  const until = Date.now() + timeoutMs
+  const until = performance.now() + timeoutMs
   for (;;) {
     const taken = take(path, staleMs, log)
     if (taken) return releaser(path, taken, log)
-    if (Date.now() >= until) throw new LockHeld(path)
+    if (performance.now() >= until) throw new LockHeld(path)
     await sleep(waitMs)
   }
 }

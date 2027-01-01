@@ -13,6 +13,7 @@ import { isRecord, str } from '../../../core/json.ts'
 import { LockHeld, withLockSync } from '../../../core/lock.ts'
 import { errCode, errorMessage, logger, warnOnce } from '../../../core/log.ts'
 import { readState, withFileLock, writeStateFile } from '../../../core/state-file.ts'
+import { isJustNow } from '../../../core/steady.ts'
 import { t } from '../../../core/text.ts'
 import type { CoderId } from '../../../agents/coders/coder.ts'
 import { type TaskSpec, slug } from '../../../agents/launch.ts'
@@ -90,7 +91,7 @@ export function filingState(item: Pick<Item, 'filing'>, now = Date.now(), timeou
   if (state) return state
   if (error) return FilingState.Failed
   if (pid) return alive(pid) ? FilingState.Filing : FilingState.Failed
-  return now - started > timeout ? FilingState.Failed : FilingState.Filing
+  return isJustNow(started, timeout, now) ? FilingState.Filing : FilingState.Failed
 }
 
 const ID_CHARS = '0123456789abcdefghijklmnopqrstuvwxyz'

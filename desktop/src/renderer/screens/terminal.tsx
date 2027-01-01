@@ -97,12 +97,12 @@ export function Term({ argv, cwd, onExit, onTyper, onTitle, isShown = true, keep
     live.current = term
     fit.fit()
     const steady = mouseSteadier(text => term.write(text))
-    const born = Date.now()
+    const born = performance.now()
     let drew = 0
     let ended = false
     const offData = D().pty.onData((tid, text) => {
       if (tid !== id) return
-      drew = Date.now()
+      drew = performance.now()
       steady.push(text)
     })
     const offExit = D().pty.onExit((tid, code) => {
@@ -114,7 +114,7 @@ export function Term({ argv, cwd, onExit, onTyper, onTitle, isShown = true, keep
       onExit?.(code)
     })
     const type: Typer = async (text, { isSent = true } = {}) => {
-      while (!ended && Date.now() - born < START_MS && (!drew || Date.now() - drew < SETTLE_MS)) await new Promise(r => setTimeout(r, 100))
+      while (!ended && performance.now() - born < START_MS && (!drew || performance.now() - drew < SETTLE_MS)) await new Promise(r => setTimeout(r, 100))
       if (ended) throw new Error('its terminal ended')
       term.paste(text)
       if (isSent) D().pty.write(id, '\r')

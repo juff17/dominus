@@ -1,5 +1,5 @@
 import type { ChildProcess, SpawnOptions } from 'node:child_process'
-import { type Image, renumber } from '../../../core/images.ts'
+import { type Image, attachFiles, renumber } from '../../../core/images.ts'
 import { errorMessage, logger } from '../../../core/log.ts'
 import { clean } from '../../../core/plain.ts'
 import { t } from '../../../core/text.ts'
@@ -8,11 +8,13 @@ import { type SkillWorld, workSkill } from '../../../agents/work-skill.ts'
 import { newWorktree } from '../../../agents/worktree.ts'
 import { MADE_WORKTREE } from '../../../core/prompts/shared.ts'
 import { type Runner, run as runProc } from '../../../core/proc.ts'
+import { isDir } from '../../../core/repos.ts'
 import type { Settings } from '../../../settings/catalog.ts'
+import { defaultFolder } from '../../../settings/settings.ts'
 import { BgWhatKind, type Start } from '../../../agents/start.ts'
 import { type Result, Tone, bad, ok, warn } from '../../../core/result.ts'
-import { FilingState, type Here, type Item, change, filingState, filingTimeoutMs, handoffPlace, handoffSpec, load } from './store.ts'
-import { HandoffWhere } from './words.ts'
+import { FilingState, type Here, IMAGES_DIR, type Item, add, change, filingState, filingTimeoutMs, handoffPlace, handoffSpec, load, remove, repoOf } from './store.ts'
+import { HandoffWhere, ItemBy } from './words.ts'
 
 const log = logger('todo')
 const bounded: Runner = (args, opts) => runProc(args, { timeout: 30_000, ...opts })
@@ -34,7 +36,7 @@ export type HandoffHow = { worktree: boolean; model: string }
 type HandedOff = { error: string } | { error?: undefined; name: string; storeError?: unknown }
 
 export type TodoServices = {
-  file(folder: string, text: string, images?: readonly Image[], later?: (r: Result) => void): Result
+  file(folder: string, text: string, images?: readonly Image[]): Promise<Result>
   retry(item: Item, later?: (r: Result) => void): Result
   handOffOne(item: Item, at: Here, how: HandoffHow): Promise<HandedOff>
   handoffResult(started: readonly Pick<Item, 'title'>[], failed: readonly string[], unrecorded?: unknown): Result
@@ -44,7 +46,7 @@ export type TodoServices = {
 export function todoServices(w: TodoWorld): TodoServices {
   const retrying = new Map<string, number>()
 
-  function runFiler(args: string[], ended?: () => void, later?: (r: Result) => void): string {
+  function runFiler(args: string[], ended: (exit?: number | string | null) => void, later?: (r: Result) => void): string {
     const cmd = [w.node, w.todoCli, 'file', ...args]
     let why = ''
     let returned = false
@@ -52,12 +54,12 @@ export function todoServices(w: TodoWorld): TodoServices {
       log.warn('filer not started', { cmd, err: errorMessage(error) })
       why = t('todo.say.filerFailed', { err: errorMessage(error) })
       if (returned) later?.(bad(why))
-      ended?.()
+      ended()
     }
     try {
       const child = w.spawn(cmd[0], cmd.slice(1), { detached: true, stdio: 'ignore' })
       child.on('error', failed)
-      if (ended) child.on('exit', ended)
+      child.on('exit', (code, signal) => ended(code ?? signal))
       child.unref()
     } catch (error) {
       failed(error)
@@ -66,11 +68,37 @@ export function todoServices(w: TodoWorld): TodoServices {
     return why
   }
 
-  function file(folder: string, given: string, shown: readonly Image[] = [], later?: (r: Result) => void): Result {
+  function leftUnfiled(id: string, error: string): void {
+    try {
+      const filing = load().find(i => i.id === id)?.filing
+      if (!filing || filing.pid || filing.error) return
+      change(id, { filing: { started: filing.started, error } })
+      log.warn('filer quit before it started', { id, err: error })
+    } catch (err) {
+      log.error('filing not marked failed', { id, err: errorMessage(err) })
+    }
+  }
+
+  async function file(folder: string, given: string, shown: readonly Image[] = []): Promise<Result> {
     const { text, images } = renumber(given, shown)
-    const why = runFiler(['--dir', folder, ...images.flatMap(i => ['--image', i.path]), '--', text], undefined, later)
-    if (why) return bad(why)
-    log.info('todo sent to Claude', { path: folder, chars: text.length, images: images.length })
+    const kept: Image[] = []
+    for (const [i, copy] of attachFiles(images.map(x => x.path), IMAGES_DIR).entries()) {
+      if ('error' in copy) return bad(copy.error)
+      kept.push({ n: i + 1, path: copy.image })
+    }
+    const cwd = isDir(folder) ? folder : defaultFolder(w.settings())
+    const item = add({ title: text, by: ItemBy.Claude, cwd, ...(await repoOf(cwd)), filing: { started: Date.now() }, ...(kept.length ? { images: kept } : {}) })
+    if (!item) return bad(t('desktop.api.todoNotSaved'))
+    const { id } = item
+    const ended = (exit?: number | string | null): void => {
+      if (exit !== 0) leftUnfiled(id, t('todo.say.filerQuit', { exit: String(exit ?? '') }))
+    }
+    const why = runFiler(['--retry', id], ended, r => leftUnfiled(id, r.message))
+    if (why) {
+      remove(id)
+      return bad(why)
+    }
+    log.info('todo sent to Claude', { id, path: cwd, chars: text.length, images: kept.length })
     return warn(t('todo.say.sent'), true)
   }
 

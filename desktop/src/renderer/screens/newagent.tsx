@@ -1,10 +1,12 @@
 import { useRef, useState } from 'preact/hooks'
 import { Dialog, currentNav, home, openDialog, openWhenListed, useIdempotencyKey, useLive, useNav } from '../api.ts'
+import { useOnlyOne } from '../onlyone.ts'
 import { type Got, actOnce, useGot, useGotCurrent, useGotIf } from '../endpoints.ts'
 import { FolderField } from './folderfield.tsx'
 import { useAdjust, useFill, useSync } from '../effects.ts'
 import { Check, Dialog as Frame } from '../parts.tsx'
-import { ImageFor, Pick, numbered, usePasted } from '../ui.tsx'
+import { keptForms } from '../keptform.ts'
+import { ImageFor, Pick, forget, numbered, useKeptForm } from '../ui.tsx'
 import { PromptBox } from '../dictation/promptbox.tsx'
 import { among } from './choices.ts'
 import { TrustNotice } from './trust.tsx'
@@ -25,16 +27,31 @@ const savedValue = (view: SettingsView | null, key: string): unknown => view?.se
 const Branch = { Worktree: 'worktree', Current: 'current' } as const
 type Branch = (typeof Branch)[keyof typeof Branch]
 
+type Picks = { folder: string; model: string; mode: string; effort: string; branch: Branch; skill: string }
+const tasks = keptForms<Picks>(forget, 'starting the agent you described')
+function taskFor(given = '') {
+  const key = given || (tasks.at('').isWritten() ? '' : (tasks.lastWritten() ?? ''))
+  return tasks.at(key, key)
+}
+
 export function NewAgent() {
   const { newAgent } = useNav()
   const { snapshot } = useLive()
   const settings = useGotCurrent('GET /v1/settings')
   const folders = useGot('GET /v1/folders', { limit: 8 })
-  const [prompt, setPrompt] = useState(newAgent?.prompt ?? '')
-  const pictures = usePasted(ImageFor.Agent)
-  const [folder, setFolder] = useState(home(newAgent?.folder ?? ''))
+  const [form] = useState(() => taskFor(newAgent?.prompt))
+  const { text: prompt, pictures } = useKeptForm(form, ImageFor.Agent)
+  const [folder, setFolder] = useState(home(newAgent?.folder ?? form.picks().folder ?? ''))
+  const folderNow = useRef(folder)
+  folderNow.current = folder
+  useSync(
+    () => () => {
+      form.pick({ folder: folderNow.current })
+      form.leave()
+    },
+    [],
+  )
   const [branch, setBranch] = useState<Branch>(Branch.Worktree)
-  const picked = useRef<{ model?: string; mode?: string; effort?: string; branch?: Branch; skill?: string }>({})
   const [model, setModel] = useState('default')
   const [mode, setMode] = useState('auto')
   const [effort, setEffort] = useState('medium')
@@ -45,15 +62,14 @@ export function NewAgent() {
   const skills = [...choicesOf(settings.data, 'agents.skill', []), NO_SKILL]
   const isAgy = savedValue(settings.data, 'general.coder') === CoderId.Antigravity
   const hasSkills = !isAgy
-  const [busy, setBusy] = useState(false)
+  const [busy, once] = useOnlyOne(form.id)
   const [jump, setJump] = useState(true)
   const keyOf = useIdempotencyKey()
 
-  const sending = useRef(false)
   useFill(settings, view => {
     const rows = new Map(view.sections.flatMap(s => s.rows).filter(r => r.key).map(r => [r.key, r.value]))
     const v = <T,>(k: string, d: T) => (rows.has(k) ? (rows.get(k) as T) : d)
-    const mine = picked.current
+    const mine = form.picks()
     const startModel = mine.model ?? v('newAgent.task.model', 'default')
     setModel(startModel)
     setMode(mine.mode ?? v('newAgent.task.mode', 'auto'))
@@ -66,6 +82,10 @@ export function NewAgent() {
   }, [folders.data])
 
   const close = () => openDialog(null)
+  const cancel = () => {
+    form.drop()
+    close()
+  }
   const [checked, setChecked] = useState('')
   useSync(() => {
     const t = setTimeout(() => setChecked(folder.trim()), 250)
@@ -75,9 +95,7 @@ export function NewAgent() {
   const isMissing = check.data?.path === folder.trim() && !check.data.exists
   const untrusted = check.data?.path === folder.trim() ? check.data.untrusted : null
   const start = async () => {
-    if (!prompt.trim() || !folder || !settings.data || pictures.isAdding || sending.current) return
-    sending.current = true
-    setBusy(true)
+    if (!prompt.trim() || !folder || !settings.data || pictures.isAdding) return
     const body = {
       folder,
       prompt,
@@ -92,9 +110,9 @@ export function NewAgent() {
     const before = new Set(snapshot?.agents.map(a => a.id))
     const mine = currentNav().opened
     const res = await actOnce(keyOf(body), 'POST /v1/agents', {}, body)
-    sending.current = false
-    setBusy(false)
     if (!res.isOk) return check.reload()
+    form.sent(prompt, pictures.images)
+    form.leave()
     if (currentNav().dialog === Dialog.NewAgent && currentNav().opened === mine) close()
     if (jump) openWhenListed(before, res.body)
   }
@@ -104,7 +122,7 @@ export function NewAgent() {
       close={close}
       width="large"
       onKeyDown={e => {
-        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void start()
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void once(start)
       }}
       aside={<span class="said">{jump ? 'Runs in the background and opens beside the list' : 'Runs in the background'}</span>}
       footer={
@@ -113,10 +131,10 @@ export function NewAgent() {
             Jump to session
           </Check>
           <span class="grow" />
-          <Button size="big" onClick={close}>
+          <Button size="big" onClick={cancel}>
             Cancel
           </Button>
-          <Button kind="main" size="big" disabled={busy || pictures.isAdding || !prompt.trim() || !folder || !settings.data} onClick={() => void start()}>
+          <Button kind="main" size="big" disabled={busy || pictures.isAdding || !prompt.trim() || !folder || !settings.data} onClick={() => void once(start)}>
             {busy ? 'Starting…' : untrusted ? 'Trust and start' : 'Start agent'}
           </Button>
         </>
@@ -127,7 +145,7 @@ export function NewAgent() {
           <label class="lbl" for="na-task">
             Task
           </label>
-          <PromptBox id="na-task" label="Task" rows={4} isFocused isSending={busy} value={prompt} onChange={setPrompt} pictures={pictures} />
+          <PromptBox id="na-task" label="Task" rows={4} isFocused isSending={busy} value={prompt} onChange={form.type} pictures={pictures} />
         </div>
         <div class="agent-fields">
           <span class="lbl agent-top-lbl">
@@ -157,25 +175,25 @@ export function NewAgent() {
           </div>
           <span class="lbl">Branch</span>
           <div class="agent-line">
-            <Pick label="Branch" value={branch} options={[Branch.Worktree, Branch.Current] as const} names={{ worktree: 'Own worktree', current: 'Current branch' }} onChange={b => ((picked.current.branch = b), setBranch(b))} />
+            <Pick label="Branch" value={branch} options={[Branch.Worktree, Branch.Current] as const} names={{ worktree: 'Own worktree', current: 'Current branch' }} onChange={b => (form.pick({ branch: b }), setBranch(b))} />
           </div>
           <span class="lbl">Model</span>
           <div>
-            <Pick menu label="Model" value={model} options={models.map(c => c.value)} names={Object.fromEntries(models.map(c => [c.value, c.label]))} onChange={m => ((picked.current.model = m), setModel(m), setEffort(e => fitEffort(m, e)))} />
+            <Pick menu label="Model" value={model} options={models.map(c => c.value)} names={Object.fromEntries(models.map(c => [c.value, c.label]))} onChange={m => (form.pick({ model: m }), setModel(m), setEffort(e => fitEffort(m, e)))} />
           </div>
           <span class="lbl">Mode</span>
           <div>
-            <Pick menu label="Permission mode" value={mode} options={modes.map(c => c.value)} onChange={m => ((picked.current.mode = m), setMode(m))} />
+            <Pick menu label="Permission mode" value={mode} options={modes.map(c => c.value)} onChange={m => (form.pick({ mode: m }), setMode(m))} />
           </div>
           <span class="lbl">Effort</span>
           <div>
-            <Pick menu label="Effort" value={effort} options={modelEfforts(efforts.map(c => c.value), model)} onChange={e => ((picked.current.effort = e), setEffort(e))} />
+            <Pick menu label="Effort" value={effort} options={modelEfforts(efforts.map(c => c.value), model)} onChange={e => (form.pick({ effort: e }), setEffort(e))} />
           </div>
           {hasSkills && skill !== null && (
             <>
               <span class="lbl">Skill</span>
               <div>
-                <Pick menu label="Skill" value={skill} options={skills.map(c => c.value)} names={Object.fromEntries(skills.map(c => [c.value, c.label]))} onChange={s => ((picked.current.skill = s), setSkill(s))} />
+                <Pick menu label="Skill" value={skill} options={skills.map(c => c.value)} names={Object.fromEntries(skills.map(c => [c.value, c.label]))} onChange={s => (form.pick({ skill: s }), setSkill(s))} />
               </div>
             </>
           )}

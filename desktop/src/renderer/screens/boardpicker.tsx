@@ -15,7 +15,7 @@ const askBoards = (q: string): Promise<BoardList> =>
   send('GET /v1/tickets/boards', { q }).then(r => (r.status === 200 ? { boards: r.body.boards } : { why: messageOf(r).message }))
 
 export function loadBoards(): Promise<BoardList> {
-  if (boardList && Date.now() - boardList.at < BOARDS_FOR_MS) return boardList.got
+  if (boardList && Math.abs(Date.now() - boardList.at) < BOARDS_FOR_MS) return boardList.got
   const got = askBoards('')
   const mine = { at: Date.now(), got }
   boardList = mine

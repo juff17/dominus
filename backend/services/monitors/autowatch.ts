@@ -10,7 +10,7 @@ import type { Result } from '../../core/result.ts'
 import { DueAct } from './autostart.ts'
 import type { HostResult, Pr } from '../../clients/forge/prs.ts'
 import { githubPrNumber, githubStarted, gitlabPrNumber, gitlabStarted, minePath } from '../../clients/forge/mine.ts'
-import { parsePipeTarget, pipeKey } from '../../clients/forge/pipelines.ts'
+import { type PipeTarget, parsePipeTarget, pipeKey } from '../../clients/forge/pipelines.ts'
 import { MonitorKind, RunGroup, type RunRow } from './rows.ts'
 import { sameUrl } from '../../core/pr-label.ts'
 import { configuredHosts, projectsOf } from '../../clients/forge/hosts.ts'
@@ -72,14 +72,20 @@ export type Choosing = {
   now: number
 }
 
+const ATTACHED = /^(?:\[watch\] )?(?:attached|resumed) (\S+)/
+
+function pipedBy(r: RunRow): PipeTarget[] {
+  const target = parsePipeTarget(r.pipeTarget)
+  if (!target || target.id) return target ? [target] : []
+  const links = [...r.m.history.flatMap(run => run.events), ...(r.m.event ? [r.m.event] : [])].flatMap(e => ATTACHED.exec(e.line)?.[1] ?? [])
+  return [parsePipeTarget(links.at(-1) ?? '') ?? target]
+}
+
 export function toWatch(mine: readonly Mine[], c: Choosing): Mine[] {
   const live = c.running.filter(r => r.group !== RunGroup.Ended && !r.standIn)
-  const piped = new Set(
-    live.flatMap(r => {
-      const t = r.kind === MonitorKind.Pipe ? parsePipeTarget(r.pipeTarget) : null
-      return t?.id ? [`${t.host}/${t.project}#${t.id}`.toLowerCase()] : []
-    }),
-  )
+  const piped = [...live.flatMap(r => (r.kind === MonitorKind.Pipe ? pipedBy(r) : [])), ...(c.babysitting ?? []).flatMap(target => parsePipeTarget(target) ?? [])]
+  const isPiped = (m: Mine): boolean =>
+    piped.some(t => (!t.host || t.host === m.host.toLowerCase()) && t.project.toLowerCase() === m.project.toLowerCase() && (t.id ? t.id === m.id : t.ref === m.ref || t.ref === m.sha))
   const headOf = (url: string): string => c.prs.find(p => sameUrl(p.url) === sameUrl(url))?.head ?? ''
   const babysat = [
     ...live.flatMap(r => {
@@ -105,7 +111,7 @@ export function toWatch(mine: readonly Mine[], c: Choosing): Mine[] {
     return m.pr > 0 && isYoung(m) && (c.monitorsNew?.(m.forge) ?? false)
   }
   return mine.filter(
-    m => m.isLive && c.now - m.at <= FRESH_MS && !c.started.has(pipeKey(m)) && !piped.has(`${m.host}/${m.project}#${m.id}`.toLowerCase()) && !isBabysat(m) && !isFollowed(m) && !isAwaited(m),
+    m => m.isLive && c.now - m.at <= FRESH_MS && !c.started.has(pipeKey(m)) && !isPiped(m) && !isBabysat(m) && !isFollowed(m) && !isAwaited(m),
   )
 }
 

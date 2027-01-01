@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks'
 import { prRef } from '../../../../../backend/core/pr-label.ts'
 import { Whose, say } from '../../api.ts'
 import { actOn, useGotCurrent } from '../../endpoints.ts'
-import { useWhileShown } from '../../effects.ts'
+import { useSteady, useSync, useWhileShown } from '../../effects.ts'
 import { countOf } from '../../fold.ts'
 import { Banner, Check } from '../../parts.tsx'
 import { Tone } from '../../states.ts'
@@ -11,20 +11,29 @@ import { couldntRead } from '../../read-names.ts'
 import { TicketForm } from '../drafts.tsx'
 import { HostBanner } from '../logins.tsx'
 import { WatchForm } from '../logs/menus.tsx'
-import { AttachForm, PipeWatch } from '../monitor-attach.tsx'
+import { AttachForm, PipeWatch, attachFrom } from '../monitor-attach.tsx'
+
+const form = attachFrom('hub')
 
 export function NewMonitor({ onStarted }: { onStarted: () => void }) {
   const read = useGotCurrent('GET /v1/prs')
   const { data, error } = read
   const [whose, setWhose] = useState<Whose>(Whose.Mine)
   const [q, setQ] = useState('')
-  const [marked, setMarked] = useState<readonly string[]>([])
+  form.useChanges()
+  useSync(() => form.leave, [])
+  const { marked = [] } = form.picks()
+  const setMarked = (urls: readonly string[]) => form.pick({ marked: urls })
   const started = useWhileShown(onStarted)
   const ql = q.trim().toLowerCase()
   const theirs = (data?.prs ?? []).filter(p => (whose === Whose.Mine ? p.mine : p.review))
   const free = theirs.filter(p => !p.monitorKey)
   const list = free.filter(p => !ql || `${p.repo} ${p.number} ${p.title} ${p.head}`.toLowerCase().includes(ql))
   const chosen = (data?.prs ?? []).filter(p => marked.includes(p.url) && !p.monitorKey)
+  const sent = useSteady((urls: readonly string[]) => {
+    setMarked((form.picks().marked ?? []).filter(u => !urls.includes(u)))
+    if (chosen.every(p => urls.includes(p.url))) started()
+  })
   const none = data?.isRefreshing && !theirs.length ? 'Reading your PRs…' : free.length ? `No PR matches “${q.trim()}”.` : theirs.length ? 'Every PR here has a monitor.' : 'No PRs here.'
   return (
     <div class="hub-start">
@@ -60,14 +69,12 @@ export function NewMonitor({ onStarted }: { onStarted: () => void }) {
             <Empty>{none}</Empty>
           )}
         </section>
-        <AttachForm prs={chosen} read={read} close={() => setMarked([])} onStarted={started} />
+        <AttachForm form={form} prs={chosen} read={read} close={() => setMarked([])} onStarted={sent} />
       </div>
-      <PipeWatch onStarted={started} />
+      <PipeWatch onStarted={() => sent([])} />
     </div>
   )
 }
-
-let typedWatch = ''
 
 export function NewWatcher({ onStarted }: { onStarted: (id: string) => void }) {
   const started = useWhileShown(onStarted)
@@ -76,32 +83,18 @@ export function NewWatcher({ onStarted }: { onStarted: (id: string) => void }) {
       <WatchForm
         place=""
         from="It finds the services to read itself. Name one to start there."
-        typed={typedWatch}
-        onTyped={text => {
-          typedWatch = text
-        }}
-        onStarted={id => {
-          typedWatch = ''
-          started(id)
-        }}
+        onStarted={started}
       />
     </div>
   )
 }
-
-let typedTicket = ''
 
 export function NewTicket({ onWritten, close }: { onWritten: () => void; close: () => void }) {
   const written = useWhileShown(onWritten)
   return (
     <div class="hub-ticket">
       <TicketForm
-        typed={typedTicket}
-        onTyped={text => {
-          typedTicket = text
-        }}
         onWritten={() => {
-          typedTicket = ''
           say({ isOk: true, message: 'Writing the draft. It waits for you in Tickets › Drafts.' })
           written()
         }}

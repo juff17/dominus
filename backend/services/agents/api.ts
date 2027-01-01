@@ -39,6 +39,7 @@ export type PastMonitor = z.output<typeof PastMonitor>
 
 export const Agent = z.object({
   id: z.string(),
+  formerIds: z.array(z.string()).describe('The session ids it had before, one for each /clear, oldest first. What was saved under one of them is still its own; left out when there are none').optional(),
   pid: z.int().optional(),
   kind: z.string().describe('interactive, or bg for a background job'),
   title: z.string(),
@@ -67,7 +68,7 @@ export const Agent = z.object({
   stopped: z.boolean().describe('Only its record is left, so it can be started again; left out otherwise').optional(),
   isStopped: z.boolean(),
   draftWriter: z.boolean().describe('Started to write a ticket draft').optional(),
-  lastWatch: z.object({ kind: z.string(), command: z.string(), event: MonitorEvent.nullable(), endedAt: z.number() }).describe("A watcher's last watch, once none runs; left out otherwise").optional(),
+  lastWatch: z.object({ kind: z.string(), command: z.string(), event: MonitorEvent.nullable(), endedAt: z.number(), reason: z.string().describe('How it ended, such as stopped or completed; left out while unknown').optional() }).describe("A watcher's last watch, once none runs; left out otherwise").optional(),
   isStarting: z.boolean().describe('Its process runs but has opened no session yet; left out otherwise').optional(),
   isFree: z.boolean().describe('Working only through its subagents: its own turn is over, so it can take a message now; left out otherwise').optional(),
   failed: z.boolean().describe('Its background job died mid-turn, so closing it removes it; left out otherwise').optional(),

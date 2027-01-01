@@ -294,6 +294,11 @@ async function keepList(key: string, { git, root, from, to, space }: Omit<List, 
   return listed.map(({ state: _, ...f }) => f)
 }
 
+export function listedSig(cwd: string, { base, space = false }: ChangeOptions, path: string, rev: string): string | null {
+  const f = newest.get(listKey(cwd, base, space))?.files.get(path)
+  return f?.rev === rev ? (f.state?.split('\0')[0] ?? null) : null
+}
+
 async function patchOf({ git, root, from, to, space, files }: List, isFull: boolean): Promise<Patch> {
   const patch = await readPatch(await guarded(git, root), root, { from, to, space, isFull })
   if (to) return patch

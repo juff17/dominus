@@ -1,8 +1,9 @@
 import { type History, type Past, history, matches, pastPage, projectsOf } from '../../agents/history.ts'
-import { jobRoles } from '../../agents/roles.ts'
+import { jobReadOnly, jobRoles } from '../../agents/roles.ts'
 import { join } from 'node:path'
 import { CLAUDE_DIR, JOBS_DIR, STATE } from '../../core/paths.ts'
 import { agentClients } from '../../agents/clients.ts'
+import type { Start } from '../../agents/start.ts'
 import { t } from '../../core/text.ts'
 import { pastLinks } from './past-links.ts'
 import { type ReopenWorld, reopen, reopenRefusal } from './history.ts'
@@ -18,23 +19,32 @@ const MOST_IDS = 50
 const serve = serving(HISTORY_API)
 
 export function openHistory(ctx: Pick<Context, 'log'>, claudeDir = CLAUDE_DIR): History {
-  return history({ file: join(STATE, 'history.json'), projects: projectsOf(claudeDir), log: ctx.log, roles: jobRoles(claudeDir, JOBS_DIR) })
+  return history({ file: join(STATE, 'history.json'), projects: projectsOf(claudeDir), log: ctx.log, roles: jobRoles(claudeDir, JOBS_DIR), readOnly: jobReadOnly(claudeDir, JOBS_DIR) })
 }
 
-export function reopenWorld(ctx: Pick<Context, 'log'>): ReopenWorld {
+export const tellingReopens = (start: Start, ctx: Pick<Context, 'agents' | 'tell'>, past: Pick<History, 'find'>): Start => async (plan, cwd, what) => {
+  const was = past.find(what.id, new Set(ctx.agents().map(a => a.id)))?.jobId ?? ''
+  const from = ctx.agents().some(a => a.jobId === was) ? '' : was
+  const r = await start(plan, cwd, what)
+  if (from && r.jobId) ctx.tell('agent reopened', { id: what.id, from, jobId: r.jobId })
+  return r
+}
+
+export function reopenWorld(ctx: Pick<Context, 'log' | 'agents' | 'tell'>, past: Pick<History, 'find' | 'isReadOnly'>): ReopenWorld {
   const { run, start } = agentClients(ctx.log)
   return {
     run,
-    start,
+    start: tellingReopens(start, ctx, past),
     claudeDir: CLAUDE_DIR,
     log: ctx.log,
     fetchFirst: () => settings()['worktree.fetch'],
+    isReadOnly: p => past.isReadOnly(p.id),
   }
 }
 
 type LinkSources = PastLinkReader & { ticketUrl: (key: string) => string }
 
-export function historyRoutes(ctx: Context, past: History, src: LinkSources, w: ReopenWorld = reopenWorld(ctx)): Part {
+export function historyRoutes(ctx: Context, past: History, src: LinkSources, w: ReopenWorld = reopenWorld(ctx, past)): Part {
   const onBoard = () => new Set(ctx.agents().map(a => a.id))
   const resources = [
     resource('history', () => [past.version(), [...onBoard()].sort().join(',')]),

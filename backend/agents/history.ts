@@ -9,7 +9,7 @@ import { startedToDraft, startedToWatch } from './board.ts'
 import { repoOf } from './classify.ts'
 import type { HookedId } from './coders/coder.ts'
 import { isHooked } from './coders/hooked.ts'
-import { type AgentRole, type JobRoles, isAgentRole, isHiddenRole, roleOf } from './roles.ts'
+import { type AgentRole, type JobReadOnly, type JobRoles, isAgentRole, isHiddenRole, roleOf } from './roles.ts'
 import { type Head, type Job, headOf, isFinished, jobTitle } from './stopped.ts'
 import { findTranscript } from './tail.ts'
 
@@ -18,7 +18,7 @@ export type How = (typeof How)[keyof typeof How]
 export const PastKind = { Agent: 'agent', Monitor: 'monitor', Drafter: 'drafter' } as const
 export type PastKind = (typeof PastKind)[keyof typeof PastKind]
 
-type Kept = { id: string; jobId: string; cwd: string; name: string; nameSource: string; startedAt: number; state: string; branch?: string; role?: AgentRole; coder?: HookedId; isHidden?: boolean }
+type Kept = { id: string; jobId: string; cwd: string; name: string; nameSource: string; startedAt: number; state: string; branch?: string; role?: AgentRole; coder?: HookedId; isHidden?: boolean; isReadOnly?: boolean }
 
 export type Past = {
   id: string
@@ -66,14 +66,14 @@ function parse(v: unknown): Store {
   const raw = isRecord(v) && isRecord(v.agents) ? v.agents : {}
   for (const [id, e] of Object.entries(raw)) {
     if (!isRecord(e) || !str(e.cwd)) continue
-    agents[id] = { id, jobId: str(e.jobId), cwd: str(e.cwd), name: str(e.name), nameSource: str(e.nameSource), startedAt: num(e.startedAt), state: str(e.state), ...(str(e.branch) ? { branch: str(e.branch) } : {}), ...(isAgentRole(e.role) ? { role: e.role } : {}), ...(isHooked(e.coder) ? { coder: e.coder } : {}), ...(e.isHidden === true ? { isHidden: true } : {}) }
+    agents[id] = { id, jobId: str(e.jobId), cwd: str(e.cwd), name: str(e.name), nameSource: str(e.nameSource), startedAt: num(e.startedAt), state: str(e.state), ...(str(e.branch) ? { branch: str(e.branch) } : {}), ...(isAgentRole(e.role) ? { role: e.role } : {}), ...(isHooked(e.coder) ? { coder: e.coder } : {}), ...(e.isHidden === true ? { isHidden: true } : {}), ...(e.isReadOnly === true ? { isReadOnly: true } : {}) }
   }
   return { v: 1, agents }
 }
 
-const same = (a: Kept, b: Kept): boolean => a.jobId === b.jobId && a.cwd === b.cwd && a.name === b.name && a.nameSource === b.nameSource && a.startedAt === b.startedAt && a.state === b.state && a.branch === b.branch && a.role === b.role && a.coder === b.coder && a.isHidden === b.isHidden
+const same = (a: Kept, b: Kept): boolean => a.jobId === b.jobId && a.cwd === b.cwd && a.name === b.name && a.nameSource === b.nameSource && a.startedAt === b.startedAt && a.state === b.state && a.branch === b.branch && a.role === b.role && a.coder === b.coder && a.isHidden === b.isHidden && a.isReadOnly === b.isReadOnly
 
-export type HistoryWorld = { file: string; projects: string; log: Pick<Logger, 'warn' | 'info'>; now?: () => number; roles?: JobRoles }
+export type HistoryWorld = { file: string; projects: string; log: Pick<Logger, 'warn' | 'info'>; now?: () => number; roles?: JobRoles; readOnly?: JobReadOnly }
 
 export type History = {
   record(jobs: readonly Job[]): void
@@ -82,6 +82,7 @@ export type History = {
   among(ids: readonly string[], onBoard: ReadonlySet<string>): Past[]
   find(id: string, onBoard: ReadonlySet<string>): Past | undefined
   hide(id: string): boolean
+  isReadOnly(id: string): boolean
   version(): string
 }
 
@@ -95,7 +96,7 @@ export function history(w: HistoryWorld): History {
   const seen = new Map<string, Seen>()
   const lost = new Map<string, number>()
   const now = w.now ?? Date.now
-  const isLost = (id: string): boolean => now() - (lost.get(id) ?? Number.NEGATIVE_INFINITY) < LOOK_AGAIN_MS
+  const isLost = (id: string): boolean => Math.abs(now() - (lost.get(id) ?? Number.NEGATIVE_INFINITY)) < LOOK_AGAIN_MS
 
   function merge(s: Store, jobs: readonly Job[]): boolean {
     let changed = false
@@ -105,7 +106,8 @@ export function history(w: HistoryWorld): History {
       if (live) lost.delete(j.sessionId)
       if (had ? had.jobId !== j.id && had.startedAt > j.startedAt : isLost(j.sessionId)) continue
       const role = w.roles?.(j.id) ?? had?.role
-      const next: Kept = { id: j.sessionId, jobId: j.id, cwd: j.cwd, name: j.name, nameSource: j.nameSource, startedAt: j.startedAt, state: j.state, ...(j.branch ? { branch: j.branch } : {}), ...(role ? { role } : {}), ...(j.coder ? { coder: j.coder } : {}), ...(had?.isHidden && !live ? { isHidden: true } : {}) }
+      const isReadOnly = w.readOnly?.(j.id) ?? had?.isReadOnly
+      const next: Kept = { id: j.sessionId, jobId: j.id, cwd: j.cwd, name: j.name, nameSource: j.nameSource, startedAt: j.startedAt, state: j.state, ...(j.branch ? { branch: j.branch } : {}), ...(role ? { role } : {}), ...(j.coder ? { coder: j.coder } : {}), ...(had?.isHidden && !live ? { isHidden: true } : {}), ...(isReadOnly ? { isReadOnly: true } : {}) }
       if (!next.cwd || (had && same(had, next))) continue
       s.agents[j.sessionId] = next
       changed = true
@@ -196,9 +198,15 @@ export function history(w: HistoryWorld): History {
     })
   }
 
+  function isReadOnly(id: string): boolean {
+    const { agents } = read()
+    const k = Object.hasOwn(agents, id) ? agents[id] : undefined
+    return k !== undefined && (k.isReadOnly ?? w.readOnly?.(k.jobId) ?? false)
+  }
+
   const version = (): string => `${stateVersion(w.file)}:${listed?.size ?? -1}`
 
-  return { record, list, readAhead, among, find, hide, version }
+  return { record, list, readAhead, among, find, hide, isReadOnly, version }
 }
 
 function toPast(k: Kept, head: Head | null, endedAt: number): Past {

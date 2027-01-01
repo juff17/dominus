@@ -10,7 +10,7 @@ type Built = Omit<StoredCore, 'id' | 'status' | 'at' | 'session'> & Record<strin
 
 export type PrInfo = { key: string; url: string; host?: string; project?: string; number: string | number; forge: string; repo: string; ref: string; title?: string; isPipeline?: boolean }
 
-export type Who = { session: string; pane: string; tmux: string }
+export type Who = { session: string; ids?: readonly string[]; pane: string; tmux: string }
 
 export class ProposeError extends Error {
   status: number

@@ -44,12 +44,18 @@ function todoView(i: Item, now = Date.now(), agentId: string | null = null) {
 
 const todoWorld = (): TodoServices => todoServices({ spawn, kill: pid => process.kill(pid), isFiler: filerAlive, settings, start: agentClients(log).start, node: process.execPath, todoCli: bin('dominus-todo') })
 
-async function handOff(todoSvc: TodoServices, items: readonly Item[], folder: string, how: HandoffHow): Promise<ActionResult> {
+async function handOff(todoSvc: TodoServices, asked: readonly Item[], folder: string, how: HandoffHow): Promise<ActionResult> {
   const at = await handoffHere({ folder, ...(await repoOf(folder)) }, chosenFolderSetting(settings()))
   const started: Item[] = []
   const failed: string[] = []
   let unrecorded: unknown
-  for (const item of items) {
+  for (const { id, title } of asked) {
+    const item = load().find(i => i.id === id)
+    if (!item || item.done) {
+      log.info('hand-off skipped', { id, why: item ? 'done' : 'gone' })
+      failed.push(t('todo.handOff.settled', { title }))
+      continue
+    }
     const outcome = await todoSvc.handOffOne(item, at, how)
     if (outcome.error === undefined) {
       started.push(item)
@@ -149,7 +155,7 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): P
 
     serve('POST /v1/todos/changes', ({ body, answer }) => answer(200, { item: changeTodo(body) })),
 
-    serve('POST /v1/todos/file', ({ body: b, answer }) => answer(200, body(todoSvc.file(folderOf(b.folder), b.text, b.images ?? [])))),
+    serve('POST /v1/todos/file', async ({ body: b, answer }) => answer(200, body(await todoSvc.file(folderOf(b.folder), b.text, b.images ?? [])))),
 
     serve('POST /v1/todos/{todoId}/retry', ({ params, answer }) => answer(200, body(todoSvc.retry(need(params.todoId))))),
 
@@ -171,5 +177,8 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): P
       })
     }),
   ]
-  return { routes, resources }
+  const reopened = (from: string, jobId: string): void => {
+    for (const i of load()) if (from !== jobId && i.handoff?.jobId === from) change(i.id, now => (now.handoff?.jobId === from ? { handoff: { ...now.handoff, jobId } } : {}))
+  }
+  return { routes, resources, on: [{ 'agent reopened': ({ from, jobId }) => reopened(from, jobId) }] }
 }

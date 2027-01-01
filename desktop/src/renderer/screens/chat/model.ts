@@ -4,13 +4,14 @@ import type { Got } from '../../endpoints.ts'
 
 export type Page = Got<'GET /v1/agents/{agentId}/chat'>
 export type ToolItem = Extract<ChatItem, { kind: 'tool' }>
-export type Talk = { version: string; items: readonly ChatItem[]; hasOlder: boolean; running: readonly ChatItem[]; queued: readonly { text: string; images: number }[]; tasks: readonly Task[]; agents: readonly Subagent[]; commands: readonly BackgroundCommand[]; mode: string }
-export type Block = { kind: 'agents'; n: number; agents: readonly Subagent[] } | { kind: 'tools'; n: number; tools: readonly ToolItem[] } | { kind: 'item'; n: number; item: Exclude<ChatItem, ToolItem> } | { kind: 'asked'; n: number; tool: ToolItem }
+export type Talk = { version: string; items: readonly ChatItem[]; hasOlder: boolean; running: readonly ChatItem[]; queued: readonly { text: string; images: number }[]; undelivered: readonly Undelivered[]; tasks: readonly Task[]; agents: readonly Subagent[]; commands: readonly BackgroundCommand[]; mode: string }
+export type Undelivered = Page['undelivered'][number]
+export type Block = { kind: 'agents'; n: number; agents: readonly Subagent[] } | { kind: 'tools'; n: number; tools: readonly ToolItem[] } | { kind: 'item'; n: number; item: Exclude<ChatItem, ToolItem> } | { kind: 'asked'; n: number; tool: ToolItem } | { kind: 'undelivered'; n: number; sent: Undelivered }
 
-export const NO_TALK: Talk = { version: '', items: [], hasOlder: false, running: [], queued: [], tasks: [], agents: [], commands: [], mode: '' }
+export const NO_TALK: Talk = { version: '', items: [], hasOlder: false, running: [], queued: [], undelivered: [], tasks: [], agents: [], commands: [], mode: '' }
 
 export function merged(was: Talk, page: Page): Talk {
-  const rest = { version: page.version, running: page.running, queued: page.queued, tasks: page.tasks, agents: page.agents, commands: page.commands, mode: page.mode }
+  const rest = { version: page.version, running: page.running, queued: page.queued, undelivered: page.undelivered, tasks: page.tasks, agents: page.agents, commands: page.commands, mode: page.mode }
   if (page.isWhole) return { ...rest, items: page.items, hasOlder: page.hasOlder }
   if (!page.items.length) return { ...rest, items: was.items, hasOlder: was.hasOlder }
   const byPlace = new Map(was.items.map(i => [i.n, i]))
@@ -46,6 +47,15 @@ export function blocksOf(items: readonly ChatItem[]): Block[] {
       else out.push({ kind: 'agents', n: item.n, agents: [item.agent] })
     } else if (last?.kind === 'tools') out[out.length - 1] = { ...last, tools: [...last.tools, item] }
     else out.push({ kind: 'tools', n: item.n, tools: [item] })
+  }
+  return out
+}
+
+export function withUndelivered(blocks: readonly Block[], undelivered: readonly Undelivered[], hasOlder: boolean): Block[] {
+  const out = [...blocks]
+  for (const sent of undelivered) {
+    const at = out.findLastIndex(b => b.n < sent.n) + 1
+    if (at > 0 || !hasOlder) out.splice(at, 0, { kind: 'undelivered', n: sent.n, sent })
   }
   return out
 }

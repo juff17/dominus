@@ -11,3 +11,10 @@ export function followed(e: DraftEdit, now: Saved): DraftEdit {
   if (e.base.version === now.version) return e
   return !isEdited(e) || stored(e) === stored(now) ? editOf(now) : e
 }
+
+const LEFT = { edit: 'saving your edit', note: 'sending your note', reply: 'sending your reply' } as const
+
+export function leaveQuestion(unsaved: Record<keyof typeof LEFT, boolean>): string {
+  const left = (Object.keys(LEFT) as (keyof typeof LEFT)[]).filter(k => unsaved[k]).map(k => LEFT[k])
+  return left.length ? `Leave without ${left.join(' or ')}?` : ''
+}

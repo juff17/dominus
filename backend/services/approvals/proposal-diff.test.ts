@@ -100,11 +100,17 @@ test('two reads at once ask git for the base once, a later one asks again, and a
   assert.deepEqual([pathsOf(now), pathsOf(before)], [['a.ts'], []])
 })
 
-test('the marks belong to the agent on the board, or to the session that proposed it', () => {
-  const ctx = { agents: () => [{ id: 'on-board', pane: { pane: '%3' } } as Agent] } as Context
-  assert.equal(diff.markerOf(proposal({ claude_session: 'gone', pane: '%3' }), ctx), 'on-board')
-  assert.equal(diff.markerOf(proposal({ claude_session: 'gone' }), ctx), 'gone')
-  assert.equal(diff.markerOf(proposal({}), ctx), '')
+test('an approval’s Viewed marks and flags are those of its agent, also once that was cleared, or of the session that is gone', () => {
+  const marker = (p: Partial<Proposal>, ...agents: Partial<Agent>[]) => {
+    const { id, formerIds } = diff.markerOf({ id: 'p', kind: 'push', status: 'pending', ...p } as Proposal, { agents: () => agents as Agent[] })
+    return [id, ...(formerIds ?? [])]
+  }
+  const tab = { pane: '%4' } as Agent['pane']
+  assert.deepEqual(marker({ claude_session: 's-1' }, { id: 's-1' }), ['s-1'])
+  assert.deepEqual(marker({ claude_session: 's-1' }, { id: 's-2', formerIds: ['s-1'] }), ['s-2', 's-1'])
+  assert.deepEqual(marker({ claude_session: 's-1' }), ['s-1'])
+  assert.deepEqual(marker({ pane: '%4' }, { id: 's-3', pane: tab }), ['s-3'])
+  assert.deepEqual(marker({}), [''])
 })
 
 test('the flags an agent left are shown on a push, and a file the base brought needs no look', async () => {

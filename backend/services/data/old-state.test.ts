@@ -39,6 +39,7 @@ const FILES: Record<string, unknown> = {
   'agent-hub/monitors/held-starts.json': { starts: [{ key: 'k', title: 'Fix it', folder: '/w/api' }] },
   'agent-hub/monitors/session-links.json': { v: 1, sessions: { 's-1': { at: AT, prs: [{ url: pr.url, title: 'Limit', part: 'author', state: 'open' }], tickets: ['ENG-1'], monitors: [] } } },
   'agent-hub/in-work.json': { sessions: { 's-1': { tries: 0, at: 0 } } },
+  'agent-hub/former-sessions.json': { agents: { j1: { id: 's-3', former: ['s-1'] } } },
   'agent-hub/todos.json': { v: 1, items: [todo('abc'), todo('abd', { done: AT, type: null }), 'not a todo', { title: 'no id' }, todo('abc', { title: 'same id' }), 7] },
   'dominus/notes/1764851200123456789-1.json': { title: 'Pipeline passed', message: 'green', isKept: true, at: AT, session: 's-1', pane: '' },
   'dominus/notes/old.json': { title: 'From an old version', message: 'm', session: '', pane: '%1', at: String(AT) },

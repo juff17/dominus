@@ -26,7 +26,7 @@ export type SnapshotLinks = Pick<FamilySources, 'openersOf' | 'prOf'> & {
   prsOf: PrsOf
   listedPrsOf: PrsOf
   ticketsOf: TicketsOf
-  linksOf: (id: string) => SessionLinks
+  linksOf: (a: Agent) => SessionLinks
   closesOf: (a: Agent) => boolean | null
 }
 type Seen = { state: AgentdState | null; proposals: readonly Proposal[]; steppedAt: number }
@@ -47,7 +47,7 @@ export const apiAgent = (a: Agent, prsOf: PrsOf = noPrs, tickets: readonly strin
 
 export function buildSnapshot({ state, proposals, steppedAt }: Seen, w: SnapshotLinks): Snapshot {
   const list = state?.agents ?? []
-  const kept = new Map(list.map(a => [a.id, w.linksOf(a.id)]))
+  const kept = new Map(list.map(a => [a.id, w.linksOf(a)]))
   const linked = w.ticketsOf()
   const tickets = new Map(list.map(a => [a.id, [...new Set([...(linked[a.id] ?? []), ...(kept.get(a.id)?.tickets ?? [])])]]))
   const prs = new Map(list.map(a => [a.id, w.listedPrsOf(a)]))

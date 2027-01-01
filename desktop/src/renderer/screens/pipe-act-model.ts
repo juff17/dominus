@@ -1,7 +1,8 @@
 import type { Tally } from '../../../../backend/clients/forge/tally.ts'
 import { Tone } from '../states.ts'
-import type { Pipeline } from '../../../../backend/services/monitors/api.ts'
+import type { Pipeline, Pr } from '../../../../backend/services/monitors/api.ts'
 import { type Said, statusOf } from './wheel-model.ts'
+import { isHeadPipe } from '../../../../backend/clients/forge/head-pipe.ts'
 
 type Broken = Pipeline['broken'][number]
 type Gate = Pipeline['gates'][number]
@@ -34,17 +35,20 @@ export function saidOf(tally: Tally, pipes: readonly Pipeline[]): Said {
   return { ...said, text: `${tally.job} ${tally.failed > 1 ? `and ${tally.failed - 1} more retry` : 'retries'} when the run ends`, tone: Tone.Warn }
 }
 
-export type PipeCall = { proposalId: string } | { pipelineKey: string; body: { action: 'retry' | 'cancel'; jobId?: string } | { action: 'run'; gateKey: string } }
-export function callsOf(act: Act): PipeCall[] {
+export type PipeCall = { proposalId: string } | { pipelineKey: string; body: { action: 'retry' | 'cancel'; jobId?: string; prUrl?: string } | { action: 'run'; gateKey: string; prUrl?: string } }
+export function callsOf(act: Act, prUrl?: string): PipeCall[] {
   if (act.kind === 'undo') return act.ids.map(proposalId => ({ proposalId }))
-  if (act.kind === 'run') return [{ pipelineKey: act.pipe.key, body: { action: 'run', gateKey: act.gate.key } }]
+  const of = prUrl === undefined ? {} : { prUrl }
+  if (act.kind === 'run') return [{ pipelineKey: act.pipe.key, body: { action: 'run', gateKey: act.gate.key, ...of } }]
   const pipes = [...new Set(act.jobs.map(x => x.pipe))]
   return pipes.flatMap((pipe): PipeCall[] => {
     const jobs = act.jobs.filter(x => x.pipe === pipe).map(x => x.job)
     const isAtOnce = jobs.length > 1 && jobs.length === pipe.broken.length && !jobs.some(j => j.isProduction) && !(pipe.forge === GITHUB && isLive(pipe))
-    return isAtOnce ? [{ pipelineKey: pipe.key, body: { action: 'retry' } }] : jobs.map(j => ({ pipelineKey: pipe.key, body: { action: 'retry', jobId: j.id } }))
+    return isAtOnce ? [{ pipelineKey: pipe.key, body: { action: 'retry', ...of } }] : jobs.map(j => ({ pipelineKey: pipe.key, body: { action: 'retry', jobId: j.id, ...of } }))
   })
 }
 
-export const pipesOfPr = (pipes: readonly Pipeline[], url: string): Pipeline[] => pipes.filter(p => p.pr?.toLowerCase() === url.toLowerCase())
+type OfPr = Pick<Pr, 'url' | 'headSha' | 'headPipelineId'>
+export const isHeadOf = (pr: OfPr, pipe: Pipeline): boolean => isHeadPipe({ sha: pr.headSha, pipeline: pr.headPipelineId }, pipe)
+export const pipesOfPr = (pipes: readonly Pipeline[], pr: OfPr): Pipeline[] => pipes.filter(p => p.pr?.toLowerCase() === pr.url.toLowerCase() && isHeadOf(pr, p))
 export const pipesAt = (pipes: readonly Pipeline[], sha: string): Pipeline[] => (sha ? pipes.filter(p => p.sha?.startsWith(sha)) : [])

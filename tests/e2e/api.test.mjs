@@ -573,27 +573,27 @@ test('tickets: the board from Jira, a board search, and starting a worker', asyn
 
 test('tickets: a card dragged to another column moves in Jira, and a refused move says why', async () => {
   await call('POST', '/v1/tickets/refresh?wait=true')
-  const moved = await call('POST', '/v1/tickets/ENG-4/move?wait=true', { columnId: '1' })
+  const moved = await call('POST', '/v1/tickets/ENG-4/move?wait=true', { columnId: 's3' })
   assert.equal(moved.status, 200)
   assert.equal(moved.body.isOk, true, moved.body.message)
   const sent = () => w.calls('jira-calls').filter(c => c.url.includes('/ENG-4/transitions')).map(c => [c.method, c.url, c.body])
   assert.deepEqual(sent(), [['POST', '/rest/api/3/issue/ENG-4/transitions', { transition: { id: '21' } }]])
   assert.equal((await get('/v1/tickets')).body.tickets.find(x => x.key === 'ENG-4').isMoving, false)
-  const refused = await call('POST', '/v1/tickets/ENG-4/move?wait=true', { columnId: '3' })
+  const refused = await call('POST', '/v1/tickets/ENG-4/move?wait=true', { columnId: 's5' })
   assert.equal(refused.body.isOk, false)
   assert.match(refused.body.message, /ENG-4 can’t go to Done/)
   assert.equal(sent().length, 1)
   assert.equal((await post('/v1/tickets/ENG-4/move', { columnId: '9' })).status, 422)
   assert.equal((await post('/v1/tickets/ENG-4/move', {})).status, 422)
-  assert.equal((await post('/v1/tickets/ENG-99/move', { columnId: '1' })).status, 404)
+  assert.equal((await post('/v1/tickets/ENG-99/move', { columnId: 's3' })).status, 404)
 })
 
 test('tickets: a rule starts its agent on a ticket moved into its column', async () => {
   await call('POST', '/v1/tickets/refresh?wait=true')
-  const rule = { id: 'r1', app: 'jira', event: 'column', which: '2', act: 'review', opt: 'fix', scope: 'review', isOn: true, board: (await get('/v1/automations')).body.board.id }
+  const rule = { id: 'r1', app: 'jira', event: 'column', which: 's4', act: 'review', opt: 'fix', scope: 'review', isOn: true, board: (await get('/v1/automations')).body.board.id }
   const saved = await put('/v1/automations/jira/column', { rules: [rule] })
   assert.deepEqual(saved.body.rules.filter(r => r.event === 'column'), [rule])
-  const moved = await call('POST', '/v1/tickets/ENG-1/move?wait=true', { columnId: '2' })
+  const moved = await call('POST', '/v1/tickets/ENG-1/move?wait=true', { columnId: 's4' })
   assert.equal(moved.body.isOk, true, moved.body.message)
   const started = await until('the reviewer linked', async () => (await get('/v1/tickets')).body.links['ENG-1']?.review)
   assert.match(started.name, /^ENG-1: (?!.*reviewer)/)

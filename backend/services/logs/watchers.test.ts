@@ -82,6 +82,44 @@ test('after a reboot it resumes in its own session, once, and is told to wait ag
   b.w.close()
 })
 
+test('a resume cut short by dominusd stopping is taken up by the next one, which doesn’t call the watcher failed', async () => {
+  const a = setup()
+  await a.w.start(ask)
+  await a.w.step()
+  a.w.close()
+  const b = setup(a.dir, { isNewLogin: true })
+  assert.equal(b.w.isResuming(), true)
+  b.w.close()
+  const c = setup(a.dir)
+  assert.equal(c.w.isResuming(), true)
+  c.state.agents = [agent({ stopped: true, failed: true })]
+  c.at.now = a.at.now + 200_000
+  await c.w.step()
+  c.at.now += 30_000
+  await c.w.step()
+  assert.deepEqual(c.calls.filter(x => x[0] === 'resume').map(x => x[1]), ['s1'])
+  assert.deepEqual([c.w.views()[0]?.state, c.w.isResuming()], ['running', false])
+  c.w.close()
+  const d = setup(a.dir)
+  assert.equal(d.w.isResuming(), false, 'resumed once, it isn’t resumed by every later start')
+  d.w.close()
+})
+
+test('with the clock set back an hour, a watcher whose session is gone is still stopped', async () => {
+  const s = setup()
+  await s.w.start(ask)
+  s.at.now += 4_000_000
+  await s.w.step()
+  s.state.agents = []
+  await s.w.step()
+  s.at.now -= 3_600_000
+  await s.w.step()
+  s.at.now += 30_000
+  await s.w.step()
+  assert.equal(s.w.views()[0]?.state, 'stopped')
+  s.w.close()
+})
+
 test('a time of day told just before the computer shuts down is not told again the next morning', async () => {
   const a = setup()
   a.at.now = new Date(2026, 11, 1, 17, 56).getTime()
@@ -580,5 +618,42 @@ test('a watcher from Antigravity that can’t start in Claude Code keeps its ses
   await b.w.step()
   assert.deepEqual([b.calls.filter(c => c[0] !== 'claim'), b.w.get('wabcde')?.session], [[], 's1'])
   assert.match(b.w.get('wabcde')?.why ?? '', /isn’t installed/)
+  b.w.close()
+})
+
+test('a watcher that started just before the clock was set back is stopped once its session is gone', async () => {
+  const s = setup()
+  s.at.now += 4_000_000
+  await s.w.start(ask)
+  await s.w.step()
+  s.at.now -= 3_600_000
+  s.state.agents = []
+  await s.w.step()
+  s.at.now += 30_000
+  await s.w.step()
+  assert.equal(s.w.views()[0]?.state, 'stopped')
+  s.w.close()
+})
+
+test('a watcher resumed before and after the clock was set back gets its time to come up, both times', async () => {
+  const a = setup()
+  await a.w.start(ask)
+  await a.w.step()
+  a.w.close()
+  const b = setup(a.dir, { isNewLogin: true })
+  b.at.now += 8_000_000
+  const resumes = () => b.calls.filter(c => c[0] === 'resume').length
+  b.state.agents = [agent({ stopped: true })]
+  await b.w.step()
+  assert.equal(resumes(), 1)
+  b.at.now -= 3_600_000
+  await b.w.step()
+  b.at.now += 30_000
+  await b.w.step()
+  assert.equal(resumes(), 2, 'it was gone for long enough')
+  await b.w.step()
+  b.at.now += 30_000
+  await b.w.step()
+  assert.equal(resumes(), 2)
   b.w.close()
 })

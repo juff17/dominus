@@ -1,13 +1,15 @@
 import { join } from 'node:path'
 import { monitorKind } from '../../agents/classify.ts'
+import type { Agent } from '../../agents/classify.ts'
 import type { Past } from '../../agents/history.ts'
+import { idsOf } from '../../agents/owner.ts'
 import { readWhole } from '../../agents/tail.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { CLAUDE_DIR } from '../../core/paths.ts'
 import { withOpened } from '../../clients/forge/agent-prs.ts'
 import type { HostResult } from '../../clients/forge/prs.ts'
 import { sessionLinksOf } from './past-links.ts'
-import { type Seen, NO_LINKS, type SessionLinks, linksIn, monitorLinks, sessionLinkStore, withApproved } from './session-links.ts'
+import { type Seen, NO_LINKS, type SessionLinks, linksIn, mergedLinks, monitorLinks, sessionLinkStore, withApproved } from './session-links.ts'
 import type { PrsOf } from '../../clients/forge/agent-prs.ts'
 import type { Module } from '../../server/module.ts'
 import type { Context } from '../../server/context.ts'
@@ -30,7 +32,7 @@ export type SessionLinkNeeds = {
 
 export type PastLinkReader = { of: (p: Past) => Promise<SessionLinks>; version: () => unknown }
 
-export type OpenSessionLinks = PastLinkReader & { ofAgent: (id: string) => SessionLinks; carry: (p: Past) => Promise<void>; step: () => Promise<void> }
+export type OpenSessionLinks = PastLinkReader & { ofAgent: (a: Pick<Agent, 'id' | 'formerIds'>) => SessionLinks; carry: (p: Past) => Promise<void>; step: () => Promise<void> }
 
 export function openSessionLinks(ctx: Pick<Context, 'state' | 'publish'>, src: SessionLinkNeeds): Partial<Module> & OpenSessionLinks {
   const log = logger('dominusd')
@@ -83,7 +85,7 @@ export function openSessionLinks(ctx: Pick<Context, 'state' | 'publish'>, src: S
   return {
     jobs,
     of,
-    ofAgent: id => withApproved(store.of(id) ?? NO_LINKS, src.approved.linkedTo(id)),
+    ofAgent: a => idsOf(a).map(id => withApproved(store.of(id) ?? NO_LINKS, src.approved.linkedTo(id))).reduce((had, more) => mergedLinks(had, more)),
     step,
     version: () => [store.version(), src.approved.version(), src.links(), src.hosts().flatMap(h => h.prs.map(p => [p.url, p.head, p.title]))],
     carry: async p => {

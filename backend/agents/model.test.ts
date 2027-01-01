@@ -493,6 +493,15 @@ test('a stopped monitor leaves at once: by the hub, or by TaskStop', () => {
   assert.equal(a.monitors.length, 0)
 })
 
+test('a watch says how it ended, also once its monitor left the list', () => {
+  const [, ...armed] = babysit
+  const watcher = [user(1, '/dominus:pr-babysit https://github.com/u/r/pull/1'), ...armed]
+  const lastOf = (...more: unknown[]) => classify({ session: session('idle'), t: feed([...watcher, ...more]), now: at(10) }).lastWatch?.reason
+  assert.equal(lastOf(), undefined)
+  assert.equal(lastOf(assistant(8, [tool('s1', 'TaskStop', { task_id: 'b5sky' })])), 'stopped')
+  assert.equal(lastOf(user(8, notification('b5sky', '[Monitor expired after 30m with 3 events delivered.]'))), 'expired')
+})
+
 test('a watcher keeps the prompt that names what it watches, whatever it is told later', () => {
   const said = [user(1, '/dominus:pr-babysit gh ci@main'), user(5, 'The computer restarted, arm it again')]
   assert.equal(classify({ session: session('idle'), t: feed(said) }).prompt, '/dominus:pr-babysit gh ci@main')

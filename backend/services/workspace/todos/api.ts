@@ -145,7 +145,7 @@ export const TODO_API = {
   'POST /v1/todos/file': {
     id: 'fileTodos', scope: 'spawn', tag,
     summary: 'Have Claude file a message as todos, as the Todo pane’s a does',
-    body: z.object({ text: filled, folder: z.string().optional().describe(FOLDER), images: z.array(image).optional() }),
+    body: z.object({ text: filled, folder: z.string().optional().describe('Left out, empty or gone: Settings’ Default folder, else home'), images: z.array(image).optional() }),
     replies: { 200: RESULT },
   },
   'POST /v1/todos/{todoId}/retry': {

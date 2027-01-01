@@ -221,6 +221,16 @@ export async function launch({ args = [], env = {}, prepare = w => {}, begin = a
       }
       return Object.assign(release, { isHeld })
     },
+    failOnce: (verb, part) =>
+      app.evaluate(({ ipcMain }, { only, has }) => {
+        const handlers = ipcMain._invokeHandlers
+        const real = handlers.get('api:call')
+        handlers.set('api:call', async (e, method, path, ...rest) => {
+          if (method !== only || !path.includes(has)) return real(e, method, path, ...rest)
+          handlers.set('api:call', real)
+          return { status: 0, type: '', body: { title: 'socket hang up' } }
+        })
+      }, { only: verb, has: part }),
     async answer(yes = true) {
       const q = page.getByRole('alertdialog')
       await q.waitFor()

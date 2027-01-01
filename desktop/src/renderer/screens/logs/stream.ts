@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Status } from '../../../../../backend/services/logs/types.ts'
-import { D, messageOf, say } from '../../api.ts'
+import { D, messageOf, say, useLiveNow } from '../../api.ts'
+import { useRetry } from '../../effects.ts'
 import { send } from '../../endpoints.ts'
 import { onceSeen } from '../../sight.ts'
 import { type LogLine, isReadable, merged, placeOf } from './model.ts'
@@ -19,7 +20,7 @@ type Loaded = { lines: LogLine[]; status: Status | null; problem: string | null;
 export const RECONNECTING = 'Reconnecting to dominusd…'
 const EMPTY: Loaded = { lines: [], status: null, problem: null, isLoading: false, isCut: null, hasAll: false, isRefused: false, version: 0 }
 
-export type Stream = Loaded & { loadEarlier: () => Promise<void>; isEarlier: boolean }
+export type Stream = Loaded & { loadEarlier: () => Promise<void>; isEarlier: boolean; again: (() => void) | null }
 
 export function useStream(path: readonly string[], time: PaneTime, isPaused: boolean, keep: ReadonlySet<string> = new Set()): Stream {
   const place = isReadable(path) ? placeOf(path) : ''
@@ -87,6 +88,8 @@ export function useStream(path: readonly string[], time: PaneTime, isPaused: boo
   }, [place])
 
   const timeKey = JSON.stringify(time)
+  const [tries, setTries] = useState(0)
+  const again = () => setTries(n => n + 1)
   useEffect(() => {
     fixed.current = null
     if (time.mode === TimeMode.Live || !place) return bump()
@@ -102,7 +105,7 @@ export function useStream(path: readonly string[], time: PaneTime, isPaused: boo
     return () => {
       isGone = true
     }
-  }, [place, timeKey])
+  }, [place, timeKey, tries])
 
   const loadEarlier = async () => {
     const first = live.current.lines.find(l => !kept.current.has(l.ref)) ?? live.current.lines[0]
@@ -119,5 +122,11 @@ export function useStream(path: readonly string[], time: PaneTime, isPaused: boo
   }
 
   const shown = time.mode === TimeMode.Live ? live.current : { ...(fixed.current ?? EMPTY), status: live.current.status }
-  return { ...shown, loadEarlier, isEarlier }
+  const hasFailed = time.mode !== TimeMode.Live && shown.problem !== null
+  useRetry(
+    useLiveNow(now => now.isUp),
+    hasFailed,
+    again,
+  )
+  return { ...shown, loadEarlier, isEarlier, again: hasFailed ? again : null }
 }

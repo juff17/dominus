@@ -1,12 +1,13 @@
 import { memo } from 'preact/compat'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { type Agent, D, home, messageOf, opened, say } from '../api.ts'
+import { type Agent, D, agentNow, ask, home, messageOf, opened, say } from '../api.ts'
+import { useOnlyOne } from '../onlyone.ts'
 import { send, urlOf } from '../endpoints.ts'
 import type { Changes } from '../../../../backend/services/approvals/diffs/api.ts'
 import { type DiffSource, DiffTools, FileList, FileTree, type ViewerFile, useChangesViewer } from '../changesviewer.tsx'
 import { type Line, noteLine, noteText } from '../diffrows.ts'
 import { splitPath as split } from '../diffview.tsx'
-import { useAdjust } from '../effects.ts'
+import { useAdjust, useSteady, useSync } from '../effects.ts'
 import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
 import { Ago, Banner, Check } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
@@ -14,6 +15,7 @@ import { Tone } from '../states.ts'
 import { Chevron, ICON, Icon } from '../icons.tsx'
 import { Empty } from '../ui.tsx'
 import { nameOf } from './board.tsx'
+import { keptBy } from '../unsent.ts'
 import { Button } from '../button.tsx'
 
 type ChangeFile = Changes['files'][number]
@@ -21,7 +23,27 @@ export type ChangeView = { base?: string; space: boolean }
 
 const NO_FILES: readonly ChangeFile[] = []
 
+const isOneCommit = ({ base }: ChangeView): boolean => Boolean(base) && base !== 'work' && base !== 'branch'
+
 export const seenAs = (v: ChangeView) => ({ base: v.base || undefined, space: v.space || undefined })
+
+type Note = { path: string; line: Line; text: string }
+const notes = keptBy<Note>('sending your note', (n, id) => n.text.trim() !== '' && agentNow(id) !== undefined)
+const noteKey = (a: Agent): string => [a.id, ...(a.formerIds ?? [])].find(id => notes.get(id)) ?? a.id
+
+function useNote(a: Agent): [note: Note | null, set: (to: (was: Note | null) => Note | null) => void] {
+  notes.useChanges()
+  const latest = useRef(a)
+  latest.current = a
+  const now = () => notes.get(noteKey(latest.current)) ?? null
+  const set = useRef((to: (was: Note | null) => Note | null) => {
+    const next = to(now())
+    if (next) notes.set(noteKey(latest.current), next)
+    else notes.delete(noteKey(latest.current))
+  }).current
+  useSync(() => () => set(n => (n?.text.trim() ? n : null)), [])
+  return [now(), set]
+}
 
 type TabProps = { a: Agent; list: { data: Changes | null; error: string | null; notApplicable: string | null }; view: ChangeView; setView: (v: ChangeView) => void; tick: number; reload: () => void; isShown: boolean; type: (text: string) => Promise<void>; noteBlock: string }
 
@@ -31,21 +53,22 @@ function OpenTab({ a, list, view, setView, tick, reload, isShown, type, noteBloc
   const c = list.data
   const [picker, setPicker] = useState(false)
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
-  const [note, setNote] = useState<{ path: string; line: Line; text: string } | null>(null)
-  const [sending, setSending] = useState(false)
+  const [note, setNote] = useNote(a)
+  const [sending, once] = useOnlyOne(`note ${noteKey(a)}`)
   const [ticked, setTicked] = useState<Record<string, boolean>>({})
   const saves = useRef(new Map<string, number>())
   const isSaving = (path: string): boolean => Boolean(saves.current.get(path))
   const dropTicks = (isDropped: (path: string) => boolean) => setTicked(t => Object.fromEntries(Object.entries(t).filter(([p]) => isSaving(p) || !isDropped(p))))
   useAdjust(() => dropTicks(() => true), [list.data])
   const isViewed = (f: ChangeFile): boolean => ticked[f.path] ?? Boolean(f.viewed)
-  const setViewed = (paths: string[], on: boolean) => {
+  const setViewed = (paths: string[], on: boolean, seen?: string) => {
     const count = (by: 1 | -1) => {
       for (const p of paths) saves.current.set(p, (saves.current.get(p) ?? 0) + by)
     }
     count(1)
     setTicked(t => ({ ...t, ...Object.fromEntries(paths.map(p => [p, on])) }))
-    void send('PUT /v1/agents/{agentId}/marks', { agentId: a.id }, { viewed: { paths, isOn: on, base: view.base || undefined } }).then(r => {
+    const revs = Object.fromEntries((c?.files ?? NO_FILES).filter(f => paths.includes(f.path)).map(f => [f.path, seen ?? f.rev]))
+    void send('PUT /v1/agents/{agentId}/marks', { agentId: a.id }, { viewed: { paths, isOn: on, ...seenAs(view), revs } }).then(r => {
       count(-1)
       const m = messageOf(r)
       if (m.isOk) return
@@ -56,7 +79,7 @@ function OpenTab({ a, list, view, setView, tick, reload, isShown, type, noteBloc
   }
   const urlFor = ({ path, rev }: ViewerFile, full: boolean) => urlOf('GET /v1/agents/{agentId}/changes/diff', { agentId: a.id, path, ...seenAs(view), full: full || undefined, rev: rev || undefined })
   const source = useMemo<DiffSource>(() => ({ key: `${a.id}\0${view.base ?? ''}\0${c?.base ?? ''}\0${view.space}`, url: urlFor }), [a.id, c?.base, view.base, view.space])
-  const v = useChangesViewer({ files: c?.files ?? NO_FILES, source, beat: tick, isViewed, setViewed, marks: { of: a.id, mark: (flagId, isOn) => send('PUT /v1/agents/{agentId}/marks', { agentId: a.id }, { reviewed: { flagId, isOn } }), reload }, scroller, review: c?.review, isActive: isShown })
+  const v = useChangesViewer({ files: c?.files ?? NO_FILES, source, beat: tick, isViewed, setViewed: isOneCommit(view) ? null : setViewed, marks: { of: a.id, mark: (flagId, isOn) => send('PUT /v1/agents/{agentId}/marks', { agentId: a.id }, { reviewed: { flagId, isOn } }), reload }, scroller, review: c?.review, isActive: isShown })
 
   const menu = useRef<HTMLDivElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
@@ -77,10 +100,15 @@ function OpenTab({ a, list, view, setView, tick, reload, isShown, type, noteBloc
   }, [picker])
 
   const name = nameOf(a)
+  const noteOn = useSteady(async (path: string, line: Line) => {
+    const isHere = note?.path === path && note.line.n === line.n
+    if (note?.text.trim() && !isHere && !(await ask('Leave without sending your note?', 'Leave', true))) return
+    setNote(n => ({ path, line, text: isHere && n ? n.text : '' }))
+  })
   const plus = useCallback(
     (path: string, l: Line | null) =>
       l ? (
-        <button type="button" class="cd-plus" aria-label={`Note to ${name} on line ${l.n}`} onClick={() => setNote(n => ({ path, line: l, text: n?.path === path && n.line.n === l.n ? n.text : '' }))}>
+        <button type="button" class="cd-plus" aria-label={`Note to ${name} on line ${l.n}`} onClick={() => void noteOn(path, l)}>
           <Icon d={ICON.plus} size={12} width={2.2} />
         </button>
       ) : null,
@@ -96,16 +124,13 @@ function OpenTab({ a, list, view, setView, tick, reload, isShown, type, noteBloc
     [root],
   )
   const sendNote = async () => {
-    if (!note || !note.text.trim() || sending || noteBlock) return
-    setSending(true)
+    if (!note || !note.text.trim() || noteBlock) return
     try {
       await type(noteText(note.path, note.line.n ?? 0, note.line.text, note.text))
       say({ isOk: true, message: `Sent to ${name}` })
       setNote(n => (n === note ? null : n))
     } catch (err) {
       say({ isOk: false, message: `Couldn’t type into ${name}’s terminal: ${err instanceof Error ? err.message : String(err)}` })
-    } finally {
-      setSending(false)
     }
   }
 
@@ -125,18 +150,18 @@ function OpenTab({ a, list, view, setView, tick, reload, isShown, type, noteBloc
           aria-label={`Note to ${name} on line ${note.line.n}`}
           onSubmit={e => {
             e.preventDefault()
-            void sendNote()
+            void once(sendNote)
           }}
         >
           <div class="col near">
             <label class="lbl" for="change-note">
               Note to <b class="ink">{name}</b> · {note.path}:{note.line.n}
             </label>
-            <PromptBox id="change-note" label={`Note to ${name}`} rows={2} isFocused value={note.text} onChange={text => setNote(n => n && { ...n, text })} submitOn={SubmitOn.ModEnter} onSubmit={() => void sendNote()} onCancel={() => setNote(null)} />
+            <PromptBox id="change-note" label={`Note to ${name}`} rows={2} isFocused value={note.text} onChange={text => setNote(n => n && { ...n, text })} submitOn={SubmitOn.ModEnter} onSubmit={() => void once(sendNote)} onCancel={() => setNote(() => null)} />
           </div>
           <div class="note-foot">
             <span class={`said${noteBlock ? ' in-tone' : ''}`} data-tone={Tone.Warn}>{noteBlock || 'Typed into its terminal with the file and line'}</span>
-            <Button onClick={() => setNote(null)}>
+            <Button onClick={() => setNote(() => null)}>
               Cancel
             </Button>
             <Button kind="main" isSubmit disabled={sending || !note.text.trim() || Boolean(noteBlock)}>
@@ -205,6 +230,7 @@ function OpenTab({ a, list, view, setView, tick, reload, isShown, type, noteBloc
           Couldn’t read the changes: {list.error}. What’s shown may be out of date.
         </Banner>
       )}
+      {note && !c.files.some(f => f.path === note.path) && noteForm()}
       {!c.files.length ? (
         <Empty>{base === 'work' ? 'No uncommitted changes.' : base === 'branch' ? `No changes on ${c.branch ?? 'HEAD'} since it left ${c.main}.` : `No changes in ${base}.`}</Empty>
       ) : (

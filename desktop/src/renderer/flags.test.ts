@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { inlineRows, parseHunks, splitRows } from './diffrows.ts'
-import { type FileReview, type ShownFlag, flagStops, markRows, pendingMarks, reviewState, withMarks } from './flags.ts'
+import { type FileReview, type ShownFlag, flagStops, markRows, pendingMarks, reviewState, withMarks, flagIndex, nextFlag } from './flags.ts'
 
 const TWO = `diff --git a/f b/f
 --- a/f
@@ -96,4 +96,17 @@ test('a click shows at once, skips stale flags, and is dropped once the server a
   assert.equal(pendingMarks(files, marks), marks)
   assert.deepEqual(pendingMarks(shown, marks), { old: true })
   assert.deepEqual(pendingMarks(shown, { a: false }), { a: false })
+})
+
+test('the next flag is the one after the flag on screen, also when flags around it went out of date', () => {
+  const spot = (ids: string[], id: string) => ({ id, before: ids.slice(0, ids.indexOf(id)) })
+  const all = ['a', 'b', 'c', 'd']
+  const go = (ids: string[], was: ReturnType<typeof spot> | null) => [ids[flagIndex(ids, was)], ids[nextFlag(ids, was, 1)], ids[nextFlag(ids, was, -1)]]
+  assert.deepEqual(go(all, null), [undefined, 'a', 'd'])
+  assert.deepEqual(go(all, spot(all, 'b')), ['b', 'c', 'a'])
+  assert.deepEqual(go(all, spot(all, 'd')), ['d', 'a', 'c'], 'around the ends')
+  assert.deepEqual(go(['b', 'c', 'd'], spot(all, 'b')), ['b', 'c', 'd'], 'one before it went')
+  assert.deepEqual(go(['a', 'c', 'd'], spot(all, 'b')), [undefined, 'c', 'a'], 'it went itself')
+  assert.deepEqual(go(['c', 'd'], spot(all, 'b')), [undefined, 'c', 'd'], 'it and the one before it went')
+  assert.deepEqual(go(['a'], spot(all, 'd')), [undefined, 'a', 'a'], 'no flag is 4 of 1')
 })

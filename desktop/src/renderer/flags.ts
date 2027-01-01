@@ -82,6 +82,17 @@ export function flagStops(files: readonly { path: string; review?: FileReview }[
   return files.flatMap(f => (f.review?.flags ?? []).filter(x => !x.isStale).map(flag => ({ path: f.path, flag })))
 }
 
+export type FlagSpot = { id: string; before: readonly string[] }
+
+export const flagIndex = (ids: readonly string[], spot: FlagSpot | null): number => (spot ? ids.indexOf(spot.id) : -1)
+
+export function nextFlag(ids: readonly string[], spot: FlagSpot | null, dir: 1 | -1): number {
+  const at = flagIndex(ids, spot)
+  const passed = spot ? ids.filter(id => spot.before.includes(id)).length : 0
+  const to = at >= 0 ? at + dir : dir === 1 ? passed : passed - 1
+  return (to + ids.length) % ids.length
+}
+
 export type FlagMarks = Readonly<Record<string, boolean>>
 
 export function withMarks<F extends { review?: FileReview }>(files: readonly F[], marks: FlagMarks): readonly F[] {

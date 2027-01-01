@@ -36,7 +36,7 @@ export function popOfHash(hash: string): PopAddress | null {
   return popAddress(kind === PopKind.Page ? { kind, page: what } : { kind, id: decoded(what), ...(tab === undefined ? {} : { tab }) })
 }
 
-export type MainRoute = { screen: PageId | 'settings'; agentId?: string; tab?: string; id?: string }
+export type MainRoute = { screen: PageId | 'settings'; agentId?: string; tab?: string; id?: string; isPast?: boolean }
 const SCREENS: ReadonlySet<unknown> = new Set([...PAGES.map(p => p.id), 'settings'])
 const isScreen = (v: unknown): v is MainRoute['screen'] => SCREENS.has(v)
 const MOST_CHARS = 1000
@@ -49,7 +49,7 @@ export function mainRoute(raw: unknown): MainRoute | null {
     const v = r[key]
     return typeof v === 'string' && v.length <= MOST_CHARS ? { [key]: v } : {}
   }
-  return { screen: r.screen, ...part('agentId'), ...part('tab'), ...part('id') }
+  return { screen: r.screen, ...part('agentId'), ...part('tab'), ...part('id'), ...(r.isPast === true ? { isPast: true } : {}) }
 }
 
 export const routeHash = (r: MainRoute): string => `go/${encodeURIComponent(JSON.stringify(r))}`

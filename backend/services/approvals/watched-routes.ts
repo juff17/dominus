@@ -1,3 +1,4 @@
+import { byId, idsOf } from '../../agents/owner.ts'
 import type { Context } from '../../server/context.ts'
 import { Problem } from '../../server/http.ts'
 import type { Part } from '../../server/module.ts'
@@ -13,6 +14,7 @@ const serve = serving(WATCHED_API)
 
 export function watchedRoutes(ctx: Context, engine: Pick<Engine, 'propose'>): Part {
   const store = watched()
+  const sameAgent = (session: string): string[] => idsOf(byId(ctx.agents(), session) ?? { id: session })
   return {
     jobs: [
       {
@@ -25,7 +27,7 @@ export function watchedRoutes(ctx: Context, engine: Pick<Engine, 'propose'>): Pa
       },
     ],
     routes: [
-      serve('GET /v1/watched/outcomes', ({ query: { pr, session }, answer }) => answer(200, { outcomes: store.outcomes(pr, session) })),
+      serve('GET /v1/watched/outcomes', ({ query: { pr, session }, answer }) => answer(200, { outcomes: store.outcomes(pr, sameAgent(session)), isRetryScheduled: store.isRetryScheduled(pr) })),
 
       serve('POST /v1/watched/outcomes/told', ({ body: { id, seen }, answer }) => answer(200, { isTold: store.told(id, seen) })),
 
@@ -37,7 +39,7 @@ export function watchedRoutes(ctx: Context, engine: Pick<Engine, 'propose'>): Pa
 
       serve('POST /v1/watched/follow', async ({ body: { session, pane, tmux, ...asked }, answer }) => {
         try {
-          const { p } = await engine.propose({ kind: 'follow', ...asked }, { session, pane, tmux })
+          const { p } = await engine.propose({ kind: 'follow', ...asked }, { session, ids: sameAgent(session), pane, tmux })
           ctx.publish()
           return answer(201, { id: p.id })
         } catch (err) {

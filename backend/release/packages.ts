@@ -93,9 +93,9 @@ function install(dir: string, part: Part): string {
   }
 }
 
-export function stagePackages(checkout: string, say: Say): Staged[] {
+export function stagePackages(checkout: string, say: Say, { onlyNeeded = false } = {}): Staged[] {
   const staged: Staged[] = []
-  for (const part of PARTS) {
+  for (const part of PARTS.filter(p => p.isNeeded || !onlyNeeded)) {
     const dir = join(checkout, part.path)
     if (!existsSync(dir)) continue
     const t0 = Date.now()

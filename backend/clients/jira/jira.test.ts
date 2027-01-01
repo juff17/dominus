@@ -143,7 +143,7 @@ test('the board copies the columns, picks the newest active sprint and splits un
   assert.equal(mine.type, 'story')
   assert.equal(mine.typeIcon, '/images/icons/issuetypes/story.svg')
   assert.equal(mine.priorityIcon, undefined)
-  assert.equal(mine.column, '1')
+  assert.equal(mine.column, 's3')
 })
 
 test('the issue call asks only for unassigned or mine, with the team when one is set', async () => {
@@ -289,10 +289,23 @@ test('between sprints there is no sprint, but the next planned one', () => {
   assert.equal(p.next?.name, 'Sprint 43')
 })
 
+test('a column keeps its id when others are added, taken away or put in another order, and no two share one', () => {
+  const idsOf = (columns: unknown[]) => new Map(parseMeta({ columnConfig: { columns } }, STATUSES).columns.map(c => [c.name, c.id]))
+  const { columns } = BOARD_CONFIG.columnConfig
+  const was = idsOf(columns)
+  const [todo, doing, review, done] = columns
+  for (const now of [[todo, doing, { name: 'Blocked', statuses: [{ id: '9' }] }, { name: 'Empty', statuses: [] }, { name: 'Empty too', statuses: [] }, review, done], [review, done, todo], [{ ...review, name: 'Checking' }]]) {
+    const ids = idsOf(now)
+    assert.equal(new Set(ids.values()).size, now.length)
+    for (const c of [todo, doing, review, done]) if (ids.has(c.name)) assert.equal(ids.get(c.name), was.get(c.name), c.name)
+  }
+  assert.equal(idsOf([{ ...review, name: 'Checking' }]).get('Checking'), was.get('In Review'), 'a new name is the same column')
+})
+
 test('the hand-off facts read the same for any tracker', () => {
   const meta = parseMeta(BOARD_CONFIG, STATUSES)
   const board = { id: '42', name: 'Payments', sprint: { id: '8', name: 'Sprint 42' }, others: [], columns: meta.columns, unassigned: [], mine: [] }
-  const ticket = { key: 'ENG-1', title: 't', url: ticketUrl('ENG-1'), column: '0', type: 'story', updated: '' }
+  const ticket = { key: 'ENG-1', title: 't', url: ticketUrl('ENG-1'), column: 's1', type: 'story', updated: '' }
   const f = handoffFacts('jira', SITE_URL, ticket, board)
   assert.deepEqual(factLines(f), [
     'Ticket: ENG-1 (jira)',

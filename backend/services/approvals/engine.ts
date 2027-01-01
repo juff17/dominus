@@ -431,7 +431,7 @@ export function engine(w: World): Engine {
     let replaced: string | null
     try {
       if (policy === Policy.Off) throw new ProposeError(422, 'kind-off', t('automations.notes.off', { place: said.off ? placeOf(said.off) : p.kind }))
-      replaced = replaceOlder(p)
+      replaced = replaceOlder(p, who.ids)
     } catch (err) {
       dropCopies(p)
       throw err
@@ -442,10 +442,12 @@ export function engine(w: World): Engine {
     return { p, policy, replaced, started }
   }
 
-  function replaceOlder(p: Stored): string | null {
+  const sameThing = (old: Stored, p: Stored): boolean => old.pr?.key === p.pr.key && (old.key === p.key || (old.key === `jira:${old.session}` && p.key === `jira:${p.session}`))
+
+  function replaceOlder(p: Stored, ids: readonly string[] = [p.session]): string | null {
     let replaced: string | null = null
     for (const old of w.store.every()) {
-      const same = old.pr?.key === p.pr.key && old.key === p.key && old.session === p.session && (old.status === 'pending' || old.status === 'failed' || old.status === 'scheduled')
+      const same = sameThing(old, p) && ids.includes(old.session) && (old.status === 'pending' || old.status === 'failed' || old.status === 'scheduled' || (old.status === 'handed' && old.reported === true))
       if (!same) continue
       w.store.locked(old.id, () => {
         if (isRunning(w.store.load(old.id) ?? old)) throw new ProposeError(409, 'running', `${old.id} is being approved right now; wait for its outcome`)

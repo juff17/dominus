@@ -39,13 +39,13 @@ export function AskProduction({ busy, title, isSmall, no, yes }: { busy: boolean
   )
 }
 
-export function PipeAct({ tally, pipes, ask, after }: Props & { ask?: (a: Act) => boolean; after?: () => void }) {
+export function PipeAct({ tally, pipes, prUrl, ask, after }: Props & { prUrl?: string; ask?: (a: Act) => boolean; after?: () => void }) {
   const [asked, setAsked] = useState('')
   const [busy, once] = useOnce()
   const act = actOf(tally, pipes)
   if (!act) return null
   const what = saidOf(tally, pipes).text
-  const calls = callsOf(act)
+  const calls = callsOf(act, prUrl)
   const key = JSON.stringify(calls)
   const go = () =>
     void once(async () => {

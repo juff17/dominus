@@ -72,3 +72,13 @@ test('an icon that failed is asked for again after a minute', async () => {
   assert.equal((await w.read(SITE_URL, HIGH)).ok, true)
   assert.equal(w.calls.length, 2)
 })
+
+test('with the clock set back an hour, an icon that failed is still asked for again after a minute', async () => {
+  const w = icons({ status: 503 })
+  await w.read(SITE_URL, HIGH)
+  w.answer.status = 200
+  w.wait(-3_600_000)
+  await w.read(SITE_URL, HIGH)
+  w.wait(60_001)
+  assert.equal((await w.read(SITE_URL, HIGH)).ok, true)
+})

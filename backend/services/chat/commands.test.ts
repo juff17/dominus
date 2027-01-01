@@ -80,3 +80,14 @@ test('a list that failed is asked for again at once, and the last good one stays
   await setImmediate()
   assert.deepEqual((await lists('/a')).commands, [one('good')])
 })
+
+test('with the clock set back an hour, the commands are read again', async () => {
+  let n = 0
+  let now = 10_000_000
+  const lists = commandLists({ ask: async () => [one(`v${++n}`)], now: () => now, skills: () => [] })
+  await lists('/a')
+  now -= 3_600_000
+  await lists('/a')
+  await setImmediate()
+  assert.equal(n, 2)
+})

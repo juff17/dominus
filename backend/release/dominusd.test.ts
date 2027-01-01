@@ -64,10 +64,11 @@ test('stopFrom sends no signal to one that took the request to finish, and gives
   assert.deepEqual(await ended, [3, null])
 })
 
-const DOMINUSD = `import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+const DOMINUSD = `import { spawn } from 'node:child_process'
+import { appendFileSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 const [version, run] = [readFileSync(import.meta.dirname + '/../../VERSION', 'utf8').trim(), process.env.XDG_RUNTIME_DIR + '/agent-hub']
-appendFileSync(run + '/ran', version + ' ' + process.pid + '\\n')
+appendFileSync(run + '/ran', version + ' ' + process.pid + ' ' + (existsSync(import.meta.dirname + '/../../node_modules/new') ? 'new' : 'old') + '\\n')
 writeFileSync(run + '/dominusd.pid', String(process.pid))
 rmSync(run + '/api.sock', { force: true })
 const refuses = run + '/refuses'
@@ -80,7 +81,15 @@ const server = createServer((req, res) => {
   res.end()
 })
 server.listen(run + '/api.sock')
-process.on('SIGTERM', () => server.close(() => process.exit()))
+const client = run + '/client'
+const starts = () => readFileSync(run + '/ran', 'utf8').split('\\n').length
+process.on('SIGTERM', () => server.close(() => {
+  if (!existsSync(client)) return process.exit()
+  rmSync(client)
+  const before = starts()
+  spawn(import.meta.dirname + '/../bin/dominusd', [], { detached: true, stdio: 'ignore' }).unref()
+  setInterval(() => starts() > before && process.exit(), 10)
+}))
 `
 const LAUNCHER = `#!/bin/sh\nexec '${process.execPath}' "$(dirname "$0")/../daemon/dominusd.ts"\n`
 
@@ -100,7 +109,7 @@ function installed(t: TestContext) {
     chmodSync(path, 0o755)
     return path
   }
-  const ran = () => (existsSync(join(run, 'ran')) ? readFileSync(join(run, 'ran'), 'utf8').trim().split('\n') : []).map(l => ({ version: l.split(' ')[0], pid: Number(l.split(' ')[1]) }))
+  const ran = () => (existsSync(join(run, 'ran')) ? readFileSync(join(run, 'ran'), 'utf8').trim().split('\n') : []).map(l => ({ version: l.split(' ')[0], pid: Number(l.split(' ')[1]), packages: l.split(' ')[2] }))
   const alive = () => ran().filter(({ pid }) => existsSync(`/proc/${pid}`))
   t.after(() => {
     for (const { pid } of alive()) process.kill(pid, 'SIGKILL')
@@ -120,7 +129,7 @@ function installed(t: TestContext) {
     const [exit] = await once(child, 'close')
     return { exit, out }
   }
-  return { root, run, add, ran, alive, running, cli, use: (version: string) => symlinkSync(join('versions', version), join(root, 'current')) }
+  return { root, run, env, add, ran, alive, running, cli, use: (version: string) => symlinkSync(join('versions', version), join(root, 'current')) }
 }
 
 test('restart --daemon starts dominusd again when it was running, and leaves it off when it was not', async t => {
@@ -134,6 +143,27 @@ test('restart --daemon starts dominusd again when it was running, and leaves it 
   assert.deepEqual(await w.cli('restart', '--daemon'), { exit: 0, out: '  dominusd: stopped\n  dominusd: started\n' })
   await gone
   assert.deepEqual([w.ran().length, w.alive().length], [2, 1])
+})
+
+test('restart --daemon never leaves a dominusd that a client started on the packages before', async t => {
+  const w = installed(t)
+  const path = w.add('2.1.0')
+  w.use('2.1.0')
+  const checkout = join(w.root, 'versions', '2.1.0')
+  mkdirSync(join(checkout, '.git'))
+  writeFileSync(join(checkout, 'package.json'), JSON.stringify({ dependencies: { zod: '4.6.7' } }))
+  writeFileSync(join(checkout, 'package-lock.json'), '{}')
+  const bin = join(w.run, 'bin')
+  mkdirSync(bin)
+  writeFileSync(join(bin, 'npm'), '#!/bin/sh\nmkdir node_modules\ntouch node_modules/new node_modules/.package-lock.json\n')
+  chmodSync(join(bin, 'npm'), 0o755)
+  w.env.PATH = `${bin}:${w.env.PATH}`
+  await w.running(path)
+  writeFileSync(join(w.run, 'client'), '')
+  const { exit, out } = await w.cli('restart', '--daemon')
+  assert.equal(exit, 0, out)
+  assert.deepEqual(w.ran().map(x => x.packages), ['old', 'old', 'new'])
+  assert.deepEqual(w.alive().map(x => x.packages), ['new'])
 })
 
 test('when an older version gets in first, it is stopped and the one in use started', async t => {

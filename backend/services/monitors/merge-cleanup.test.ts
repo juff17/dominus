@@ -7,12 +7,14 @@ import { after, beforeEach, describe, test } from 'node:test'
 import { aRule, rulesWith } from '../../settings/rule-fixtures.test.ts'
 
 import type { Agent } from '../../agents/classify.ts'
+import { sessionOf } from '../../agents/owner.ts'
+import type { Proposal } from '../../agents/proposals.ts'
 import { git } from '../../core/git.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import type { Closable } from '../../agents/control.ts'
 import { type CleanupWorld, FORGET_SESSION_MS, type MergedPr, type WorktreeOutcome, babysitNotes, cleanBabysitWorktree, mergeCleanup, notesSession, worktreeLine } from './merge-cleanup.ts'
 import type { AgentPr } from '../../clients/forge/agent-prs.ts'
-import { ok } from '../../core/result.ts'
+import { bad, ok } from '../../core/result.ts'
 import { loadNotes, notesPath, prBase, setNotes } from './watchers/babysit.ts'
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'merge-cleanup-')))
@@ -255,6 +257,29 @@ describe('sessions', () => {
     assert.deepEqual(s.closed, ['a'])
   })
 
+  test('a session cleared while its close waited is closed once it is idle, also when its PR has left the list', async () => {
+    const agents = [agent('a', 'working')]
+    const s = sessions({ agents, prs: { a: [1] }, closable: { a: 'busy' } })
+    await s.c.tick()
+    await s.c.gone({ pr: merged(1), state: 'merged' })
+    assert.deepEqual(s.closed, [])
+    agents[0] = { ...agent('cleared'), formerIds: ['a'] }
+    await s.c.tick()
+    assert.deepEqual(s.closed, ['cleared'])
+  })
+
+  test('an approval from before a /clear still holds its session open, and goes on with it once answered', async () => {
+    let waiting: Proposal[] = [{ id: 'p', kind: 'jira', status: 'pending', title: 'p', at: 1, claude_session: 'a' }]
+    const s = sessions({ agents: [{ ...agent('cleared'), formerIds: ['a'] }], prs: { cleared: [1] } })
+    const c = mergeCleanup({ ...s.w, hasProposal: a => waiting.some(p => sessionOf(p, [a])) })
+    await c.tick()
+    await c.gone({ pr: merged(1), state: 'merged' })
+    assert.deepEqual(s.closed, [])
+    waiting = []
+    await c.tick()
+    assert.deepEqual(s.closed, ['cleared'])
+  })
+
   test('a session that still watches its PR after the merge stays open until that ends', async () => {
     const s = sessions({ agents: [agent('a')], prs: { a: [1] } })
     let isWatching = true
@@ -453,6 +478,51 @@ describe('sessions', () => {
     }
   })
 
+  for (const [state, left] of [['merged', { closed: true }], ['closed', { sessions: true }]] as const)
+    test(`a close that waits stops when the rule for a ${state} PR goes off, and comes back with it`, async () => {
+      const closable: Record<string, Closable> = { a: 'busy' }
+      const s = sessions({ agents: [agent('a')], prs: { a: [1] }, closable })
+      let now = prefs({ sessions: true, closed: true })
+      const w = { ...s.w, settings: () => now() }
+      const c = mergeCleanup(w)
+      await c.tick()
+      await c.gone({ pr: merged(1), state })
+      now = prefs(left)
+      closable.a = 'yes'
+      await c.tick()
+      await mergeCleanup(w).tick()
+      assert.deepEqual(s.closed, [])
+      now = prefs({ sessions: true, closed: true })
+      await mergeCleanup(w).tick()
+      assert.deepEqual(s.closed, ['a'])
+    })
+
+  test('a close that waits stops when its forge’s rule goes off, and still comes for a session the user picked', async () => {
+    const closable: Record<string, Closable> = { a: 'busy' }
+    const picks: Record<string, boolean> = {}
+    const s = sessions({ agents: [agent('a')], prs: { a: [1] }, closable, picks })
+    let isOn = true
+    const c = mergeCleanup({ ...s.w, settings: () => ({ automations: rulesWith({ 'github-merged-session-close': { isOn }, 'gitlab-merged-session-close': { isOn: true } }) }) as unknown as Settings })
+    await c.tick()
+    await c.gone({ pr: merged(1), state: 'merged' })
+    isOn = false
+    closable.a = 'yes'
+    await c.tick()
+    assert.deepEqual(s.closed, [])
+    picks.a = true
+    await c.tick()
+    assert.deepEqual(s.closed, ['a'])
+  })
+
+  test('a merge an older version saved counts as merged', async () => {
+    writeFileSync(file, JSON.stringify({ v: 2, matched: { a: [merged(1).url] }, merged: { [merged(1).url]: 900 }, unruled: {} }))
+    const s = sessions({ agents: [agent('a')], prs: { a: [1] } })
+    await mergeCleanup({ ...s.w, settings: prefs({ closed: true }) }).tick()
+    assert.deepEqual(s.closed, [])
+    await s.c.tick()
+    assert.deepEqual(s.closed, ['a'])
+  })
+
   test('a PR that was closed and opened again no longer counts as closed', async () => {
     const prs: Record<string, number[]> = {}
     const agents: Agent[] = []
@@ -539,6 +609,58 @@ describe('sessions', () => {
     agents.push(agent('a'))
     await again.c.tick()
     assert.deepEqual(again.closed, ['a'])
+  })
+
+  test('a session closed after its PR merged and restarted for another closes once that one merged too', async () => {
+    const prs: Record<string, number[]> = { a: [1] }
+    const s = sessions({ agents: [agent('a')], prs })
+    await s.c.tick()
+    await s.c.gone({ pr: merged(1), state: 'merged' })
+    assert.deepEqual(s.closed, ['a'])
+    await s.c.tick()
+    prs.a = [1, 2]
+    await s.c.tick()
+    assert.deepEqual(s.closed, ['a'], 'its next PR is open')
+    prs.a = []
+    await s.c.gone({ pr: merged(2), state: 'merged' })
+    assert.deepEqual(s.closed, ['a', 'a'])
+  })
+
+  test('a close that fails is tried again, each time after a longer wait, also after a restart', async () => {
+    const prs: Record<string, number[]> = { a: [1] }
+    const s = sessions({ agents: [agent('a')], prs })
+    let now = 1000
+    let isStuck = true
+    const tries: number[] = []
+    const w: CleanupWorld = { ...s.w, now: () => now, close: async a => (tries.push(now), isStuck ? bad('timed out') : s.w.close(a)) }
+    const c = mergeCleanup(w)
+    await c.tick()
+    prs.a = []
+    await c.gone({ pr: merged(1), state: 'merged' })
+    for (let i = 0; i < 240; i++) {
+      now += 60_000
+      await c.tick()
+    }
+    assert.deepEqual(tries.map(at => (at - 1000) / 60_000), [0, 10, 30, 70, 150])
+    isStuck = false
+    await mergeCleanup(w).tick()
+    assert.deepEqual(s.closed, ['a'])
+  })
+
+  test('with the clock set back an hour, a close that failed is still tried again', async () => {
+    const s = sessions({ agents: [agent('a')], prs: { a: [1] } })
+    let now = 10_000_000
+    const answers = [bad('timed out'), ok('closed')]
+    let tries = 0
+    const c = mergeCleanup({ ...s.w, now: () => now, close: async () => answers[tries++] ?? ok('closed') })
+    await c.tick()
+    await c.gone({ pr: merged(1), state: 'merged' })
+    now -= 3_600_000
+    await c.tick()
+    assert.equal(tries, 1)
+    now += 10 * 60_000
+    await c.tick()
+    assert.equal(tries, 2)
   })
 
   test('a session gone for good is forgotten', async () => {

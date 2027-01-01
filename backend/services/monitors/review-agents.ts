@@ -11,6 +11,7 @@ import { MADE_WORKTREE } from '../../core/prompts/shared.ts'
 import type { Runner } from '../../core/proc.ts'
 import { SAFE_GIT } from '../../core/git.ts'
 import { readStateFile, updateStateFile } from '../../core/state-file.ts'
+import { steadyClock } from '../../core/steady.ts'
 import { t } from '../../core/text.ts'
 import { type Rule, appOf, live } from '../../settings/automations.ts'
 import type { Settings } from '../../settings/catalog.ts'
@@ -104,6 +105,7 @@ export type ReviewAgents = {
 }
 
 export function reviewAgents(w: ReviewAgentsWorld): ReviewAgents {
+  const passed = steadyClock(w.now)
   const starting = new Set<string>()
   const missed = new Map<string, ReviewState & { at: number }>()
   const turns = new Map<string, Promise<unknown>>()
@@ -164,7 +166,7 @@ export function reviewAgents(w: ReviewAgentsWorld): ReviewAgents {
       }
     if (err) {
       testEnv?.failed()
-      missed.set(key, { state: ReviewAgentState.Failed, note: t(`${WORDS}.failed`, { err }), at: w.now() })
+      missed.set(key, { state: ReviewAgentState.Failed, note: t(`${WORDS}.failed`, { err }), at: passed() })
       w.log.error('review agent not started', { id: pr.url, scope, err, ms: w.now() - began })
       return
     }
@@ -201,7 +203,7 @@ export function reviewAgents(w: ReviewAgentsWorld): ReviewAgents {
     const now = w.now()
     const recent = (key: string) => {
       const m = missed.get(key)
-      return m?.state === ReviewAgentState.Failed && now - m.at < RETRY_MS
+      return m?.state === ReviewAgentState.Failed && passed() - m.at < RETRY_MS
     }
     const due = reviewsDue(hosts, w.settings().automations, now, started, key => starting.has(key) || recent(key))
     const go: Promise<void>[] = []
@@ -211,7 +213,7 @@ export function reviewAgents(w: ReviewAgentsWorld): ReviewAgents {
       const clone = checkouts.get(repoKey(pr.host, pr.repo))
       if (!clone) {
         if (missed.get(key)?.state !== ReviewAgentState.NoClone) w.log.info('review agent skipped', { id: pr.url, why: 'no clone' })
-        missed.set(key, { state: ReviewAgentState.NoClone, note: t(`${WORDS}.noClone`, { repo: pr.repo }), at: now })
+        missed.set(key, { state: ReviewAgentState.NoClone, note: t(`${WORDS}.noClone`, { repo: pr.repo }), at: passed() })
         continue
       }
       if (starting.size >= MOST_STARTS) break

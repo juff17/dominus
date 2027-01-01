@@ -317,3 +317,16 @@ test('a caller can’t change the records the next one gets', withDir(dir => {
   jobs.pop()
   assert.deepEqual(listHostJobs(dir, quietLog), [record('a')])
 }))
+
+test('a job whose pane is gone is ended, also when it started just before the clock was set back', withDir(async dir => {
+  let clock = 10_000_000
+  const host = createHost({ dir, tmux: async () => ok(), log: quietLog, now: () => clock })
+  assert.ok((await host.start({ cwd: dir, program: 'claude', argv: ['claude', '--bg', 'hello'], name: 'hi' })).ok)
+  const endedAt = async () => {
+    const r = await host.listJobs()
+    return r.ok && r.jobs.map(j => j.endedAt)
+  }
+  assert.deepEqual(await endedAt(), [undefined])
+  clock -= 3_600_000
+  assert.deepEqual(await endedAt(), [clock])
+}))

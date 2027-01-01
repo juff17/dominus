@@ -5,6 +5,7 @@ import { isRecord, num, rec } from '../../core/json.ts'
 import { type Logger, errorMessage, warnOnce } from '../../core/log.ts'
 import { pool } from '../../core/proc.ts'
 import { readStateFile, writeStateFile } from '../../core/state-file.ts'
+import { steadyClock } from '../../core/steady.ts'
 import { t } from '../../core/text.ts'
 import { Nudged } from '../../agents/nudge.ts'
 
@@ -49,6 +50,7 @@ const parse = (v: unknown): Map<string, Tried> =>
 
 export function carryOn(w: CarryOnWorld): CarryOn {
   const inWork = readStateFile({ file: w.file, parse, log: w.log, unreadable: 'sessions in work unreadable' })
+  const passed = steadyClock(w.now)
   const restedSince = new Map<string, number>()
   const cutSince = new Map<string, number>()
   const deadSince = new Map<string, number>()
@@ -115,19 +117,23 @@ export function carryOn(w: CarryOnWorld): CarryOn {
 
   function track(agents: readonly Watched[], jobs: ReadonlyMap<string, Listed> | null, now: number): void {
     const here = new Set(agents.map(a => a.id))
-    for (const a of agents) if (!a.stopped) trackLive(a, now)
+    for (const a of agents)
+      if (a.stopped) settle(a.id)
+      else trackLive(a, now)
     if (!jobs) return
     for (const id of [...inWork.keys()]) if (!here.has(id)) trackGone(id, jobs.get(id), now)
   }
 
   const triesOf = (id: string): Tried => {
     const last = inWork.get(id) ?? { tries: 0, at: 0 }
-    return (cutSince.get(id) ?? 0) > last.at + FRESH_MS ? { tries: 0, at: 0 } : last
+    const since = cutSince.get(id)
+    return since !== undefined && w.now() - (passed() - since) > last.at + FRESH_MS ? { tries: 0, at: 0 } : last
   }
 
   function isDue(id: string, now: number): boolean {
     const { tries, at } = triesOf(id)
-    return now >= at + (WAITS_MS[tries] ?? 0) && now >= (busyUntil.get(id) ?? 0)
+    const waited = w.now() - at
+    return (waited < 0 || waited >= (WAITS_MS[tries] ?? 0)) && now >= (busyUntil.get(id) ?? 0)
   }
 
   function failedTry(id: string, title: string, tries: number, err: string): void {
@@ -156,7 +162,7 @@ export function carryOn(w: CarryOnWorld): CarryOn {
     if (!inWork.has(a.id)) return
     if (r.how === Nudged.Busy) {
       inWork.set(a.id, last)
-      busyUntil.set(a.id, w.now() + RESTED_MS)
+      busyUntil.set(a.id, passed() + RESTED_MS)
       w.log.debug('agent has a draft', { id: a.id })
       return
     }
@@ -172,7 +178,7 @@ export function carryOn(w: CarryOnWorld): CarryOn {
     const id = job.sessionId
     if (!w.isOn() || !inWork.has(id) || !deadSince.has(id)) return
     const started = w.now()
-    deadSince.set(id, started)
+    deadSince.set(id, passed())
     const r = await w.restart(job.id, job.cwd).catch((err: unknown) => ({ ok: false, err: errorMessage(err) }))
     if (r.ok) {
       w.log.info('cut agent restarted', { id, job: job.id, ms: w.now() - started })
@@ -193,7 +199,7 @@ export function carryOn(w: CarryOnWorld): CarryOn {
     const agents = w.agents()
     if (!agents || !w.isOn()) return
     const jobs = jobsBySession()
-    const now = w.now()
+    const now = passed()
     const cut = agents.filter(a => !a.stopped && now - (cutSince.get(a.id) ?? now) >= SETTLE_MS && isDue(a.id, now))
     const dead = [...deadSince].flatMap(([id, at]) => {
       const job = jobs?.get(id)
@@ -212,7 +218,7 @@ export function carryOn(w: CarryOnWorld): CarryOn {
   function look(): void {
     const agents = w.agents()
     if (!agents) return
-    track(agents, jobsBySession(), w.now())
+    track(agents, jobsBySession(), passed())
     save()
   }
 

@@ -4,6 +4,7 @@ import type { SettingsRow } from '../../../../backend/services/settings/api.ts'
 import { actOn, send, useGot, useGotCurrent } from '../endpoints.ts'
 import { useAdjust } from '../effects.ts'
 import { Banner, Check, RemoveButton, Row } from '../parts.tsx'
+import { Tone } from '../states.ts'
 import { ReadError } from '../readerror.tsx'
 import { Chevron, ICON } from '../icons.tsx'
 import { Empty, Pick, Search, Switch, autoFocus } from '../ui.tsx'
@@ -12,6 +13,7 @@ import { ForgeLoginRow } from './logins.tsx'
 import { FolderField } from './folderfield.tsx'
 import { EnvironmentsPanel } from './environments.tsx'
 import { moveRule } from '../rules.ts'
+import { keptBy } from '../unsent.ts'
 import { BoardPicker, loadBoards } from './boardpicker.tsx'
 import { ReplacementList } from './replacements.tsx'
 import { SettingHead, SettingRow, useSaving } from './settingrow.tsx'
@@ -40,9 +42,11 @@ export function Settings() {
   const values = new Map(data.sections.flatMap(s => s.rows.flatMap(r => (r.key ? [[r.key, r.value] as const] : []))))
   const shown = (r: Item) => !r.hidden && (!r.when || values.get(r.when) !== false)
   const hits = ql ? data.sections.flatMap(s => s.rows.filter(r => r.key && shown(r) && `${r.label} ${r.sub} ${r.key}`.toLowerCase().includes(ql)).map(r => ({ s, r }))) : []
-  const change = async (key: string, value: unknown): Promise<boolean> => {
-    const res = messageOf(await saveSettings({ [key]: value }))
+  const change = async (key: string, value: unknown, refused = () => {}): Promise<boolean> => {
+    const r = await saveSettings({ [key]: value })
+    const res = messageOf(r)
     if (!res.isOk) say(res)
+    if (!res.isOk && r.status !== 0) refused()
     return res.isOk
   }
   const resetAll = async () => {
@@ -102,8 +106,6 @@ export function Settings() {
                 <BoardRow key="board" label={r.label ?? 'Board'} sub={r.sub ?? ''} id={String(values.get('jira.board') ?? '')} name={String(values.get('jira.boardName') ?? '')} />
               ) : r.picker === 'speechModel' ? (
                 <SpeechModelRow key="speech-model" label={r.label ?? 'Speech model'} sub={r.sub ?? ''} />
-              ) : r.picker === 'environments' ? (
-                <EnvironmentsPanel key="environments" />
               ) : null,
             )}
             {sec.id === 'general' && (
@@ -118,24 +120,29 @@ export function Settings() {
             )}
           </>
         )}
+        {sec.rows.some(r => r.picker === 'environments') && (
+          <div hidden={ql !== ''}>
+            <EnvironmentsPanel isHidden={ql !== ''} />
+          </div>
+        )}
       </main>
     </div>
   )
 }
 
-function ValueRow({ r, where, change }: { r: Item; where?: string; change: (k: string, v: unknown) => Promise<boolean> }) {
+function ValueRow({ r, where, change }: { r: Item; where?: string; change: (k: string, v: unknown, refused?: () => void) => Promise<boolean> }) {
   const key = r.key as string
   const note = r.note && <Banner>{r.note}</Banner>
   return (
     <SettingRow data={{ 'data-setting': key }} label={r.label ?? key} sub={r.sub} where={where} more={note}>
       <div class="setting-control">
-        <Control r={r} change={v => change(key, v)} />
+        <Control r={r} change={(v, refused) => change(key, v, refused)} />
       </div>
     </SettingRow>
   )
 }
 
-function Control({ r, change }: { r: Item; change: (v: unknown) => Promise<boolean> }) {
+function Control({ r, change }: { r: Item; change: (v: unknown, refused?: () => void) => Promise<boolean> }) {
   const asText = (v: unknown) => (Array.isArray(v) ? v.join(', ') : v === undefined || v === null || (r.none && v === 0) ? '' : String(v))
   const [text, setText] = useState(() => asText(r.value))
   useAdjust(() => setText(asText(r.value)), [JSON.stringify(r.value)])
@@ -168,9 +175,7 @@ function Control({ r, change }: { r: Item; change: (v: unknown) => Promise<boole
   const isList = Array.isArray(r.default)
   const put = (v: unknown) => {
     if (same(v, r.value)) return
-    void change(v).then(took => {
-      if (!took) setText(asText(r.value))
-    })
+    void change(v, () => setText(asText(r.value)))
   }
   if (r.type === 'file')
     return (
@@ -277,22 +282,34 @@ function BoardRow({ label, sub, id, name }: { label: string; sub: string; id: st
   )
 }
 
+const Saving = { No: 'no', Failed: 'failed', UnderWay: 'underWay', Done: 'done' } as const
+type Saving = (typeof Saving)[keyof typeof Saving]
+const bodies = keptBy<{ body: string; saving: Saving }>('saving your instructions', b => b.saving === Saving.No || b.saving === Saving.Failed)
+
 function PromptRow({ id, label }: { id: string; label: string }) {
   const { data, error } = useGot('GET /v1/prompts')
   const p = data?.prompts.find(x => x.id === id)
-  const [body, setBody] = useState(p?.body ?? '')
-  useAdjust(() => setBody(p?.body ?? ''), [p?.body])
+  bodies.useChanges()
+  const typed = bodies.get(id)
+  const body = typed?.body ?? p?.body ?? ''
+  const [hasFailed, setFailed] = useState(typed !== undefined)
+  useAdjust(() => {
+    if (typed && (typed.saving === Saving.Done || typed.body === p?.body)) bodies.delete(id)
+  }, [p?.body])
+  const type = (next: string) => (next === p?.body ? bodies.delete(id) : bodies.set(id, { body: next, saving: Saving.No }))
   const save = async () => {
-    if (!p || body === p.body) return
+    if (!p || body === p.body || typed?.saving === Saving.UnderWay || typed?.saving === Saving.Done) return
+    bodies.set(id, { body, saving: Saving.UnderWay })
     const res = messageOf(await send('PUT /v1/prompts/{promptId}', { promptId: id }, { body }))
-    if (!res.isOk) {
-      say(res)
-      setBody(p.body)
-    }
+    const now = bodies.get(id)
+    if (now?.saving === Saving.UnderWay && now.body === body) bodies.set(id, { body, saving: res.isOk ? Saving.Done : Saving.Failed })
+    setFailed(!res.isOk)
+    if (!res.isOk) say(res)
   }
   const reset = async () => {
     const res = messageOf(await send('DELETE /v1/prompts/{promptId}', { promptId: id }))
-    if (!res.isOk) say(res)
+    if (!res.isOk) return say(res)
+    bodies.delete(id)
   }
   const where = p ? p.custom ? <span class="mono">{p.path}</span> : 'Using the default.' : error ? '' : 'Reading your instructions…'
   const resetButton = p?.custom && (
@@ -310,10 +327,27 @@ function PromptRow({ id, label }: { id: string; label: string }) {
           {id === 'flags' ? 'What agents flag. New agents get it while flags are on.' : 'Added to the system prompt of each new agent.'} {where}
         </>
       }
-      more={!p && error && <ReadError isBare what="your instructions" why={error} />}
+      more={
+        !p && error ? (
+          <ReadError isBare what="your instructions" why={error} />
+        ) : (
+          hasFailed &&
+          p?.body !== body &&
+          typed?.saving !== Saving.Done && (
+            <Banner tone={Tone.Warn} role="status">
+              <span class="banner-row">
+                <span class="grow">Not saved yet. What you wrote is still here.</span>
+                <Button onClick={() => void save()}>
+                  Save again
+                </Button>
+              </span>
+            </Banner>
+          )
+        )
+      }
       aside={resetButton}
     >
-      <textarea class="textarea mono" aria-label={`${label} text`} disabled={!p} rows={Math.min(14, Math.max(4, body.split('\n').length + 1))} placeholder="Nothing added" value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} onBlur={() => void save()} />
+      <textarea class="textarea mono" aria-label={`${label} text`} disabled={!p} rows={Math.min(14, Math.max(4, body.split('\n').length + 1))} placeholder="Nothing added" value={body} onInput={e => type((e.target as HTMLTextAreaElement).value)} onBlur={() => void save()} />
     </SettingRow>
   )
 }

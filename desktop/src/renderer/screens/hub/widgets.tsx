@@ -2,6 +2,7 @@ import type { ComponentChildren, FunctionComponent } from 'preact'
 import { memo } from 'preact/compat'
 import { useMemo } from 'preact/hooks'
 import { BoardIdle, MonitorsShow, PipelinesShow, PrsShow, SessionsShow, TerminalSession, TicketsShow, type WidgetType } from '../../../../../backend/services/workspace/hub/layout.ts'
+import { agentAt } from '../../agentids.ts'
 import { type Agent, type Note, type ProposalSummary, RunGroup, Screen, State, go, openAgent, useLive, useOnce } from '../../api.ts'
 import { type Got, actOn, useGotCurrent, useGotLast, useGotOn } from '../../endpoints.ts'
 import { countOf } from '../../fold.ts'
@@ -28,6 +29,7 @@ import { Lane } from '../tickets.tsx'
 import { type Col, Frame, type Hot, List, type MenuAct, type Shown, ShownKind, empty, readShown, short, staleHot, useRead } from './frame.tsx'
 import { LogTail } from './logtail.tsx'
 import { LogWatchers } from './logwatchers.tsx'
+import { newestDrawing } from './newest.ts'
 import { PeekKind, type WidgetProps, isOn, optionOf } from './peek.ts'
 import { TicketBoard, needsJira, useCreateTicket } from './ticketboard.tsx'
 import { Button } from '../../button.tsx'
@@ -364,7 +366,7 @@ function TodoList({ chrome }: WidgetProps) {
 }
 
 const waitingLongest = (agents: readonly Agent[]): Agent | undefined => agents.filter(a => a.lane === State.Needs).sort((a, b) => a.stateSince - b.stateSince)[0]
-const sessionFor = (option: string, agents: readonly Agent[]): Agent | undefined => (option === TerminalSession.Waiting ? waitingLongest(agents) : agents.find(a => a.id === option))
+const sessionFor = (option: string, agents: readonly Agent[]): Agent | undefined => (option === TerminalSession.Waiting ? waitingLongest(agents) : agentAt(agents, option))
 
 const TURNS = 30
 const LINES_PER_TURN = 6
@@ -416,8 +418,7 @@ function TerminalWidget({ chrome, peek }: WidgetProps) {
 
 function DiagramsWidget({ chrome }: WidgetProps) {
   const r = useRead(useGotLast('GET /v1/diagrams'))
-  const session = r.data?.sessions.find(s => s.diagrams.length)
-  const d = session?.diagrams[session.diagrams.length - 1]
+  const { session, d } = newestDrawing(r.data?.sessions ?? []) ?? {}
   const shown = readShown(r, 'the diagrams') ?? (d ? null : empty('No diagrams yet.'))
   return (
     <Frame chrome={chrome} sub={d?.title} hot={staleHot(r)} shown={shown}>

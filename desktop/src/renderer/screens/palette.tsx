@@ -11,8 +11,7 @@ import { autoFocus, Hit, Scrim } from '../ui.tsx'
 import { popAgent } from '../windows.ts'
 import { NAV_PAGES } from '../navpages.ts'
 import { nameOf, whereOf } from './board.tsx'
-import { MOST_SHOWN, useChatAgent, useChats } from './chats.tsx'
-import { openSession } from './family.tsx'
+import { MOST_SHOWN, openChat, useChatAgent, useChats } from './chats.tsx'
 import { HOW, pastFound, usePast } from './past.tsx'
 import { assigneeOf, inPalette, statusOf } from './ticket-search.ts'
 
@@ -116,7 +115,7 @@ export function Palette() {
       'Settings',
       (settings?.sections ?? []).flatMap(s => s.rows.filter(r => r.key && r.label && ql && has(r.label, s.name)).map(r => ({ id: `${s.id}:${r.key}`, glyph: <Icon d={ICON.settings} size={14} width={2} />, tone: Tone.Quiet, text: `Settings › ${s.name} › ${r.label}`, sub: '', run: () => go({ screen: Screen.Settings, id: s.id }) }))),
     ],
-    ['Past agents', ended.map(p => ({ id: p.id, glyph: <Glyph mark={HOW[p.how].glyph} />, tone: HOW[p.how].tone, text: p.title, sub: <Ages say={ago => [p.repo, p.worktree, ago(p.endedAt)].filter(Boolean).join(' · ')} />, run: () => go({ screen: Screen.Session, agentId: p.id }) }))],
+    ['Past agents', ended.map(p => ({ id: p.id, glyph: <Glyph mark={HOW[p.how].glyph} />, tone: HOW[p.how].tone, text: p.title, sub: <Ages say={ago => [p.repo, p.worktree, ago(p.endedAt)].filter(Boolean).join(' · ')} />, run: () => go({ screen: Screen.Session, agentId: p.id, isPast: true }) }))],
     [
       CHATS,
       chats.chats
@@ -124,7 +123,7 @@ export function Palette() {
         .slice(0, MOST_SHOWN)
         .map(c => {
           const { agent, look } = agentOf(c)
-          return { id: c.id, glyph: <Glyph mark={look.glyph} />, tone: look.tone, text: c.title, sub: '', said: c.said, run: () => openSession(c.id, agent), pop: agent && (() => popAgent(agent)) }
+          return { id: c.id, glyph: <Glyph mark={look.glyph} />, tone: look.tone, text: c.title, sub: '', said: c.said, run: () => openChat(c.id, agent), pop: agent && (() => popAgent(agent)) }
         }),
     ],
   ]
@@ -168,7 +167,10 @@ export function Palette() {
               } else if (e.key === 'ArrowUp') {
                 e.preventDefault()
                 move(Math.max(at - 1, 0))
-              } else if (e.key === 'Enter') run(flat[at], e.ctrlKey || e.metaKey)
+              } else if (e.key === 'Enter') {
+                e.preventDefault()
+                run(flat[at], e.ctrlKey || e.metaKey)
+              }
             }}
           />
         </label>

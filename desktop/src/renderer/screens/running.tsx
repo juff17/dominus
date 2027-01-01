@@ -8,7 +8,7 @@ import { type Look, STATE, Tone } from '../states.ts'
 import { Glyph, ICON, Icon, Marked } from '../icons.tsx'
 import { Empty } from '../ui.tsx'
 import { ageOf } from './board.tsx'
-import { HANDED, aboutOf, actionLine } from './approval-look.ts'
+import { HANDED, aboutOf, actionLine, handedWord } from './approval-look.ts'
 import { memberLabel, troubleOf } from './family-model.ts'
 import { openSession, useFacts, useMemberState } from './family.tsx'
 import { MonitorActions } from './monitoractions.tsx'
@@ -20,7 +20,7 @@ import { Pipelines } from './monitor-pipelines.tsx'
 import { tallyOfPr } from './wheel-model.ts'
 import { OpenIcon, Wheel } from './wheel.tsx'
 import { useTicketOf } from './worklinks.ts'
-import { KIND, RUN_LOOK, type RunKid, type RunWork, type Running, agentOfKey, firstOf, lastAt, lastLine, runningOf, worksOf } from './running-model.ts'
+import { KIND, RUN_LOOK, type RunKid, type RunWork, type Running, agentOfKey, firstOf, keyNow, lastAt, lastLine, runningOf, worksOf } from './running-model.ts'
 import { Button } from '../button.tsx'
 
 const GROUPS = [
@@ -38,7 +38,7 @@ export function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
   const { snapshot } = useLive()
   const works = worksOf(runningOf(list), snapshot?.families ?? [], snapshot?.agents ?? [])
   const first = firstOf(works)
-  const at = sel ?? first
+  const at = keyNow(sel, snapshot?.agents ?? []) ?? first
   const asks = inOrder(works, GROUPS.map(([g]) => g), snapshot?.proposals ?? [])
   useEffect(() => {
     if (!sel && first) pin({ id: first })
@@ -263,7 +263,7 @@ export function MonitorPane({ m }: { m: Running }) {
             <div key={p.id} class="card">
               <GlyphBox look={HANDED} />
               <span class="grow">
-                <b>{aboutOf(p)}</b> <span class="sub">· {actionLine(p)} · approved, the session does it now</span>
+                <b>{aboutOf(p)}</b> <span class="sub">· {actionLine(p)} · approved, {handedWord(p)}</span>
               </span>
             </div>
           ))}

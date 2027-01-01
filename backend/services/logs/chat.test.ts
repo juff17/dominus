@@ -157,3 +157,30 @@ test('a stopped chat that ran in Antigravity is replaced by a new one, as it wou
   await s.c.open('prod')
   assert.deepEqual(s.calls, ['start prod', 'start prod'])
 })
+
+test('a chat that was started or restarted just before the clock was set back is not taken for running', async () => {
+  const s = setup()
+  s.at.now += 8_000_000
+  await s.c.open('prod')
+  s.at.now -= 3_600_000
+  await s.c.open('prod')
+  s.state.agents = [agent({ stopped: true })]
+  await s.c.open('prod')
+  s.at.now -= 3_600_000
+  await s.c.open('prod')
+  assert.deepEqual(s.calls, ['start prod', 'start prod', 'restart job-1', 'restart job-1'])
+})
+
+test('a comment is answered from the chat also when the clock was set back in between', async () => {
+  const s = setup()
+  s.at.now = 10_000_000
+  s.state.agents = [agent()]
+  await s.c.open('prod')
+  const { selection } = s.c.select(['L1'])
+  const { comment, typed } = s.c.comment('prod', selection.id, 'why?')
+  s.at.now -= 3_600_000
+  s.turns.push({ role: 'user', at: s.at.now, text: typed }, { role: 'assistant', at: s.at.now, text: 'The db.' })
+  s.at.now += 5000
+  await s.c.settle()
+  assert.equal(s.c.commentOf(comment.id)?.state, 'answered')
+})

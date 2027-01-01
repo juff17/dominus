@@ -11,6 +11,7 @@ import { CLAUDE_DIR, claudeBin, tilde } from '../../core/paths.ts'
 import { type Runner, run } from '../../core/proc.ts'
 import { type InstalledSkill, installedSkills } from '../../core/skills.ts'
 import { writeStateFile } from '../../core/state-file.ts'
+import type { Rule } from '../../settings/automations.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { type JiraKey, envFile, envSet, readEnv } from '../../settings/env.ts'
 import { defaultFolder, load as loadSettings, set as setSetting, settingsFile } from '../../settings/settings.ts'
@@ -18,6 +19,7 @@ import { type Prefs, type Setup, CheckState } from './board.ts'
 import { type TicketIcon, ticketIcons } from '../../clients/jira/icons.ts'
 import { jiraWriter } from '../../clients/jira/jira-writer.ts'
 import { type JiraConfig, jiraClient } from '../../clients/jira/jira.ts'
+import type { Result as Done } from '../../core/result.ts'
 import type { Result, TicketWriter, Tracker } from '../../clients/jira/tracker.ts'
 import { type EnvironmentWorld, roleSettings } from '../settings/public.ts'
 
@@ -27,18 +29,25 @@ export const ticketsDir = (): string => join(dirname(settingsFile()), 'tickets')
 
 export type JiraTracker = Tracker & { base(): Promise<string> }
 
+type RuleAct = (name: string, fields: Record<string, unknown>, run: () => Promise<Done>) => Promise<unknown>
+
 export type World = EnvironmentWorld & {
   env: () => Record<string, string>
   envSet: () => Record<JiraKey, boolean>
   envFile: string
   settings: () => Settings
   setSetting: (key: 'jira.board' | 'jira.boardName' | 'jira.cloudId', value: string) => void
+  setRules?: (rules: readonly Rule[]) => void
   tracker: (config: JiraConfig, found?: (cloudId: string) => void) => JiraTracker
   icon?: (site: string, path: string) => Promise<Result<TicketIcon>>
   writer?: (config: JiraConfig, base: () => Promise<string>) => TicketWriter
   run: Runner
   start: Start
   agents: () => Agent[] | null
+  isListed?: () => boolean
+  isStopping?: () => boolean
+  note?: (title: string, message: string) => void
+  act?: RuleAct
   claude: () => string
   plugin: () => boolean
   skills: () => InstalledSkill[]
@@ -49,12 +58,14 @@ export type World = EnvironmentWorld & {
   transcript?: (a: Agent) => string | null
 }
 
-export const world = (agents: () => Agent[] | null, start: Start): World => ({
+export const world = (agents: () => Agent[] | null, start: Start, hub: Pick<World, 'isListed' | 'isStopping' | 'note' | 'act'> = {}): World => ({
+  ...hub,
   env: () => readEnv(),
   envSet: () => envSet(),
   envFile: envFile(),
   settings: loadSettings,
   setSetting: (key, value) => setSetting(key, value),
+  setRules: rules => setSetting('automations', rules),
   tracker: (config, found) =>
     jiraClient({
       config,

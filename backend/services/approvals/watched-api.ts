@@ -22,6 +22,7 @@ export const WATCHED_API = {
           follows: z.boolean().optional().describe('The answer to whether the watch goes on after the merge'),
           isUnreadable: z.literal(true).optional().describe('The proposal lacks what its outcome needs. It stays until it is withdrawn'),
         })),
+        isRetryScheduled: z.boolean().describe("Dominus retries a job of it once its run has ended, so that run isn't over yet"),
       }) },
     },
   },

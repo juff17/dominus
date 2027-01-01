@@ -1,4 +1,5 @@
 import { errorMessage } from '../../core/log.ts'
+import { steadyClock } from '../../core/steady.ts'
 import type { Streaming } from './watch/logs-stream.ts'
 import { type Found, type LogsAsk, allowed, chooseFollowed, isChosen, kubeLogsAll, kubeLogsPod, kubeStatus, lastEnd, onePod, pods, readError, shortPod, splitPrefix, workload } from './kube.ts'
 import { type Place, nameOf, placeText } from '../../core/log-place.ts'
@@ -34,13 +35,14 @@ export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: 
   let wait = w.timing.retry
   let rest = w.timing.retry
   let openAt = 0
+  const passed = steadyClock(w.now)
   let refused: string | null = null
   let unsure: number | null = null
   let isUnsureTold = false
   let wake: (() => void) | null = null
   let woke = false
   let looked = ''
-  let changedAt = w.now()
+  let changedAt = passed()
 
   const drop = (key: string) => {
     const entry = live.get(key)
@@ -73,7 +75,7 @@ export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: 
     }
     const from = newest ? start : w.now()
     const back: LogsAsk = newest ? { since: new Date(from - BACK_MS).toISOString() } : { tail: tailOf(n) }
-    const read = { error: '', lines: 0, at: w.now(), from, isDropped: false }
+    const read = { error: '', lines: 0, at: passed(), from, isDropped: false }
     const proc = w.start(
       ask({ follow: true, ...back }),
       raw => {
@@ -101,9 +103,9 @@ export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: 
     void finished(entry.proc, signal).then(() => {
       if (live.get(key) !== entry) return
       live.delete(key)
-      const lasted = w.now() - entry.at
+      const lasted = passed() - entry.at
       rest = lasted >= w.timing.poll && (entry.lines > 0 || !entry.error) ? w.timing.retry : Math.min(rest * 2, w.timing.retryMost)
-      openAt = w.now() + rest
+      openAt = passed() + rest
       if (entry.error) w.log.warn('log stream ended', { path: placeText(place.path), err: entry.error, ms: lasted, lines: entry.lines })
       if (entry.error && !entry.lines) {
         refused = entry.error
@@ -146,13 +148,13 @@ export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: 
     const choice = podName ? units.filter(u => u.isStarted) : chooseFollowed(units, followed)
     const next = new Set(choice.map(u => u.pod))
     const changed = choice.filter(u => prints.get(u.pod) !== printOf(u) || replaced.has(u.pod)).map(u => u.pod)
-    const isRested = w.now() >= openAt - SLACK_MS
+    const isRested = passed() >= openAt - SLACK_MS
     const left = [...followed].filter(p => !next.has(p))
     const isWhole = !podName && containersOf(units) <= SMALL
     if (isWhole) {
       for (const key of [...live.keys()]) if (key !== ALL) drop(key)
       const whole = live.get(ALL)
-      const isBroken = whole !== undefined && whole.error !== '' && w.now() - whole.at >= rest
+      const isBroken = whole !== undefined && whole.error !== '' && passed() - whole.at >= rest
       if (isBroken) rest = Math.min(rest * 2, w.timing.retryMost)
       const hasMore = choice.some(u => u.isRunning)
       if (changed.length || left.length || isBroken || (!whole && hasMore && isRested)) {
@@ -192,9 +194,9 @@ export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: 
   const nextLook = (): number => {
     const now = [found?.print, found?.version, ...units.map(u => `${u.pod} ${printOf(u)} ${u.say}`)].join('\n')
     const isWell = !found?.rollout && refused === null && unsure === null && units.every(u => u.tone === Tone.Ok || u.tone === Tone.Off) && [...live.values()].every(l => !l.error)
-    if (woke || now !== looked || !isWell) changedAt = w.now()
+    if (woke || now !== looked || !isWell) changedAt = passed()
     looked = now
-    return w.now() - changedAt >= w.timing.quietAfter ? Math.max(w.timing.poll, w.timing.quietPoll) : w.timing.poll
+    return passed() - changedAt >= w.timing.quietAfter ? Math.max(w.timing.poll, w.timing.quietPoll) : w.timing.poll
   }
 
   while (!signal.aborted) {
@@ -207,7 +209,7 @@ export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: 
       const was: string | undefined = found?.print
       found = podName ? null : await workload(w, context, namespace, seg)
       if (signal.aborted) return
-      const isDue = w.now() - listedAt >= (units.length > SMALL ? w.timing.list : w.timing.poll * 0.9)
+      const isDue = Math.abs(w.now() - listedAt) >= (units.length > SMALL ? w.timing.list : w.timing.poll * 0.9)
       if (podName || !listedAt || isDue || found?.print !== was || !live.size) {
         const next = await list()
         if (signal.aborted) return
@@ -221,7 +223,7 @@ export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: 
       const look = nextLook()
       woke = false
       report()
-      const isSteady = live.size > 0 && [...live.values()].every(l => !l.error && w.now() - l.at > w.timing.steady)
+      const isSteady = live.size > 0 && [...live.values()].every(l => !l.error && passed() - l.at > w.timing.steady)
       if (isSteady) {
         unsure = null
         isUnsureTold = false

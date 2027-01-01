@@ -163,10 +163,13 @@ function inDatabase({ db, imported }: InDatabase, { at, kinds, log, onDamage, wa
 
   function tellDifferences(to: Say): void {
     const differ = late.differences()
-    const key = JSON.stringify(differ.map(d => [d.kind, d.id]))
-    if (key === (factOf(db, Fact.ToldDiffer) ?? '[]')) return
+    const keys = differ.map(d => JSON.stringify([d.kind, d.id]))
+    const key = `[${keys.join(',')}]`
+    const was = factOf(db, Fact.ToldDiffer) ?? '[]'
+    if (key === was) return
+    const told = new Set((JSON.parse(was) as unknown[]).map(x => JSON.stringify(x)))
+    if (keys.every(k => told.has(k))) return void setFact(db, Fact.ToldDiffer, key)
     const what = [...new Set(differ.map(d => d.words))].join(', ')
-    if (!differ.length) return void setFact(db, Fact.ToldDiffer, key)
     note(to, [t('data.notes.differTitle', { n: differ.length }), t('data.notes.differ', { what })], () => setFact(db, Fact.ToldDiffer, key))
   }
 

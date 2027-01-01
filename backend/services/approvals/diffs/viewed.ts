@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { lstat, readFile, readlink } from 'node:fs/promises'
 import { join } from 'node:path'
+import { type Known, idsOf } from '../../../agents/owner.ts'
 import { isRecord } from '../../../core/json.ts'
 import { errCode, logger, warnOnce } from '../../../core/log.ts'
 import { stateFolder } from '../../../core/state-file.ts'
@@ -10,32 +11,47 @@ const log = logger('dominusd')
 
 export type Viewed = Record<string, string>
 
-const nameOf = (id: string): string => `${id}.json`
+export type Marker = string | Known
 
-export function viewedOf(dir: string, id: string): Viewed {
+const ownId = (of: Marker): string => (typeof of === 'string' ? of : of.id)
+
+export function savedName(dir: string, of: Marker, kind = ''): string {
+  const names = (typeof of === 'string' ? [of] : idsOf(of).toReversed()).map(id => `${id}${kind}.json`)
+  if (names.length === 1) return names[0]
+  const folder = stateFolder(dir)
+  const isThere = (name: string): boolean => {
+    const r = folder.read(name)
+    return r.found || !r.missing
+  }
+  return names.find(isThere) ?? names[0]
+}
+
+export function viewedOf(dir: string, of: Marker, kind = ''): Viewed {
   const marks: Viewed = Object.create(null)
-  const r = stateFolder(dir).read(nameOf(id))
-  if (!r.found && !r.missing) warnOnce(log, 'viewed marks unreadable', r.err, { path: join(dir, nameOf(id)) })
+  const name = savedName(dir, of, kind)
+  const r = stateFolder(dir).read(name)
+  if (!r.found && !r.missing) warnOnce(log, 'viewed marks unreadable', r.err, { path: join(dir, name) })
   if (r.found && isRecord(r.value)) for (const [path, sig] of Object.entries(r.value)) if (typeof sig === 'string') marks[path] = sig
   return marks
 }
 
-export function viewedAt(dir: string, id: string): number {
+export function viewedAt(dir: string, of: Marker): number {
+  const name = savedName(dir, of)
   try {
-    return stateFolder(dir).at(nameOf(id)) ?? 0
+    return stateFolder(dir).at(name) ?? 0
   } catch (err) {
-    warnOnce(log, 'viewed marks unreadable', err, { path: join(dir, nameOf(id)) })
+    warnOnce(log, 'viewed marks unreadable', err, { path: join(dir, name) })
     return 0
   }
 }
 
-export function markAllViewed(dir: string, id: string, sigs: ReadonlyMap<string, string | null>): void {
-  const marks = viewedOf(dir, id)
+export function markAllViewed(dir: string, of: Marker, sigs: ReadonlyMap<string, string | null>, kind = ''): void {
+  const marks = viewedOf(dir, of, kind)
   for (const [path, sig] of sigs) {
     if (sig === null) delete marks[path]
     else marks[path] = sig
   }
-  stateFolder(dir).write(nameOf(id), marks)
+  stateFolder(dir).write(`${ownId(of)}${kind}.json`, marks)
 }
 
 const MAX_HASHED = 8 * 1024 * 1024

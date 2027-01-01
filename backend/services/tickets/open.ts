@@ -1,5 +1,6 @@
 import type { History, Past } from '../../agents/history.ts'
 import type { Agent } from '../../agents/classify.ts'
+import { idsOf } from '../../agents/owner.ts'
 import { agentClients } from '../../agents/clients.ts'
 import { logger } from '../../core/log.ts'
 import { load as settings } from '../../settings/settings.ts'
@@ -11,12 +12,13 @@ import { followPrs } from './follow.ts'
 import { type RemotesOf, checkoutRemotes } from '../../clients/forge/agent-prs.ts'
 import type { HostResult } from '../../clients/forge/prs.ts'
 import type { Result } from '../../core/result.ts'
-import type { Context } from '../../server/context.ts'
+import { type Context, actionBody } from '../../server/context.ts'
 import { forgeCall } from '../../clients/forge/call.ts'
 import type { Module } from '../../server/module.ts'
 import type { Job } from '../../core/jobs.ts'
 import type { Opened } from '../../clients/forge/opened.ts'
 import type { PrMonitor } from '../monitors/public.ts'
+import { writeNote } from '../workspace/public.ts'
 
 const log = logger('dominusd')
 
@@ -84,7 +86,12 @@ export function followTicketPrs(ctx: Context, k: Tickets, src: Pick<TicketNeeds,
 }
 
 export function openTickets(ctx: Context, openedBy: OpenedBy): Tickets {
-  const w = world(() => ctx.agents(), agentClients(logger('tickets')).start)
+  const w = world(() => ctx.agents(), agentClients(logger('tickets')).start, {
+    isListed: () => ctx.state()?.isListed ?? false,
+    isStopping: ctx.isEnding,
+    note: (title, message) => void writeNote(title, message, { session: '', pane: '', pid: process.pid }, { isKept: true }),
+    act: (name, fields, run) => ctx.act({ isWaiting: true }, name, fields, async () => actionBody(await run())),
+  })
   const m = startModel(setupOf(w), prefsOf(settings()))
   const svc = ticketsService(m, w)
   svc.load()
@@ -94,8 +101,9 @@ export function openTickets(ctx: Context, openedBy: OpenedBy): Tickets {
 export function agentTickets(links: TicketsModel['links'], agents: readonly Agent[], openedBy: OpenedBy): Record<string, string[]> {
   const linked = ticketsOfAgents({ links, agents: [...agents] })
   return Object.fromEntries(
-    agents.flatMap(({ id }) => {
-      const keys = [...new Set([linked[id]?.key ?? '', ...openedBy(id).map(o => o.ticket)].filter(Boolean))]
+    agents.flatMap(a => {
+      const { id } = a
+      const keys = [...new Set([linked[id]?.key ?? '', ...idsOf(a).flatMap(openedBy).map(o => o.ticket)].filter(Boolean))]
       return keys.length ? [[id, keys]] : []
     }),
   )

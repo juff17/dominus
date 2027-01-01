@@ -23,10 +23,55 @@ MARKET_DIR=$HOME/.local/share/dominus/current
 PLUGIN=dominus@$MARKETPLACE
 DIAGRAMS=diagram-pane@$MARKETPLACE
 
+replace_packages() {
+  echo "==> Installing the backend's packages again: they are out of date, or an install was cut off"
+  "$NODE" --input-type=module -e '
+    const [checkout] = process.argv.slice(1)
+    const { packagesCurrent, stagePackages, swapPackages } = await import(`${checkout}/backend/release/packages.ts`)
+    const say = line => console.error(line)
+    swapPackages(stagePackages(checkout, say, { onlyNeeded: true }), say)
+    process.exitCode = packagesCurrent(checkout) ? 0 : 1
+  ' "$HERE"
+}
+
 ensure_packages() {
-  [ -d "$HERE/node_modules/@inquirer/prompts" ] && [ -d "$HERE/node_modules/sherpa-onnx-node" ] && [ -d "$HERE/node_modules/zod" ] && return 0
+  local there='' lock=$HERE/package-lock.json mark=$HERE/node_modules/.package-lock.json
+  [ -d "$HERE/node_modules/@inquirer/prompts" ] && [ -d "$HERE/node_modules/sherpa-onnx-node" ] && [ -d "$HERE/node_modules/zod" ] && there=1
+  if [[ $KIND == release ]]; then
+    [[ -z $there ]] || return 0
+    echo "This release is missing packages in $HERE/node_modules: run the one-line installer again" >&2
+    exit 1
+  fi
+  if [[ -n $there && (! -e $lock || (-e $mark && ! $lock -nt $mark)) ]]; then return 0; fi
+  if [[ -n $there ]]; then
+    replace_packages
+    return
+  fi
   echo "==> Installing the backend's packages (npm ci)"
   (cd "$HERE" && PATH="$PATH:$(dirname "$NODE")" npm ci --no-audit --no-fund >/dev/null)
+}
+
+data_layout() {
+  local n
+  n=$(sed -n 's/.*"layout": *\([0-9][0-9]*\).*/\1/p' "$1/backend/services/data/layout.json" 2>/dev/null) || true
+  echo "${n:-0}"
+}
+
+keep_data_readable() {
+  local root=$DEST/.local/share/dominus name now
+  name=$(basename "$HERE")
+  [[ $DEST == "$HOME" ]] && now=$(readlink -e "$root/current") && [[ $now != "$HERE" ]] || return 0
+  (($(data_layout "$now") > $(data_layout "$HERE"))) || return 0
+  if [[ $KIND == dev ]]; then
+    echo "This checkout is too old to read the data of the version in use ($now), so nothing was switched. Run git pull here, then this again" >&2
+    exit 1
+  fi
+  echo "==> Dominus $name can't read your data as it is now, so the version in use writes it back first, then switches"
+  DOMINUS_HOME=$root "$now/backend/bin/dominus" use "$name" || true
+  if [[ $(readlink "$root/current") != "versions/$name" ]]; then
+    echo "Your data wasn't written back for Dominus $name, so nothing was switched. Fix what it says above, then run dominus use $name" >&2
+    exit 1
+  fi
 }
 
 claude_cmd() { command -v claude || echo "$HOME/.local/bin/claude"; }
@@ -385,11 +430,12 @@ remove_desktop() {
 }
 
 allow_electron_sandbox() {
-  local name=$1 bin=$2 profile=/etc/apparmor.d/$1
+  local name=$1 bin=$2 profile=/etc/apparmor.d/$1 text
   [[ $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null) == 1 ]] || return 0
   if grep -qsF "\"$bin\"" "$profile"; then return 0; fi
   echo "==> [electron] AppArmor profile so Electron can sandbox itself: $profile (sudo)"
-  if ! sudo tee "$profile" >/dev/null <<EOF || ! sudo apparmor_parser -r "$profile"; then
+  text=$(
+    cat <<EOF
 # Written by dominus's install.sh. Like Ubuntu's profile for VS Code, it
 # allows everything and only lets Electron make the user namespaces its
 # sandbox needs. A release's path is a glob over every installed version,
@@ -404,6 +450,8 @@ profile $name "$bin" flags=(unconfined) {
   include if exists <local/$name>
 }
 EOF
+  )
+  if ! sudo apparmor_parser -r <<<"$text" || ! sudo tee "$profile" <<<"$text" >/dev/null; then
     echo "Electron can't start without that profile: run the installer again where sudo works" >&2
     return 1
   fi
@@ -429,6 +477,7 @@ main() {
   trap 'rm -f "$plan"' EXIT
   run_walkthrough "$plan"
   read_plan "$plan"
+  keep_data_readable
   install_system
   echo "==> [dominus] $KIND install -> $DEST/.local/share/dominus"
   bash "$HERE/install/links.sh"

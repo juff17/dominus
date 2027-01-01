@@ -30,7 +30,7 @@ export function pictureName(title: string, id: string, ext: string): string {
   return `${slug ? `${slug}-` : ''}${id}${ext}`
 }
 
-const drawnAt = (id: string, now: number): number => Number(/^(\d{13})-/.exec(id)?.[1]) || now
+export const drawnAt = (id: string, now: number): number => Number(/^(\d{13})-/.exec(id)?.[1]) || now
 
 function keptFrom(d: Record<string, unknown>): KeptDiagram[] {
   const id = str(d.id)

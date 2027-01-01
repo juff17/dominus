@@ -902,6 +902,7 @@
     },
     "say": {
       "filerFailed": "Couldn’t run dominus-todo: {err}",
+      "filerQuit": "dominus-todo stopped before it asked Claude (exit {exit})",
       "sent": "Sent to Claude. It shows here once it’s filed.",
       "askedAgain": "Asked Claude again"
     },
@@ -1065,6 +1066,8 @@
       "moveLimited": "{key} wasn’t moved: Jira asked us to wait {secs} s",
       "moveFailed": "{key} wasn’t moved: {err}",
       "moveUnsure": "{key} may have moved to {column} already: {err}. Check it in Jira",
+      "notBegun": "Dominus stopped before it could start the {role} your rule asks for. Press Start on the ticket, or move it again.",
+      "otherSite": "This draft was made for {site}, and Dominus is logged in to another Jira site now. Log in to {site} again to submit it, or write the ticket again here",
       "noBoard": "Choose a board first: rules belong to a board’s columns",
       "noSkill": "{key}: the {role} didn’t start. Its skill {skill} isn’t installed any more. Install it again, or pick another in Settings"
     },
@@ -1120,11 +1123,13 @@
       "notAnImage": "Send a PNG, JPEG, GIF or WebP image.",
       "dictationOff": "Dictation is off in Settings › Dictation.",
       "dictationNoModel": "The speech model isn’t installed. Get it in Settings › Dictation.",
+      "dictationCutOff": "Dominus stopped before it was done.",
       "dictationGone": "That dictation ended.",
       "dictationFailed": "The speech engine stopped.",
       "dictationNotAudio": "Send 16-bit mono PCM at 16 kHz.",
       "noteGone": "That note is gone.",
       "pipelineGone": "That pipeline is gone.",
+      "pipelineOutdated": "That pipeline isn’t of this PR’s newest commit, so nothing was done.",
       "prGone": "Not in your PRs: {url}",
       "refreshed": "Refreshed {n} hosts, {bad} failed.",
       "loginIn": "{cli} is logged in to {host} as {account}.",
@@ -1158,6 +1163,8 @@
       "flagsNeeded": "Review flags are on: call flag_review for your current diff before you propose this. Not checked yet: {paths}.",
       "flagGone": "The agent has flagged its diff again since, and this flag is gone.",
       "changedSince": "{path} has changed in the worktree since it was proposed, so the Viewed mark can’t be kept.",
+      "changedSinceShown": "{path} changed after it was shown here. Look at it again, then tick it.",
+      "oneCommit": "One commit’s files can’t be marked Viewed: tick them in the whole branch’s changes.",
       "noFolderOf": "{title} has no folder to read changes from."
     },
     "history": {

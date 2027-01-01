@@ -1,9 +1,9 @@
 import type { Agent } from '../../agents/classify.ts'
-import { type Proposal, type ProposalPr, editable, onApprovals, runningNow, waitsOnYou } from '../../agents/proposals.ts'
+import { type Proposal, type ProposalPr, ProposalStatus, Telling, editable, onApprovals, runningNow, waitsOnYou } from '../../agents/proposals.ts'
 import { text } from '../../core/coerce.ts'
 import { num, str } from '../../core/json.ts'
 import type { AgentPr, PrsOf } from '../../clients/forge/agent-prs.ts'
-import { sessionOf } from '../../agents/owner.ts'
+import { byId, sessionOf } from '../../agents/owner.ts'
 import { canAlways } from './decisions.ts'
 import { ticketIn } from './headline.ts'
 
@@ -24,6 +24,7 @@ export type ProposalSummary = {
   isOnApprovals: boolean
   canAlways: boolean
   result: { isOk: boolean; message: string; at: number } | null
+  isUntold?: true
   work: Work
 }
 
@@ -66,6 +67,12 @@ function aboutOf(p: Proposal, work: Work, prs: readonly AgentPr[]): ProposalSumm
   return { ref: '', title: p.subject || work.branch || work.agent }
 }
 
+function isUntold(p: Proposal, agents: readonly Agent[]): boolean {
+  if (p.status !== ProposalStatus.Handed || p.reported) return false
+  const a = byId(agents, p.claude_session)
+  return !a || a.stopped === true || p.telling === Telling.Failed
+}
+
 const PREVIEW_CHARS = 200
 const previewOf = (p: Proposal): string => [p.body, p.briefing, p.context, p.job?.reason].find(x => typeof x === 'string' && x.trim())?.replace(/\s+/g, ' ').trim().slice(0, PREVIEW_CHARS) ?? ''
 
@@ -88,6 +95,7 @@ export function summary(p: Proposal & { running?: unknown; result?: { ok?: boole
     isOnApprovals: onApprovals(p),
     canAlways: canAlways(p),
     result: p.result ? { isOk: Boolean(p.result.ok), message: text(p.result.message), at: num(p.result.at) } : null,
+    ...(isUntold(p, agents) ? { isUntold: true as const } : {}),
     work,
   }
 }

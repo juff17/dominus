@@ -167,3 +167,32 @@ test('a diff that could not be read is read again by itself, and alone', async (
   await until('the new line', async () => (await file('two.ts').locator('.cd-add').count()) === 6)
   assert.deepEqual((await drawn()).filter(x => x !== 'around' && x !== 'one.ts'), ['two.ts'])
 })
+
+test('a file the agent changed since it was shown keeps no tick, and says why', async () => {
+  const box = file('two.ts').getByRole('checkbox', { name: 'Viewed' })
+  write('two.ts', [...CHANGED, 9, 12, 20, 40])
+  await box.click()
+  await page.locator('.toast').filter({ hasText: 'two.ts changed after it was shown here' }).waitFor()
+  await until('the new count', async () => (await addedIn('two.ts')) === '+7')
+  await until('the new line', async () => (await file('two.ts').locator('.cd-add').count()) === 7)
+  await until('no tick', async () => !(await box.isChecked()))
+  await box.check()
+  await until('the tick folds it', async () => (await file('two.ts').locator('[data-row]').count()) === 0)
+  await page.getByText('All viewed').waitFor()
+})
+
+test('one commit’s files have no Viewed tick, and their headers keep their height', async () => {
+  const ticks = () => changes().locator('.check').filter({ hasText: /viewed/i }).count()
+  const heightOf = async name => (await file(name).locator('.cd-head').boundingBox()).height
+  const tall = await heightOf('one.ts')
+  assert.equal(await ticks(), FILES.length + 1)
+  await changes().getByRole('button', { name: /^Compare/ }).click()
+  await page.getByRole('menuitemradio', { name: /Start/ }).click()
+  await until('the files of the commit', async () => (await addedIn('two.ts').catch(() => '')) === `+${LINES}`)
+  assert.equal(await ticks(), 0)
+  assert.equal(await file('two.ts').locator('.ap-fold').getAttribute('aria-expanded'), 'true')
+  assert.equal(await heightOf('one.ts'), tall)
+  await changes().getByRole('button', { name: /^Compare/ }).click()
+  await page.getByRole('menuitemradio', { name: /Uncommitted changes/ }).click()
+  await until('the tick is back', async () => await file('two.ts').getByRole('checkbox', { name: 'Viewed' }).isChecked().catch(() => false))
+})

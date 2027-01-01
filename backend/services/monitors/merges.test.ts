@@ -200,3 +200,15 @@ test('a broken file starts over', async () => {
   assert.deepEqual(await w.seen([host([])]), [])
   assert.deepEqual(calls, [])
 })
+
+test('with the clock set back an hour, a PR that left the list while open is still asked about', async () => {
+  const path = 'repos/u/app/pulls/1'
+  const { w, calls, clock } = watch({ [path]: [{ state: 'open' }, { merged: true }] })
+  await w.seen([host([pr(1)])])
+  await w.seen([host([])])
+  clock.now -= 3_600_000
+  await w.seen([host([])])
+  assert.equal(calls.length, 1)
+  clock.now += ASK_OPEN_MS
+  assert.deepEqual((await w.seen([host([])])).map(g => g.state), ['merged'])
+})

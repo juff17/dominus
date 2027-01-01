@@ -152,3 +152,12 @@ test('a sweep within ten seconds of the last does nothing', async () => {
   await w.sweeper.sweep(new Set(), T0 + ORPHAN_GRACE_MS + 5_000)
   assert.deepEqual(w.left(), [])
 })
+
+test('with the clock set back an hour, a gone session’s proposal is still dropped after its minute', async () => {
+  const w = world()
+  w.propose('p1', 'gone')
+  await w.sweeper.sweep(new Set(), T0)
+  await w.sweeper.sweep(new Set(), T0 - 3_600_000)
+  await w.sweeper.sweep(new Set(), T0 - 3_600_000 + ORPHAN_GRACE_MS)
+  assert.deepEqual(w.left(), [])
+})

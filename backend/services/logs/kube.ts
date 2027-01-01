@@ -35,7 +35,7 @@ let listed: { key: string; at: number; names: string[] } | null = null
 export async function contexts(w: World): Promise<string[]> {
   if (!onPath('kubectl')) throw new LogProblem('kubectl isn’t installed')
   const key = w.kubeconfig()
-  if (!listed || listed.key !== key || w.now() - listed.at > CONTEXTS_MS) {
+  if (!listed || listed.key !== key || Math.abs(w.now() - listed.at) > CONTEXTS_MS) {
     const r = await w.run(['kubectl', ...config(w), 'config', 'get-contexts', '-o', 'name'], { timeout: RUN_MS })
     if (!r.ok) throw new LogProblem(lastLine(r.err) || 'kubectl can’t read its config')
     listed = { key, at: w.now(), names: r.out.split('\n').map(s => s.trim()).filter(Boolean) }

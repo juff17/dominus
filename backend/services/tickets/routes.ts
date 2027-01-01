@@ -2,13 +2,14 @@ import type { Past } from '../../agents/history.ts'
 import { ROLES, Role } from '../../agents/launch.ts'
 import { isTesting } from '../../core/scope.ts'
 import { errorMessage, logger } from '../../core/log.ts'
+import { isJustNow } from '../../core/steady.ts'
 import { t } from '../../core/text.ts'
 import { fileVersion } from '../../core/versions.ts'
 import { JIRA_KEYS, type JiraKey, KeyringMove, jiraLogin, moveToKeyring } from '../../settings/env.ts'
 import { SaveRefusal, saveLogin } from '../../clients/jira/login.ts'
 import { load as settings } from '../../settings/settings.ts'
 import type { BoardChoice } from '../../clients/jira/tracker.ts'
-import { STARTING_MS, agentOf, agentsOf, missing, relinked, ticketOf } from './board.ts'
+import { STARTING_MS, agentOf, agentsOf, missing, ticketOf } from './board.ts'
 import { endedOf, liveOf, pastOf, prView } from './trail.ts'
 import { ticketTexts } from '../../clients/jira/ticket-text.ts'
 import { actionBody, type Context } from '../../server/context.ts'
@@ -154,8 +155,7 @@ export function ticketRoutes(ctx: Context, k: Tickets, src: Omit<TicketNeeds, 'c
       return ctx.act({ isWaiting }, 'reopen ticket agent', { id: key, role, past: p.id }, async () => {
         const r = await src.reopen(p)
         const jobId = r.data?.jobId ?? ''
-        const links = r.isOk && jobId ? relinked(k.m.links, key, role, jobId, Date.now()) : null
-        if (links) k.svc.setLinks(links)
+        if (r.isOk && jobId) k.svc.relink(key, role, jobId)
         ctx.publish()
         return { ...actionBody(r), ...(jobId ? { jobId } : {}) }
       })
@@ -167,12 +167,12 @@ export function ticketRoutes(ctx: Context, k: Tickets, src: Omit<TicketNeeds, 'c
       if (role === Role.Work && isFix) throw invalid('isFix', 'isFix is for a reviewer')
       if (role === Role.Work && scope) throw invalid('scope', 'scope is for a reviewer')
       if (environmentId && role === Role.Review && !isTesting(scope ?? settings()['tickets.review.scope'])) throw invalid('environmentId', t('environments.reviewOnly'))
-      if (!ctx.state()) throw new Problem(503, 'starting', t('tray.stale.starting'))
+      if (!ctx.state()?.isListed) throw new Problem(503, 'starting', t('tray.stale.starting'))
       k.svc.agents()
       const has = agentsOf(k.m, key).find(a => a.role === role)
       if (has) throw conflict('has-agent', t('desktop.api.ticketHasAgent', { role }))
       const link = k.m.links[key]?.[role]
-      if (link && Date.now() - link.at < STARTING_MS) throw conflict('starting', t('desktop.api.ticketStarting', { role }))
+      if (k.svc.isStarting(key, role) || (link && isJustNow(link.at, STARTING_MS, Date.now()))) throw conflict('starting', t('desktop.api.ticketStarting', { role }))
       return ctx.act({ isWaiting }, 'start ticket agent', { id: key, role, contextChars: context.trim().length, ...(scope ? { scope } : {}), ...(environmentId ? { env: environmentId } : {}) }, async () => {
         const r = await k.svc.start(ticket, role, isFix, context, environmentId, scope)
         const name = (r.data as { name?: string } | undefined)?.name
@@ -180,5 +180,5 @@ export function ticketRoutes(ctx: Context, k: Tickets, src: Omit<TicketNeeds, 'c
       })
     }),
   ]
-  return { routes, resources }
+  return { routes, resources, on: [{ 'agent reopened': ({ from, jobId }) => k.svc.reopened(from, jobId) }] }
 }

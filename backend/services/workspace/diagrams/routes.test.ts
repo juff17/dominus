@@ -49,7 +49,7 @@ function world(removes = false) {
   const call = async (method: string, path: string, params: Record<string, string> = {}, query = '') => {
     const r = table.routes.find(x => x.method === method && x.path === path)
     assert.ok(r, `${method} ${path}`)
-    return (await r.handler({ params, query: new URLSearchParams(query) } as unknown as Request)) as unknown as { status: number; json: { sessions: { id: string; isOpen: boolean; diagrams: { id: string; path: string }[] }[] } }
+    return (await r.handler({ params, query: new URLSearchParams(query) } as unknown as Request)) as unknown as { status: number; json: { sessions: { id: string; isOpen: boolean; diagrams: { id: string; path: string; at: number }[] }[] } }
   }
   const listed = async () => (await call('GET', '/v1/diagrams')).json.sessions.map(x => [x.id, x.isOpen, x.diagrams.map(d => d.id)])
   const kept = (id: string) => store.session(id)?.diagrams.map(d => d.id) ?? []
@@ -179,6 +179,17 @@ test('open sessions are listed first, then closed ones, the last drawn first', a
   assert.deepEqual(await listed(), [['s3', true, ['1600000000000-c']]])
 })
 
+test('each diagram says when it was drawn, kept or not yet, so the newest can be found across sessions', async () => {
+  const { w, diagrams, board, call } = world()
+  board({ id: 's3', jobId: 'j3', title: 'Open', pane: null })
+  draw('ended-s1.json', 's1', '1700000000000-a')
+  w.now = 5
+  diagrams.sync()
+  draw('job-j3.json', 's3', '1600000000000-c', 'odd')
+  const at = async () => (await call('GET', '/v1/diagrams')).json.sessions.map(x => x.diagrams.map(d => d.at))
+  assert.deepEqual(await at(), [[1600000000000, 0], [1700000000000]])
+})
+
 test('one session’s diagrams can be asked for alone, open or closed, and one with none lists nothing', async () => {
   const { diagrams, board, call } = world()
   board({ id: 's3', jobId: 'j3', title: 'Open', pane: null })
@@ -230,4 +241,22 @@ test('a closed session’s diagram is served from the kept copy and can be remov
   assert.equal((await call('DELETE', ONE, { agentId: 's1', diagramId: 'a' })).status, 204)
   assert.deepEqual(await listed(), [])
   await assert.rejects(call('GET', `${ONE}/image`, { agentId: 's1', diagramId: 'a' }))
+})
+
+test('a /clear leaves an agent its diagrams: they are listed under it, can be removed there, and are not cleaned up as a closed session’s', async () => {
+  const { w, diagrams, board, kept, call, listed } = world()
+  board({ id: 's1', jobId: 'j1', title: 'Fix login', pane: null })
+  draw('job-j1.json', 's1', 'a', 'b')
+  diagrams.sync()
+  board({ id: 's2', jobId: 'j1', title: 'Fix login', pane: null, formerIds: ['s1'] })
+  assert.deepEqual(await listed(), [['s2', true, ['a', 'b']]])
+  await call('DELETE', '/v1/agents/{agentId}/diagrams/{diagramId}', { agentId: 's2', diagramId: 'a' })
+  assert.deepEqual([await listed(), kept('s1')], [[['s2', true, ['b']]], ['b']])
+  w.removes = true
+  diagrams.sync()
+  w.now = CLOSED_FOR_MS
+  diagrams.sync()
+  assert.deepEqual(kept('s1'), ['b'])
+  board({ id: 's2', jobId: 'j1', title: 'Fix login', pane: null }, { id: 's1', jobId: 'j2', title: 'Fix login', pane: null })
+  assert.deepEqual(await listed(), [['s1', true, ['b']]], 'reopened from Past')
 })

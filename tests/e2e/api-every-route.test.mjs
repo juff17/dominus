@@ -33,7 +33,7 @@ const GOOD = {
   'POST /v1/monitors': { prUrls: ['https://github.com/nobody/nothing/pull/1'] },
   'POST /v1/pipelines/{pipelineKey}/actions': { action: 'cancel' },
   'PUT /v1/pipelines/{pipelineKey}/marks': { isDismissed: true },
-  'POST /v1/tickets/{ticketKey}/move': { columnId: '1' },
+  'POST /v1/tickets/{ticketKey}/move': { columnId: 's3' },
   'POST /v1/tickets/{ticketKey}/agents': { role: 'work' },
   'POST /v1/tickets/drafts/{draftId}/notes': { text: 'x' },
   'POST /v1/tickets/drafts/{draftId}/file': { version: 0 },

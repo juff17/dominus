@@ -1,6 +1,6 @@
 import { memo } from 'preact/compat'
 import { useState } from 'preact/hooks'
-import { useSteady } from '../effects.ts'
+import { useSteady, useSync } from '../effects.ts'
 import { MonitorState, ReviewAgentState, Screen, Whose, go, useLive, useNav } from '../api.ts'
 import { actOn, useGotCurrent } from '../endpoints.ts'
 import type { Pipeline, Pr, PrList } from '../../../../backend/services/monitors/api.ts'
@@ -12,7 +12,7 @@ import { ICON, Icon, Marked } from '../icons.tsx'
 import { Empty, Search, Seg, useEscape } from '../ui.tsx'
 import { HostBanner, forgeName } from './logins.tsx'
 import { prRef } from '../../../../backend/core/pr-label.ts'
-import { AttachForm } from './monitor-attach.tsx'
+import { AttachForm, attachFrom } from './monitor-attach.tsx'
 import { pipesOfPr } from './pipe-act-model.ts'
 import { PipeAct, PipeText } from './pipe-status.tsx'
 import { PipelinesTab } from './pipelines-tab.tsx'
@@ -86,12 +86,12 @@ const branchText = (b: Pr['branch']) => (b.state === 'conflict' ? '⚠ conflicts
 function PrPipeline({ p, pipes }: { p: Pr; pipes: readonly Pipeline[] }) {
   const tally = tallyOfPr(p.pipeline)
   if (!tally) return <span class="sub">—</span>
-  const own = pipesOfPr(pipes, p.url)
+  const own = pipesOfPr(pipes, p)
   return (
     <span class="pr-pipe">
       <Wheel tally={tally} />
       <PipeText tally={tally} pipes={own} />
-      <PipeAct tally={tally} pipes={own} />
+      <PipeAct tally={tally} pipes={own} prUrl={p.url} />
     </span>
   )
 }
@@ -157,13 +157,20 @@ const PrRow = memo(({ p, pipes, monitor, isMarked, mark }: PrRowProps) => {
 const NONE: readonly Pr[] = []
 const NO_PIPES: readonly Pipeline[] = []
 
+const form = attachFrom('monitors')
+const markedNow = (): ReadonlySet<string> => new Set(form.picks().marked)
+
 function PrsView({ data, error, confirmed, pipes }: { data: PrList | null; error: string | null; confirmed: () => Promise<PrList | null>; pipes: readonly Pipeline[] }) {
   const { snapshot } = useLive()
   const [whose, setWhose] = useState<Whose>('mine')
   const [q, setQ] = useState('')
-  const [marked, setMarked] = useState<Set<string>>(new Set())
-  useEscape(() => setMarked(m => (m.size ? new Set() : m)))
-  const mark = useSteady((url: string, on: boolean) => setMarked(m => (on ? new Set([...m, url]) : new Set([...m].filter(x => x !== url)))))
+  form.useChanges()
+  useSync(() => form.leave, [])
+  const marked = markedNow()
+  const setMarked = (urls: Iterable<string>) => form.pick({ marked: [...urls] })
+  const unmark = (urls: readonly string[]) => setMarked([...markedNow()].filter(x => !urls.includes(x)))
+  useEscape(() => marked.size && setMarked([]))
+  const mark = useSteady((url: string, on: boolean) => (on ? setMarked(new Set([...markedNow(), url])) : unmark([url])))
   const all = useSameList(data?.prs ?? NONE, p => p.url)
   if (!data) return error ? <ReadError what="your PRs" why={error} /> : <Empty>Reading your PRs…</Empty>
   const ql = q.toLowerCase()
@@ -189,7 +196,7 @@ function PrsView({ data, error, confirmed, pipes }: { data: PrList | null; error
             <thead>
               <tr>
                 <th>
-                  <Check label="Mark all" disabled={!free.length} on={free.length > 0 && free.every(p => marked.has(p.url))} onChange={on => setMarked(on ? new Set(free.map(p => p.url)) : new Set())} />
+                  <Check label="Mark all" disabled={!free.length} on={free.length > 0 && free.every(p => marked.has(p.url))} onChange={on => setMarked(on ? free.map(p => p.url) : [])} />
                 </th>
                 <th>PR</th>
                 <th>Pipeline</th>
@@ -207,7 +214,7 @@ function PrsView({ data, error, confirmed, pipes }: { data: PrList | null; error
           {!prs.length && <Empty>{q ? `No PR matches “${q}”.` : 'No PRs here.'}</Empty>}
         </div>
       </section>
-      <AttachForm prs={chosen} read={{ data, confirmed }} close={() => setMarked(new Set())} onStarted={() => setMarked(new Set())} />
+      <AttachForm form={form} prs={chosen} read={{ data, confirmed }} close={() => setMarked([])} onStarted={unmark} />
     </div>
   )
 }

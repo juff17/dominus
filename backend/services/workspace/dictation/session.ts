@@ -122,11 +122,11 @@ export function dictation({ engine, isOn, words, log }: Options): Dictation {
       return s !== null
     },
     sweep: (now = Date.now()) => {
-      if (session && !session.isEnding && now - session.at > QUIET_MS) drop(session, 'no audio')
+      if (session && !session.isEnding && Math.abs(now - session.at) > QUIET_MS) drop(session, 'no audio')
       if (!isOn()) {
         if (session) drop(session, 'turned off')
         engine.stop('turned off')
-      } else if (!session && engine.isUp() && now - engine.lastUsed() > ENGINE_IDLE_MS) engine.stop('idle')
+      } else if (!session && engine.isUp() && Math.abs(now - engine.lastUsed()) > ENGINE_IDLE_MS) engine.stop('idle')
     },
   }
 }

@@ -84,6 +84,8 @@ export const Pr = z.object({
   isBot: z.boolean().describe('A bot opened it; left out otherwise').optional(),
   head: z.string(),
   base: z.string(),
+  headSha: z.string().describe('Its newest commit, when it was read').optional(),
+  headPipelineId: z.int().describe("On GitLab, the pipeline that tests its newest commit, which a merged result's sha doesn't show").optional(),
   createdAt: z.number().optional(),
   pipeline: z.object({ state: z.string(), job: z.string().optional(), done: z.int().optional(), total: z.int().optional(), tally: JobTally.optional() }),
   reviews: z.object({ approvedBy: z.array(z.string()), required: z.int().describe('Approvals it needs; 0 on GitHub'), changes: z.boolean().describe('Someone asked for changes'), waiting: z.boolean(), threads: z.int().describe('Open threads'), reviewers: z.array(z.string()) }),
@@ -113,6 +115,8 @@ export const PrList = z.object({
   prs: z.array(Pr),
 }).meta({ id: 'PrList' })
 export type PrList = z.output<typeof PrList>
+
+const ofPr = z.string().min(1).optional().describe("Sent from a PR's row: its link. Refused (409) unless the pipeline is of that PR's newest commit")
 
 const Gate = z.object({
   key: z.string(),
@@ -247,7 +251,7 @@ export const MONITOR_API = {
     id: 'listPrs', scope: 'read', tag: 'Forge',
     dependsOn: ['prs', 'approvals', 'settings'],
     summary: 'Your PRs, and those you review or are assigned to, on every host',
-    description: "As dominusd last read them. It reads each forge's again on its own, every Settings › GitHub or GitLab interval (monitors.githubPoll, monitors.gitlabPoll), and a PR's forge as soon as approving its opening ends. Those reads are of the PRs alone; the pipelines are read with a refresh.",
+    description: "As dominusd last read them. It reads each forge's again on its own, every Settings › GitHub or GitLab interval (monitors.githubPoll, monitors.gitlabPoll), and a PR's forge as soon as approving its opening ends. Those reads are of the PRs alone; the pipelines are read with a refresh, or when a PR's newest pipeline needs you and isn't listed yet.",
     replies: { 200: { says: 'The PRs', schema: PrList } },
   },
   'POST /v1/prs/refresh': {
@@ -282,8 +286,8 @@ export const MONITOR_API = {
     summary: 'Retry, cancel or run a pipeline, one of its jobs or a waiting gate',
     description: 'retry and cancel take a `jobId` for one job, or none for the whole pipeline. run takes the `gateKey` of a manual job or a waiting deployment. GitHub retries a job only once its run has ended, so until then the retry waits in Approvals › Waiting as scheduled.',
     body: z.discriminatedUnion('action', [
-      z.strictObject({ action: z.enum(['retry', 'cancel']), jobId: z.string().min(1).optional() }),
-      z.strictObject({ action: z.literal('run'), gateKey: z.string().min(1) }),
+      z.strictObject({ action: z.enum(['retry', 'cancel']), jobId: z.string().min(1).optional(), prUrl: ofPr }),
+      z.strictObject({ action: z.literal('run'), gateKey: z.string().min(1), prUrl: ofPr }),
     ]),
     isExact: true,
     replies: { 200: RESULT, 202: ACCEPTED },

@@ -1,3 +1,4 @@
+import type { Known } from '../../../agents/owner.ts'
 import { errorMessage } from '../../../core/log.ts'
 import { FLAGS, VIEWED } from '../../../core/paths.ts'
 import { t } from '../../../core/text.ts'
@@ -12,10 +13,10 @@ import { isFlagsOn, ownFiles } from './flag-review.ts'
 
 const serve = serving(DIFF_API)
 
-export function reviewFlag(ctx: Context, id: string, { flagId, isOn }: { flagId: string; isOn: boolean }, more: { proposal?: string } = {}): void {
-  if (!markFlag(VIEWED, id, checkOf(FLAGS, id), flagId, isOn)) throw conflict('flag-gone', t('desktop.api.flagGone'))
-  ctx.changed('flags', id)
-  ctx.log.info('flag reviewed', { id, ...more, flag: flagId, reviewed: isOn })
+export function reviewFlag(ctx: Context, of: Known, { flagId, isOn }: { flagId: string; isOn: boolean }, more: { proposal?: string } = {}): void {
+  if (!markFlag(VIEWED, of, checkOf(FLAGS, of), flagId, isOn)) throw conflict('flag-gone', t('desktop.api.flagGone'))
+  ctx.changed('flags', of.id)
+  ctx.log.info('flag reviewed', { id: of.id, ...more, flag: flagId, reviewed: isOn })
 }
 
 export function flagRoutes(ctx: Context, git: Git = gitAsync): Part {

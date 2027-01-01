@@ -24,10 +24,11 @@ const WANTED = /"type":\s*"(?:user|assistant|system|attachment|queue-operation|p
 
 export type ToolItem = Extract<ChatItem, { kind: 'tool' }>
 type TaskCall = { tool: string; input: JsonRecord }
-export type Talker = { path: string; cwd: string; coder?: HookedId; isSub?: boolean }
+export type Talker = { path: string; cwd: string; coder?: HookedId; isSub?: boolean; since?: number }
+export type Queued = { n: number; at: number; text: string }
 export type Entry = { n: number; rev: number; line: number; done: number; item: ChatItem | null }
 export type Prompt = { n: number; before: number; parent: unknown; text: string; images: number }
-export type Feed = { talker: Talker; start: number; end: number; line: number; rev: number; entries: Entry[]; tools: Map<string, number>; started: Map<string, ToolItem>; queued: string[]; mode: string; tasks: Tasks; background: Background; taskCalls: Map<string, TaskCall>; agentCalls: Map<string, number>; agentEnds: Map<string, End>; early: string[]; asked: number; parent: unknown; prompt: Prompt | null; unsent: number; cut: number; isPieces: boolean }
+export type Feed = { talker: Talker; start: number; end: number; line: number; rev: number; entries: Entry[]; tools: Map<string, number>; started: Map<string, ToolItem>; queued: Queued[]; mode: string; tasks: Tasks; background: Background; taskCalls: Map<string, TaskCall>; agentCalls: Map<string, number>; agentEnds: Map<string, End>; early: string[]; asked: number; parent: unknown; prompt: Prompt | null; unsent: number; cut: number; isPieces: boolean }
 
 export const newFeed = (talker: Talker, start = 0, isPieces = false): Feed => ({ talker, start, end: start, line: start, rev: 0, entries: [], tools: new Map(), started: new Map(), queued: [], mode: '', tasks: new Map(), background: new Map(), taskCalls: new Map(), agentCalls: new Map(), agentEnds: new Map(), early: [], asked: -1, parent: undefined, prompt: null, unsent: -1, cut: 0, isPieces })
 
@@ -62,6 +63,16 @@ export function setMode(f: Feed, mode: string): void {
   f.mode = mode
 }
 
+export const isLost = (f: Feed, q: Queued): boolean => q.at > 0 && q.at < (f.talker.since ?? 0)
+
+function takeQueued(f: Feed, isIt: (q: Queued) => boolean): boolean {
+  const own = f.queued.findIndex(q => !isLost(f, q) && isIt(q))
+  const i = own < 0 ? f.queued.findIndex(isIt) : own
+  if (i < 0) return false
+  f.queued.splice(i, 1)
+  return true
+}
+
 const USAGE_LIMIT = 'usage_limit_reached'
 const LIMIT_TEXT = /\bhit your (?:[\w-]+ )?limit\b|\busage limit reached\b/i
 const isLimitError = (e: JsonRecord, text: string): boolean => e.apiError === USAGE_LIMIT || LIMIT_TEXT.test(text)
@@ -79,6 +90,8 @@ function you(f: Feed, at: number, text: string, images: number, isSkill = false)
   const command = isSkill ? COMMAND.exec(sent.text) : null
   if (!text && !images) return
   const before = f.asked
+  const again = f.queued.findIndex(q => isLost(f, q) && typedText(q.text)?.trim() === text)
+  if (again >= 0) f.queued.splice(again, 1)
   push(f, { kind: ItemKind.You, at, text: command ? (command[2] ?? '') : sent.text, command: command?.[1] ?? '', images: images || sent.images })
   f.prompt = { n: f.asked, before, parent: f.parent, text, images }
 }
@@ -270,12 +283,10 @@ function hearQueue(f: Feed, e: JsonRecord, at: number): void {
     hearEnd(f, at, said)
     f.early = [...f.early, said].slice(-MOST_EARLY)
   }
-  if (e.operation === 'enqueue') f.queued.push(content)
-  else if (e.operation === 'dequeue' && !content) f.queued.shift()
-  else if (content) {
-    const i = f.queued.indexOf(content)
-    if (i >= 0) f.queued.splice(i, 1)
-  } else if (e.operation === 'popAll') f.queued = []
+  if (e.operation === 'enqueue') f.queued.push({ n: f.line, at, text: content })
+  else if (e.operation === 'dequeue' && !content) takeQueued(f, () => true)
+  else if (content) takeQueued(f, q => q.text === content)
+  else if (e.operation === 'popAll') f.queued = f.queued.filter(q => isLost(f, q))
   f.rev++
 }
 
@@ -286,10 +297,7 @@ function hearSystem(f: Feed, e: JsonRecord, at: number): void {
 
 function sentText(f: Feed, text: string): void {
   const said = withoutPasteTags(text).trim()
-  const i = f.queued.findIndex(q => withoutPasteTags(q).trim() === said)
-  if (i < 0) return
-  f.queued.splice(i, 1)
-  f.rev++
+  if (takeQueued(f, q => withoutPasteTags(q.text).trim() === said)) f.rev++
 }
 
 function hear(f: Feed, e: unknown, cwd: string): void {

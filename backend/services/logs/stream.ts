@@ -34,8 +34,8 @@ export class Lines {
   private readonly heads = new Map<string, Heading>()
   private readonly cursors = new Map<string, Cursor>()
 
-  rewind(keys?: readonly string[]): void {
-    for (const [key, c] of this.cursors) if (!keys || keys.some(k => key === k || key.startsWith(`${k}/`))) c.rewind()
+  rewind(now: number, keys?: readonly string[]): void {
+    for (const [key, c] of this.cursors) if (!keys || keys.some(k => key === k || key.startsWith(`${k}/`))) c.rewind(now)
   }
 
   read(from: Origin, stamp: string, raw: string): Raw | null {
@@ -117,7 +117,8 @@ export class Stream {
     }
     const started = performance.now()
     w.log.info('log stream opened', { path: this.place })
-    const run = place.source === SourceId.Docker ? followDocker(place, sink, w, this.ctl.signal, tailOf, keys => this.reader.rewind(keys)) : followKube(place, sink, w, this.ctl.signal, tailOf, keys => this.reader.rewind(keys), code)
+    const rewind = (keys?: readonly string[]): void => this.reader.rewind(w.now(), keys)
+    const run = place.source === SourceId.Docker ? followDocker(place, sink, w, this.ctl.signal, tailOf, rewind) : followKube(place, sink, w, this.ctl.signal, tailOf, rewind, code)
     void run
       .catch((err: unknown) => {
         w.log.error('log stream failed', { path: this.place, err })

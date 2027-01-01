@@ -222,3 +222,16 @@ test('a ticket’s worker is not counted as a reviewer of its PRs', () => {
   const links = { 'AB-4': { work: { name: 'parent', at: 1, jobId: 'job-1', prs: [mark] } } }
   assert.deepEqual(reviewedUrls(links, parent), [])
 })
+
+test('after a /clear a session keeps the PRs it opened, its tickets and its proposals', () => {
+  const cleared = { ...parent, id: 'a1-cleared', formerIds: ['a1'] } as Agent
+  const proposal = (kind: string): Proposal => ({ id: kind, kind, status: 'pending', title: kind, at: 1, claude_session: 'a1' })
+  const waiting = [proposal('open')]
+  const prs = linked({ hosts: () => [{ ...hosts[0], at: 120_000 }], openedBy, proposals: () => waiting })
+  assert.deepEqual(prs.workPrsOf(cleared).map(p => p.ref), ['!4', '!5'])
+  assert.deepEqual(agentTickets({}, [cleared], openedBy), { 'a1-cleared': ['AB-4', 'AB-5'] })
+  const tickets = { m: { links: {}, agents: [cleared] }, svc: { url: () => '' } } as unknown as Tickets
+  assert.deepEqual(openedTickets(tickets, [cleared], openedBy)['a1-cleared']?.map(x => x.key), ['AB-4', 'AB-5'])
+  assert.equal(prs.snapshot(cleared).proposals[0].agentId, 'a1-cleared')
+  assert.deepEqual([prs.isOpeningPr(cleared), linked({ hosts: () => [{ ...hosts[0], at: 120_000 }], openedBy }).isOpeningPr(cleared)], [true, false])
+})
