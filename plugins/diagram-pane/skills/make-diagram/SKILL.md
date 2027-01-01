@@ -5,8 +5,8 @@ description: >
   the chat: the picture goes there, the words stay in chat. Use whenever the
   user asks for a diagram, a picture, a visual, a flowchart, a sequence or state
   diagram, "draw this", "show me how this flows", "visualize this", or asks to
-  have something explained visually. Draws a simple picture with Mermaid, and a
-  complex or presentation-ready one in high-quality mode from a short outline.
+  have something explained visually. Draws from a short outline in high-quality
+  mode, and with Mermaid when the user asks for it.
 license: MIT
 ---
 
@@ -28,11 +28,9 @@ into chat, and never repeat in chat what the picture already shows.
 
    | The picture | Mode |
    |---|---|
-   | A few boxes in a line, a short sequence between two or three actors, tables and their relations, a chart of numbers | Mermaid |
-   | Branches, loops, more than about 6 boxes, or several actors | High quality |
-   | Swimlanes, layers, a timeline, or a before and after, of any size | High quality |
-   | The user asked for high quality, polished, or something to present | High quality |
+   | Any diagram, simple or complex | High quality |
    | The user asked for Mermaid | Mermaid |
+   | Tables and their relations, or a chart of numbers, which no layout draws | Mermaid |
 
 3. **Draw it**, as the mode's section below says. Write the source in one pass.
    When the tool names a line or a syntax error, fix that and call again.
@@ -127,8 +125,8 @@ Call `mcp__diagram-pane__show` with a short `title` and the `mermaid` source.
 | The thing is about | Mermaid |
 |---|---|
 | Parts and how they connect, or a request moving through steps | `flowchart TD` |
-| Two or three actors talking over time | `sequenceDiagram` |
-| Something with a few modes or statuses | `stateDiagram-v2` |
+| Actors talking over time | `sequenceDiagram` |
+| Something with modes or statuses | `stateDiagram-v2` |
 | Tables, records, relationships | `erDiagram` |
 | A number that changed | `xychart-beta` |
 

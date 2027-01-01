@@ -44,4 +44,4 @@ Opus 5.6 at medium effort, 2027-01-01. Medians over 3 runs of 8 requests, and 2 
 
 The layouts were tuned on `requests.json`. On requests they weren't tuned on, high-quality mode is five times faster and scores slightly lower than before. Lines that cross in swimlanes and labels close to another line are the usual faults.
 
-High-quality mode is both faster and clearer than Mermaid on complex requests, so the skill uses it for those without being asked.
+High-quality mode is both faster and clearer than Mermaid on complex requests, so the skill uses it by default. Mermaid is for when the user asks for it, and for table relations and number charts, which no layout draws. Two simple requests, tried twice each, took 5 to 7 seconds and scored 9 or 10.
