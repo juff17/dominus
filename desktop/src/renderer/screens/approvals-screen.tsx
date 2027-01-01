@@ -7,7 +7,7 @@ import { ICON } from '../icons.tsx'
 import { Empty } from '../ui.tsx'
 import { groupWork, orderOf } from '../worknames.ts'
 import { ApprovalHistory, ApprovalsHead, ApprovalsTab } from './approval-history.tsx'
-import { HANDED, aboutOf, actionLine, hasFailed, isOffItsWork, lookOfApproval, rowTop } from './approval-look.ts'
+import { HANDED, aboutOf, actionLine, doingOf, hasFailed, isOffItsWork, lookOfApproval, rowTop } from './approval-look.ts'
 import { IconBox, RowText } from './approval-parts.tsx'
 import { UnderWay } from './approvals-scheduled.tsx'
 import { Detail } from './approvals.tsx'
@@ -104,11 +104,11 @@ function Waiting() {
 
 function ProposalRow({ p, isOn }: { p: ProposalSummary; isOn: boolean }) {
   const isFailed = hasFailed(p)
-  const sub = isFailed ? (p.result?.message ?? 'failed') : p.isRunning ? 'running…' : (isOffItsWork(p) ? [actionLine(p), p.work.agent] : [p.work.agent, p.kind]).filter(Boolean).join(' · ')
+  const sub = isFailed ? (p.result?.message ?? 'failed') : p.isRunning ? doingOf(p) : (isOffItsWork(p) ? [actionLine(p), p.work.agent] : [p.work.agent, p.kind]).filter(Boolean).join(' · ')
   return (
     <Row class="ap-row" isOn={isOn} data-proposal={p.id} onClick={() => go({ screen: Screen.Approvals, id: p.id })}>
       <GlyphBox look={lookOfApproval(p)} />
-      <RowText top={rowTop(p)} title={`${aboutOf(p)}\n${actionLine(p)}`} sub={sub} isFailed={isFailed} />
+      <RowText top={rowTop(p)} title={`${aboutOf(p)}\n${actionLine(p)}`} sub={sub} isFailed={isFailed} isRunning={p.isRunning} />
       <span class="age">{ago(p.at)}</span>
     </Row>
   )

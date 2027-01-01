@@ -2,13 +2,19 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { aboutOf, actionLine, drafts, forgetTyped, lookOfApproval, maySkipShots, nameOfApproval, pictures, shotsLabel, takesPaste, typedInto, withPasted, withoutPasted } from './approval-look.ts'
-import { STATE } from '../states.ts'
+import { STATE, Tone } from '../states.ts'
 
 test('an approval that failed looks failed, and one that waits shows its kind and that it needs you', () => {
   assert.equal(lookOfApproval({ kind: 'push', status: 'failed' }), STATE.failed)
   const waiting = lookOfApproval({ kind: 'push', status: 'pending' })
   assert.deepEqual([waiting.glyph, waiting.name], ['↑', STATE.needs.name])
-  assert.deepEqual(lookOfApproval({ kind: 'push', status: 'failed', isRunning: true }), waiting, 'one tried again has not failed yet')
+  assert.equal(waiting.tone, Tone.Warn)
+})
+
+test('an approval being sent turns the grey working ring, also when it is tried again after a failure', () => {
+  const sending = lookOfApproval({ kind: 'push', status: 'pending', isRunning: true })
+  assert.deepEqual([sending.glyph, sending.tone], [STATE.working.glyph, Tone.Quiet])
+  assert.deepEqual(lookOfApproval({ kind: 'push', status: 'failed', isRunning: true }), sending)
 })
 
 test('an approval is titled by its PR or ticket, with what it does under it', () => {

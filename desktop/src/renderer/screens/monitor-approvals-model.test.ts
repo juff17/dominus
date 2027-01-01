@@ -52,9 +52,9 @@ test('a row says what it does and the text it would post, or why it failed', () 
   assert.equal(rowText(ask('1', { preview: '**Fixed** in `a.ts`, see [it](https://x.test)' })).sub, 'Fixed in a.ts, see it')
   assert.deepEqual(rowText(ask('1')), { top: '1', sub: 'reply', isFailed: false })
   assert.deepEqual(rowText(ask('1', { kind: 'jira', headline: { ...headline, action: 'Jira comment', detail: '' }, about: { ref: 'ENG-1', title: 'Retry payouts' }, preview: 'Tested.' })), { top: 'ENG-1: Retry payouts', sub: 'Jira comment · Tested.', isFailed: false })
-  assert.equal(rowText(ask('1', { isRunning: true })).sub, 'running…')
+  assert.equal(rowText(ask('1', { isRunning: true })).sub, 'Posting…')
   assert.deepEqual(rowText(ask('1', { status: 'failed', preview: 'Fixed.', result: { isOk: false, message: 'no access', at: 1 } })), { top: '1', sub: 'no access', isFailed: true })
-  assert.deepEqual(rowText(ask('1', { status: 'failed', isRunning: true })), { top: '1', sub: 'running…', isFailed: false })
+  assert.deepEqual(rowText(ask('1', { status: 'failed', isRunning: true })), { top: '1', sub: 'Posting…', isFailed: false })
 })
 
 test('an approval’s key is told from a monitor’s', () => {
