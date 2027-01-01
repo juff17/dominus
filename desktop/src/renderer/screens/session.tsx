@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { modelName } from '../../../../backend/settings/models.ts'
 import { type Agent, First, ago, home, messageOf, Need, pin, popped, useLive, useNav, useOnce, usePinned } from '../api.ts'
 import { useAdjust, useRetry, useSync } from '../effects.ts'
+import { SessionBrowser } from './browser.tsx'
 import { Check, Tabs } from '../parts.tsx'
 import { STATE } from '../states.ts'
 import { Empty, HIGH_CONTEXT, useEscape } from '../ui.tsx'
@@ -127,7 +128,11 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
   const [details, setDetails] = useState(false)
   useEscape(() => setDetails(false))
   useAdjust(() => setDetails(false), [tab])
-  const isDocked = tab !== 'changes' && tab !== 'diagrams'
+  const isDocked = tab !== 'changes' && tab !== 'diagrams' && tab !== 'browser'
+  const hasBrowser = Boolean(a.hasBrowser) && !ended
+  useAdjust(() => {
+    if (tab === 'browser' && !hasBrowser) setTabState(main)
+  }, [tab, hasBrowser])
   const diagrams = useGotFirst(First.Current, !ended, 'GET /v1/diagrams', { agentId: a.id })
   const s = a.isStopped ? STATE.stopped : ended ? STATE.ended : STATE[a.state]
   const drawnLast = useRef<Diagram[] | null>(null)
@@ -159,13 +164,15 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
             { id: PopTab.Shell, name: 'Shell' },
             { id: PopTab.Changes, name: 'Changes', count: changes.data?.files.length, isOff: ended, title: ended ? 'This agent has ended. Its changes are in its folder.' : undefined },
             { id: PopTab.Diagrams, name: 'Diagrams', count: drawn?.length, isOff: hasNone, title: hasNone ? `${nameOf(a)} hasn’t drawn a diagram` : undefined },
+            ...(hasBrowser ? [{ id: PopTab.Browser, name: 'Browser' }] : []),
           ]}
           onPick={setTab}
         />
-        {(tab === main || tab === 'diagrams' || (tab === 'changes' && !ended)) && <AgentPane a={a} isShown={tab === main} ended={ended} onTyper={onTyper} />}
+        {(tab === main || tab === 'diagrams' || tab === 'browser' || (tab === 'changes' && !ended)) && <AgentPane a={a} isShown={tab === main} ended={ended} onTyper={onTyper} />}
         {pane}
         {tab === 'shell' && <ShellTerminal a={a} onExit={() => setTab(main)} />}
         {tab === 'diagrams' && <SessionDiagrams agent={a} list={drawn ?? []} />}
+        {tab === 'browser' && hasBrowser && <SessionBrowser key={a.id} a={a} />}
       </section>
       {stop && (
         <Inspector isDocked={isDocked} isOpen={details} close={() => setDetails(false)}>

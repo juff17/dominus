@@ -85,6 +85,7 @@
       "Read(~/.config/gh/**)",
       "Read(~/.config/glab-cli/**)",
       "Read(~/.docker/config.json)",
+      "Read(~/.local/state/agent-hub/browser/**)",
       "Bash(git push *--force*)",
       "Bash(git push *-f *)",
       "Bash(git push *-f)",

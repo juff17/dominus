@@ -18,6 +18,8 @@ const WEB = {
   'daemon/refuse.ts': 'the server when the data can’t be opened, which says why to every request',
   'mcp/http.ts': 'the MCP server',
   'server/http.ts': 'reads a request and sends a reply, streams and files included',
+  'services/browser/routes.ts': 'the browser’s own socket, which an agent’s Playwright connects to',
+  'services/browser/socket.ts': 'the WebSocket on that socket',
 }
 
 const files = readdirSync(CONF, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts') && !f.startsWith('dist/'))

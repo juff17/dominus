@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { HUB_PLUGIN } from '../core/hub-skills.ts'
 import { isRecord, readJsonFile } from '../core/json.ts'
 import { logger, onceLogger, warnOnce } from '../core/log.ts'
+import { BROWSER_ENV, BROWSER_ID } from './browser-env.ts'
 import { readHostJob } from './coders/jobs.ts'
 
 const log = logger('watch')
@@ -72,7 +73,12 @@ export function resumedOfFlags(flags: unknown): string {
   return typeof from === 'string' ? from : ''
 }
 
-export type JobFacts = { role: AgentRole | null; resumedFrom: string }
+export function browserOfFlags(flags: unknown): string {
+  const id = envOfFlags(flags)?.[BROWSER_ENV]
+  return typeof id === 'string' && BROWSER_ID.test(id) ? id : ''
+}
+
+export type JobFacts = { role: AgentRole | null; resumedFrom: string; browser?: string }
 const NO_FACTS: JobFacts = { role: null, resumedFrom: '' }
 
 function flagsOf(claudeDir: string, jobsDir: string, jobId: string): unknown[] | null {
@@ -90,7 +96,8 @@ export function jobFacts(claudeDir: string, jobsDir: string): (jobId: string | n
     if (had) return had
     const flags = flagsOf(claudeDir, jobsDir, jobId)
     if (!flags) return NO_FACTS
-    const facts = { role: roleOfFlags(flags), resumedFrom: resumedOfFlags(flags) }
+    const browser = browserOfFlags(flags)
+    const facts = { role: roleOfFlags(flags), resumedFrom: resumedOfFlags(flags), ...(browser ? { browser } : {}) }
     known.set(jobId, facts)
     return facts
   }

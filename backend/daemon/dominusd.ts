@@ -298,6 +298,7 @@ async function main(): Promise<void> {
     server = createServer(handler(connected.hub, connected.module.routes, touch, tok, idempotency(), requests, refresh.written))
     await listen(server, sock)
     mcp.start()
+    connected.browser.start(listen)
   } finally {
     starting()
   }
@@ -306,7 +307,7 @@ async function main(): Promise<void> {
   } catch (err) {
     log.warn('old images not swept', { err })
   }
-  const { hub: ctx, module, engine, carryOn: carrying, past, syncDiagrams } = connected
+  const { hub: ctx, module, engine, carryOn: carrying, past, syncDiagrams, browser } = connected
   const watching = createAgentd({
     review: reviewChecker({ dir: VIEWED }),
     onState: state => ctx.setState(state),
@@ -349,6 +350,7 @@ async function main(): Promise<void> {
     stopLooking: () => {
       refresh.stop()
       claudeSessions.stop()
+      browser.close()
     },
     markSending: keepMark,
     note: tellUser,
@@ -367,7 +369,7 @@ async function main(): Promise<void> {
   life = stops
   checkIdle = idleCheck({
     hasPlace: () => holds(pidFile, process.pid, alivePid),
-    isUsed: () => stay || carrying.isPending() || ctx.streams() > 0 || sessions.inUse(),
+    isUsed: () => stay || carrying.isPending() || ctx.streams() > 0 || sessions.inUse() || browser.isAttached(),
     isAwaited: () => isAnythingAwaited({ holds: heldStarts, engine, data }),
     isStopping: stops.isStopping,
     settled: stops.settled,

@@ -74,6 +74,7 @@ export type Agent = {
   watcher?: boolean
   draftWriter?: boolean
   role?: AgentRole
+  hasBrowser?: boolean
   monitors: Monitor[]
   lastWatch?: LastWatch
   stopped?: boolean
@@ -308,6 +309,7 @@ export type ClassifyInput = {
   launched?: string
   resumed?: Named | null
   recorded?: AgentRole | null
+  hasBrowser?: boolean
   subs?: Subagent[]
   pane?: Pane | null
   reviewedAt?: number
@@ -317,7 +319,7 @@ export type ClassifyInput = {
   now?: number
 }
 
-export function classify({ session, t, launched = '', resumed = null, recorded = null, subs = [], pane = null, reviewedAt = 0, review = null, alive = () => null, stopped = new Set(), now = Date.now() }: ClassifyInput): Agent {
+export function classify({ session, t, launched = '', resumed = null, recorded = null, hasBrowser = false, subs = [], pane = null, reviewedAt = 0, review = null, alive = () => null, stopped = new Set(), now = Date.now() }: ClassifyInput): Agent {
   const { repo, worktree } = repoOf(session.cwd)
   const status = statusOf(session)
   const stateSince = session.statusUpdatedAt ?? session.startedAt ?? 0
@@ -372,6 +374,7 @@ export function classify({ session, t, launched = '', resumed = null, recorded =
     watcher,
     draftWriter: startedToDraft(t.startPrompt?.text),
     ...(role ? { role } : {}),
+    ...(hasBrowser ? { hasBrowser } : {}),
     ...(session.coder ? { coder: session.coder } : {}),
     ...(session.isStarting ? { isStarting: true } : {}),
     monitors,

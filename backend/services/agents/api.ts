@@ -61,6 +61,7 @@ export const Agent = z.object({
   monitor: z.boolean().describe('A monitor of its own is running now').optional(),
   watcher: z.boolean().describe("Started to watch something (pr-babysit, log-watcher), whatever it's doing now").optional(),
   role: z.enum(['worker', 'reviewer', 'writer', 'todo', 'new', 'monitor', 'logs']).describe('What it was started to do: recorded at launch, else implied by its starting skill. Left out when it has none, as for a session started in a terminal without a Dominus skill').optional(),
+  hasBrowser: z.boolean().describe('Started with Settings › General › Browser in each session on, so /v1/agents/{agentId}/browser answers for it. Left out otherwise').optional(),
   coder: z.enum(['antigravity']).describe("The coding agent it runs, when that isn't Claude Code; left out for Claude Code").optional(),
   monitors: z.array(Monitor),
   isWatcher: z.boolean().describe('Started to watch something, so it sits with the monitors'),

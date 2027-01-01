@@ -39,3 +39,6 @@ export const GENERAL = [
   'Never add code comments, in any language, whether you write new code or edit existing code. Comments that tools act on are the exception: shebangs, lint and type directives, and license headers.',
   'Use a diagram when a picture explains faster than words, such as a flow across several files or services, a sequence of calls, a state machine, or how parts depend on each other. Draw it with the make-diagram skill. Use its plain Mermaid mode for a simple picture of a few boxes in a line or a short sequence. Use its high-quality mode, hand-placed SVG, for a complex flow with branches, loops, many parts or several actors. Show only what the answer needs and keep the explanation in the chat. Skip diagrams for simple answers, one-file changes, or anything a short list covers.',
 ].join('\n\n')
+
+export const SESSION_BROWSER =
+  "You have your own browser: the Playwright browser tools drive it, and the user watches it in this session's Browser tab, where they can also type and click, such as to log in. Use it for any web page, in place of a browser window on their screen."

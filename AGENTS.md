@@ -23,7 +23,7 @@ Pre-commit runs the check and every unit and hub test. CI runs everything. Don't
 ## Where things go
 
 - `backend/` is layered, lowest first: core, settings, clients (Jira, GitHub and GitLab), agents, server (routes and what a module is), services, then bin, daemon, mcp and release.
-- `backend/services/` holds one module per feature: agents, approvals, automations, chat, logs, monitors, settings, tickets and workspace. Its `module.ts` hands over its routes, its jobs and the resources whose changes the app watches (`backend/server/module.ts`), and `backend/daemon/connect.ts` opens it with what it needs from the others, as functions. A new feature is a new module and a line there.
+- `backend/services/` holds one module per feature: agents, approvals, automations, browser, chat, logs, monitors, settings, tickets and workspace. Its `module.ts` hands over its routes, its jobs and the resources whose changes the app watches (`backend/server/module.ts`), and `backend/daemon/connect.ts` opens it with what it needs from the others, as functions. A new feature is a new module and a line there.
 - A module uses another only through its `public.ts`, and never in a loop. The few events in `backend/server/module.ts` tell the others what happened. Everything else is a call.
 - Work that repeats is a job in its module's `jobs`, which `backend/core/jobs.ts` runs. A new one goes in the list in `backend/daemon/timers.test.ts`.
 - `desktop/src/main` is Electron, `desktop/src/renderer` is the app, and `docs/api/openapi.yaml` is the contract of the API between it and dominusd.

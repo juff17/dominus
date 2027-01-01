@@ -5,6 +5,7 @@ import { APPROVAL_API } from '../services/approvals/api.ts'
 import { WATCHED_API } from '../services/approvals/watched-api.ts'
 import { DIFF_API } from '../services/approvals/diffs/api.ts'
 import { AUTOMATION_API } from '../services/automations/api.ts'
+import { BROWSER_API } from '../services/browser/api.ts'
 import { CHAT_API } from '../services/chat/api.ts'
 import { LOG_API } from '../services/logs/api.ts'
 import { WATCHER_API } from '../services/logs/watchers-api.ts'
@@ -28,6 +29,7 @@ export const APIS: readonly Api[] = [
   AGENT_API,
   CHAT_API,
   SEARCH_API,
+  BROWSER_API,
   HISTORY_API,
   APPROVAL_API,
   DIFF_API,
