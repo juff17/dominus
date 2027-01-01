@@ -35,23 +35,26 @@ export function Strip({ tasks, agents, isBusy, onOpen }: { tasks: readonly Task[
   if (done === tasks.length && !working) return null
   const now = tasks.find(x => x.state === TaskState.Doing) ?? tasks.find(x => x.state === TaskState.Todo)
   const look = isBusy || working ? STATE.working : STATE.idle
+  const count = working > 0 && <span class="nowrap">{counted(working, 'agent')} working</span>
   return (
     <section class="chat-strip" aria-label="Tasks and agents">
       <button type="button" class="chat-tool" aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>
         <Ink tone={look.tone}>
           <Glyph mark={look.glyph} />
         </Ink>
-        {tasks.length > 0 && (
+        {tasks.length > 0 ? (
           <b>
             Tasks {done} of {tasks.length}
           </b>
+        ) : (
+          count
         )}
         <span class="ellipsis grow">
           <Shimmer class="sub" isOn={isBusy && now?.state === TaskState.Doing}>
             {now?.text ?? ''}
           </Shimmer>
         </span>
-        {working > 0 && <span class="nowrap">{counted(working, 'agent')} working</span>}
+        {tasks.length > 0 && count}
         <Chevron up={!isOpen} />
       </button>
       {isOpen && (

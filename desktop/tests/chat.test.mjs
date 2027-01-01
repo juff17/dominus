@@ -631,6 +631,28 @@ test('chat: a new agent’s first message, which names it until it has a name, i
   assert.deepEqual([await box().inputValue(), await box().getAttribute('placeholder')], ['', 'Message the agent, or type / for skills'])
 })
 
+test('chat: an agent whose turn is over is free to chat with while its subagent works', async () => {
+  chatIn(t.w, { id: 's-perm', job: 'job-perm', folder: 'api', status: 'busy', entries: [said('Check the callers'), ...starts('a9', 'Check the callers'), reply('A subagent checks them.')] })
+  subagentIn(t.w, { id: 's-perm', folder: 'api', agent: 'agent-9', call: 'a9', name: 'Check the callers', entries: [said('Find every caller'), uses('g9', 'Grep', { pattern: 'parse(' })] })
+  await open('s-perm')
+  const working = chat().getByRole('status').getByText('Working ·')
+  const stop = chat().getByRole('button', { name: 'Stop this turn' })
+  const badge = t.page.locator('.session-name .badge .ellipsis')
+  await working.waitFor()
+  await stop.waitFor()
+  const line = entry => appendFileSync(transcriptIn(t.w, 's-perm', 'api'), linesOf([{ ...entry, timestamp: new Date().toISOString() }]))
+  line({ type: 'system', subtype: 'turn_duration', durationMs: 1000, pendingBackgroundAgentCount: 1 })
+  await working.waitFor({ state: 'detached' })
+  await stop.waitFor({ state: 'detached' })
+  await chat().getByRole('region', { name: 'Tasks and agents' }).getByText('1 agent working').waitFor()
+  assert.equal(await box().getAttribute('placeholder'), 'The agent is free to chat while its subagents work')
+  assert.equal(await badge.textContent(), 'Subagents working')
+  line(said('And the tests?'))
+  await working.waitFor()
+  await stop.waitFor()
+  assert.equal(await badge.textContent(), 'Working')
+})
+
 test('chat: the setting puts the terminal in the same tab', async () => {
   await t.d.call('PATCH', '/v1/settings', { 'general.agentView': 'terminal' })
   await t.nav('board')

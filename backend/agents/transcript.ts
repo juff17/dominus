@@ -23,6 +23,7 @@ export type Transcript = {
   tools: ToolCall[]
   turnEndAt: number
   turn: { is: Turn; at: number }
+  own: { isOver: boolean; at: number }
   ctx: number
   baseCtx: number
   model: string
@@ -44,6 +45,7 @@ export function emptyTranscript(): Transcript {
     tools: [],
     turnEndAt: 0,
     turn: { is: Turn.Closed, at: 0 },
+    own: { isOver: false, at: 0 },
     ctx: 0,
     baseCtx: 0,
     model: '',
@@ -250,14 +252,29 @@ function addUser(t: Transcript, content: unknown, at: number): void {
   }
   const interrupted = (typeof content === 'string' ? [content] : Array.isArray(content) ? textBlocks(content) : []).some(s => s.startsWith('[Request interrupted'))
   if (prompt !== null || interrupted) t.tools = []
-  if (interrupted) t.turn = { is: Turn.Closed, at }
+  if (interrupted) {
+    t.turn = { is: Turn.Closed, at }
+    t.own = { isOver: true, at }
+  }
   else if (prompt !== null && !isCommand(content)) t.turn = { is: Turn.Open, at }
+}
+
+const ASKS_NOTHING = /^\s*<(?:command|local-command|bash)-/
+
+function startsTurn(entry: JsonRecord, content: unknown): boolean {
+  if (entry.queueTranscriptOnly === true || entry.isCompactSummary || entry.isVisibleInTranscriptOnly) return false
+  const text = typeof content === 'string' ? content : Array.isArray(content) ? (textBlocks(content)[0] ?? '') : ''
+  return !ASKS_NOTHING.test(text)
 }
 
 const LOST = 'connection_failed'
 
 function addTurn(t: Transcript, entry: JsonRecord, msg: JsonRecord, at: number): void {
-  if (entry.isApiErrorMessage === true) t.turn = { is: entry.apiError === LOST ? Turn.Lost : Turn.Closed, at }
+  if (entry.isApiErrorMessage === true) {
+    const isLost = entry.apiError === LOST
+    t.turn = { is: isLost ? Turn.Lost : Turn.Closed, at }
+    if (!isLost) t.own = { isOver: true, at }
+  }
   else if (msg.model === '<synthetic>' || typeof msg.stop_reason !== 'string') return
   else t.turn = { is: msg.stop_reason === 'tool_use' ? Turn.Open : Turn.Closed, at }
 }
@@ -284,12 +301,17 @@ export function addEntry(t: Transcript, entry: unknown): void {
     if (recap) t.recap = { text: recap, at }
     return
   }
+  if (entry.type === 'system' && entry.subtype === 'turn_duration') {
+    t.own = { isOver: true, at }
+    return
+  }
   if (entry.type === 'system' && entry.subtype === 'compact_boundary') {
     addCompaction(t, entry.compactMetadata)
     return
   }
   const msg = entry.message
   if (!isRecord(msg)) return
+  if (t.own.isOver && (entry.type === 'assistant' || (entry.type === 'user' && startsTurn(entry, msg.content)))) t.own = { isOver: false, at }
   if (entry.type === 'assistant') {
     addAssistant(t, msg, at, entry.isApiErrorMessage === true)
     addTurn(t, entry, msg, at)
