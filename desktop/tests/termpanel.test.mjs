@@ -57,6 +57,32 @@ test('the terminal panel keeps one shell from your home folder across screens, a
   await until('the panel gone again', async () => (await panel.count()) === 0)
 })
 
+test('the cursor of a terminal with the focus blinks by turning on and off, without an animation that redraws the window', async () => {
+  const term = page.getByTestId('panel-terminal')
+  await nav('board')
+  await page.keyboard.press('Control+Backquote')
+  await until('a shell', async () => (await term.innerText()).trim())
+  await term.click()
+  await page.keyboard.type('echo steady\n')
+  const looks = await page.evaluate(async () => {
+    const seen = []
+    const end = performance.now() + 2600
+    while (performance.now() < end) {
+      const cursor = document.querySelector('[data-testid=panel-terminal] .xterm-cursor-blink')
+      const look = cursor ? `${getComputedStyle(cursor).backgroundColor} ${cursor.getAnimations().length}` : ''
+      if (look && look !== seen.at(-1)?.look) seen.push({ look, at: performance.now() })
+      // ast-grep-ignore: await-in-loop
+      await new Promise(done => setTimeout(done, 20))
+    }
+    return seen
+  })
+  const kinds = new Set(looks.map(x => x.look))
+  assert.deepEqual([...kinds].sort(), ['rgb(243, 243, 245) 0', 'rgba(0, 0, 0, 0) 0'])
+  assert.ok(looks.length >= 4 && looks.length <= 8, `on and off for half a second each, seen ${looks.length} turns in 2.6 s`)
+  await page.keyboard.type('exit\n')
+  await until('the panel gone', async () => (await term.count()) === 0)
+})
+
 test('the terminal panel holds several terminals in tabs, each with its own shell, and closes with the last', async () => {
   const panel = page.getByTestId('terminal-panel')
   const shown = panel.locator('.term:not([hidden])')
