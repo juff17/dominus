@@ -31,14 +31,15 @@ export function endedText(e: Ended, ago: AgoOf): string {
   return [how, e.at ? `${ago(e.at)} ago` : '', e.branch ? `⑂ ${e.branch}` : ''].filter(Boolean).join(' · ')
 }
 
-export async function reopenAgent(key: string, role: Role): Promise<void> {
+export async function reopenAgent(key: string, role: Role): Promise<boolean> {
   const res = await actOn('POST /v1/tickets/{ticketKey}/agents/{role}/reopen', { ticketKey: key, role })
   const jobId = res.isOk ? res.body.jobId : undefined
-  if (!jobId) return
+  if (!jobId) return res.isOk
   const from = currentNav().route
   whenListed(a => a.jobId === jobId, () => currentNav().route === from, a => {
     if (!asking()) void openAgent(a)
   })
+  return true
 }
 
 export const PR_STATE: Record<TicketPr['state'] | 'draft', { tone: Tone; name: string }> = {

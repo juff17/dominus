@@ -2,10 +2,11 @@ import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
 import { ShownKind, type TicketField } from '../../../../backend/clients/jira/ticket-field.ts'
 import { PromptBox } from '../dictation/promptbox.tsx'
-import { type Agent, D, State, openAgent, opened, useOnce, useSetting, useAges } from '../api.ts'
+import { type Agent, D, State, openAgent, opened, useSetting, useAges } from '../api.ts'
 import { type Got, actOn, useGot, useGotOn } from '../endpoints.ts'
-import { Ago, Ages, Badge, Banner, Check, CloseButton, Ink, Pill, Tag } from '../parts.tsx'
-import { Tone, stateLook } from '../states.ts'
+import { Ago, Ages, Badge, Banner, Check, CloseButton, Ink, Pill, Shimmer, Tag } from '../parts.tsx'
+import { useSync } from '../effects.ts'
+import { STATE, Tone, stateLook } from '../states.ts'
 import { Glyph, ICON, Icon } from '../icons.tsx'
 import { Empty, Switch, useEscape } from '../ui.tsx'
 import { TicketMarkdown } from './draft-markdown.tsx'
@@ -16,6 +17,7 @@ import type { EpicColors } from './epic-colors.ts'
 import { Epic, JiraIcon, TicketKey, TypeIcon } from './ticket-marks.tsx'
 import { ROLE_NAME, Role } from './ticket-model.ts'
 import { PrSection, endedText, reopenAgent } from './ticket-pr.tsx'
+import { Doing, starts } from './ticket-starts.ts'
 import { fieldDate, howOf, nextRole, saidBy } from './ticket-trail.ts'
 import type { Ticket, TicketDetails } from '../../../../backend/services/tickets/api.ts'
 import { Button } from '../button.tsx'
@@ -162,6 +164,7 @@ function Facts({ t, d, colors }: { t: Ticket; d: TicketDetails | null; colors: E
   )
 }
 
+const ROLES = [Role.Work, Role.Review] as const
 type Details = Partial<Record<Role, string>>
 const typed = new Map<string, Details>()
 
@@ -171,13 +174,17 @@ function Agents({ t, agentOf, close }: { t: Ticket; agentOf: AgentOf; close: () 
     typed.set(t.key, next)
     setDetailsState(next)
   }
-  useEscape(() => (Object.values(details).some(x => x !== undefined) ? setDetails({}) : close()))
+  useEscape(() => {
+    const open = ROLES.filter(role => details[role] !== undefined && !starts.doing(t.key, role))
+    if (!open.length) return close()
+    setDetails({ ...details, ...Object.fromEntries(open.map(role => [role, undefined])) })
+  })
   const next = nextRole(role => !!agentOf(t.agents[role]) || !!t.ended?.[role])
   const firstScope = useSetting('tickets.review.scope')
   return (
     <section aria-label="Agents">
       <h3 class="sect">Agents</h3>
-      {([Role.Work, Role.Review] as const).map(role => (
+      {ROLES.map(role => (
         <RoleCard key={role} t={t} role={role} a={agentOf(t.agents[role])} isNext={role === next} firstScope={firstScope} detail={details[role]} setDetail={text => setDetails({ ...typed.get(t.key), [role]: text })} />
       ))}
     </section>
@@ -190,13 +197,18 @@ function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ti
   const isReviewing = picks.review ?? firstScope !== Scope.Test
   const isTesting = picks.test ?? firstScope !== Scope.Review
   const scope = scopeOf(isReviewing, isTesting)
-  const [busy, once] = useOnce()
+  const doing = starts.useDoing(t.key, role)
+  useSync(() => {
+    if (a) starts.listed(t.key, role)
+    return null
+  }, [a?.id])
   const environments = useEnvironments()
   const [environmentId, setEnvironmentId] = useState('')
   const environment = environments.list.find(e => e.id === environmentId)
   const takesEnvironment = role === Role.Work || isTesting
   const picker = takesEnvironment && environments.isLoaded && <EnvironmentPicker environments={environments} value={environment?.id ?? ''} set={setEnvironmentId} />
-  const s = a ? stateLook(a) : null
+  const canStart = !a && !doing
+  const s = a ? stateLook(a) : doing ? { ...STATE.working, name: doing } : null
   const e = a ? undefined : t.ended?.[role]
   const ended = useAges(ago => (e ? endedText(e, ago) : '')) || undefined
   const h = e ? howOf(e) : null
@@ -206,12 +218,13 @@ function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ti
   const needsYou = a?.state === State.Needs && !a.isStopped
   const said = a ? saidBy(a) : ''
   const start = () =>
-    void once(async () => {
+    void starts.run(t.key, role, Doing.Start, async () => {
       const context = detail?.trim() ? detail : ''
       const review = role === Role.Review && scope ? { isFix, scope } : {}
       const on = takesEnvironment && environment ? { environmentId: environment.id } : {}
       const r = await actOn('POST /v1/tickets/{ticketKey}/agents', { ticketKey: t.key }, { role, ...review, ...on, ...(context ? { context } : {}) })
       if (r.isOk) setDetail(undefined)
+      return r.isOk
     })
   return (
     <div data-role={role} class="card lifted" data-tone={needsYou ? Tone.Warn : undefined}>
@@ -219,7 +232,7 @@ function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ti
         <Ink class="ticket-glyph" tone={tone}><Glyph mark={s?.glyph ?? h?.glyph ?? '○'} /></Ink>
         <RoleTag role={TICKET_ROLE[role]} isColored />
         <Ink class="said ellipsis grow" data-ended={e?.how} title={ended} tone={tone}>
-          <Ages say={ago => (a ? `${s?.name} ${ago(a.stateSince)}` : e ? endedText({ ...e, branch: '' }, ago) : 'Not started')} />
+          {doing && !a ? <Shimmer>{doing}</Shimmer> : <Ages say={ago => (a ? `${s?.name} ${ago(a.stateSince)}` : e ? endedText({ ...e, branch: '' }, ago) : 'Not started')} />}
         </Ink>
         {a ? (
           <Button size="small" aria-label={`Go to session: ${name}`} onClick={() => void openAgent(a)}>
@@ -228,11 +241,11 @@ function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ti
         ) : (
           <span class="ticket-role-acts">
             {e?.id && (
-              <Button size="small" disabled={busy || !e.hasFolder} title={e.hasFolder ? undefined : 'Its worktree is gone, so it can only be reopened from Past'} onClick={() => void once(() => reopenAgent(t.key, role))}>
+              <Button size="small" disabled={!!doing || !e.hasFolder} title={e.hasFolder ? undefined : 'Its worktree is gone, so it can only be reopened from Past'} onClick={() => void starts.run(t.key, role, Doing.Reopen, () => reopenAgent(t.key, role))}>
                 Reopen
               </Button>
             )}
-            <Button kind={isNext ? 'main' : undefined} size="small" aria-label={`Start ${name}`} disabled={busy || (role === Role.Review && !scope)} title={role === Role.Review && !scope ? 'Tick review, test or both' : undefined} onClick={start}>
+            <Button kind={isNext ? 'main' : undefined} size="small" aria-label={`Start ${name}`} disabled={!!doing || (role === Role.Review && !scope)} title={role === Role.Review && !scope ? 'Tick review, test or both' : undefined} onClick={start}>
               Start
             </Button>
           </span>
@@ -244,11 +257,11 @@ function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ti
           ⑂ {a?.branch || e?.branch}
         </span>
       )}
-      {!a && t.startFailed?.role === role && (
+      {canStart && t.startFailed?.role === role && (
         <span class="ticket-failed">A rule couldn’t start it: {failedWhy(t)}</span>
       )}
-      {!a && isOpen && <DetailsField ticket={t.key} role={role} text={detail} set={setDetail} />}
-      {!a && role === Role.Review && (
+      {canStart && isOpen && <DetailsField ticket={t.key} role={role} text={detail} set={setDetail} />}
+      {canStart && role === Role.Review && (
         <div class="ticket-halves">
           <Check on={isReviewing} onChange={on => setPicks({ ...picks, review: on })}>
             Review the code
@@ -259,8 +272,8 @@ function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ti
           {picker && <div class="ticket-half-env">{picker}</div>}
         </div>
       )}
-      {!a && role === Role.Work && picker}
-      {!a && (
+      {canStart && role === Role.Work && picker}
+      {canStart && (
         <div class="ticket-role-set">
           {role !== Role.Work && (
             <Switch label={`${ROLE_NAME[role]} may fix`} on={isFix} onChange={setIsFix}>

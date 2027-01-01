@@ -490,3 +490,68 @@ test('the Hub’s Ticket board shows the board’s columns, opens a ticket and m
   await until('only my tickets', async () => (await board.locator('[data-column][aria-label^=Unassigned]').count()) === 0)
   await t.shot('hub-ticket-board-mine')
 })
+
+async function holdStart(refusal) {
+  await t.app.evaluate(({ ipcMain }, answer) => {
+    const handlers = ipcMain._invokeHandlers
+    const real = handlers.get('api:call')
+    globalThis.startsAsked = 0
+    const wait = new Promise(resolve => {
+      globalThis.releaseStart = () => {
+        handlers.set('api:call', real)
+        resolve()
+      }
+    })
+    handlers.set('api:call', async (e, method, path, ...rest) => {
+      if (method !== 'POST' || !/\/tickets\/[^/]+\/agents\b/.test(path)) return real(e, method, path, ...rest)
+      globalThis.startsAsked++
+      await wait
+      return answer ?? real(e, method, path, ...rest)
+    })
+  }, refusal)
+  return { release: () => t.app.evaluate(() => globalThis.releaseStart()), asked: () => t.app.evaluate(() => globalThis.startsAsked) }
+}
+
+test('a ticket’s agent says it is starting until it is listed, also after the ticket is closed, and a failed start gives the details back', async () => {
+  await nav('tickets')
+  const ticket = page.locator('[data-ticket=ENG-3]')
+  await ticket.click()
+  const sheet = page.locator('aside[aria-label=ENG-3]')
+  const card = sheet.locator('[data-role=work]')
+  const start = card.getByRole('button', { name: 'Start worker', exact: true })
+  const starting = card.locator('.shimmer', { hasText: 'Starting…' })
+  const field = card.locator('#context-work')
+  await card.getByRole('button', { name: 'Add details for the worker' }).click()
+  await field.fill('Page the history call.')
+  await t.shot('ticket-start-before')
+
+  const refused = await holdStart({ status: 500, type: '', body: { title: 'no room for it' } })
+  await start.click()
+  await starting.waitFor()
+  await t.shot('ticket-starting')
+  assert.equal(await start.isDisabled(), true)
+  assert.equal(await field.count(), 0, 'what was sent can still be edited')
+  assert.equal(await sheet.locator('[data-role=review] .shimmer').count(), 0, 'the other role says it starts too')
+  await page.keyboard.press('Escape')
+  await sheet.waitFor({ state: 'detached' })
+  await ticket.click()
+  await starting.waitFor()
+  await refused.release()
+  await field.waitFor()
+  assert.equal(await field.inputValue(), 'Page the history call.')
+  assert.equal(await starting.count(), 0)
+  assert.equal(await refused.asked(), 1)
+
+  const held = await holdStart()
+  await start.click()
+  await starting.waitFor()
+  await card.evaluate(el => {
+    globalThis.cardSaid = []
+    new MutationObserver(() => globalThis.cardSaid.push(el.querySelector('.said').innerText)).observe(el, { subtree: true, childList: true, characterData: true })
+  })
+  await held.release()
+  await card.getByRole('button', { name: 'Go to session: worker' }).waitFor()
+  assert.equal(await starting.count(), 0)
+  const said = await page.evaluate(() => globalThis.cardSaid)
+  assert.deepEqual(said.filter(x => /Not started/.test(x)), [], 'it went back to Not started before the agent was listed')
+})
