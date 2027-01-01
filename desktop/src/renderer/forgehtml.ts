@@ -56,27 +56,35 @@ function withoutComments(text: string): string {
   return open < 0 ? out : out.slice(0, open)
 }
 
+function pairs(text: string, names: string, write: (inner: string, open: string, name: string) => string): string {
+  const last = [...text.matchAll(new RegExp(`</(?:${names})>`, 'gi'))].at(-1)
+  if (!last) return text
+  const end = last.index + last[0].length
+  const closed = text.slice(0, end).replace(new RegExp(`<(${names})(?=[\\s>])([^<>]*)>([\\s\\S]*?)</\\1>`, 'gi'), (_m, name: string, open: string, inner: string) => write(inner, open, name))
+  return closed + text.slice(end)
+}
+
 function prose(text: string, kept: string[]): string {
   const keep = (s: string) => `\uE002${kept.push(s) - 1}\uE003`
   let s = withoutComments(text.replace(CODE_SPAN, keep))
-  s = s.replace(/<pre(?=[\s>])[^<>]*>([\s\S]*?)<\/pre>/gi, (_m, inner: string) => `\n\n${keep(`\`\`\`\n${decode(inner.replace(/<\/?code(?=[\s>])[^<>]*>/gi, '')).replace(/^\n|\n$/g, '')}\n\`\`\``)}\n\n`)
-  s = s.replace(/<code(?=[\s>])[^<>]*>([\s\S]*?)<\/code>/gi, (_m, inner: string) => keep(`\`${decode(oneLine(inner))}\``))
+  s = pairs(s, 'pre', inner => `\n\n${keep(`\`\`\`\n${decode(inner.replace(/<\/?code(?=[\s>])[^<>]*>/gi, '')).replace(/^\n|\n$/g, '')}\n\`\`\``)}\n\n`)
+  s = pairs(s, 'code', inner => keep(`\`${decode(oneLine(inner))}\``))
   s = s.replace(/<video(?=[\s/>])([^<>]*)>/gi, (_m, open: string) => {
     const src = decode(attr(open, 'src'))
     return IS_WEB.test(src) ? linked('Video', src) : 'Video'
   })
-  s = s.replace(/<table(?=[\s>])[^<>]*>([\s\S]*?)<\/table>/gi, (_m, inner: string) => table(inner))
-  s = s.replace(/<h([1-6])(?=[\s>])[^<>]*>([\s\S]*?)<\/h\1>/gi, (_m, n: string, inner: string) => `\n\n${'#'.repeat(Number(n))} ${oneLine(inner)}\n\n`)
-  s = s.replace(/<summary(?=[\s>])[^<>]*>([\s\S]*?)<\/summary>/gi, (_m, inner: string) => `\n\n**${oneLine(inner.replace(BOLD_TAG, ''))}**\n\n`)
-  s = s.replace(/<a(?=[\s>])([^<>]*)>([\s\S]*?)<\/a>/gi, (_m, open: string, inner: string) => {
+  s = pairs(s, 'table', inner => table(inner))
+  s = pairs(s, 'h[1-6]', (inner, _open, name) => `\n\n${'#'.repeat(Number(name[1]))} ${oneLine(inner)}\n\n`)
+  s = pairs(s, 'summary', inner => `\n\n**${oneLine(inner.replace(BOLD_TAG, ''))}**\n\n`)
+  s = pairs(s, 'a', (inner, open) => {
     const href = decode(attr(open, 'href'))
     const label = oneLine(inner)
     return IS_WEB.test(href) && label ? linked(label, href) : label
   })
   s = s.replace(/<img(?=[\s/>])([^<>]*)>/gi, (_m, open: string) => attr(open, 'alt') || 'Image')
-  s = s.replace(/<(b|strong)(?=[\s>])[^<>]*>([\s\S]*?)<\/\1>/gi, (_m, _n, inner: string) => (inner.trim() ? `**${inner.trim()}**` : ''))
-  s = s.replace(/<(i|em)(?=[\s>])[^<>]*>([\s\S]*?)<\/\1>/gi, (_m, _n, inner: string) => (inner.trim() ? `*${inner.trim()}*` : ''))
-  s = s.replace(/<blockquote(?=[\s>])[^<>]*>([\s\S]*?)<\/blockquote>/gi, (_m, inner: string) => `\n\n${inner.trim().split('\n').map(l => `> ${l.trim()}`).join('\n')}\n\n`)
+  s = pairs(s, 'b|strong', inner => (inner.trim() ? `**${inner.trim()}**` : ''))
+  s = pairs(s, 'i|em', inner => (inner.trim() ? `*${inner.trim()}*` : ''))
+  s = pairs(s, 'blockquote', inner => `\n\n${inner.trim().split('\n').map(l => `> ${l.trim()}`).join('\n')}\n\n`)
   s = s.replace(/<\/li>\s*/gi, '').replace(/<li(?=[\s>])[^<>]*>/gi, '\n- ')
   s = s
     .split('\n')
