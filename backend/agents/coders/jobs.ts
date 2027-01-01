@@ -1,11 +1,12 @@
 import { randomBytes, randomUUID } from 'node:crypto'
-import { mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { type FolderFiles, folderFiles } from '../../core/folder-files.ts'
 import { isRecord, maybeNum, maybeStr, readJsonFile, str, writeAtomic } from '../../core/json.ts'
-import { type Logger, errCode, errorMessage } from '../../core/log.ts'
+import { type Logger, errorMessage } from '../../core/log.ts'
 import { CoderId, isSessionId } from './coder.ts'
 
-export type HostJob = {
+export type HostJob = Readonly<{
   id: string
   coder: CoderId
   sessionId: string
@@ -13,7 +14,7 @@ export type HostJob = {
   name: string
   nameSource?: string
   program: string
-  args: string[]
+  args: readonly string[]
   prompt?: string
   rules?: string
   settings?: string
@@ -24,7 +25,7 @@ export type HostJob = {
   hasStarted?: boolean
   worktreePath?: string
   worktreeBranch?: string
-}
+}>
 
 export const newJobId = (): string => randomBytes(4).toString('hex')
 export const newSessionId = (): string => randomUUID()
@@ -42,8 +43,8 @@ function toHostJob(v: unknown): HostJob | null {
   const program = str(v.program)
   const cwd = str(v.cwd)
   if (!coder || !id || !validJobId(id) || !sessionId || !isSessionId(sessionId) || !program || !cwd) return null
-  const args = Array.isArray(v.args) ? v.args.filter((x): x is string => typeof x === 'string') : []
-  return {
+  const args = Object.freeze(Array.isArray(v.args) ? v.args.filter((x): x is string => typeof x === 'string') : [])
+  return Object.freeze({
     id,
     coder,
     sessionId,
@@ -62,7 +63,7 @@ function toHostJob(v: unknown): HostJob | null {
     ...(v.hasStarted === true ? { hasStarted: true } : {}),
     ...(maybeStr(v.worktreePath) ? { worktreePath: maybeStr(v.worktreePath) } : {}),
     ...(maybeStr(v.worktreeBranch) ? { worktreeBranch: maybeStr(v.worktreeBranch) } : {}),
-  }
+  })
 }
 
 export function saveHostJob(dir: string, job: HostJob): void {
@@ -80,21 +81,35 @@ export function readHostJob(dir: string, id: string, log: Pick<Logger, 'warn'>):
   return job
 }
 
+type KnownJobs = { files: FolderFiles; jobs: Map<string, { version: string; job: HostJob }>; mayChange: string[] }
+const known = new Map<string, KnownJobs>()
+
+function knownIn(dir: string): KnownJobs {
+  const had = known.get(dir)
+  if (had) return had
+  const made = { files: folderFiles(dir, n => n.endsWith('.json')), jobs: new Map(), mayChange: [] }
+  known.set(dir, made)
+  return made
+}
+
 export function listHostJobs(dir: string, log: Pick<Logger, 'warn'>): HostJob[] {
-  let names: string[] = []
+  const was = knownIn(dir)
+  let files: ReadonlyMap<string, string>
   try {
-    names = readdirSync(dir).filter(n => n.endsWith('.json'))
+    files = was.files.look(was.mayChange)
   } catch (err) {
-    if (errCode(err) !== 'ENOENT') log.warn('host jobs folder unreadable', { path: dir, err: errorMessage(err) })
+    log.warn('host jobs folder unreadable', { path: dir, err: errorMessage(err) })
     return []
   }
-  const jobs: HostJob[] = []
-  for (const name of names) {
-    const id = name.slice(0, -'.json'.length)
-    const job = readHostJob(dir, id, log)
-    if (job) jobs.push(job)
+  const jobs: KnownJobs['jobs'] = new Map()
+  for (const [name, version] of files) {
+    const had = was.jobs.get(name)
+    const job = had?.version === version ? had.job : readHostJob(dir, name.slice(0, -'.json'.length), log)
+    if (job) jobs.set(name, { version, job })
   }
-  return jobs
+  was.jobs = jobs
+  was.mayChange = [...files.keys()].filter(name => jobs.get(name)?.job.endedAt === undefined)
+  return [...jobs.values()].map(k => k.job)
 }
 
 export function updateHostJob(dir: string, id: string, patch: Partial<Pick<HostJob, 'endedAt' | 'exitCode' | 'stoppedByUser' | 'hasStarted' | 'sessionId' | 'worktreePath'>>, log: Pick<Logger, 'warn'>): HostJob | null {

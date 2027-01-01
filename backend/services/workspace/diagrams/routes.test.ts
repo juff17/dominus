@@ -128,6 +128,43 @@ test('a session missing from the board for a while keeps its diagrams once it is
   assert.deepEqual(kept('s1'), ['a'])
 })
 
+test('the app is told of a new, rewritten or closed diagram at the next look, and of nothing when none changed', () => {
+  const { w, diagrams, board } = world()
+  w.now = Date.now() + 1000
+  board({ id: 's1', jobId: 'j1', title: 'Open', pane: null })
+  draw('job-j1.json', 's1', 'a')
+  draw('job-old.json', 's0', 'z')
+  let was = diagrams.paneChanges()
+  const isTold = () => {
+    const now = diagrams.paneChanges()
+    const told = now !== was
+    was = now
+    return told
+  }
+  assert.equal(isTold(), false)
+  draw('job-j1.json', 's1', 'a', 'b')
+  assert.equal(isTold(), true, 'written in place')
+  draw('job-j2.json', 's2', 'c')
+  assert.equal(isTold(), true, 'a file of an agent not on the board yet')
+  mkdirSync(join(panes, 'job-j1.closed'))
+  assert.equal(isTold(), true)
+  writeFileSync(join(panes, 'job-j1.closed', 'a'), '')
+  assert.equal(isTold(), true)
+  w.now += 10_000
+  assert.equal(isTold(), false)
+})
+
+test('a diagram added in place to an open agent’s file is kept at the next sync', () => {
+  const { w, diagrams, board, kept } = world()
+  w.now = Date.now() + 1000
+  board({ id: 's1', jobId: 'j1', title: 'Open', pane: null })
+  draw('job-j1.json', 's1', 'a')
+  diagrams.sync()
+  draw('job-j1.json', 's1', 'a', 'b')
+  diagrams.sync()
+  assert.deepEqual(kept('s1'), ['a', 'b'])
+})
+
 const ONE = '/v1/agents/{agentId}/diagrams/{diagramId}'
 
 test('open sessions are listed first, then closed ones, the last drawn first', async () => {
