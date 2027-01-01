@@ -299,6 +299,17 @@ test('chat: / filters the skills as you type, Tab picks one, and its hint shows 
   await box().fill('')
 })
 
+test('chat: messages, the message box and a skill’s hint share one text size, so the hint stays in line with what you type', async () => {
+  await open('s-work')
+  await box().fill('/dominus:check ')
+  const hint = chat().getByText('[ticket | PR | branch]')
+  const textOf = el => el.evaluate(x => `${getComputedStyle(x).fontSize}/${getComputedStyle(x).lineHeight}`)
+  const sizes = { hint, box: box(), agent: chat().getByRole('article', { name: 'Agent' }).first(), you: chat().locator('.chat-you').first() }
+  await Promise.all(Object.entries(sizes).map(async ([name, el]) => assert.equal(await textOf(el), '15px/24px', name)))
+  assert.equal(await box().evaluate(x => x.clientHeight), 24, 'one line of text is one row high')
+  await box().fill('')
+})
+
 test('chat: Send shows once there is text, and Stop takes its place while the agent works', async () => {
   const send = () => chat().getByRole('button', { name: 'Send', exact: true })
   const stop = () => chat().getByRole('button', { name: 'Stop this turn' })

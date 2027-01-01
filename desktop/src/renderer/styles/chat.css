@@ -10,10 +10,15 @@
 .chat-sub { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 :is(.chat-flow, .chat-foot, .chat-write, .chat-sub)[hidden] { display: none; }
 .chat-column > * { flex-shrink: 0; }
-.chat-column > .md { line-height: 21px; }
-.chat-you { align-self: flex-end; max-width: 82%; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border-radius: var(--radius-xl); background: var(--border); line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-column > .md { font-size: var(--text-lg); line-height: 24px; }
+.chat-column > .md :is(h2, h3, h4, h5, h6) { font-size: var(--text-xl); line-height: 24px; }
+.chat-column > .md :is(p, ul, ol) { margin-bottom: 12px; }
+.chat-column > .md li :is(p, ul, ol) { margin-bottom: 4px; }
+.chat-column > .md > :last-child { margin-bottom: 0; }
+.chat-column > .md :is(code, a.mono) { font-size: var(--text-md); }
+.chat-you { align-self: flex-end; max-width: 82%; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; border-radius: var(--radius-xl); background: var(--border); font-size: var(--text-lg); line-height: 24px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-you.waits { background: var(--raised); color: var(--sub); }
-.chat-skill { font: var(--text-sm)/20px var(--font-mono); color: var(--link); }
+.chat-skill { font: var(--text-md)/24px var(--font-mono); color: var(--link); }
 .chat-under { align-self: flex-end; margin-top: -8px; }
 .chat-tools { border-radius: var(--radius-lg); background: var(--card); overflow: hidden; }
 .chat-tool { width: 100%; height: 34px; padding: 0 12px; border: 0; background: none; display: flex; align-items: center; gap: 9px; font-size: var(--text-sm); text-align: left; }
@@ -67,7 +72,8 @@
 .chat-option > span > * { display: block; }
 .chat-option b { font-weight: 500; }
 .chat-box { anchor-name: --chat-box; flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; }
-.chat-hint { position: absolute; top: 12px; left: 12px; right: 12px; overflow: hidden; color: var(--sub); font: var(--text-md)/20px var(--font-ui); white-space: pre; pointer-events: none; }
+.chat-box .prompt-box textarea { font: var(--text-lg)/24px var(--font-ui); }
+.chat-hint { position: absolute; top: 12px; left: 12px; right: 12px; overflow: hidden; color: var(--sub); font: var(--text-lg)/24px var(--font-ui); white-space: pre; pointer-events: none; }
 .chat-hint i { visibility: hidden; font-style: normal; }
 .chat-commands { inset: 8px anchor(--chat-box right) calc(anchor(--chat-box top) + 8px) anchor(--chat-box left); align-self: end; min-height: 0; }
 .chat-command-rows { flex: 0 1 auto; min-height: 0; max-height: 320px; display: flex; flex-direction: column; overflow: auto; }
