@@ -91,6 +91,6 @@ test('the real bundle answers as the source does, and finds bin/ where the sourc
   assert.deepEqual(c.run(ask), source)
   assert.equal(existsSync(c.bundle), true)
   rmSync(join(c.backend, 'bin', 'dominusd'))
-  c.run('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_agents"}}\n')
+  c.run('{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_monitors"}}\n')
   assert.ok(c.log('client').includes(`"path":"${join(c.backend, 'bin', 'dominusd')}"`), c.log('client'))
 })

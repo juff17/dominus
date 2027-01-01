@@ -49,7 +49,7 @@ test("tools/list is the allowlist: the spec's tools, each with an object schema"
   const r = (await handle(rpc('tools/list'), cx(fakeApi())))?.result as { tools: { name: string; inputSchema: { type: string }; annotations: { readOnlyHint: boolean } }[] }
   // prettier-ignore
   const spec = [
-    'list_agents', 'list_monitors', 'list_prs', 'list_pipelines', 'list_tickets', 'list_todos', 'get_settings', 'get_automations',
+    'list_monitors', 'list_prs', 'list_pipelines', 'list_tickets', 'list_todos', 'get_settings', 'get_automations',
     'create_ticket_draft', 'get_ticket_draft', 'save_ticket_draft', 'ticket_fields',
     'propose_reply', 'propose_push', 'propose_open', 'propose_retry', 'propose_manual', 'propose_deploy', 'propose_move', 'propose_comment', 'propose_general_comment', 'list_posted_comments', 'propose_delete_comment', 'propose_resolve_comment', 'propose_jira', 'propose_notice',
     'list_my_proposals', 'get_proposal', 'wait_for_proposal', 'withdraw_proposal', 'approve_my_proposal', 'flag_review',
@@ -60,7 +60,7 @@ test("tools/list is the allowlist: the spec's tools, each with an object schema"
   assert.deepEqual(r.tools.map(t => t.name).sort(), [...spec].sort())
   assert.equal(r.tools.length, TOOLS.length)
   for (const t of r.tools) assert.equal(t.inputSchema.type, 'object', t.name)
-  assert.equal(r.tools.find(t => t.name === 'list_agents')?.annotations.readOnlyHint, true)
+  assert.equal(r.tools.find(t => t.name === 'list_monitors')?.annotations.readOnlyHint, true)
   assert.equal(r.tools.find(t => t.name === 'propose_push')?.annotations.readOnlyHint, false)
 })
 
@@ -80,7 +80,7 @@ test('what it refuses: not JSON, not a request, a method it lacks; a notificatio
   const unknown = await handle(rpc('resources/list', undefined, 'x'), cx(api))
   assert.deepEqual([unknown?.id, unknown?.error?.code], ['x', -32601])
   assert.equal(await handle(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }), cx(api)), null)
-  assert.equal((await handle(rpc('tools/call', { name: 'approve_proposal' }), cx(api)))?.error?.code, -32602)
+  assert.deepEqual((await handle(rpc('tools/call', { name: 'approve_proposal' }), cx(api)))?.error, { code: -32602, message: 'No tool is named approve_proposal' })
   assert.deepEqual(api.calls, [])
 })
 
@@ -99,7 +99,7 @@ test("a tool's arguments are checked against its schema before dominusd is calle
   assert.match((await callTool(api, 'propose_comment', { comments: [{ prUrl: 'u', path: 'a', line: 1, body: 'b', side: 'left' }] })).content[0].text, /side must be one of new, old/)
   assert.match((await callTool(api, 'propose_comment', { prUrl: 'u', path: 'a', line: 1, body: 'b' })).content[0].text, /comments is required/)
   assert.deepEqual(api.calls, [])
-  assert.equal(argsProblem(toolNamed('list_agents')?.inputSchema ?? {}, {}), null)
+  assert.equal(argsProblem(toolNamed('list_monitors')?.inputSchema ?? {}, {}), null)
 })
 
 test('each proposal kind goes to POST /v1/proposals with its kind and fields, the job ones as a job', async () => {
@@ -433,7 +433,7 @@ test('dominusd unreachable is a tool error, not a crash', async () => {
       throw new Unreachable('dominusd is not running and could not be started')
     },
   }
-  const r = await callTool(api, 'list_agents', {})
+  const r = await callTool(api, 'list_monitors', {})
   assert.deepEqual([r.isError, r.content[0].text], [true, 'dominusd is not running and could not be started'])
 })
 
@@ -474,7 +474,7 @@ test('save_ticket_draft posts the version to its draft, with the id kept to one 
 })
 
 test('an argument a tool doesn’t have is refused even when every object has one by that name, and a list of strings holds only strings', () => {
-  const schema = toolNamed('list_agents')?.inputSchema ?? {}
+  const schema = toolNamed('list_monitors')?.inputSchema ?? {}
   for (const name of ['constructor', 'toString', '__proto__']) assert.equal(argsProblem(schema, JSON.parse(`{"${name}":1}`)), `${name} is not one of this tool's arguments`)
   assert.equal(argsProblem(toolNamed('finish_todo')?.inputSchema ?? {}, { ids: ['a', {}] }), 'ids must hold only strings')
 })

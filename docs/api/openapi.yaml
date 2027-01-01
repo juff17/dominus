@@ -262,7 +262,6 @@ paths:
       x-scope: read
       summary: Every agent dominusd knows, live or stopped
       tags: [ Agents ]
-      parameters: [ { $ref: '#/components/parameters/Caller' } ]
       responses:
         '200':
           description: The agents
