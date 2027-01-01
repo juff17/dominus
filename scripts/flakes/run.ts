@@ -13,7 +13,7 @@ const run = JSON.parse(gh('api', `repos/${repo}/actions/runs/${id}`)) as Run & {
 
 function testsOf(job: Job): string[] {
   try {
-    return failedTests(gh('api', `repos/${repo}/actions/jobs/${job.id}/logs`))
+    return failedTests(gh('api', '--allow-escape-sequences', `repos/${repo}/actions/jobs/${job.id}/logs`))
   } catch (err) {
     console.error(`couldn't read the log of ${job.name}: ${err instanceof Error ? err.message : String(err)}`)
     return []

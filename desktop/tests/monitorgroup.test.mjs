@@ -178,7 +178,7 @@ test('each agent group folds from its header, stays folded after a reload, and o
 
 test('a session terminal that loads late leaves the cursor in the agent search', async () => {
   await nav('board')
-  const release = await t.holdReplies('/terminal')
+  const release = await t.holdReplies('/terminal?kind=session')
   await nav('session')
   const search = page.getByLabel('Find an agent')
   await page.getByRole('button', { name: 'Find agents' }).click()

@@ -73,6 +73,7 @@ test('the shortcut dictates at the cursor, words appear while recording, and not
   const { dialog, task } = await openNewAgent()
   await task.fill('Fix it. Thanks')
   await mic(dialog).waitFor()
+  await t.painted()
   await task.evaluate(el => el.setSelectionRange(7, 7))
   await page.keyboard.press('Control+Shift+Space')
   await dialog.locator('[data-dictation=listening]').waitFor()

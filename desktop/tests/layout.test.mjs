@@ -26,6 +26,7 @@ async function resize(width, height) {
     const [w, h] = await page.evaluate(() => [innerWidth, innerHeight])
     return w === width && h === height
   })
+  await t.drawn()
 }
 
 const showAs = view => t.d.call('PATCH', '/v1/settings', { 'general.agentView': view })

@@ -92,6 +92,11 @@ export async function launch({ args = [], env = {}, prepare = w => {}, begin = a
     await page.reload()
     await live()
   }
+  const painted = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => setTimeout(done))))
+  const drawn = async () => {
+    const isDrawn = await Promise.race([painted().then(() => true), sleep(60_000, false, { ref: false })])
+    if (!isDrawn) throw new Error('the window drew nothing for a minute')
+  }
   const allPages = () => setPages(PAGES.map(p => `+${p.id}`).join(','))
   const start = async () => {
     const display = onDesktop ? ['--ozone-platform=wayland', '--disable-gpu'] : isHeadless ? ['--ozone-platform=headless', '--disable-gpu', '--ozone-override-screen-size=1600,1000'] : []
@@ -110,6 +115,7 @@ export async function launch({ args = [], env = {}, prepare = w => {}, begin = a
     page.on('console', m => m.type() === 'error' && console.error('console', m.text()))
     await live()
     await allPages()
+    await drawn()
     await app.evaluate(({ ipcMain }) => {
       const handlers = ipcMain._invokeHandlers
       const real = handlers.get('api:call')
@@ -125,7 +131,6 @@ export async function launch({ args = [], env = {}, prepare = w => {}, begin = a
       })
     })
   }
-  const painted = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => setTimeout(done))))
   const asked = part => app.evaluate((_, p) => globalThis.apiCalls.filter(c => c.what.includes(p)).length, part)
   const heard = part => app.evaluate((_, p) => globalThis.apiCalls.filter(c => c.isDone && c.what.includes(p)).length, part)
   try {
@@ -158,6 +163,11 @@ export async function launch({ args = [], env = {}, prepare = w => {}, begin = a
     toast: () => page.getByTestId('toast'),
     view: (name, screen = 'Monitor') => page.getByRole('tablist', { name: `${screen} views` }).getByRole('tab', { name: new RegExp(`^${name}`) }),
     painted,
+    drawn,
+    catchUp: async () => {
+      const { body } = await d.get('/v1/snapshot')
+      await app.evaluate(({ BrowserWindow }, data) => BrowserWindow.getAllWindows()[0].webContents.send('api:event', { type: 'snapshot', data }), body)
+    },
     asked,
     heard,
     settled: () =>
@@ -204,8 +214,12 @@ export async function launch({ args = [], env = {}, prepare = w => {}, begin = a
           return reply
         })
       }, { end: ending, only: verb })
-      const release = () => app.evaluate(() => globalThis.releaseReplies())
-      return Object.assign(release, { isHeld: () => until(`a reply to ${verb} ${ending} to be held`, () => app.evaluate(() => globalThis.heldReplies > 0)) })
+      const isHeld = () => until(`a reply to ${verb} ${ending} to be held`, () => app.evaluate(() => globalThis.heldReplies > 0))
+      const release = async () => {
+        await isHeld()
+        await app.evaluate(() => globalThis.releaseReplies())
+      }
+      return Object.assign(release, { isHeld })
     },
     async answer(yes = true) {
       const q = page.getByRole('alertdialog')

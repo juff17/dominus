@@ -100,7 +100,7 @@ export function box(name = 'watchers'): Box {
         Object.assign(process.env, saved)
       }
     },
-    cleanup: () => rmSync(root, { recursive: true, force: true }),
+    cleanup: () => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }),
   }
 }
 
