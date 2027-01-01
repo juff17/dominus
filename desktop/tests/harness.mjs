@@ -94,9 +94,8 @@ export async function launch({ args = [], env = {}, prepare = w => {}, begin = a
   }
   const painted = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => setTimeout(done))))
   const drawn = async () => {
-    let isDrawn = false
-    void painted().then(() => (isDrawn = true), () => {})
-    await until('the window to draw', () => isDrawn, 60_000)
+    const isDrawn = await Promise.race([painted().then(() => true), sleep(60_000, false, { ref: false })])
+    if (!isDrawn) throw new Error('the window drew nothing for a minute')
   }
   const allPages = () => setPages(PAGES.map(p => `+${p.id}`).join(','))
   const start = async () => {
@@ -215,14 +214,12 @@ export async function launch({ args = [], env = {}, prepare = w => {}, begin = a
           return reply
         })
       }, { end: ending, only: verb })
+      const isHeld = () => until(`a reply to ${verb} ${ending} to be held`, () => app.evaluate(() => globalThis.heldReplies > 0))
       const release = async () => {
-        const n = await app.evaluate(() => {
-          globalThis.releaseReplies()
-          return globalThis.heldReplies
-        })
-        if (!n) throw new Error(`no reply to ${verb} …${ending} was held, so the test never saw the wait it is about`)
+        await isHeld()
+        await app.evaluate(() => globalThis.releaseReplies())
       }
-      return Object.assign(release, { isHeld: () => until(`a reply to ${verb} ${ending} to be held`, () => app.evaluate(() => globalThis.heldReplies > 0)) })
+      return Object.assign(release, { isHeld })
     },
     async answer(yes = true) {
       const q = page.getByRole('alertdialog')

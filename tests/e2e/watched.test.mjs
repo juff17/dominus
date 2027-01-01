@@ -103,7 +103,7 @@ test('the command itself tells its agent what was approved, through dominusd', a
     detached: true,
   })
   t.after(() => {
-    if (child.pid) process.kill(-child.pid, 'SIGKILL')
+    if (child.pid && child.exitCode === null && child.signalCode === null) process.kill(-child.pid, 'SIGKILL')
     b.cleanup()
   })
   let line = ''
