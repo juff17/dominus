@@ -248,7 +248,8 @@ test('the chat has the mic beside Send while dictation is on, and sends only whe
         const svg = document.querySelector('.prompt-wave svg')
         const frames = []
         const look = () => {
-          frames.push({ bars: svg.firstElementChild.getAttribute('d'), x: svg.getBoundingClientRect().x })
+          const slide = svg.getAnimations()[0]?.effect.getKeyframes() ?? []
+          frames.push({ bars: svg.firstElementChild.getAttribute('d'), x: svg.getBoundingClientRect().x, from: slide.map(k => k.transform)[0] ?? '' })
           if (frames.length === 60) done(frames)
           else requestAnimationFrame(look)
         }
@@ -256,6 +257,14 @@ test('the chat has the mic beside Send while dictation is on, and sends only whe
       }),
   )
   assert.ok(seen.some((f, i) => i > 0 && f.bars === seen[i - 1].bars && f.x < seen[i - 1].x), 'the wave slides between two sounds')
+  assert.ok(seen.some(f => Number.parseFloat(f.from.replace('translateX(', '')) > 8), 'a new sound takes over from where the last slide had got to')
+  const wave = chat.locator('.prompt-wave svg')
+  const barsNow = () => wave.locator('path').getAttribute('d')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const was = await barsNow()
+  await until('new bars with less motion', async () => (await barsNow()) !== was)
+  await until('no slide with less motion', () => wave.evaluate(el => el.getAnimations().length === 0))
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   const right = async at => (await at.boundingBox()).x
   assert.ok((await right(chat.locator('.prompt-wave'))) < (await right(mic(chat))) && (await right(mic(chat))) < (await right(send)))
   await shot('dictation-listening')
