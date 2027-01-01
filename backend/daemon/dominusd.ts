@@ -221,10 +221,6 @@ async function main(): Promise<void> {
     log.debug('another copy starting', { pid: process.pid })
     return
   }
-  for (const [from, to] of [[file('oldReviewed'), REVIEWED], [file('oldStopped'), STOPPED]]) {
-    const moved = moveOld(from, to)
-    if (moved) log.info('old marks moved', { from, to, moved })
-  }
   let connected: Connected
   let data: Data
   let tok: Tokens
@@ -269,6 +265,10 @@ async function main(): Promise<void> {
     }
     retireAgentd()
     carryOver()
+    for (const [from, to] of [[file('oldReviewed'), REVIEWED], [file('oldStopped'), STOPPED], [file('oldStopRequests'), file('stopRequests')]]) {
+      const moved = moveOld(from, to)
+      if (moved) log.info('old marks moved', { from, to, moved })
+    }
     moveOldStoreOnce()
     const started = await startData({ onDamage: () => void process.kill(process.pid, 'SIGTERM') })
     if ('refused' in started) {

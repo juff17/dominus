@@ -142,7 +142,7 @@ export function createAgentd({
   const VIEWED = join(state, 'viewed')
   const FLAGS = join(state, 'flags')
   const STOPPED = join(state, contract.files.stopped.path)
-  const STOP_REQUESTS = inRun('stopRequests')
+  const STOP_REQUESTS = join(state, contract.files.stopRequests.path)
   const RESTARTED = inRun('restarted')
   const orphans = orphanSweeper({ dir: approvals, sessionsDir: SESSIONS, dismiss })
   const transcripts = transcriptReader(join(claudeDir, 'projects'), undefined, now)

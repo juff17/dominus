@@ -9,17 +9,24 @@ files:
   - plugins/dominus/**
 ignores:
   - "**/*.test.*"
+  - "**/fixtures/**"
+  - backend/core/windows.ts
+  - plugins/dominus/lib/ts/protected.ts
 rule:
   any:
-    - pattern: dir('run')
-    - pattern: dir('run', $$$)
-    - pattern: dir("run")
-    - pattern: dir("run", $$$)
+    - regex: ^XDG_RUNTIME_DIR$
+      any:
+        - kind: property_identifier
+        - kind: identifier
+        - kind: string_fragment
+        - kind: shorthand_property_identifier_pattern
+    - pattern: dir($RUN)
+    - pattern: dir($RUN, $$$)
     - pattern: join(run, $NAME)
     - pattern: join(run, $NAME, $$$)
-    - pattern: join($$$, $E.XDG_RUNTIME_DIR, $$$)
-    - pattern: join($$$, $E.XDG_RUNTIME_DIR || $D, $$$)
-    - pattern: join($$$, $E.XDG_RUNTIME_DIR ?? $D, $$$)
 constraints:
+  RUN:
+    regex: ^['"`]run['"`]$
   NAME:
-    regex: ^['"`]
+    not:
+      regex: ^contract\.files

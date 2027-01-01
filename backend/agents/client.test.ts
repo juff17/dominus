@@ -10,7 +10,7 @@ process.env.XDG_STATE_HOME = join(TMP, 'state')
 process.env.AGENT_HUB_LOG_DIR ??= join(TMP, 'logs')
 after(() => rmSync(TMP, { recursive: true, force: true }))
 const { dir } = await import('../core/contract.ts')
-const { REVIEWED, STOPPED } = await import('../core/paths.ts')
+const { REVIEWED, STATE, STOPPED } = await import('../core/paths.ts')
 const RUN = dir('run')
 const { alivePid } = await import('../core/procfs.ts')
 const { logger } = await import('../core/log.ts')
@@ -29,7 +29,7 @@ test('markReviewed and markStopped leave a file agentd reads, making their folde
   assert.equal(STOPPED, join(TMP, 'state', 'agent-hub', 'stopped'), 'what the user stopped stays stopped after a reboot')
   assert.ok(existsSync(join(REVIEWED, 's1')))
   assert.ok(existsSync(join(STOPPED, 's1.b5sky')))
-  assert.equal(readFileSync(join(RUN, 'stop-requests', 's1.b5sky'), 'utf8'), 'python3 watch_pr.py 7')
+  assert.equal(readFileSync(join(STATE, 'stop-requests', 's1.b5sky'), 'utf8'), 'python3 watch_pr.py 7')
   markReviewed('s1')
 })
 
@@ -39,7 +39,7 @@ test('a stop request markStopped writes is found by the watcher it stopped, so t
   try {
     const why = 'stoppedByUser didn’t find the stop request markStopped wrote. Keep it named <session>.<task> and written whole in one step, or a watcher the user stopped starts again.'
     markStopped('s2', 'task9', 'node /x/bin/watch.ts https://github.com/o/r/pull/7')
-    assert.equal(readFileSync(join(RUN, 'stop-requests', 's2.task9'), 'utf8'), 'node /x/bin/watch.ts https://github.com/o/r/pull/7', why)
+    assert.equal(readFileSync(join(STATE, 'stop-requests', 's2.task9'), 'utf8'), 'node /x/bin/watch.ts https://github.com/o/r/pull/7', why)
     assert.equal(stoppedByUser(['watch.ts', 'https://github.com/o/r/pull/7'], logger('client')), true, why)
   } finally {
     if (was === undefined) delete process.env.CLAUDE_CODE_SESSION_ID

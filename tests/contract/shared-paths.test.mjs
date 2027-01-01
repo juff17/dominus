@@ -156,8 +156,9 @@ test('every file in the runtime folder says why losing it in a reboot is fine', 
 })
 
 test('no script names a file of the runtime folder without its entry', () => {
-  const scripts = readdirSync(BIN, { recursive: true, encoding: 'utf8' }).filter(f => f !== 'lib/contract.sh' && statSync(join(BIN, f)).isFile())
+  const hooks = join(REPO, 'plugins', 'dominus', 'hooks')
+  const scripts = [BIN, hooks].flatMap(dir => readdirSync(dir, { recursive: true, encoding: 'utf8' }).map(f => join(dir, f))).filter(f => f !== join(BIN, 'lib', 'contract.sh') && statSync(f).isFile())
   assert.ok(scripts.length > 10)
-  const found = scripts.filter(f => /\bAH_RUN\b|XDG_RUNTIME_DIR/.test(readFileSync(join(BIN, f), 'utf8')) && !f.endsWith('.test.ts'))
+  const found = scripts.filter(f => /\bAH_RUN\b|XDG_RUNTIME_DIR/.test(readFileSync(f, 'utf8')) && !f.endsWith('.test.ts'))
   assert.deepEqual(found, [], 'Add the file to backend/core/contract.json with why losing it in a reboot is fine, and use its own AH_ name')
 })

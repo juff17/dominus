@@ -3,7 +3,7 @@ import { randomInt } from 'node:crypto'
 import { once } from 'node:events'
 import { appendFileSync, chmodSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { finished } from 'node:stream/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { CONF, REPO, sandbox } from '../harness.mjs'
@@ -78,7 +78,10 @@ if (args[0] === 'agents') {
     return found
   })
   if (!j) { process.stderr.write('no such job\\n'); process.exit(1) }
-  session(j.sessionId, j.id, j.cwd, j.name, 'again')
+  if (existsSync(join(W, 'respawns-at-rest'))) {
+    const at = join(claude, 'sessions', j.sessionId + '.json')
+    writeFileSync(at, JSON.stringify({ ...JSON.parse(readFileSync(at, 'utf8')), pid: j.pid, status: 'idle', startedAt: Date.now(), statusUpdatedAt: Date.now() }))
+  } else session(j.sessionId, j.id, j.cwd, j.name, 'again')
   process.stdout.write('Respawned ' + j.id + '\\n')
 } else if (args.includes('stream-json')) {
   if (existsSync(join(W, 'no-commands'))) process.exit(1)
@@ -141,8 +144,10 @@ const exited = child => /** @type {Promise<void>} */ (new Promise(r => (child.ex
 
 const RUNTIME = Object.values(contract.files).flatMap(f => (f.dir === 'run' ? [f.path] : []))
 
+const BESIDE = /^\.(?:start|moving|[0-9a-f]+\.tmp|(?:start\.)?stale\.\d+\.\d+)$/
+
 /** @param {string} run the runtime folder */
-export const unlisted = run => readdirSync(run).filter(name => !RUNTIME.some(path => name === path || name.startsWith(`${path}.`)))
+export const unlisted = run => readdirSync(run).filter(name => !RUNTIME.some(path => name === path || (name.startsWith(path) && BESIDE.test(name.slice(path.length)))))
 
 function program(dir, name, text) {
   const path = join(dir, name)
@@ -661,7 +666,7 @@ export async function world({ pushesTo = '' } = {}) {
       for (const c of children) c.kill('SIGTERM')
       await Promise.all([...children].map(exited))
       children.clear()
-      const unknown = unlisted(run)
+      const unknown = [...readdirSync(box.runtime).filter(name => name !== basename(run)), ...unlisted(run)]
       if (unknown.length) throw new Error(`no entry in backend/core/contract.json says why losing these in a reboot is fine: ${unknown.join(', ')}`)
       endServers(root, env)
       agentProc.kill('SIGKILL')
