@@ -1,6 +1,7 @@
 import { useRef, useState } from 'preact/hooks'
 import { type Agent, State } from './api.ts'
 import { useAdjust, useSync } from './effects.ts'
+import { everySeen } from './sight.ts'
 
 export const HIDDEN_EVERY_MS = 30_000
 
@@ -19,8 +20,7 @@ export function useChangesBeat({ cmd, state }: Pick<Agent, 'cmd' | 'state'>, isS
   }, [now, isHeld])
   useSync(() => {
     if (!isHeld) return null
-    const timer = setInterval(() => setRead(latest.current), HIDDEN_EVERY_MS)
-    return () => clearInterval(timer)
+    return everySeen(() => setRead(latest.current), HIDDEN_EVERY_MS)
   }, [isHeld])
   return read
 }

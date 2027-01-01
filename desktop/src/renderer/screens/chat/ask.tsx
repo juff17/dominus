@@ -5,9 +5,10 @@ import { type Agent, messageOf, say, useOnce } from '../../api.ts'
 import { Button } from '../../button.tsx'
 import { PromptBox, SubmitOn } from '../../dictation/promptbox.tsx'
 import { useSync } from '../../effects.ts'
-import { send, useGot } from '../../endpoints.ts'
+import { send, useGotOn } from '../../endpoints.ts'
 import { Glyph, ICON } from '../../icons.tsx'
 import { GlyphBox, Ink } from '../../parts.tsx'
+import { everySeen } from '../../sight.ts'
 import { STATE, Tone } from '../../states.ts'
 import { NOTHING_PICKED, type Picked, givenOf, isPicked, toggled, withOther } from './model.ts'
 
@@ -16,16 +17,16 @@ const NO = /^no\b/i
 
 export function useAsk(a: Agent, isShown: boolean): { ask: Ask | null; reload: () => void } {
   const isAsking = isShown && a.state === 'needs' && !a.isStopped
-  const { data, reload, isLoading } = useGot('GET /v1/agents/{agentId}/chat/ask', { agentId: a.id })
+  const { data, reload, isLoading } = useGotOn([a.since, a.cmd], isAsking, 'GET /v1/agents/{agentId}/chat/ask', { agentId: a.id })
   const isReading = useRef(false)
   isReading.current = isLoading
   useSync(() => {
-    reload()
     if (!isAsking) return null
-    const t = setInterval(() => !isReading.current && reload(), LOOK_MS)
-    return () => clearInterval(t)
-  }, [isAsking, a.since, a.cmd])
-  return { ask: isAsking ? (data?.ask ?? null) : null, reload }
+    return everySeen(() => {
+      if (!isReading.current) reload()
+    }, LOOK_MS)
+  }, [isAsking])
+  return { ask: data?.ask ?? null, reload }
 }
 
 type Settle = () => void

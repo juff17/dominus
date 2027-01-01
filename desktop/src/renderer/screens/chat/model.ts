@@ -21,6 +21,20 @@ export function merged(was: Talk, page: Page): Talk {
 
 export const withOlder = (was: Talk, page: Page): Talk => ({ ...was, items: [...page.items.filter(i => i.n < (was.items[0]?.n ?? Number.POSITIVE_INFINITY)), ...was.items], hasOlder: page.hasOlder })
 
+const KEPT_ITEMS = 80
+const KEPT_BLOCKS = 60
+const sizeOf = (b: Block): number => (b.kind === 'tools' ? b.tools.length : b.kind === 'agents' ? b.agents.length : 1)
+const countIn = (blocks: readonly Block[]): number => blocks.reduce((n, b) => n + sizeOf(b), 0)
+
+export function keptFrom(blocks: readonly Block[]): number | null {
+  let at = blocks.length
+  let kept = 0
+  while (at > 0 && (kept < KEPT_ITEMS || blocks.length - at < KEPT_BLOCKS)) kept += countIn(blocks.slice(--at, at + 1))
+  return countIn(blocks.slice(0, at)) < KEPT_ITEMS ? null : (blocks[at]?.n ?? null)
+}
+
+export const withoutFar = (was: Talk, from: number): Talk => ({ ...was, items: was.items.filter(i => i.n >= from), hasOlder: true })
+
 export function blocksOf(items: readonly ChatItem[]): Block[] {
   const out: Block[] = []
   for (const item of items) {

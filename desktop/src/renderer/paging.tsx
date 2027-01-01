@@ -5,7 +5,7 @@ import { PAGE, canPage } from './fold.ts'
 
 const SEARCH_MS = 50
 const MOST_WAITED_MS = 1000
-const AHEAD_PX = 400
+export const AHEAD_PX = 400
 
 type Search<T> = ReturnType<typeof useApi<T>> & { asked: string }
 export function useSearch<T>(typed: string, urlOf: (asked: string) => string | null): Search<T> {

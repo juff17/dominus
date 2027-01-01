@@ -3,8 +3,9 @@ import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { CHOICES, QUESTIONS, chatIn, got, linesOf, parserTalk, plans, reply, said, subagentIn, task, transcriptIn, uses } from '../../tests/e2e/chat-world.mjs'
+import { stays } from '../../tests/stays.ts'
 import { changedRepo } from './changed-repo.mjs'
-import { PNG, holdsPlace, launch, until } from './harness.mjs'
+import { PNG, holdsPlace, launch, showWindow, until } from './harness.mjs'
 
 let t
 const chat = () => t.page.getByTestId('chat')
@@ -577,6 +578,82 @@ test('chat: scrolling up reads the older messages by itself, and holds your plac
   await flow.evaluate(el => el.scrollTo(0, 0))
   await line(0).waitFor()
   assert.equal(await flow.getByRole('button', { name: /older/ }).count(), 0)
+})
+
+test('chat: back at the newest message the pages far above go, and scrolling up reads them again in place', async () => {
+  const tool = [uses('far', 'Bash', { command: 'run far' }), got('far', 'far output', { stdout: 'far output' })]
+  const entries = [...tool, ...Array.from({ length: 500 }, (_, i) => reply(`Mark ${i} of the talk.`))]
+  chatIn(t.w, { id: 's-work', job: 'job-work', folder: 'web', entries })
+  await open('s-work')
+  const flow = chat().getByRole('log', { name: 'Chat' })
+  const mark = n => flow.getByText(`Mark ${n} of the talk.`, { exact: true })
+  const fold = flow.getByRole('button', { name: 'Ran 1 command' })
+  const toTop = () =>
+    until('the first message', async () => {
+      await flow.evaluate(el => el.scrollTo(0, 0))
+      return (await fold.count()) === 1
+    })
+  const toEnd = () => flow.evaluate(el => el.scrollTo(0, el.scrollHeight))
+  const keeps = (why, n) => stays(why, () => mark(n).count(), 1500)
+  await mark(499).waitFor()
+  await toTop()
+  await fold.click()
+  await toEnd()
+  await keeps('an opened tool call keeps them', 0)
+  await fold.evaluate(el => el.click())
+  await box().focus()
+  await mark(490).evaluate(el => getSelection().selectAllChildren(el))
+  await flow.evaluate(el => el.scrollTo(0, el.scrollHeight - el.clientHeight - 30))
+  await keeps('selected text keeps them', 0)
+  await t.page.evaluate(() => getSelection().removeAllRanges())
+  const seen = await placeOf(mark(499))
+  await flow.evaluate(el => el.dispatchEvent(new Event('scroll')))
+  await mark(0).waitFor({ state: 'detached' })
+  assert.ok(Math.abs((await placeOf(mark(499))) - seen) <= 1, 'the newest message is still there')
+  assert.deepEqual([await mark(419).count(), await mark(420).count()], [0, 1], 'as many stay as a chat opens with')
+  await t.settled()
+  await holdsPlace(flow, mark(421), mark(419))
+  await keeps('nothing goes while you read further up', 419)
+  await toTop()
+  assert.deepEqual(await flow.getByText(/^Mark \d+ of/).allInnerTexts(), Array.from({ length: 500 }, (_, i) => `Mark ${i} of the talk.`))
+})
+
+test('chat: what the agent asks is read once when its chat opens, and not at all while it asks nothing', async () => {
+  const reads = id => t.asked(`/v1/agents/${id}/chat/ask`)
+  chatIn(t.w, { id: 's-perm', job: 'job-perm', folder: 'api', status: 'waiting', entries: [said('Test it'), uses('b9', 'Bash', { command: 'npm test -- basket' })], permission: { id: 'b9', command: 'npm test -- basket', choices: CHOICES } })
+  chatIn(t.w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: [reply('Looking.')] })
+  await open('s-work')
+  await t.settled()
+  const [quiet, asking] = [await reads('s-work'), await reads('s-perm')]
+  const from = performance.now()
+  await open('s-perm')
+  await chat().getByRole('region', { name: 'Permission' }).getByText('npm test -- basket').waitFor()
+  const again = await reads('s-perm') - asking - 1
+  assert.ok(again >= 0 && again <= Math.floor((performance.now() - from) / 4000), `read ${again} times more than it should`)
+  await open('s-work')
+  for (const text of ['One step', 'Two steps']) {
+    // ast-grep-ignore: await-in-loop
+    appendFileSync(transcriptIn(t.w, 's-work', 'web'), linesOf([uses(text, 'Bash', { command: text })]))
+    // ast-grep-ignore: await-in-loop
+    await chat().getByRole('button', { name: new RegExp(text) }).waitFor()
+  }
+  await t.settled()
+  assert.equal(await reads('s-work'), quiet)
+})
+
+test('chat: a hidden window reads nothing, and shows what was said as soon as it is back', async () => {
+  chatIn(t.w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: [reply('Before.')] })
+  await open('s-work')
+  const log = chat().getByRole('log', { name: 'Chat' })
+  await log.getByText('Before.').waitFor()
+  await t.settled()
+  await showWindow(t.page, false)
+  const reads = await t.asked('/v1/agents/s-work/chat')
+  appendFileSync(transcriptIn(t.w, 's-work', 'web'), linesOf([reply('While you were away.')]))
+  await until('the backend to know it', async () => JSON.stringify((await t.d.get('/v1/agents/s-work/chat')).body).includes('While you were away.'))
+  await stays('nothing is read or drawn', async () => (await t.asked('/v1/agents/s-work/chat')) === reads && !(await log.getByText('While you were away.').count()), 1500)
+  await showWindow(t.page, true)
+  await log.getByText('While you were away.').waitFor({ timeout: 1000 })
 })
 
 test('chat: a failed read of older messages is asked for once, then again on a click or a new connection', async () => {

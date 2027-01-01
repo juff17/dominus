@@ -8,6 +8,7 @@ import { Tone as Look, colorOf } from '../../states.ts'
 import { Chevron, ICON, Icon } from '../../icons.tsx'
 import { Empty, Search } from '../../ui.tsx'
 import { couldntRead } from '../../read-names.ts'
+import { everySeen } from '../../sight.ts'
 import { DOT } from './lines.tsx'
 import { type FieldNode, type Level, type LogLine, fieldTree, isLocal, isReadable, moment, placeOf, sayField, serviceName, termFor, withTerm } from './model.ts'
 import { LOOK } from './path.tsx'
@@ -63,11 +64,11 @@ function PodList({ path, status, onPick }: { path: readonly string[]; status: St
       setWhy(r.status === 200 ? '' : messageOf(r).message)
     }
     const first = setTimeout(() => void read(), find ? 200 : 0)
-    const every = setInterval(() => void read(), EVERY_MS)
+    const stop = everySeen(() => void read(), EVERY_MS)
     return () => {
       isGone = true
       clearTimeout(first)
-      clearInterval(every)
+      stop()
     }
   }, [placeOf(service), find])
   const r = status.rollout
