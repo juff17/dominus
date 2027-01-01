@@ -122,7 +122,7 @@ test('asked to review: fetches the head from the PR’s own remote, makes a deta
     const [spec] = b.starts
     assert.deepEqual([spec.kind, spec.role, spec.fix, spec.url, spec.cwd], ['ticket', 'review', false, PR.url, wt])
     assert.equal(spec.readOnly, true)
-    assert.deepEqual(spec.lines, [`Repo: ${b.clone}`, `Worktree: ${wt} (detached at the PR's head, abc123def456)`])
+    assert.deepEqual(spec.lines, ['Role: reviewer', `Repo: ${b.clone}`, `Worktree: ${wt} (detached at the PR's head, abc123def456)`])
     assert.equal(b.agents.states().get(PR.url)?.state, 'started')
     assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(b.dir, 'review-agents.json'), 'utf8'))), [PR.url])
   } finally {
@@ -225,13 +225,13 @@ test('a start that can’t be written down is still not started twice', { skip: 
   }
 })
 
-test('the launch of a review only: /dominus:check <PR> --review-only --feedback, read-only, with the read-only rules in its settings', () => {
+test('the launch of a review only: <PR> --review-only --feedback for dominus:check, read-only, with the read-only rules in its settings', () => {
   const spec = reviewSpec(PR, '/c/site', '/c/site/.claude/worktrees/review-pr-12', 'abc123', load(), 'review')
   const plan = launch(spec)
   const prompt = plan.argv.at(-1)!
-  assert.match(prompt, /^\/dominus:check https:\/\/github\.com\/amy\/site\/pull\/12 --review-only --feedback\n/)
+  assert.match(prompt, /^https:\/\/github\.com\/amy\/site\/pull\/12 --review-only --feedback\n/)
   const rules = plan.argv[plan.argv.indexOf('--append-system-prompt') + 1]
-  assert.match(rules, /You are read-only/)
+  assert.match(rules, /load the dominus:check skill [\s\S]*You are read-only/)
   assert.doesNotMatch(rules, /This session is for the ticket/, 'no rules for a writer or a ticket')
   assert.equal(plan.name, 'review amy/site #12')
   const settings = JSON.parse(plan.argv[plan.argv.indexOf('--settings') + 1]) as { permissions: { allow: string[]; deny: string[] } }
@@ -253,12 +253,12 @@ test('a review request that tests starts the reviewer able to run the app, in it
   }
 })
 
-test('the launch of a reviewer that tests: /dominus:check <PR> --feedback, with the reviewer’s settings', () => {
+test('the launch of a reviewer that tests: <PR> --feedback for dominus:check, with the reviewer’s settings', () => {
   const v = load()
   const at = (scope: 'both' | 'test', more: Partial<Settings>) => reviewSpec(PR, '/c/site', '/c/site/.claude/worktrees/review-pr-12', 'abc123', { ...v, ...more } as Settings, scope)
   const spec = at('both', { 'tickets.review.effort': 'low' })
   const plan = launch(spec)
-  assert.match(plan.argv.at(-1)!, /^\/dominus:check https:\/\/github\.com\/amy\/site\/pull\/12 --feedback\n/)
+  assert.match(plan.argv.at(-1)!, /^https:\/\/github\.com\/amy\/site\/pull\/12 --feedback\n/)
   assert.deepEqual([plan.name, spec.readOnly, spec.effort], ['review amy/site #12', undefined, 'low'])
   assert.match(launch(at('test', {})).argv.at(-1)!, / --test-only --feedback\n/)
 })
@@ -276,7 +276,7 @@ test('only a reviewer that tests your own new PR is told to propose its proof', 
       b.done()
     }
   }
-  const start = `/dominus:check ${PR.url}`
+  const start = PR.url
   assert.deepEqual(await linesFor(mine, 'me', 'both'), [`${start} --proof --feedback`])
   assert.deepEqual(await linesFor(mine, 'me', 'test'), [`${start} --test-only --proof --feedback`])
   assert.deepEqual(await linesFor(mine, 'me', 'review'), [`${start} --review-only --feedback`], 'nothing is tested, so there is no proof')

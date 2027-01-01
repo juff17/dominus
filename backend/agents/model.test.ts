@@ -16,7 +16,7 @@ import { systemPrompt } from '../settings/prompts.ts'
 import { type BgChild, BgTimeout, startBg } from './launch.ts'
 import { EventEmitter } from 'node:events'
 import { lanes } from './lanes-fixture.test.ts'
-import { GENERAL, READ_ONLY } from '../core/prompts/shared.ts'
+import { GENERAL, READ_ONLY, SKILL_ARGS, workSkillLine } from '../core/prompts/shared.ts'
 import { ROLE_LINE, TICKET_CORE } from '../core/prompts/ticket.ts'
 
 const SYSTEM = ['--append-system-prompt', systemPrompt([GENERAL])]
@@ -804,6 +804,7 @@ test('a ticket session’s role and key are read back from its first prompt', ()
   assert.deepEqual(ticketSessionOf(`/my-own:qa ${facts}\nRole: reviewer\nRepo: /p`), { role: 'review', key: 'A-1' }, 'any skill')
   assert.deepEqual(ticketSessionOf(`/dominus:ticket-work ${facts}\nFrom the hub: x`), { role: 'work', key: 'A-1' }, 'started before the role was a fact')
   assert.deepEqual(ticketSessionOf('/dominus:check https://x/pull/1 --review-only --feedback\nRepo: /p'), { role: 'review' }, 'a PR review has no ticket')
+  assert.deepEqual(ticketSessionOf(`${facts}\nRole: worker`), { role: 'work', key: 'A-1' }, 'the skill named in the rules, not the prompt')
   assert.equal(ticketSessionOf('fix the page, see /dominus:review'), null)
   assert.equal(ticketSessionOf('/dominus:pr-babysit https://x/pull/1'), null)
 })
@@ -813,8 +814,8 @@ test('no agent runs in a sandbox, and only a read-only one is told so', () => {
   const ticket: LaunchSpec = { kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'] }
   const specs: LaunchSpec[] = [{ kind: 'task', cwd: '/p', prompt: 'go' }, ticket, { ...ticket, readOnly: true }, { kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' }]
   for (const spec of specs) assert.equal(settings(launch(spec).argv).sandbox, undefined, spec.kind)
-  assert.equal(systemOf(launch(ticket).argv), systemPrompt([GENERAL]))
-  assert.equal(systemOf(launch({ ...ticket, readOnly: true }).argv), systemPrompt([READ_ONLY, GENERAL]))
+  assert.equal(systemOf(launch(ticket).argv), systemPrompt([`${workSkillLine('dominus:work')} ${SKILL_ARGS}`, GENERAL]))
+  assert.equal(systemOf(launch({ ...ticket, readOnly: true }).argv), systemPrompt([`${workSkillLine('dominus:work')} ${SKILL_ARGS}`, READ_ONLY, GENERAL]))
 })
 
 test('only a read-only start on Antigravity is refused, since agy doesn’t follow the deny rules', () => {
@@ -825,7 +826,7 @@ test('only a read-only start on Antigravity is refused, since agy doesn’t foll
 test('a ticket agent carries its role and key, and a PR review carries neither', () => {
   const settings = (argv: string[]) => JSON.parse(argv[argv.indexOf('--settings') + 1])
   const keyed = launch({ kind: 'ticket', key: 'A-1', role: 'review', scope: 'test', cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'] }).argv
-  assert.equal(systemOf(keyed), systemPrompt([TICKET_CORE, ROLE_LINE.review, GENERAL]))
+  assert.equal(systemOf(keyed), systemPrompt([`${workSkillLine('dominus:check')} ${SKILL_ARGS}`, TICKET_CORE, ROLE_LINE.review, GENERAL]))
   assert.deepEqual([settings(keyed).env.DOMINUS_TICKET_ROLE, settings(keyed).env.DOMINUS_TICKET], ['review', 'A-1'])
   assert.equal(settings(launch({ kind: 'ticket', cwd: '/p', url: 'https://x/pull/1', lines: [] }).argv).env?.DOMINUS_TICKET_ROLE, undefined, 'a PR review is no ticket session')
 })

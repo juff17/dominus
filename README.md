@@ -282,16 +282,18 @@ Picking your own asks first. A skill you've since uninstalled stops the start an
 
 `dominus:work` first sorts what you asked. It answers a question, writes up research, and for a
 change it plans, builds, tests and commits, then reviews its own work and tests it in the running
-app. Dominus tells new agents and todos to load the skill, and sends what you typed as you typed
-it. Antigravity agents don't load skills yet.
+app. Dominus tells new agents, todos and ticket agents to load their skill, and sends what you typed
+as you typed it. Antigravity agents don't load skills this way yet.
 
 `dominus:check` reviews a change, then tests it, and ends with one report and one verdict. The
 reviewer runs it, with `--review-only` or `--test-only` when you untick one half on the ticket or
 pick one in What it does. Type `/dominus:check <ticket, PR or branch>` in a session to run it
 yourself. `dominus:review` and `dominus:test` start it with `--review-only` or `--test-only`.
 
-**What the hub does for any ticket skill.** The hub starts your skill exactly as it starts its own. The
-first line is `/<your-skill> <ticket link>`, with `--fix` or `--feedback`, after `--review-only` or
+**What the hub does for any ticket skill.** The hub starts your skill exactly as it starts its own: the
+system prompt tells the agent to load it with the Skill tool, so a skill with
+`disable-model-invocation` can't be used. The prompt's first line is the skill's arguments, the
+ticket link, with `--fix` or `--feedback`, after `--review-only` or
 `--test-only` when the reviewer does one half, for the reviewer. The lines after it are the ticket's facts (`Ticket:`, `Link:`, `Site:`, `Status:`, `Board:`,
 `Role:`, then `Repo:` or `Folder:`, and `Worktree:` when the hub made or found the ticket's
 worktree), then what you typed in Add details. The hub's own instructions for working with it, and

@@ -32,7 +32,8 @@ test('a ticket’s Start reviewer button starts the review in one click, with no
   const before = w.calls('claude-calls').length
   await drawer.getByRole('button', { name: 'Start reviewer', exact: true }).click()
   const review = await until('the review', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--session-id'))
-  assert.match(review.args.at(-1), /^\/dominus:check \S+ENG-2 --fix\n/, 'it reviews and tests')
+  assert.match(review.args.at(-1), /^https?:\S+ENG-2 --fix\n/, 'it reviews and tests')
+  assert.match(readFileSync(review.args[review.args.indexOf('--append-system-prompt-file') + 1], 'utf8'), /load the dominus:check skill/)
   assert.doesNotMatch(review.args.at(-1), /Context from the user/)
   const card = page.locator('main[aria-label=Tickets] [data-ticket=ENG-2]')
   await card.locator('[data-status-line]').getByText('Reviewer').waitFor()
@@ -280,7 +281,7 @@ test('the reviewer card makes an environment, picks it, drops it and picks it fr
   const before = w.calls('claude-calls').length
   await card.getByRole('button', { name: 'Start reviewer', exact: true }).click()
   const run = await until('the reviewer', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--session-id'))
-  assert.match(run.args.at(-1), /^\/dominus:check \S+ --test-only --fix\n/)
+  assert.match(run.args.at(-1), /^https?:\S+ --test-only --fix\n/)
   assert.match(readFileSync(run.args[run.args.indexOf('--append-system-prompt-file') + 1], 'utf8'), /You test on the QA environment/)
   assert.doesNotMatch(run.args.join('\n'), /hunter2/)
   const worker = sheet.locator('[data-role=work]')

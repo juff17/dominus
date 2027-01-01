@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { beforeEach, test } from 'node:test'
 
 import { type LaunchSpec, launch } from '../agents/launch.ts'
-import { DOMINUS, GENERAL } from '../core/prompts/shared.ts'
+import { DOMINUS, GENERAL, SKILL_ARGS, workSkillLine } from '../core/prompts/shared.ts'
 import { PromptId, bodyOf, fileOf, instructions, promptsDir, resetPrompt, savePrompt, systemPrompt, typedPart, viewOf } from './prompts.ts'
 import { handoffSpec } from '../services/workspace/todos/store.ts'
 
@@ -18,6 +18,7 @@ beforeEach(() => {
   process.env.AGENT_HUB_SETTINGS = join(dir, 'settings.json')
   process.env.AGENT_HUB_PROMPTS = join(dir, 'prompts')
 })
+const WORK_LINE = `${workSkillLine('dominus:work')} ${SKILL_ARGS}`
 const write = (id: PromptId, text: string) => {
   mkdirSync(promptsDir(), { recursive: true })
   writeFileSync(fileOf(id), text)
@@ -48,8 +49,8 @@ test('launch gives every kind of agent its own instructions in the system prompt
   assert.match(systemOf(handoff.argv), /make your own worktree [\s\S]*todo's id, k2x[\s\S]*Never add code comments[\s\S]*\n\nHANDOFF RULES$/)
   assert.doesNotMatch(systemOf(handoff.argv), /TASK RULES/, 'a hand-off isn’t a task from New agent')
   const ticket = launch({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [] })
-  assert.equal(ticket.argv.at(-1), '/dominus:work https://x/browse/A-1')
-  assert.equal(systemOf(ticket.argv), `${DOMINUS}\n\n${GENERAL}\n\nTICKET RULES`)
+  assert.equal(ticket.argv.at(-1), 'https://x/browse/A-1')
+  assert.equal(systemOf(ticket.argv), `${DOMINUS}\n\n${WORK_LINE}\n\n${GENERAL}\n\nTICKET RULES`)
   for (const [skill, target, prompt] of [['pr', 'https://x/pull/1', '/dominus:pr-babysit https://x/pull/1'], ['logs', 'docker logs api', '/dominus:log-watcher watch docker logs api']] as const) {
     const { argv } = launch({ kind: 'monitor', skill, cwd: '/p', target })
     assert.deepEqual([argv.at(-1), systemOf(argv)], [prompt, `${DOMINUS}\n\n${GENERAL}`])
@@ -77,7 +78,7 @@ test('the general prompt is the built-in rule until you save your own, which eve
   ]
   for (const spec of specs) {
     const { argv } = launch(spec)
-    assert.equal(systemOf(argv), `${DOMINUS}\n\nKeep diffs small.`, spec.kind)
+    assert.equal(systemOf(argv), `${DOMINUS}\n\n${spec.kind === 'ticket' ? `${WORK_LINE}\n\n` : ''}Keep diffs small.`, spec.kind)
   }
   writeFileSync(fileOf('general'), '')
   assert.equal(systemOf(launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv), DOMINUS, 'an emptied file sends nothing of its own')

@@ -125,6 +125,22 @@ test("the hub's facts shape guards a resumed session with any skill", t => {
   denied(g.hook('transitionJiraIssue', MOVE), 'Dominus moves')
 })
 
+test('a hand-off that names no skill is guarded by its link and role', t => {
+  const g = guard(t)
+  g.start(HANDOFF.replace('/dominus:ticket-work ', ''))
+  denied(g.hook('transitionJiraIssue', MOVE), 'Dominus moves')
+  assert.equal(g.hook('editJiraIssue', { issueIdOrKey: 'ENG-412', assignee: ASSIGN }), null, 'a worker may set the assignee')
+  g.start(HANDOFF.replace('/dominus:ticket-work ', '').replace('ENG-412\n', 'ENG-412 --test-only --fix\n').replace('worker', 'reviewer'))
+  denied(g.hook('editJiraIssue', { issueIdOrKey: 'ENG-412', assignee: ASSIGN }), 'only reads')
+  g.start('https://x/pull/1 --review-only --feedback\nRole: reviewer\nRepo: ~/projects/payments')
+  denied(g.hook('transitionJiraIssue', MOVE), 'Dominus moves')
+  denied(g.hook('addCommentToJiraIssue', COMMENT), 'propose the comment')
+  for (const typed of ['https://x/pull/1 --feedback', 'https://x/pull/1 move its ticket\nRole: reviewer', 'Move it, see https://x/pull/1\nRole: reviewer']) {
+    g.start(typed)
+    assert.equal(g.hook('transitionJiraIssue', MOVE), null, typed)
+  }
+})
+
 test('a session started before the role was a fact is still guarded by its hub line', t => {
   const g = guard(t)
   g.start(HANDOFF.replace('/dominus:ticket-work', '/my-own:worker').replace('Role: worker\n', '') + '\nFrom the hub: be careful.')

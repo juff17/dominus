@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { Again, AgainResult } from '../../agents/holds.ts'
-import { Role, SpecKind, type TicketSpec, coderRefusal, slug } from '../../agents/launch.ts'
+import { Role, SpecKind, type TicketSpec, coderRefusal, roleFact, slug } from '../../agents/launch.ts'
 import { isRecord } from '../../core/json.ts'
 import { Scope, isTesting } from '../../core/scope.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
@@ -74,7 +74,7 @@ const prSpec = (pr: Pr, clone: string, worktree: string, sha: string) => ({
   kind: SpecKind.Ticket,
   fix: false,
   url: pr.url,
-  lines: [`Repo: ${clone}`, `Worktree: ${worktree} (detached at the PR's head, ${sha.slice(0, 12)})`],
+  lines: [roleFact(Role.Review), `Repo: ${clone}`, `Worktree: ${worktree} (detached at the PR's head, ${sha.slice(0, 12)})`],
   hub: [MADE_WORKTREE],
   cwd: worktree,
 })

@@ -1,7 +1,7 @@
 import { own } from '../../core/own.ts'
 import { monitorsOf, startedToWatch } from '../../agents/board.ts'
 import type { Agent, Monitor } from '../../agents/classify.ts'
-import type { AgentRole } from '../../agents/roles.ts'
+import { AgentRole, roleOfStart } from '../../agents/roles.ts'
 import type { ForgeId } from '../../core/forge.ts'
 import { HUB_PLUGIN, skillAt } from '../../core/hub-skills.ts'
 import { prRef, sameUrl } from '../../core/pr-label.ts'
@@ -30,12 +30,13 @@ export type FamilySources = {
 }
 
 const REVIEW = new RegExp(`${skillAt('review')}|^/${HUB_PLUGIN}:check(?=\\s)`)
+const LINK_FIRST = /^https?:\/\/\S/
 const PR_LINK = /https?:\/\/[^\s"'<>]+/g
 
 export function reviewUrl(prompt: string | undefined): string {
   const said = (prompt ?? '').trim()
-  if (!REVIEW.test(said)) return ''
   const [first = ''] = said.split('\n')
+  if (!REVIEW.test(said) && !(LINK_FIRST.test(first) && roleOfStart(said) === AgentRole.Reviewer)) return ''
   return (first.match(PR_LINK) ?? []).map(u => u.replace(/[.,;)]+$/, '')).find(u => parsePrUrl(u)) ?? ''
 }
 
