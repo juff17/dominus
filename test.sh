@@ -12,8 +12,8 @@ else
 fi
 at_once=()
 if [[ ${CI:-} != true ]]; then
-  renice -n 10 $$ >/dev/null 2>&1
-  workers=$(($(nproc) / 4))
+  renice -n 10 $$ >/dev/null 2>&1 # the user's apps come first
+  workers=$(($(nproc) / 4)) # slow on purpose: many agents test at once, and more made the computer lag
   at_once=(--test-concurrency=$((workers > 2 ? workers : 2)))
 fi
 
@@ -40,7 +40,7 @@ run_tests() {
   node --test "${at_once[@]}" --test-timeout=60000 --test-reporter=spec --test-reporter-destination=stdout \
     --test-reporter="$ROOT/scripts/failed-tests.ts" --test-reporter-destination="$DOMINUS_FAILED_TESTS" "$@"
 }
-run_cached() {
+run_cached() { # not for contract: it runs code from new temp folders, so the cache would keep growing
   if [[ ${CI:-} != true && -d $ROOT/node_modules ]]; then
     local -x NODE_COMPILE_CACHE=$ROOT/node_modules/.cache/node-compile
   fi

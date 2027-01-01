@@ -9,7 +9,7 @@ if ! NODE=$(usable_node); then
   exit 1
 fi
 PATH="${NODE%/*}:$PATH"
-[[ ${CI:-} == true ]] || renice -n 10 $$ >/dev/null 2>&1
+[[ ${CI:-} == true ]] || renice -n 10 $$ >/dev/null 2>&1 # the user's apps come first
 
 if [[ ! -d node_modules || ! -d desktop/node_modules ]]; then
   echo "check needs the dev tools in this checkout: run npm run setup" >&2
