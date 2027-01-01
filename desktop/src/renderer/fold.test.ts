@@ -36,11 +36,11 @@ test('agent groups show every agent until the limit is turned on', () => {
   assert.deepEqual(folded(rows(6), undefined, false, groupMax(true, 4)), { shown: rows(4), hidden: 2 })
 })
 
-test('a count stops at 200 and gets a plus past it', () => {
+test('a count stops at 99 and gets a plus past it', () => {
   assert.equal(countOf(12), '12')
-  assert.equal(countOf(200), '200')
-  assert.equal(countOf(201), '200+')
-  assert.equal(countOf(4000), '200+')
+  assert.equal(countOf(99), '99')
+  assert.equal(countOf(100), '99+')
+  assert.equal(countOf(4000), '99+')
 })
 
 test('a list pages until every row is loaded, or the server gives fewer than asked for', () => {

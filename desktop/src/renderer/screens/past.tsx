@@ -64,7 +64,7 @@ export function PastGroup({ past, live, selected }: { past: ReturnType<typeof us
     </button>
   )
   return (
-    <SideGroup id="past" name="Past" rows={rows} count={countOf(total)} total={total} older={older && isFound && <ShowOlder older={older} />} foot={helpers} selected={selected} isSearching={Boolean(ql)} isShutOnRestart isTail first={NEWEST} more="older" isReading={!isFound} empty={!isFound ? 'Reading the past agents…' : ql ? `No past agent matches “${typed}”.` : 'No past agents.'}>
+    <SideGroup id="past" name="Past" rows={rows} count={total} total={total} older={older && isFound && <ShowOlder older={older} />} foot={helpers} selected={selected} isSearching={Boolean(ql)} isShutOnRestart isTail first={NEWEST} more="older" isReading={!isFound} empty={!isFound ? 'Reading the past agents…' : ql ? `No past agent matches “${typed}”.` : 'No past agents.'}>
       {p => <PastRow key={p.id} p={p} isSelected={p.id === selected} />}
     </SideGroup>
   )

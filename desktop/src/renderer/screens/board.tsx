@@ -7,6 +7,7 @@ import { contextPct } from '../../../../backend/settings/context.ts'
 import { modelName } from '../../../../backend/settings/models.ts'
 import type { AgentRole } from '../../../../backend/agents/roles.ts'
 import { type Agent, type AgentPr, type Monitor, MonitorState, Screen, ago, go, openAgent, stopMonitor, useLive } from '../api.ts'
+import { countOf } from '../fold.ts'
 import { useDom } from '../effects.ts'
 import { popAgent, popClicks } from '../windows.ts'
 import { PopPageButton } from './popout.tsx'
@@ -312,7 +313,7 @@ function CountChip({ look, n, words, isOn, onClick }: { look: Look; n: number; w
   return (
     <button type="button" class="toggle-pill" data-tone={look.tone} aria-pressed={isOn} aria-label={`${n} ${words}`} title={`${n} ${words}`} onClick={onClick}>
       <Glyph mark={look.glyph} size={13} />
-      {n} <span class="bar-wide">{words}</span>
+      {countOf(n)} <span class="bar-wide">{words}</span>
     </button>
   )
 }

@@ -2,6 +2,7 @@ import type { ComponentChildren, FunctionComponent } from 'preact'
 import { BoardIdle, MonitorsShow, PipelinesShow, PrsShow, SessionsShow, TerminalSession, TicketsShow, type WidgetType } from '../../../../../backend/services/workspace/hub/layout.ts'
 import { type Agent, type Note, type ProposalSummary, RunGroup, Screen, State, go, openAgent, useLive, useOnce } from '../../api.ts'
 import { type Got, actOn, useGotCurrent, useGotLast, useGotOn } from '../../endpoints.ts'
+import { countOf } from '../../fold.ts'
 import { plainText } from '../../markdown.ts'
 import { Badge, Check, Ink, Pill, Tag } from '../../parts.tsx'
 import { type Look, STATE, Tone, needsYou } from '../../states.ts'
@@ -44,7 +45,7 @@ const glyph = (look: Pick<Look, 'glyph' | 'tone'>) => (
     <Glyph mark={look.glyph} />
   </Ink>
 )
-const hotOf = (n: number, words: string, tone: Tone = Tone.Warn): Hot | null => (n ? { text: `${n} ${words}`, tone } : null)
+const hotOf = (n: number, words: string, tone: Tone = Tone.Warn): Hot | null => (n ? { text: `${countOf(n)} ${words}`, tone } : null)
 const needsHot = (n: number): Hot | null => (n ? { text: needsYou(n), tone: STATE.needs.tone } : null)
 
 function Approvals({ chrome, peek, peeked }: WidgetProps) {

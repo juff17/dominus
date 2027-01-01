@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks'
 import { Screen, ago, go, useOnce } from '../api.ts'
 import { actOn, useGot, useGotCurrent, useGotLast } from '../endpoints.ts'
 import { useWhileShown } from '../effects.ts'
+import { countOf } from '../fold.ts'
 import { Dialog, Tag, Badge } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import type { Tone } from '../states.ts'
@@ -47,7 +48,7 @@ export function Drafts({ history, chosen, read: { data, error } }: { history: bo
   return (
     <div class="stack drafts">
       <div class="draft-head">
-        <Seg label="Show" value={history ? 'history' : 'drafts'} options={['drafts', 'history'] as const} names={{ drafts: `Drafts ${open.length}`, history: `History ${filed.length}` }} onChange={v => go({ screen: Screen.Tickets, tab: v })} />
+        <Seg label="Show" value={history ? 'history' : 'drafts'} options={['drafts', 'history'] as const} names={{ drafts: `Drafts ${countOf(open.length)}`, history: `History ${countOf(filed.length)}` }} onChange={v => go({ screen: Screen.Tickets, tab: v })} />
         <span class="said">{history ? 'Submitted from here, newest first. Read-only: the ticket lives in Jira now.' : 'Only you see these. Each one waits here until you submit it to Jira.'}</span>
         <span class="grow" />
         {!history && <Seg label="Layout" value={layout} options={[DraftsLayout.Cards, DraftsLayout.List] as const} names={{ cards: 'Cards', list: 'List' }} onChange={setLayout} />}

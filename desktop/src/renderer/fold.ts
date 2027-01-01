@@ -3,7 +3,7 @@ const FIRST = 3
 export const groupMax = (isLimited: unknown, max: unknown): number => (isLimited === true && typeof max === 'number' ? max : Number.POSITIVE_INFINITY)
 
 export const PAGE = 100
-const MOST_COUNTED = 200
+const MOST_COUNTED = 99
 const MOST_READ = 5000
 
 export const countOf = (n: number): string => (n > MOST_COUNTED ? `${MOST_COUNTED}+` : `${n}`)
