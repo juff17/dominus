@@ -1,7 +1,7 @@
 import { own } from '../../core/own.ts'
 import { monitorsOf, startedToWatch } from '../../agents/board.ts'
 import type { Agent, Monitor } from '../../agents/classify.ts'
-import type { AgentRole } from '../../agents/roles.ts'
+import { AgentRole } from '../../agents/roles.ts'
 import type { ForgeId } from '../../core/forge.ts'
 import { HUB_PLUGIN, skillAt } from '../../core/hub-skills.ts'
 import { prRef, sameUrl } from '../../core/pr-label.ts'
@@ -30,12 +30,13 @@ export type FamilySources = {
 }
 
 const REVIEW = new RegExp(`${skillAt('review')}|^/${HUB_PLUGIN}:check(?=\\s)`)
+const HANDED_LINK = /^https?:\/\/\S+(?:\s--[a-z-]+)*\s--(?:fix|feedback)$/
 const PR_LINK = /https?:\/\/[^\s"'<>]+/g
 
-export function reviewUrl(prompt: string | undefined): string {
+export function reviewUrl({ prompt, role }: Pick<Member, 'prompt' | 'role'>): string {
   const said = (prompt ?? '').trim()
-  if (!REVIEW.test(said)) return ''
   const [first = ''] = said.split('\n')
+  if (!REVIEW.test(said) && !(role === AgentRole.Reviewer && HANDED_LINK.test(first))) return ''
   return (first.match(PR_LINK) ?? []).map(u => u.replace(/[.,;)]+$/, '')).find(u => parsePrUrl(u)) ?? ''
 }
 
@@ -49,7 +50,7 @@ function partsOf(a: Member, prs: readonly AgentPr[], kept: readonly KeptPr[]): M
   }
   const isWatcher = a.watcher || startedToWatch(a.prompt)
   if (!isWatcher) {
-    add(reviewUrl(a.prompt), Part.Reviewer)
+    add(reviewUrl(a), Part.Reviewer)
     for (const p of prs) add(p.url, Part.Author)
   }
   for (const url of watchedUrls(a)) add(url, Part.Watcher)

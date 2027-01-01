@@ -563,7 +563,7 @@ test('tickets: the board from Jira, a board search, and starting a worker', asyn
   await call('POST', '/v1/tickets/refresh?wait=true')
   const start = await call('POST', '/v1/tickets/ENG-1/agents?wait=true', { role: 'work' })
   assert.equal(start.body.isOk, true, JSON.stringify(start.body))
-  assert.match((await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes('ENG-1'), 'ticket-work')).args.at(-1), /dominus:work .*ENG-1/)
+  assert.match((await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes('ENG-1'), 'ticket-work')).args.at(-1), /^https?:\S+ENG-1\nTicket: ENG-1/)
   assert.match((await get('/v1/tickets')).body.links['ENG-1'].work.name, /^ENG-1: /)
   assert.equal((await call('POST', '/v1/tickets/refresh?wait=true&fresh=false')).body.isOk, true)
   assert.equal((await post('/v1/tickets/ENG-1/agents', { role: 'boss' })).status, 422)
@@ -599,7 +599,7 @@ test('tickets: a rule starts its agent on a ticket moved into its column', async
   assert.equal(moved.body.isOk, true, moved.body.message)
   const started = await until('the reviewer linked', async () => (await get('/v1/tickets')).body.links['ENG-1']?.review)
   assert.match(started.name, /^ENG-1: (?!.*reviewer)/)
-  assert.deepEqual((await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes('/dominus:check'), 'review rule')).args.at(-1).split('\n')[0].replace(/ \S+ /, ' <url> '), '/dominus:check <url> --review-only --fix')
+  assert.deepEqual((await w.waitCall(c => c.args[0] === '--session-id' && c.args.at(-1).includes('Role: reviewer'), 'review rule')).args.at(-1).split('\n')[0].replace(/^https?:\S+/, '<url>'), '<url> --review-only --fix')
   assert.deepEqual((await put('/v1/automations/jira/column', { rules: [] })).body.rules.filter(r => r.event === 'column'), [])
 })
 

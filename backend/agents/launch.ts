@@ -1,7 +1,7 @@
 import { basename } from 'node:path'
-import { WORK_SKILL, skillCommand } from '../core/hub-skills.ts'
+import { HUB_PLUGIN, WORK_SKILL, skillCommand } from '../core/hub-skills.ts'
 import { skillLine } from '../core/skills.ts'
-import { DRAFT_WRITER, OWN_WORKTREE, READ_ONLY, REVIEW_FLAGS, workSkillLine } from '../core/prompts/shared.ts'
+import { DRAFT_WRITER, OWN_WORKTREE, READ_ONLY, REVIEW_FLAGS, SKILL_ARGS, workSkillLine } from '../core/prompts/shared.ts'
 import { ROLE_LINE, ROLE_NAME, TICKET_CORE } from '../core/prompts/ticket.ts'
 import { type Image, imageList, imagesLine, withoutImages } from '../core/images.ts'
 import { PromptFile, PromptId, instructions, systemPrompt, typedText, withTyped } from '../settings/prompts.ts'
@@ -127,6 +127,10 @@ export function worktreeRepo(spec: TaskSpec, plan: LaunchPlan): string | null {
   return spec.worktree && plan.coder === CoderId.Antigravity && !plan.refused ? repoRoot(spec.cwd) : null
 }
 
+const ticketSkill = (spec: TicketSpec): string => spec.skill ?? `${HUB_PLUGIN}:${ROLE_SKILL[spec.role ?? Role.Work]}`
+
+const loadsTicketSkill = (spec: AgentSpec): spec is TicketSpec => spec.kind === SpecKind.Ticket && coderOf(spec) === CoderId.Claude
+
 const flagRules = (): string[] => (settings()['approvals.flags'] ? [`${REVIEW_FLAGS}\n\n${instructions(PromptFile.Flags)}`] : [])
 
 function standingRules(spec: AgentSpec): (string | false | undefined)[] {
@@ -136,6 +140,7 @@ function standingRules(spec: AgentSpec): (string | false | undefined)[] {
   const own = role ? ROLE_PROMPT[role] : spec.kind === SpecKind.Task && spec.agent ? spec.agent : 'task'
   return [
     spec.kind === SpecKind.Task && !spec.resume && spec.skill && workSkillLine(spec.skill),
+    loadsTicketSkill(spec) && `${workSkillLine(ticketSkill(spec))} ${SKILL_ARGS}`,
     spec.kind === SpecKind.Task && spec.worktree && coderOf(spec) === CoderId.Claude && OWN_WORKTREE,
     spec.readOnly && READ_ONLY,
     ...(spec.hub ?? []),
@@ -213,7 +218,8 @@ function job(spec: AgentSpec): { prompt: string; name: string } {
   if (spec.kind === SpecKind.Ticket) {
     const role = spec.role ?? Role.Work
     const mode = role === Role.Work ? '' : `${spec.scope ? scopeFlag(spec.scope) : ''}${spec.proof ? ' --proof' : ''}${spec.fix ? ' --fix' : ' --feedback'}`
-    const prompt = [`${spec.skill ? skillLine(spec.skill) : skillCommand(ROLE_SKILL[role])} ${spec.url.trim()}${mode}`, ...spec.lines].filter(Boolean).join('\n')
+    const command = loadsTicketSkill(spec) ? '' : `${skillLine(ticketSkill(spec))} `
+    const prompt = [`${command}${spec.url.trim()}${mode}`, ...spec.lines].filter(Boolean).join('\n')
     return { prompt, name: spec.name || slug(spec.url) }
   }
   if (spec.kind === SpecKind.Draft) {

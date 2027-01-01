@@ -28,6 +28,7 @@ const FACT_ROLES = new Map<string, Role>([
   ['worker', Role.Work],
   ['reviewer', Role.Ticket],
 ])
+const HANDED_LINK = /^https?:\/\/\S+(?:\s--[a-z-]+)*\s*$/
 const MODE_FLAG = /\s--(fix|feedback)\s*$/
 const COMMENTS = new Set(['addCommentToJiraIssue', 'addOrEditJiraIssueComment'])
 const NOT_FIELDS = new Set([
@@ -118,10 +119,11 @@ function splitlines(text: string): string[] {
 }
 
 function hubHandoff(lines: string[]): Role | null {
-  if (!lines.some(l => FACT_TICKET.test(l.trim()))) return null
+  const hasTicket = lines.some(l => FACT_TICKET.test(l.trim()))
+  if (!hasTicket && !HANDED_LINK.test(lines[0] ?? '')) return null
   const named = lines.map(l => FACT_ROLE.exec(l.trim())?.[1]).find(Boolean)
   if (named) return FACT_ROLES.get(named) ?? null
-  if (!lines.some(l => HUB_LINE.test(l))) return null
+  if (!hasTicket || !lines.some(l => HUB_LINE.test(l))) return null
   return MODE_FLAG.test(lines[0] ?? '') ? Role.Ticket : Role.Work
 }
 

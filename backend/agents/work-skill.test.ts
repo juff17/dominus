@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Settings } from '../settings/catalog.ts'
-import { launch, ticketSessionOf } from './launch.ts'
+import { type TicketSpec, launch, ticketSessionOf } from './launch.ts'
 import { roleOfStart } from './roles.ts'
 import { workSkill } from './work-skill.ts'
 
@@ -35,6 +35,25 @@ test('the skill is named in the rules, first, and the prompt stays as typed', ()
   assert.ok(rulesOf(launch({ kind: 'task', cwd: '/p', blank: true, skill: 'my-work' }).argv).includes('load the my-work skill'), 'a session with no prompt gets it too')
   assert.ok(!rulesOf(launch({ kind: 'task', cwd: '/p', resume: 's1', skill: 'my-work' }).argv).includes('load the my-work skill'), 'a reopened one has it in its conversation')
   assert.ok(!rulesOf(launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv).includes('Skill tool'))
+})
+
+test('a ticket’s worker and reviewer get their skill the same way, and its arguments in the first line', () => {
+  const ticket: TicketSpec = { kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: ['Ticket: A-1 (jira)'] }
+  const begun = (more: Partial<TicketSpec>) => {
+    const { argv } = launch({ ...ticket, ...more })
+    return [argv.at(-1), rulesOf(argv).match(/load the (\S+) skill .* that skill's arguments/)?.[1]]
+  }
+  assert.deepEqual(begun({}), ['https://x/browse/A-1\nTicket: A-1 (jira)', 'dominus:work'])
+  assert.deepEqual(begun({ role: 'review', scope: 'test', fix: true }), ['https://x/browse/A-1 --test-only --fix\nTicket: A-1 (jira)', 'dominus:check'])
+  assert.deepEqual(begun({ skill: 'my-work' }), ['https://x/browse/A-1\nTicket: A-1 (jira)', 'my-work'])
+})
+
+test('a ticket in Antigravity, which loads no skill by name, still starts with the command', () => {
+  const ticket: TicketSpec = { kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [], coder: 'antigravity' }
+  const { argv } = launch(ticket)
+  assert.ok(argv.includes('/dominus:work https://x/browse/A-1'))
+  assert.ok(!rulesOf(argv).includes('Skill tool'))
+  assert.ok(launch({ ...ticket, role: 'review', skill: 'my-qa' }).argv.includes('/my-qa https://x/browse/A-1 --feedback'))
 })
 
 test('the work skill alone makes no ticket session: the facts do', () => {

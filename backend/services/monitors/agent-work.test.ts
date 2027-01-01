@@ -164,8 +164,9 @@ test('a PR just opened on a host that can’t be read holds its session, and one
 })
 
 test('a reviewer closes when the PR it reviews merges, whether it was started on the PR or on its ticket', async () => {
-  const started = (id: string, prompt: string) => ({ ...parent, id, jobId: `job-${id}`, prompt }) as Agent
+  const started = (id: string, prompt: string) => ({ ...parent, id, jobId: `job-${id}`, prompt, role: 'reviewer' }) as Agent
   const agents = [
+    started('by-link', `${mr('o/api', 4).url} --review-only --feedback`),
     started('by-pr', `/dominus:check ${mr('o/api', 4).url} --review-only --feedback`),
     started('by-ticket', '/dominus:check https://acme.atlassian.net/browse/AB-4'),
     started('other-pr', `/dominus:check ${mr('o/web', 5).url} --review-only`),
@@ -174,8 +175,8 @@ test('a reviewer closes when the PR it reviews merges, whether it was started on
   const mark = { ...mr('o/api', 4), ref: '!4', state: 'open', at: 1 } as PrMark
   const links = { 'AB-4': { work: { name: 'w', at: 1, jobId: 'gone', prs: [mark] }, review: { name: 'r', at: 1, jobId: 'job-by-ticket' } } }
   const prs = linked({ reviewedBy: a => reviewedUrls(links, a) })
-  assert.deepEqual(agents.map(a => prs.workPrsOf(a).map(p => p.ref)), [['!4'], ['!4'], ['!5'], []])
-  assert.deepEqual(prs.snapshot(...agents).agents.map(a => a.prs), [[], [], [], []], 'a reviewed PR is not listed as the reviewer’s own')
+  assert.deepEqual(agents.map(a => prs.workPrsOf(a).map(p => p.ref)), [['!4'], ['!4'], ['!4'], ['!5'], []])
+  assert.deepEqual(prs.snapshot(...agents).agents.map(a => a.prs), [[], [], [], [], []], 'a reviewed PR is not listed as the reviewer’s own')
   const closed: string[] = []
   const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
   const c = mergeCleanup({
@@ -200,7 +201,7 @@ test('a reviewer closes when the PR it reviews merges, whether it was started on
   await c.tick()
   assert.deepEqual(closed, [])
   await c.gone({ pr: { ...mr('o/api', 4), forge: 'gl' } as never, state: 'merged' })
-  assert.deepEqual(closed, ['by-pr', 'by-ticket'])
+  assert.deepEqual(closed, ['by-link', 'by-pr', 'by-ticket'])
 })
 
 test('a session on main works on your PR from main, not on someone else’s', () => {

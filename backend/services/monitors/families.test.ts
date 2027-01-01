@@ -3,9 +3,14 @@ import { test } from 'node:test'
 
 import type { Agent, Monitor } from '../../agents/classify.ts'
 import type { AgentPr } from '../../clients/forge/agent-prs.ts'
+import { launch } from '../../agents/launch.ts'
+import { promptLine } from '../../agents/text.ts'
+import { load } from '../../settings/settings.ts'
 import { type FamilySources, type KeptPr, prFamilies, reviewUrl } from './families.ts'
+import { reviewSpec } from './review-agents.ts'
 import { APP_PROJECT, pullUrl } from '../../../tests/fixtures/names.ts'
 import type { Opener } from '../../clients/forge/opened.ts'
+import type { Pr } from '../../clients/forge/prs.ts'
 
 const url = (n: number) => pullUrl(n, APP_PROJECT)
 const pr = (n: number): AgentPr => ({ forge: 'gh', host: 'github.com', repo: APP_PROJECT, number: n, url: url(n), title: `PR ${n}`, ref: `#${n}` })
@@ -34,6 +39,14 @@ test('a reviewer on the PR’s own branch is its reviewer, and a monitor there i
   const reviewer = agent('reviewer', { prompt: `/dominus:review ${url(9)}` })
   const sitter = agent('sitter', { prompt: `/dominus:pr-babysit ${url(9)}`, since: 2 })
   assert.deepEqual(parts([reviewer, sitter], { prs: { reviewer: [9], sitter: [9, 10] } }), [['#9', ['reviewer:reviewer', 'sitter:watcher']]])
+})
+
+test('a reviewer Dominus starts on a PR is its reviewer, from the first line its agent keeps', () => {
+  for (const scope of ['both', 'review', 'test'] as const) {
+    const { argv } = launch({ ...reviewSpec({ ...pr(9), head: 'fix', mine: true } as unknown as Pr, '/c', '/c/wt', 'abc123', load(), scope), coder: 'claude' })
+    const reviewer = agent('reviewer', { prompt: promptLine(argv.at(-1)), role: 'reviewer' })
+    assert.deepEqual(parts([reviewer], {}), [['#9', ['reviewer:reviewer']]], `${scope}: ${reviewer.prompt}`)
+  }
 })
 
 test('an author that watches its own PR is listed once, as its author', () => {
@@ -87,10 +100,22 @@ test('a PR takes its author’s ticket only when there is one to take', () => {
 })
 
 test('a review names its PR only in its own command, and only a PR', () => {
-  assert.equal(reviewUrl(`/dominus:review --fix ${url(9)}.`), url(9))
-  assert.equal(reviewUrl(`/dominus:check ${url(9)} --feedback`), url(9), 'a check reviews too')
-  assert.equal(reviewUrl(`/dominus:check ${url(9)} --test-only --feedback`), url(9), 'a reviewer that only tests is still the PR’s reviewer')
-  assert.equal(reviewUrl(`/dominus:review AB-9\nLink: ${url(9)}`), '')
-  assert.equal(reviewUrl('/dominus:review https://x.atlassian.net/browse/AB-9'), '')
-  assert.equal(reviewUrl(`look at ${url(9)}`), '')
+  const said = (prompt: string, role?: Agent['role']) => reviewUrl({ prompt, role })
+  assert.equal(said(`/dominus:review --fix ${url(9)}.`), url(9))
+  assert.equal(said(`/dominus:check ${url(9)} --feedback`), url(9), 'a check reviews too')
+  assert.equal(said(`/dominus:check ${url(9)} --test-only --feedback`), url(9), 'a reviewer that only tests is still the PR’s reviewer')
+  assert.equal(said(`/dominus:review AB-9\nLink: ${url(9)}`), '')
+  assert.equal(said('/dominus:review https://x.atlassian.net/browse/AB-9'), '')
+  assert.equal(said(`look at ${url(9)}`), '')
+})
+
+test('a link with a mode names the PR only in a reviewer, whose skill its rules name', () => {
+  const said = (prompt: string, role: Agent['role'] = 'reviewer') => reviewUrl({ prompt, role })
+  assert.equal(said(`${url(9)} --review-only --feedback`), url(9))
+  assert.equal(said(`${url(9)} --fix`), url(9))
+  assert.equal(said('https://x.atlassian.net/browse/AB-9 --fix'), '', 'a ticket’s reviewer')
+  assert.equal(said(`${url(9)} --feedback`, 'worker'), '')
+  assert.equal(said(`${url(9)} --feedback`, 'new'), '')
+  assert.equal(said(url(9)), '', 'a link you typed to it later')
+  assert.equal(said(`look at ${url(9)} --fix`), '')
 })

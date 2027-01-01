@@ -7,6 +7,8 @@ export const DOMINUS =
 export const workSkillLine = (skill: string): string =>
   `Before anything else, load the ${skill} skill with the Skill tool, even when the user only asks a question, and follow it for everything they ask in this session. When their prompt starts with a slash command, run that first and use the skill for the work after it.`
 
+export const SKILL_ARGS = "The first line of the session's first prompt is that skill's arguments: pass it on as the Skill tool's args."
+
 export const NO_STASH = 'Never use git stash: every worktree of the repo shares it.'
 
 export const OWN_WORKTREE =

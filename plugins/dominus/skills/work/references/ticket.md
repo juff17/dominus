@@ -6,7 +6,7 @@ branch.
 ## The hand-off
 
 ```
-/dominus:work https://acme.atlassian.net/browse/ENG-412
+https://acme.atlassian.net/browse/ENG-412
 Ticket: ENG-412 (jira)
 Link: https://acme.atlassian.net/browse/ENG-412
 Site: https://acme.atlassian.net
@@ -16,6 +16,8 @@ Role: worker
 Repo: ~/projects/payments
 Worktree: ~/projects/payments/.claude/worktrees/ENG-412-retry-failed-payouts (new branch ENG-412-retry-failed-payouts)
 ```
+
+The first line may start with `/dominus:work`. It means the same.
 
 - **Repo** is the repo already picked. In its place, **Folder** holds the
   user's repos, and you pick the repo.

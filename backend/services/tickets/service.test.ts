@@ -9,7 +9,7 @@ import type { Rule } from '../../settings/automations.ts'
 import type { BgChild } from '../../agents/launch.ts'
 import { aRule, rulesWith } from '../../settings/rule-fixtures.test.ts'
 
-import { GENERAL } from '../../core/prompts/shared.ts'
+import { GENERAL, SKILL_ARGS, workSkillLine } from '../../core/prompts/shared.ts'
 import { BRANCH_LINE, FOLDER_LINE, ROLE_LINE, TICKET_CORE } from '../../core/prompts/ticket.ts'
 import { run } from '../../core/proc.ts'
 import type { Settings } from '../../settings/catalog.ts'
@@ -26,7 +26,7 @@ import { ACCOUNT_EMAIL, SITE_URL, ticketUrl } from '../../../tests/fixtures/name
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'
 process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'tickets-settings-')), 'settings.json')
-const RULES = (role: keyof typeof ROLE_LINE): string => systemPrompt([FOLDER_LINE, TICKET_CORE, ROLE_LINE[role], GENERAL])
+const RULES = (role: keyof typeof ROLE_LINE, skill: string): string => systemPrompt([`${workSkillLine(skill)} ${SKILL_ARGS}`, FOLDER_LINE, TICKET_CORE, ROLE_LINE[role], GENERAL])
 const systemOf = (argv: readonly string[] = []): string => argv[argv.indexOf('--append-system-prompt') + 1] ?? ''
 
 const prefs = prefsAt('/work')
@@ -162,7 +162,7 @@ test('starting an agent runs the skill on the ticket with its facts, never the t
   assert.ok(bg.args.includes('opus') && bg.args.includes('medium') && bg.args.includes('auto'))
   const prompt = bg.args.at(-1) ?? ''
   assert.deepEqual(prompt.split('\n'), [
-    '/dominus:work https://acme.atlassian.net/browse/ENG-1',
+    'https://acme.atlassian.net/browse/ENG-1',
     'Ticket: ENG-1 (jira)',
     'Link: https://acme.atlassian.net/browse/ENG-1',
     'Site: https://acme.atlassian.net',
@@ -171,7 +171,7 @@ test('starting an agent runs the skill on the ticket with its facts, never the t
     'Role: worker',
     'Folder: /work',
   ])
-  assert.equal(systemOf(bg.args), RULES('work'))
+  assert.equal(systemOf(bg.args), RULES('work', 'dominus:work'))
   const env = JSON.parse(bg.args[bg.args.indexOf('--settings') + 1]).env
   assert.equal(env.DOMINUS_TICKET_ROLE, 'work')
   assert.equal(env.DOMINUS_TICKET, 'ENG-1')
@@ -192,7 +192,7 @@ test('a reviewer runs its own skill and Settings, read-only facts, and the half 
   assert.deepEqual(review.args.slice(0, 3), ['--bg', '--name', 'ENG-1: ENG-1 title'])
   assert.ok(review.args.includes('sonnet') && review.args.includes('high'))
   assert.deepEqual((review.args.at(-1) ?? '').split('\n'), [
-    '/dominus:check https://acme.atlassian.net/browse/ENG-1 --feedback',
+    'https://acme.atlassian.net/browse/ENG-1 --feedback',
     'Ticket: ENG-1 (jira)',
     'Link: https://acme.atlassian.net/browse/ENG-1',
     'Site: https://acme.atlassian.net',
@@ -201,14 +201,14 @@ test('a reviewer runs its own skill and Settings, read-only facts, and the half 
     'Role: reviewer',
     'Folder: /work',
   ])
-  assert.equal(systemOf(review.args), RULES('review'))
+  assert.equal(systemOf(review.args), RULES('review', 'dominus:check'))
   assert.equal(JSON.parse(review.args[review.args.indexOf('--settings') + 1]).env.DOMINUS_TICKET_ROLE, 'review')
   await fx.start(BOARD.unassigned[0], 'review', true, '', '', 'test')
   const tester = spawned.at(-1)
   assert.ok(!tester?.args.includes('--chrome'), 'a reviewer starts without Chrome: agents test in a browser through Playwright')
-  assert.match(tester?.args.at(-1) ?? '', /^\/dominus:check https:\/\/acme\.atlassian\.net\/browse\/ENG-1 --test-only --fix\n/)
+  assert.match(tester?.args.at(-1) ?? '', /^https:\/\/acme\.atlassian\.net\/browse\/ENG-1 --test-only --fix\n/)
   await fx.start(BOARD.unassigned[0], 'review', false, '', '', 'review')
-  assert.match(spawned.at(-1)?.args.at(-1) ?? '', /^\/dominus:check https:\/\/acme\.atlassian\.net\/browse\/ENG-1 --review-only --feedback\n/)
+  assert.match(spawned.at(-1)?.args.at(-1) ?? '', /^https:\/\/acme\.atlassian\.net\/browse\/ENG-1 --review-only --feedback\n/)
   w.settings = () => ({ ...SETTINGS, 'tickets.review.scope': 'review' }) as Settings
   await fx.start(BOARD.unassigned[0], 'review', false)
   assert.match(spawned.at(-1)?.args.at(-1) ?? '', / --review-only --feedback\n/, 'with no half given, the Settings choice')
@@ -230,11 +230,12 @@ test('a role set to another installed skill runs it with the same link, mode and
   await fx.refresh()
   await fx.start(BOARD.unassigned[0], 'review', true)
   const lines = (spawned.at(-1)?.args.at(-1) ?? '').split('\n')
-  assert.equal(lines[0], '/acme:deep-review https://acme.atlassian.net/browse/ENG-1 --fix')
+  assert.equal(lines[0], 'https://acme.atlassian.net/browse/ENG-1 --fix')
   assert.deepEqual(lines.slice(1, 3), ['Ticket: ENG-1 (jira)', 'Link: https://acme.atlassian.net/browse/ENG-1'])
-  assert.equal(systemOf(spawned.at(-1)?.args), RULES('review'))
+  assert.equal(systemOf(spawned.at(-1)?.args), RULES('review', 'acme:deep-review'))
   await fx.start(BOARD.unassigned[0], 'work', false)
-  assert.match(spawned.at(-1)?.args.at(-1) ?? '', /^\/my-work https:\/\/acme\.atlassian\.net\/browse\/ENG-1\nTicket: ENG-1/)
+  assert.match(spawned.at(-1)?.args.at(-1) ?? '', /^https:\/\/acme\.atlassian\.net\/browse\/ENG-1\nTicket: ENG-1/)
+  assert.match(systemOf(spawned.at(-1)?.args), /load the my-work skill/)
 })
 
 test('a role set to a skill that is gone starts nothing and names the skill', async t => {

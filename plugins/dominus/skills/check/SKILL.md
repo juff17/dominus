@@ -47,10 +47,11 @@ half proposes its proof, or each failed test as a PR comment
 (`references/evidence.md`). The hub adds it on the user's own PRs. On anyone
 else's, act as if it were there only when the user asks for the proof.
 
-Started from the ticket board, the prompt holds the ticket's facts:
+Started by the hub, the prompt's first line is these arguments with no command
+before them. From the ticket board, it then holds the ticket's facts:
 
 ```
-/dominus:check https://acme.atlassian.net/browse/ENG-412 --fix
+https://acme.atlassian.net/browse/ENG-412 --fix
 Ticket: ENG-412 (jira)
 Link: https://acme.atlassian.net/browse/ENG-412
 Site: https://acme.atlassian.net
@@ -75,8 +76,8 @@ place of what the prompt says.
 
 Started on its own on a PR you're asked to review, or one a rule in
 Automations names, the prompt is the PR link with `--feedback`, and `--proof`
-when the PR is the user's own and you test it. Then come `Repo:` and a
-`Worktree:` the hub made detached at the PR's head. Never edit the repo's
+when the PR is the user's own and you test it. Then come `Role:`, `Repo:` and
+a `Worktree:` the hub made detached at the PR's head. Never edit the repo's
 files, commit or push there. With `--review-only` those are denied too, so
 don't try. Read the code there and propose comments.
 
