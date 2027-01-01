@@ -23,6 +23,7 @@ Paths are inside `desktop/src/renderer`. `styles/index.css` lists the files in t
 - **Surfaces, darkest first:** `--window` behind everything and in wells, such as lanes and terminals, `--bg` for the sheet, `--float` for drawers and dialogs, `--card` for cards and menus.
 - **Controls follow their surface.** Buttons and fields use `--control` and `--control-hover`. A surface lighter than the sheet sets both one step lighter, in the list in `styles/base.css`. Add a new surface there, and never recolor a button inside it.
 - **Scrollbars:** `styles/base.css` draws them all, thin and shown on hover. A list under a heading scrolls by itself, so its scrollbar starts below the heading. To show one all the time, set `--thumb` on the list.
+- **Every scroll area moves on the GPU,** whatever its background, through one switch in `desktop/src/main/main.ts`. A new list needs nothing of its own. Don't blur what is behind a dialog: the blur is drawn again on every frame that scrolls.
 - **White is for the main action**, one per place: `kind="main"`. Every other button is grey, and color goes in its icon. Red fills a button only in the question that confirms.
 - **Links are `--link`,** a soft blue with a faint underline: `.text-link`, `.quiet-link` and links in Markdown.
 - **A card that must stand off its column is `card lifted`,** a step above other cards. Tickets use it, on the board, in the Hub and in a ticket's side column, which is `--aside`.

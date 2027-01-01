@@ -440,6 +440,8 @@ const tray = trayHolder({
   log,
 })
 
+app.commandLine.appendSwitch('enable-prefer-compositing-to-lcd-text')
+
 const first = app.requestSingleInstanceLock()
 if (!first) app.quit()
 app.on('second-instance', () => {
