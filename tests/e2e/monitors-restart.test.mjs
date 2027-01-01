@@ -17,7 +17,6 @@ after(async () => {
 
 async function until(what, isSo) {
   for (let i = 0; i < 300; i++) {
-    // ast-grep-ignore: await-in-loop
     if (await isSo()) return
     await sleep(100)
   }

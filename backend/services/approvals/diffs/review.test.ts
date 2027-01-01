@@ -91,7 +91,6 @@ test('a resting agent whose repo stays as it is runs git every five minutes, not
   const first = await after(0)
   assert.ok(first >= 10, `one read of the changes is ${first} git commands`)
   const minutes: number[] = []
-  // ast-grep-ignore: await-in-loop
   for (let i = 0; i < 10; i++) minutes.push(await after(MINUTE))
   assert.deepEqual(minutes, [0, 0, 0, 0, first, 0, 0, 0, 0, first], 'with many resting agents these git commands are most of what Dominus spends')
   assert.equal(left(), 2)
@@ -120,7 +119,6 @@ test('whatever moves the repo of a resting agent is read within the minute', asy
     const git = gitIn(at)
     const trunk = at === main ? 'trunk' : 'next'
     const { after } = counted(at)
-    // ast-grep-ignore: await-in-loop
     await after(0)
     const moves: [string, () => void][] = [
       ['a file staged', () => (writeFileSync(join(at, 'b.txt'), 'b\n'), git('add', 'b.txt'))],
@@ -137,9 +135,7 @@ test('whatever moves the repo of a resting agent is read within the minute', asy
     ]
     for (const [what, move] of moves) {
       move()
-      // ast-grep-ignore: await-in-loop
       assert.ok((await after(MINUTE)) > 0, `${what} in ${at === main ? 'the checkout' : 'a worktree'}`)
-      // ast-grep-ignore: await-in-loop
       assert.equal(await after(MINUTE), 0, `once after ${what}`)
     }
     git('symbolic-ref', '--delete', 'refs/remotes/origin/HEAD')

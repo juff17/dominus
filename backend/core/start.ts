@@ -124,9 +124,7 @@ async function startApi(by: StartedBy, { socketPath, waitMs, slowestMs, dominusd
   const isComing = startDominusd(dominusd, by)
   const took = (): number => Date.now() - since
   while (took() < waitMs || (isComing() && took() < slowestMs)) {
-    // ast-grep-ignore: await-in-loop
     if (await answers(socketPath)) return true
-    // ast-grep-ignore: await-in-loop
     await sleep(ASK_EVERY_MS)
   }
   noteFailed(socketPath, since)

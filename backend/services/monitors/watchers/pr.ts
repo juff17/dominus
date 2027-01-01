@@ -337,7 +337,6 @@ class Watch {
       this.save()
     }
     for (let i = 0; i < Math.max(1, Math.floor(interval / APPROVAL_CHECK)); i++) {
-      // ast-grep-ignore: await-in-loop
       const settled = await tellOutcomes(this.desk, prKey(this.forge, this.n), this.args.session ?? '', tell)
       if (settled.some(one => one.ran || one.follows !== undefined)) {
         this.mark = null

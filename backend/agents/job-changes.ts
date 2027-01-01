@@ -56,7 +56,6 @@ async function marksIn(dir: string, had: Marks): Promise<Marks> {
     const mark = markOf(join(dir, id, 'state.json'), had.get(id))
     if (mark) marks.set(id, mark)
     if (performance.now() - since < SLICE_MS) continue
-    // ast-grep-ignore: await-in-loop
     await othersTurn()
     since = performance.now()
   }

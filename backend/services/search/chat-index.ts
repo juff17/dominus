@@ -139,13 +139,11 @@ export function chatIndex(w: ChatIndexWorld): ChatIndex {
     for (const chat of chats) {
       if (!db.isOpen()) return
       try {
-        // ast-grep-ignore: await-in-loop
         if (await readChat(chat)) n++
       } catch (err) {
         if (isDatabaseError(err)) throw err
         warnOnce(w.log, 'chat not indexed', err, { id: chat.id, path: chat.path })
       }
-      // ast-grep-ignore: await-in-loop
       await othersTurn()
     }
     if (n) w.log.info('chats indexed', { n, of: chats.length, ms: Math.round(performance.now() - started) })

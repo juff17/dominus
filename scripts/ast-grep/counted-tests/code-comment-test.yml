@@ -2,7 +2,6 @@ id: code-comment
 valid:
   - "// biome-ignore lint/x: why"
   - "/** @type {string[]} */ const a = []"
-  - "// ast-grep-ignore: await-in-loop"
   - "// ast-grep-ignore: fixed-wait"
   - "// ast-grep-ignore: no-unawaited-async-map"
   - "const url = 'https://acme.example//a'"
@@ -17,5 +16,5 @@ invalid:
   - "/* reads the file */"
   - "// ast-grep-ignore"
   - "// ast-grep-ignore: no-shell-string"
-  - "// ast-grep-ignore: await-in-loop, no-shell-string"
+  - "// ast-grep-ignore: fixed-wait, no-shell-string"
   - "const App = () => <p>{/* later */}</p>"

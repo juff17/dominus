@@ -527,9 +527,7 @@ test('without Claude Code installed, a closed agent’s approvals leave as on an
   mkdirSync(join(run, 'approvals'))
   writeFileSync(join(run, 'approvals', 'p-gone.json'), JSON.stringify({ id: 'p-gone', kind: 'retry', status: 'pending', claude_session: 'gone-session', at: BASE }))
   for (let i = 0; i < 20; i++) {
-    // ast-grep-ignore: await-in-loop
     await d.step()
-    // ast-grep-ignore: await-in-loop
     await d.jobsListed()
     tick(6000)
   }

@@ -234,7 +234,6 @@ export function chatService(w: ChatWorld) {
       const a = agentOf(chats.get(c.chatId))
       if (!a || a.stopped || a.state === AgentState.Working || a.state === AgentState.Needs) continue
       const asked = c.thread.at(-1)?.at ?? c.at
-      // ast-grep-ignore: await-in-loop
       const said = lastWords(c, (await w.turnsOf(a)).filter(t => t.at >= asked - 2000))
       if (!said || comments.get(c.id)?.state !== CommentState.Waiting) continue
       w.log.info('comment answered from the chat', { id: c.id })

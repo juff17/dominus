@@ -30,7 +30,6 @@ setInterval(() => {}, 1000)
   const pid = readFileSync(pidFile, 'utf8')
   for (const end = Date.now() + 5000; existsSync(`/proc/${pid}`) && !/^State:\tZ/m.test(readFileSync(`/proc/${pid}/status`, 'utf8')); ) {
     assert.ok(Date.now() < end, 'what the rebuild started still runs')
-    // ast-grep-ignore: await-in-loop
     await new Promise(setImmediate)
   }
   assert.match(said.join('\n'), /so it was stopped/)

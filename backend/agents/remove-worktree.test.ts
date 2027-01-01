@@ -183,12 +183,10 @@ test('a removal cut off before it was sure is undone at the next start', async (
 test('a removal cut off while it deleted is finished at the next start', async () => {
   for (const before of [true, false]) {
     const m = made()
-    // ast-grep-ignore: await-in-loop
     await cutOff(m, 'remove', before)
     const [rest] = readdirSync(m.trees)
     assert.match(rest, /^\.removed-/)
     rmSync(join(m.trees, rest, '.git'))
-    // ast-grep-ignore: await-in-loop
     await finishRemovals(m.w)
     assert.deepEqual(readdirSync(m.trees), [])
     assert.equal(m.list().match(/^worktree /gm)?.length, 1)

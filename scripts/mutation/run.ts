@@ -95,14 +95,12 @@ const reached = new Map<string, Reached>()
 async function each<T>(items: readonly T[], copies: readonly Copy[], work: (item: T, copy: Copy) => Promise<void>): Promise<void> {
   const queue = items.values()
   await Promise.all(copies.map(async copy => {
-    // ast-grep-ignore: await-in-loop
     for (const item of queue) await work(item, copy)
   }))
 }
 
 async function stillPasses(copy: Copy): Promise<void> {
   for (const test of tests) {
-    // ast-grep-ignore: await-in-loop
     const { outcome, out } = await copy.run(test, 300_000)
     if (outcome !== 'passed') fail(`${test} ${outcome} once every break was undone, so a break left something behind and the scores can't be trusted:\n${out}`)
   }
@@ -121,9 +119,7 @@ async function isCaught(mutant: Mutant, tests: readonly string[], copy: Copy): P
   try {
     for (const test of tests) {
       const limit = (took.get(test) ?? 0) * SLOWEST + SPARE_MS
-      // ast-grep-ignore: await-in-loop
       const { outcome } = await copy.run(test, limit)
-      // ast-grep-ignore: await-in-loop
       const sure = outcome === 'timed out' ? (await copy.run(test, limit * PATIENCE)).outcome : outcome
       if (sure !== 'passed') return sure
     }

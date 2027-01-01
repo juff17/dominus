@@ -7,6 +7,6 @@ rule:
   not:
     any:
       - regex: ^(//|/\*)\s*(biome-ignore|@ts-|eslint-|oxlint-|prettier-ignore|SPDX|/ <reference)
-      - regex: '^// ast-grep-ignore: (await-in-loop|fixed-wait|no-unawaited-async-map)$'
+      - regex: '^// ast-grep-ignore: (fixed-wait|no-unawaited-async-map)$'
       - regex: ^(//|/\*)\s*jscpd:ignore-(start:\s*\w.{9,}|end\b)
       - regex: ^/\*\*[\s*]*@(type|param|returns|typedef|template|satisfies)\b

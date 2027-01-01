@@ -114,7 +114,6 @@ test('chat: what an open subagent writes shows soon after, long before the app w
   const from = performance.now()
   for (let i = 0; i < 8; i++) {
     appendFileSync(file, linesOf([{ ...reply(`Place ${i} is safe.`), isSidechain: true }]))
-    // ast-grep-ignore: await-in-loop
     await log.getByText(`Place ${i} is safe.`).waitFor()
   }
   const ms = performance.now() - from
@@ -152,7 +151,6 @@ test('chat: each new line shows soon after it is written, long before the app wo
   const from = performance.now()
   for (let i = 0; i < 8; i++) {
     appendFileSync(transcriptIn(t.w, 's-work', 'web'), linesOf([reply(`Caller ${i} is fine.`)]))
-    // ast-grep-ignore: await-in-loop
     await chat().getByText(`Caller ${i} is fine.`).waitFor()
   }
   const ms = performance.now() - from
@@ -633,9 +631,7 @@ test('chat: what the agent asks is read once when its chat opens, and not at all
   assert.ok(again >= 0 && again <= Math.floor((performance.now() - from) / 4000), `read ${again} times more than it should`)
   await open('s-work')
   for (const text of ['One step', 'Two steps']) {
-    // ast-grep-ignore: await-in-loop
     appendFileSync(transcriptIn(t.w, 's-work', 'web'), linesOf([uses(text, 'Bash', { command: text })]))
-    // ast-grep-ignore: await-in-loop
     await chat().getByRole('button', { name: new RegExp(text) }).waitFor()
   }
   await t.settled()
@@ -683,10 +679,8 @@ test('chat: a failed read of older messages is asked for once, then again on a c
   await flow.evaluate(el => el.scrollTo(0, 0))
   await again.waitFor()
   for (const text of ['One more', 'Two more']) {
-    // ast-grep-ignore: await-in-loop
     const was = await polls()
     appendFileSync(transcriptIn(t.w, 's-perm', 'api'), linesOf([reply(text)]))
-    // ast-grep-ignore: await-in-loop
     await until('the chat to be read again', async () => (await polls()) > was)
   }
   assert.equal(await t.app.evaluate(() => globalThis.failedReads), 1)

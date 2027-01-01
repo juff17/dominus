@@ -131,7 +131,6 @@ test('a worktree is left alone while a session is in it, running or stopped, and
     [null, /doesn’t know yet/],
   ] as const) {
     users = found
-    // ast-grep-ignore: await-in-loop
     await assert.rejects(worktree.run(p, run), why)
   }
   users = [{ id: 's-1', pid: 41, title: 'Fix the sync' }]

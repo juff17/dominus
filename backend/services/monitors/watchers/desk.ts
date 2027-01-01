@@ -120,7 +120,6 @@ export async function tellOutcomes(desk: Pick<Desk, 'outcomes' | 'told'>, pr: st
     }
     if (one.isUnreadable) continue
     try {
-      // ast-grep-ignore: await-in-loop
       await desk.told(one.id, one.seen)
     } catch (err) {
       if (!(err instanceof Unreachable)) throw err

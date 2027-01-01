@@ -41,7 +41,7 @@ repos:
     hooks:
       - id: check
         name: types, ratchets, knip, lint rules, links and constraints
-        entry: ./scripts/check.sh
+        entry: ./scripts/check.sh --lower
         language: system
         pass_filenames: false
         always_run: true

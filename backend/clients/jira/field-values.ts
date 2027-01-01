@@ -65,7 +65,10 @@ export function fieldValue(f: FieldSpec, v: string): Filled {
       return { value: v.split(/[\s,]+/).filter(Boolean) }
     case FieldKind.Issue:
       return { value: { key: v.toUpperCase() } }
-    default:
+    case FieldKind.Person:
+    case FieldKind.Team:
+    case FieldKind.Text:
+    case undefined:
       return { value: v }
   }
 }

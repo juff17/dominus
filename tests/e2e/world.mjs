@@ -616,9 +616,7 @@ export async function world({ pushesTo = '' } = {}) {
       }
       const ids = []
       for (const { filingError, ...item } of added) {
-        // ast-grep-ignore: await-in-loop
         const id = await change({ change: 'add', item: filingError ? { ...item, filing: { ...item.filing, pid: process.pid } } : item })
-        // ast-grep-ignore: await-in-loop
         if (filingError) await change({ change: 'giveUp', id, pid: process.pid, error: filingError })
         ids.push(id)
       }

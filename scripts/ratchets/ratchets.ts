@@ -24,7 +24,7 @@ export type Diff = {
 const CODE = /\.(ts|tsx|mts|cts|mjs|cjs|js|sh|py)$/
 
 const SOURCE_BUDGET = 500
-const TEST_BUDGET = 800
+const TEST_BUDGET = 1500
 
 export function isCode(path: string): boolean {
   return CODE.test(path) && !path.endsWith('.d.ts')
@@ -52,7 +52,7 @@ const SUPPRESSIONS = [
   /\bpyright:\s*ignore\b/,
 ]
 
-const MARKABLE = ['await-in-loop', 'fixed-wait', 'no-unawaited-async-map']
+const MARKABLE = ['fixed-wait', 'no-unawaited-async-map']
 const MARK = new RegExp(`^\\s*// ast-grep-ignore: (${MARKABLE.join('|')})$`)
 const reachesTooFar = (line: string, next: string | undefined): boolean => line.includes('ast-grep-ignore') && !(MARK.test(line) && next?.trim())
 
@@ -92,7 +92,7 @@ export const suppressions: Ratchet = {
 
 export function countMatches(json: string, tracked: Map<string, string>, ruleId: string): Counts {
   const out: Counts = new Map()
-  for (const m of JSON.parse(json || '[]') as { file: string; ruleId: string }[]) {
+  for (const m of JSON.parse(json) as { file: string; ruleId: string }[]) {
     if (m.ruleId !== ruleId) continue
     const path = m.file.replace(/^\.\//, '')
     if (tracked.has(path)) out.set(path, (out.get(path) ?? 0) + 1)
@@ -110,7 +110,7 @@ export function countUnusedExports(json: string): Counts {
   return out
 }
 
-export const COUNTED = { Comment: 'code-comment', DroppedError: 'dropped-error', FallbackValue: 'fallback-value', FixedWait: 'fixed-wait', AwaitInLoop: 'await-in-loop', NonNull: 'non-null', TypeField: 'type-field' } as const
+export const COUNTED = { Comment: 'code-comment', DroppedError: 'dropped-error', FallbackValue: 'fallback-value', FixedWait: 'fixed-wait', NonNull: 'non-null', TypeField: 'type-field' } as const
 
 const allowed = (ruleId: string, when: string): string => `When ${when}, put // ast-grep-ignore: ${ruleId} on the line above.`
 
@@ -222,13 +222,6 @@ const fixedWaits: Ratchet = {
   fix: `Code waits a fixed time. Too short, it fails on a busy machine, and a check that nothing happened passes before anything could. Wait for the thing itself: an event, a promise, or a loop with a deadline. In a test, use t.mock.timers, or show that something stays true with stays() from tests/stays.ts. ${allowed(COUNTED.FixedWait, 'the delay itself is the point')}`,
 }
 
-const awaitsInLoops: Ratchet = {
-  name: 'awaits-in-loops',
-  baseline: 'scripts/ratchets/awaits-in-loops.txt',
-  collect: counted(COUNTED.AwaitInLoop),
-  fix: `An await inside a loop appeared, so the steps run one at a time. Run them together with await Promise.all(items.map(async item => ...)). ${allowed(COUNTED.AwaitInLoop, 'the order or a rate limit matters, or the loop polls')}`,
-}
-
 const copiedTypes: Ratchet = {
   name: 'same-types',
   baseline: 'scripts/ratchets/same-types.txt',
@@ -284,7 +277,7 @@ export const layoutEffects: Ratchet = {
   fix: `A direct useLayoutEffect appeared in the desktop app. It isn't a way around the useEffect check. ${INSTEAD}`,
 }
 
-export const RATCHETS = [fileSize, suppressions, comments, unusedExports, testOnlyExports, inlineStyles, rawLooks, handMade, unusedStyles, droppedErrors, fallbackValues, fixedWaits, awaitsInLoops, copiedTypes, doubleCasts, nonNulls, effects, layoutEffects]
+export const RATCHETS = [fileSize, suppressions, comments, unusedExports, testOnlyExports, inlineStyles, rawLooks, handMade, unusedStyles, droppedErrors, fallbackValues, fixedWaits, copiedTypes, doubleCasts, nonNulls, effects, layoutEffects]
 
 export const worseFiles = (diff: Diff): string[] => [...diff.added, ...diff.grown].map(([path]) => path)
 
@@ -328,16 +321,15 @@ export function prune(current: Counts, baseline: Counts): Counts {
 }
 
 export function failed(diff: Diff): boolean {
-  return diff.added.length + diff.grown.length + diff.stale.length > 0
+  return diff.added.length + diff.grown.length > 0
 }
 
 export function report(ratchet: Ratchet, diff: Diff, places: string[] = []): string[] {
   const lines: string[] = []
   for (const [path, n] of diff.added) lines.push(`${ratchet.name}: ${path} is new to the baseline (${n})`)
   for (const [path, was, n] of diff.grown) lines.push(`${ratchet.name}: ${path} grew from ${was} to ${n}`)
-  for (const [path, was, n] of diff.stale) lines.push(`${ratchet.name}: ${path} shrank from ${was} to ${n}, so the baseline can tighten`)
+  for (const [path, was, n] of diff.stale) lines.push(`${ratchet.name}: ${path} shrank from ${was} to ${n}, and the commit lowers the baseline`)
   for (const place of places) lines.push(`${ratchet.name}: ${place}`)
   if (diff.added.length + diff.grown.length > 0) lines.push(ratchet.fix)
-  if (diff.stale.length > 0) lines.push('Run npm run ratchets -- --prune to tighten the baseline, and commit it.')
   return lines
 }

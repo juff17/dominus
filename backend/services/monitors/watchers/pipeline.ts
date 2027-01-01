@@ -377,7 +377,6 @@ export async function main(argv: readonly string[], deps: PipeDeps): Promise<num
     for (;;) {
       const over = snap !== null ? poller.tell(snap) : null
       if (over) {
-        // ast-grep-ignore: await-in-loop
         if (over === 'superseded' && !args.once) await poller.withdraw()
         poller.log.info('watch ended', { why: over, result: snap?.result })
         return 0

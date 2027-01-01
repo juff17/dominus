@@ -245,7 +245,6 @@ test("with the revs the list gave, every file's diff is the one read alone, from
       const [folded, whole] = await Promise.all([false, true].map(full => openAll(counted, dir, c, { ...how, full })))
       assert.ok(runs.filter(r => r.includes('diff')).length <= 2, `${runs.length} git runs for ${c.files.length} files`)
       for (const [kept, full] of [[folded, false], [whole, true]] as const) {
-        // ast-grep-ignore: await-in-loop
         const alone = await Promise.all(c.files.map(f => fileDiffOf(gitAsync, dir, f.path, { ...how, full })))
         assert.deepEqual(
           kept.map(d => [d.path, d.diff, d.rev]),
@@ -307,7 +306,6 @@ test('however often another file changes, an unchanged one keeps its rev and is 
   const edits = Array.from({ length: 12 }, (_, i) => `edit ${i}\n`)
   for (const text of edits) {
     writeFileSync(join(dir, 'new.txt'), text)
-    // ast-grep-ignore: await-in-loop
     await changesOf(git, dir, { base: 'branch' })
   }
   runs.length = 0

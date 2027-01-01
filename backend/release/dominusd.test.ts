@@ -109,7 +109,6 @@ function installed(t: TestContext) {
     const child = spawn(path, [], { env, stdio: 'ignore' })
     for (const end = Date.now() + 10_000; !existsSync(join(run, 'api.sock')); ) {
       assert.ok(Date.now() < end, 'it never listened')
-      // ast-grep-ignore: await-in-loop
       await new Promise(r => setTimeout(r, 20))
     }
     return child

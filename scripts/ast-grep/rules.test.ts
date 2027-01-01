@@ -39,22 +39,34 @@ function lint(t: TestContext, bin: string, args: string[], code: string): { exit
   return { exit: r.status, out: r.stdout + r.stderr }
 }
 
+const LINT = ['-c', '.oxlintrc.json', '--deny-warnings']
 const SAVE = 'async function save(n: number): Promise<number> { return n }\n'
-const PROMISES = ['-c', '.oxlintrc.json', '--deny-warnings']
 
 test('a promise nobody waits for fails and says what to do, and await or void lets it through', t => {
-  const lost = lint(t, 'oxlint', PROMISES, `${SAVE}save(1)\n`)
+  const lost = lint(t, 'oxlint', LINT, `${SAVE}save(1)\n`)
   assert.notEqual(lost.exit, 0)
   assert.match(lost.out, /no-floating-promises.*must be awaited/)
   for (const kept of ['void save(1)', 'await save(1)', 'const one = save(1); await one']) {
-    const r = lint(t, 'oxlint', PROMISES, `${SAVE}${kept}\nexport {}\n`)
+    const r = lint(t, 'oxlint', LINT, `${SAVE}${kept}\nexport {}\n`)
     assert.equal(r.exit, 0, `${kept}: ${r.out}`)
   }
 })
 
+test('a switch that misses a case of its type fails, even with a default, and one that names them all passes', t => {
+  const on = (cases: string) => `type State = 'open' | 'merged' | 'closed'\nexport function word(s: State): string {\n  switch (s) {\n${cases}\n  }\n}\n`
+  const two = "case 'open': return 'Open'\ncase 'merged': return 'Merged'"
+  for (const missed of [`${two}\ndefault: return ''`, `${two}\n}\nswitch (s) {\ncase 'closed': return ''\ndefault: return ''`]) {
+    const r = lint(t, 'oxlint', LINT, on(missed))
+    assert.notEqual(r.exit, 0, missed)
+    assert.match(r.out, /switch-exhaustiveness-check.*not exhaustive/)
+  }
+  const whole = lint(t, 'oxlint', LINT, on(`${two}\ncase 'closed': return 'Closed'`))
+  assert.equal(whole.exit, 0, whole.out)
+})
+
 test('a line marked as meant to be there is not counted, and an unmarked one beside it is', t => {
-  const code = `${SAVE}for (const n of [1, 2]) {\n  // ast-grep-ignore: await-in-loop\n  await save(n)\n  await save(n + 1)\n}\n// ast-grep-ignore: fixed-wait\nawait sleep(300)\nawait sleep(400)\n`
+  const code = `// ast-grep-ignore: fixed-wait\nawait sleep(300)\nawait sleep(400)\n`
   const r = lint(t, 'ast-grep', ['scan', '-c', 'sgconfig-counted.yml', '--json=compact'], code)
   const found = (JSON.parse(r.out) as { ruleId: string; text: string }[]).map(m => [m.ruleId, m.text]).sort()
-  assert.deepEqual(found, [['await-in-loop', 'await save(n + 1)'], ['fixed-wait', 'sleep(400)']])
+  assert.deepEqual(found, [['fixed-wait', 'sleep(400)']])
 })

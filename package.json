@@ -16,7 +16,7 @@
     "ratchets": "node scripts/ratchets/run.ts",
     "knip": "knip --exclude exports,types",
     "lint:ast-grep": "ast-grep scan",
-    "lint:promises": "oxlint --deny-warnings",
+    "lint:oxlint": "oxlint --deny-warnings",
     "test:ast-grep": "ast-grep test --skip-snapshot-tests && ast-grep test --skip-snapshot-tests -c sgconfig-counted.yml",
     "check:links": "node scripts/links/run.ts",
     "spec": "node scripts/spec/run.ts",

@@ -7,7 +7,6 @@ import { watchPath } from './watching.ts'
 
 const soon = async (isSo: () => boolean) => {
   const end = Date.now() + 5000
-  // ast-grep-ignore: await-in-loop
   while (!isSo() && Date.now() < end) await new Promise(r => setTimeout(r, 5))
   assert.ok(isSo())
 }

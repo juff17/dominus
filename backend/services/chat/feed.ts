@@ -73,7 +73,6 @@ async function itemsOf(talk: Talk, entries: readonly Entry[]): Promise<ChatItem[
   await withFile(talk.talker.path, async file => {
     if (idOf(fstatSync(file)) !== talk.file) return
     for (let i = 0; i < places.length; i += AT_ONCE) {
-      // ast-grep-ignore: await-in-loop
       hearLines(again, await Promise.all(places.slice(i, i + AT_ONCE).map(at => lineAt(file, at))))
     }
   })

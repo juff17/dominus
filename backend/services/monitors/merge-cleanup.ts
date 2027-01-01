@@ -301,7 +301,6 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
       for (const path of babysitNotes(pr)) {
         if (w.babysitLive(pr, notesSession(path, pr))) continue
         try {
-          // ast-grep-ignore: await-in-loop
           const o = await cleanBabysitWorktree(pr, path, { ...w, isUsed })
           if (o.kind === 'removed' && o.rest) void deleteRest(o.rest, w.log)
         } catch (err) {

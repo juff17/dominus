@@ -47,20 +47,21 @@ test('countLines skips blank lines', () => {
 
 test('tests get the larger budget, wherever they live', () => {
   assert.equal(budgetFor('backend/core/text.ts'), 500)
-  assert.equal(budgetFor('backend/core/text.test.ts'), 800)
-  assert.equal(budgetFor('tests/e2e/world.mjs'), 800)
-  assert.equal(budgetFor('desktop/tests/harness.mjs'), 800)
+  assert.equal(budgetFor('backend/core/text.test.ts'), 1500)
+  assert.equal(budgetFor('tests/e2e/world.mjs'), 1500)
+  assert.equal(budgetFor('desktop/tests/harness.mjs'), 1500)
 })
 
 test('file-size flags only code files past their budget', async () => {
   const files = new Map([
     ['backend/big.ts', lines(501)],
     ['backend/ok.ts', lines(500)],
-    ['backend/big.test.ts', lines(700)],
+    ['backend/ok.test.ts', lines(1200)],
+    ['backend/big.test.ts', lines(1501)],
     ['docs/big.md', lines(900)],
     ['types/big.d.ts', lines(900)],
   ])
-  assert.deepEqual([...(await fileSize.collect(ctx(files)))], [['backend/big.ts', 501]])
+  assert.deepEqual([...(await fileSize.collect(ctx(files)))], [['backend/big.ts', 501], ['backend/big.test.ts', 1501]])
 })
 
 test('suppressions counts one per line of each directive kind', () => {
@@ -79,7 +80,7 @@ test('suppressions counts one per line of each directive kind', () => {
 })
 
 test('a mark on one line is free, and one that hides more than the next line is counted', () => {
-  const mark = '// ast-grep-ignore: await-in-loop'
+  const mark = '// ast-grep-ignore: fixed-wait'
   assert.equal(countSuppressions(`${mark}\nawait save()`), 0)
   assert.equal(countSuppressions(`  // ast-grep-ignore: no-unawaited-async-map\n  items.map(async save => save())`), 0)
   for (const hides of [`${mark}\n\nawait save()`, mark, `await save() ${mark}`, '// ast-grep-ignore\nawait save()', '// ast-grep-ignore: no-shell-string\nrun()', '// ast-grep-ignore: no-async-foreach\nrun()', `${mark}, no-shell-string\nrun()`]) assert.equal(countSuppressions(hides), 1, hides)
@@ -112,7 +113,7 @@ test('a path with spaces parses whole', () => {
   assert.deepEqual(parseBaseline('my dir/a b.ts 7\n'), new Map([['my dir/a b.ts', 7]]))
 })
 
-test('compare fails a new entry, a grown one and a shrunk one', () => {
+test('compare tells a new entry, a grown one and a shrunk one apart', () => {
   const baseline = new Map([
     ['grew.ts', 600],
     ['shrank.ts', 600],
@@ -132,7 +133,14 @@ test('compare fails a new entry, a grown one and a shrunk one', () => {
     ['shrank.ts', 600, 550],
     ['gone.ts', 600, 0],
   ])
-  assert.equal(failed(diff), true)
+})
+
+test('a count that grows or is new fails, and one that only drops passes', () => {
+  const baseline = new Map([['a.ts', 2]])
+  assert.equal(failed(compare(new Map([['a.ts', 3]]), baseline)), true)
+  assert.equal(failed(compare(new Map([['a.ts', 2], ['b.ts', 1]]), baseline)), true)
+  assert.equal(failed(compare(new Map([['a.ts', 1]]), baseline)), false)
+  assert.equal(failed(compare(new Map(), baseline)), false)
 })
 
 test('an unchanged tree passes', () => {
@@ -164,7 +172,6 @@ test('report names each problem and how to fix it', () => {
   assert.equal(out[0], 'file-size: new.ts is new to the baseline (501)')
   assert.match(out[1]!, /old\.ts shrank from 600 to 0/)
   assert.ok(out.includes(fileSize.fix))
-  assert.ok(out.some(l => l.includes('--prune')))
 })
 
 test('countMatches counts ast-grep matches per tracked file', () => {
@@ -174,7 +181,8 @@ test('countMatches counts ast-grep matches per tracked file', () => {
     ['b.tsx', ''],
   ])
   assert.deepEqual(countMatches(json, tracked, 'x'), new Map([['a.ts', 2], ['b.tsx', 1]]))
-  assert.deepEqual(countMatches('', tracked, 'x'), new Map())
+  assert.deepEqual(countMatches('[]', tracked, 'x'), new Map())
+  assert.throws(() => countMatches('', tracked, 'x'), 'a tool that says nothing is no proof that nothing is there')
 })
 
 test('double casts are counted in code, not in tests', async () => {

@@ -124,7 +124,6 @@ for (const [name, row] of Object.entries(LAYOUTS)) {
     await long.locator(row).first().waitFor()
     await goTo(2400)
     for (const by of [-170, 170]) {
-      // ast-grep-ignore: await-in-loop
       const jumps = await body.evaluate(async (el, step) => {
         const painted = () => new Promise(done => requestAnimationFrame(() => setTimeout(done)))
         const top = el.getBoundingClientRect().top
@@ -133,9 +132,7 @@ for (const [name, row] of Object.entries(LAYOUTS)) {
           const mid = [...el.querySelectorAll('[data-row]')].find(r => r.getBoundingClientRect().top > top + 300)
           const was = mid.getBoundingClientRect().top
           el.scrollBy(0, step)
-          // ast-grep-ignore: await-in-loop
           await painted()
-          // ast-grep-ignore: await-in-loop
           await painted()
           const moved = mid.getBoundingClientRect().top - was
           if (Math.abs(moved + step) > 1) bad.push(`${mid.textContent.slice(0, 40)} moved ${moved}`)
@@ -196,11 +193,8 @@ for (const [name, row] of Object.entries(LAYOUTS)) {
       for (const count of [3, 70]) {
         const top = Array.from({ length: count }, (_, i) => `// note ${count} ${i} ${'long words '.repeat(i % 5 ? 1 : 40)}`)
         writeFileSync(file, `${text(true, top)}\n`)
-        // ast-grep-ignore: await-in-loop
         await until(`${count} more lines`, async () => new RegExp(`\\+${600 + count}\\b`).test(await long.locator('.cd-head').innerText()))
-        // ast-grep-ignore: await-in-loop
         await until('the new line numbers', async () => (await rowOf(2400).last().locator('.cd-n').allInnerTexts()).includes(String(2400 + count)))
-        // ast-grep-ignore: await-in-loop
         assert.ok(Math.abs((await rowAt(2400)) - was) <= 1, `${count} lines above moved it from ${was} to ${await rowAt(2400)}`)
       }
     } finally {
@@ -255,11 +249,8 @@ test('a note keeps its box, the cursor and the focus while the agent adds lines 
   try {
     for (const count of [1, 70]) {
       writeFileSync(file, `${text(true, Array.from({ length: count }, (_, i) => `// ${i}`))}\n`)
-      // ast-grep-ignore: await-in-loop
       await until(`${count} more lines`, async () => new RegExp(`\\+${600 + count}\\b`).test(await long.locator('.cd-head').innerText()))
-      // ast-grep-ignore: await-in-loop
       await until('the note under its line’s new place', () => long.evaluate((el, n) => [...el.querySelectorAll('.cd-line.cd-add, .cd-line')].some(x => x.children[1]?.textContent === '200' && x.textContent.includes(`value${n} `)), 200 - count))
-      // ast-grep-ignore: await-in-loop
       assert.deepEqual(await note.evaluate(el => [el === globalThis.noteBox, el === document.activeElement, el.value, el.selectionStart]), [true, true, 'Half a thought', 4], `${count} lines`)
     }
   } finally {

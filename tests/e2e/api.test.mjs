@@ -90,10 +90,8 @@ test('a change reaches the app at once, not at the next one-second refresh', asy
     for (const n of Array.from({ length: 9 }, (_, i) => i)) {
       const was = revOf()
       const asked = performance.now()
-      // ast-grep-ignore: await-in-loop
       const { status, body } = await post('/v1/todos', { title: `Quick ${n}`, folder: join(w.root, 'projects', 'api') })
       assert.equal(status, 201)
-      // ast-grep-ignore: await-in-loop
       while (revOf() === was && performance.now() - asked < 5000) await new Promise(r => setTimeout(r, 2))
       took.push(Math.round(performance.now() - asked))
       added.push(body.id)
@@ -117,7 +115,6 @@ test('an agent that starts or stops working shows at once too', async () => {
       const status = n % 2 ? 'idle' : 'busy'
       const at = performance.now()
       writeFileSync(path, JSON.stringify({ ...JSON.parse(was), status, statusUpdatedAt: Date.now() }))
-      // ast-grep-ignore: await-in-loop
       while (!isAt(status) && performance.now() - at < 5000) await new Promise(r => setTimeout(r, 2))
       took.push(Math.round(performance.now() - at))
     }

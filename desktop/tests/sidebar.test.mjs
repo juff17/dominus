@@ -253,9 +253,7 @@ test('Ctrl K finds every page', async () => {
   await page.keyboard.press('Control+k')
   const find = page.getByRole('textbox', { name: 'Search or run' })
   for (const [typed, name] of Object.entries(rows)) {
-    // ast-grep-ignore: await-in-loop
     await find.fill(typed)
-    // ast-grep-ignore: await-in-loop
     await page.getByRole('option', { name, exact: true }).waitFor()
   }
 })

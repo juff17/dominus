@@ -105,7 +105,6 @@ export async function readSubagents(dir: string, known: Subagents, cwd: string):
     }
     if (read < AT_ONCE) continue
     read = 0
-    // ast-grep-ignore: await-in-loop
     await othersTurn()
   }
 }

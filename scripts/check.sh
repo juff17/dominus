@@ -16,13 +16,16 @@ if [[ ! -d node_modules || ! -d desktop/node_modules ]]; then
   exit 1
 fi
 
-names=(types desktop-types ratchets knip promises ast-grep ast-grep-tests links constraints spec)
+lower=''
+[[ ${1:-} == --lower ]] && scripts/ratchets/may-lower.sh "$PPID" && lower=' -- --lower'
+
+names=(types desktop-types ratchets knip oxlint ast-grep ast-grep-tests links constraints spec)
 commands=(
   "npm run --silent typecheck"
   "npm run --silent check --prefix desktop"
-  "npm run --silent ratchets"
+  "npm run --silent ratchets$lower"
   "npm run --silent knip"
-  "npm run --silent lint:promises"
+  "npm run --silent lint:oxlint"
   "npm run --silent lint:ast-grep"
   "npm run --silent test:ast-grep"
   "npm run --silent check:links"

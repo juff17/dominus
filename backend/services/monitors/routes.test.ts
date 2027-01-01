@@ -82,7 +82,6 @@ test('an agent makes the monitors and the PRs out of date exactly when they show
   let was = await read()
   for (const [what, change, wanted] of steps) {
     change()
-    // ast-grep-ignore: await-in-loop
     const now = await read()
     const isNew = now.map((x, i) => x !== was[i])
     was = now

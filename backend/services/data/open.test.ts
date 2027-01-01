@@ -153,7 +153,6 @@ test('the last five backups stay', async t => {
   const b = box(t)
   const { db } = await opened(t, b)
   for (let i = 1; i <= 7; i++) {
-    // ast-grep-ignore: await-in-loop
     await backUp(db, b.at, quiet().log, i * 1_000_000)
   }
   assert.deepEqual(backupsIn(b.at).map(x => x.name), ['015640000', '014000000', '012320000', '010640000', '005000000'].map(at => `dominus-19700101-${at}.db`))

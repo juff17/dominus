@@ -128,7 +128,6 @@ const nextTurn = () => new Promise<void>(r => setImmediate(r))
 export async function until(isSo: () => boolean, why: string, turn: () => Promise<void> = nextTurn): Promise<void> {
   for (const end = performance.now() + 15_000; !isSo(); ) {
     if (performance.now() > end) throw new Error(`timed out: ${why}`)
-    // ast-grep-ignore: await-in-loop
     await turn()
   }
 }

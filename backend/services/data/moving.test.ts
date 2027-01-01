@@ -141,7 +141,6 @@ test('while a command moves the data, no other command may, and one left by a cr
 test('an older database set aside twice over is not kept for ever', async t => {
   const b = box(t)
   for (let i = 0; i < 4; i++) {
-    // ast-grep-ignore: await-in-loop
     const o = await openData({ at: b.at, kinds: b.kinds, log: quiet().log })
     if (o.in === 'database') o.db.close()
     writeBackToFiles({ at: b.at, kinds: b.kinds, log: quiet().log })
@@ -218,7 +217,6 @@ test('a restore that fails, even of the oldest backup, leaves every backup and t
   const { log } = quiet()
   const { db } = await opened(t, b)
   for (let i = 1; i <= 5; i++) {
-    // ast-grep-ignore: await-in-loop
     await backUp(db, b.at, log, i * 100_000_000)
   }
   db.close()

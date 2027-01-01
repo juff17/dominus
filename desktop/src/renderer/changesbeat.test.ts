@@ -23,7 +23,6 @@ test('hidden changes are read when the agent rests and now and then while it wor
   const readsBy = async (act: () => void): Promise<number> => {
     const before = reads
     act()
-    // ast-grep-ignore: await-in-loop
     for (let i = 0; i < 6; i++) await new Promise(r => setImmediate(r))
     return reads - before
   }
