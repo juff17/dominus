@@ -1,7 +1,7 @@
 import { SCOPES } from '../../../../backend/core/scope.ts'
 import type { AutomationRule, AutomationTopic, Automations } from '../../../../backend/services/automations/api.ts'
 
-export const App = { Jira: 'jira', Github: 'github', Gitlab: 'gitlab', Sessions: 'sessions' } as const
+export const App = { Jira: 'jira', Github: 'github', Gitlab: 'gitlab' } as const
 export type App = (typeof App)[keyof typeof App]
 export const ForgeApp = { Github: 'github', Gitlab: 'gitlab' } as const
 export type ForgeApp = (typeof ForgeApp)[keyof typeof ForgeApp]

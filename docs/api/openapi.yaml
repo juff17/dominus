@@ -7459,7 +7459,7 @@ components:
           description: The repos you have PRs or clones in, as host/owner/repo
       required: [ apps, rules, savedAt, board, people, repos ]
       additionalProperties: false
-    AutomationApp: { type: string, enum: [ jira, github, gitlab, sessions ] }
+    AutomationApp: { type: string, enum: [ jira, github, gitlab ] }
     AutomationTopic:
       type: object
       properties:

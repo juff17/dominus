@@ -1194,8 +1194,7 @@
     "apps": {
       "jira": "Jira",
       "github": "GitHub",
-      "gitlab": "GitLab",
-      "sessions": "Sessions"
+      "gitlab": "GitLab"
     },
     "groups": {
       "new": "New PRs",
@@ -1206,8 +1205,7 @@
       "cleanup": "Cleanup",
       "tickets": "Tickets",
       "ticketComments": "Comments",
-      "drafts": "Drafts",
-      "closing": "When a session closes"
+      "drafts": "Drafts"
     },
     "me": "Me",
     "people": {
@@ -1361,6 +1359,14 @@
         "closed": {
           "name": "Close unmerged sessions",
           "about": "When a PR is closed without merging. A session closes once it is idle, every PR it wrote or reviewed is done, and nothing it proposed waits in Approvals."
+        },
+        "ends-saved": {
+          "name": "Delete session worktrees",
+          "about": "When a session closes with nothing unsaved. Only a session in its own worktree, in a {app} repo."
+        },
+        "ends-unsaved": {
+          "name": "Delete unsaved work too",
+          "about": "When a session closes with unsaved work. Only a session in its own worktree, in a {app} repo."
         }
       },
       "jira": {
@@ -1379,16 +1385,6 @@
         "filed": {
           "name": "Close the draft’s session",
           "about": "When you submit a draft to Jira."
-        }
-      },
-      "sessions": {
-        "ends-saved": {
-          "name": "Delete its worktree",
-          "about": "When a session closes with nothing unsaved. Only a session in its own worktree."
-        },
-        "ends-unsaved": {
-          "name": "Delete unsaved work too",
-          "about": "When a session closes with unsaved work. Only a session in its own worktree."
         }
       }
     },

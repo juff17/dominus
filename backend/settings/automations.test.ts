@@ -42,13 +42,15 @@ test('the starting rules are the old settings’ defaults', () => {
     'github-after-monitored-follow',
     'github-merged-session-close',
     'github-merged-monitor-clean',
+    'github-ends-saved-remove',
+    'github-ends-unsaved-remove',
     'gitlab-opened-me-monitor',
     'gitlab-asked-me-review',
     'gitlab-after-monitored-follow',
     'gitlab-merged-session-close',
     'gitlab-merged-monitor-clean',
-    'sessions-ends-saved-remove',
-    'sessions-ends-unsaved-remove',
+    'gitlab-ends-saved-remove',
+    'gitlab-ends-unsaved-remove',
   ])
 })
 
@@ -81,7 +83,7 @@ test('every event is in a group, and each of its rules has its words', () => {
 test('a rule’s answers: off and all three, never off for a push, only ask for a deployment, none when it only starts something', () => {
   const answers = (id: string) => groupsOf('github').flatMap(g => g.topics).find(o => o.id === id)?.answers.map(a => a.value)
   assert.deepEqual(['comment', 'open', 'deploy', 'opened-monitor'].map(answers), [['off', 'ask', 'agent', 'auto'], ['ask', 'agent', 'auto'], ['ask'], []])
-  assert.deepEqual(groupsOf('sessions').flatMap(g => g.topics).map(o => o.answers.length), [0, 3])
+  assert.deepEqual(['ends-saved', 'ends-unsaved'].map(answers), [[], ['off', 'ask', 'auto']])
 })
 
 test('a rule is named as the screen names it, or by its group when several fit', () => {
@@ -129,9 +131,25 @@ test('posting a Jira comment asks at first, can be the agent’s call or automat
 })
 
 test('deleting unsaved work can be automatic but never the agent’s call', () => {
-  const unsaved = SEEDS.find(r => r.id === 'sessions-ends-unsaved-remove')!
-  assert.ok(ruleOf({ ...unsaved, gate: 'auto' }))
-  assert.equal(ruleOf({ ...unsaved, gate: 'agent' }), null)
+  for (const app of ['github', 'gitlab']) {
+    const unsaved = SEEDS.find(r => r.id === `${app}-ends-unsaved-remove`)!
+    assert.ok(ruleOf({ ...unsaved, gate: 'auto' }))
+    assert.equal(ruleOf({ ...unsaved, gate: 'agent' }), null)
+  }
+})
+
+test('the rules from the old Sessions tab carry over to GitHub and GitLab, and a newer choice wins', () => {
+  const old = [
+    { id: 'made-by-hand', app: 'sessions', event: 'ends', which: 'saved', act: 'remove', isOn: true },
+    { id: 'sessions-ends-unsaved-remove', app: 'sessions', event: 'ends', which: 'unsaved', act: 'remove', gate: 'auto', isOn: true },
+  ]
+  const before = SEEDS.filter(r => r.event !== 'ends')
+  const now = load(fresh({ automations: [...before, ...old] })).automations
+  const ends = now.filter(r => r.event === 'ends').map(r => [r.id, r.isOn, r.gate])
+  assert.deepEqual(ends, ['github', 'gitlab'].flatMap(app => [[`${app}-ends-saved-remove`, true, undefined], [`${app}-ends-unsaved-remove`, true, 'auto']]))
+  assert.ok(isRules(now))
+  const off = SEEDS.find(r => r.id === 'github-ends-saved-remove')!
+  assert.deepEqual(rulesOf([off, ...old]).filter(r => r.which === 'saved').map(r => [r.app, r.isOn]), [['github', false], ['gitlab', true]])
 })
 
 test('watching on after a merge can ask or be automatic, with when to stop, and is never the agent’s call', () => {

@@ -72,8 +72,10 @@ export function decide(p: Sent, rules: readonly Rule[]): Decision {
       return offOr(find(rules, app, 'after', 'monitored'), { app, event: 'after' })
     case 'jira':
       return decided([find(rules, App.Jira, 'comment', REST)])
-    case 'worktree':
-      return decided([find(rules, App.Sessions, 'ends', 'unsaved')])
+    case 'worktree': {
+      const at = Object.values(ForgeApp).find(x => x === rec(p.tree).app)
+      return at ? decided([find(rules, at, 'ends', 'unsaved')]) : ASKS
+    }
     default:
       return ASKS
   }

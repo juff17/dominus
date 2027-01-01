@@ -8,18 +8,23 @@ import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 
 import type { Agent } from '../../agents/classify.ts'
 import { git } from '../../core/git.ts'
+import type { ForgeApp } from '../../settings/automations.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { agentsIn, sessionTree } from '../../agents/folders.ts'
 import { type CloseWorld, type TreeOutcome, cleanSessionTree, closeWithTree } from './close-cleanup.ts'
 import { ok } from '../../core/result.ts'
+import { CLONE_URL, GITLAB_HOST, GROUP_PROJECT } from '../../../tests/fixtures/names.ts'
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'close-cleanup-')))
 after(() => rmSync(root, { recursive: true, force: true }))
 const sh = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, stdio: 'pipe' }).toString().trim()
 const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
 
+const GITLAB_URL = `ssh://git@${GITLAB_HOST}:2222/${GROUP_PROJECT}.git`
+const HOSTS = { 'monitors.github': true, 'monitors.githubHosts': ['github.com'], 'monitors.gitlab': true, 'monitors.gitlabHosts': [`${GITLAB_HOST}:8443`] }
+
 let n = 0
-function checkout() {
+function checkout(url = CLONE_URL) {
   const dir = join(root, `case-${++n}`)
   const origin = join(dir, 'origin.git')
   const repo = join(dir, 'app')
@@ -30,6 +35,8 @@ function checkout() {
   sh(repo, 'add', 'a.txt')
   sh(repo, 'commit', '-q', '-m', 'first')
   sh(repo, 'push', '-q', 'origin', 'HEAD:refs/heads/main')
+  sh(repo, 'remote', 'set-url', '--push', 'origin', origin)
+  sh(repo, 'remote', 'set-url', 'origin', url)
   const path = join(repo, '.claude', 'worktrees', 'AB-9-fix')
   sh(repo, 'worktree', 'add', '-q', '-b', 'AB-9-fix', path, 'HEAD')
   return { repo, path }
@@ -37,11 +44,11 @@ function checkout() {
 
 const agent = (id: string, cwd: string, o: Partial<Agent> = {}): Agent => ({ id, cwd, title: id, state: 'idle', monitors: [], ...o }) as unknown as Agent
 
-function world(on: boolean | { saved: boolean; unsaved: boolean }, agents: Agent[] = []) {
+function world(on: boolean | { saved: boolean; unsaved: boolean }, agents: Agent[] = [], app: ForgeApp = 'github', hosts: Partial<Settings> = {}) {
   const { saved, unsaved } = typeof on === 'boolean' ? { saved: on, unsaved: on } : on
   const proposed: { req: Record<string, unknown>; session: string }[] = []
   const w: CloseWorld = {
-    settings: () => ({ automations: rulesWith({ 'sessions-ends-saved-remove': { isOn: saved }, 'sessions-ends-unsaved-remove': { isOn: unsaved } }) }) as unknown as Settings,
+    settings: () => ({ ...HOSTS, ...hosts, automations: rulesWith({ [`${app}-ends-saved-remove`]: { isOn: saved }, [`${app}-ends-unsaved-remove`]: { isOn: unsaved } }) }) as unknown as Settings,
     git,
     removals: join(root, 'removals'),
     agents: () => agents,
@@ -89,7 +96,7 @@ test('unsaved work goes to Approvals and the worktree stays', async () => {
   const { w, proposed } = world(true)
   assert.deepEqual(await cleanSessionTree(agent('a', path), w), { kind: 'asked', path, lost: ['1 uncommitted change', '1 unpushed commit'] })
   assert.ok(existsSync(path))
-  assert.deepEqual(proposed, [{ session: 'a', req: { kind: 'worktree', path, repo, branch: 'AB-9-fix', lost: ['1 uncommitted change', '1 unpushed commit'] } }])
+  assert.deepEqual(proposed, [{ session: 'a', req: { kind: 'worktree', path, repo, branch: 'AB-9-fix', app: 'github', lost: ['1 uncommitted change', '1 unpushed commit'] } }])
 })
 
 test('with one of the two rules on, only its kind of worktree goes', async () => {
@@ -103,6 +110,38 @@ test('with one of the two rules on, only its kind of worktree goes', async () =>
   assert.deepEqual(await cleanSessionTree(agent('a', dirty.path), w), { kind: 'off' })
   assert.ok(existsSync(dirty.path))
   assert.equal(proposed.length, 0)
+})
+
+test('a repo follows the rules of the tab its origin is on, and only those', async () => {
+  const removed = async (url: string, app: ForgeApp, hosts: Partial<Settings> = {}) => {
+    const { path } = checkout(url)
+    sh(path, 'push', '-q', 'origin', 'HEAD:refs/heads/AB-9-fix')
+    const { kind } = await cleanSessionTree(agent('a', path), world(true, [], app, hosts).w)
+    assert.equal(existsSync(path), kind !== 'removed')
+    return kind
+  }
+  assert.deepEqual([await removed(CLONE_URL, 'github'), await removed(CLONE_URL, 'gitlab')], ['removed', 'off'])
+  assert.deepEqual([await removed(GITLAB_URL, 'gitlab'), await removed(GITLAB_URL, 'github')], ['removed', 'off'])
+  assert.equal(await removed(CLONE_URL, 'github', { 'monitors.github': false }), 'none', 'GitHub is off in Settings')
+})
+
+test('a repo whose own tab has both rules off isn’t checked, so nothing says its worktree couldn’t be deleted', async () => {
+  const { path } = checkout(GITLAB_URL)
+  const { w } = world(true)
+  const git: CloseWorld['git'] = async (cwd, args) => (args.includes('status') ? { ok: false, out: '', err: 'locked\n', exit: 128 } : w.git(cwd, args))
+  assert.deepEqual(await cleanSessionTree(agent('a', path), { ...w, git }), { kind: 'off' })
+})
+
+test('a repo with no origin, or one on neither GitHub nor GitLab, keeps its worktree', async () => {
+  const both = rulesWith(Object.fromEntries(['github', 'gitlab'].flatMap(app => ['saved', 'unsaved'].map(x => [`${app}-ends-${x}-remove`, { isOn: true }]))))
+  const elsewhere = checkout('https://git.acme.test/jd/gizmo.git')
+  const local = checkout()
+  sh(local.repo, 'remote', 'remove', 'origin')
+  const { w, proposed } = world(true)
+  const settings = () => ({ ...w.settings(), automations: both })
+  const kept = await Promise.all([elsewhere, local].map(({ path }) => cleanSessionTree(agent('a', path), { ...w, settings })))
+  assert.deepEqual(kept, [{ kind: 'none' }, { kind: 'none' }])
+  assert.deepEqual([existsSync(elsewhere.path), existsSync(local.path), proposed.length], [true, true, 0])
 })
 
 test('the main checkout, and a worktree another session still uses, are never touched', async () => {
@@ -120,7 +159,7 @@ test('the main checkout, and a worktree another session still uses, are never to
 })
 
 test('when git cannot check or remove the worktree, or Approvals refuses the question, nothing is deleted', async () => {
-  for (const broken of ['status', 'move', 'remove', 'propose']) {
+  for (const broken of ['get-url', 'status', 'move', 'remove', 'propose']) {
     const { repo, path } = checkout()
     if (broken === 'propose') writeFileSync(join(path, 'c.txt'), 'c\n')
     else sh(path, 'push', '-q', 'origin', 'HEAD:refs/heads/AB-9-fix')
