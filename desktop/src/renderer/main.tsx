@@ -28,7 +28,6 @@ import { TodoScreen } from './screens/todo.tsx'
 import { SkewNotice, UpdateNotice } from './screens/updatenotice.tsx'
 import { linkClicks } from './screens/worklinks.ts'
 import { showSent } from './screens/logs/state.ts'
-import { diagramsAhead } from './ahead.ts'
 import { useSync } from './effects.ts'
 import { loadFonts } from './fonts.ts'
 import { Banner, CloseButton } from './parts.tsx'
@@ -228,4 +227,3 @@ render(
   </>,
   document.getElementById('app') as HTMLElement,
 )
-if (!popped) void diagramsAhead()
