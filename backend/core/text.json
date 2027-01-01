@@ -794,6 +794,7 @@
       "inputNeeded": "input needed",
       "startQuestion": "a question at startup, open its terminal to answer",
       "thinking": "Thinking…",
+      "subagents": "Subagents working",
       "newSession": "New session",
       "stopped": "stopped, with no process"
     },

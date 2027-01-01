@@ -23,6 +23,7 @@ export type Transcript = {
   tools: ToolCall[]
   turnEndAt: number
   turn: { is: Turn; at: number }
+  overAt: number
   ctx: number
   baseCtx: number
   model: string
@@ -44,6 +45,7 @@ export function emptyTranscript(): Transcript {
     tools: [],
     turnEndAt: 0,
     turn: { is: Turn.Closed, at: 0 },
+    overAt: 0,
     ctx: 0,
     baseCtx: 0,
     model: '',
@@ -250,8 +252,19 @@ function addUser(t: Transcript, content: unknown, at: number): void {
   }
   const interrupted = (typeof content === 'string' ? [content] : Array.isArray(content) ? textBlocks(content) : []).some(s => s.startsWith('[Request interrupted'))
   if (prompt !== null || interrupted) t.tools = []
-  if (interrupted) t.turn = { is: Turn.Closed, at }
+  if (interrupted) {
+    t.turn = { is: Turn.Closed, at }
+    t.overAt = at
+  }
   else if (prompt !== null && !isCommand(content)) t.turn = { is: Turn.Open, at }
+}
+
+const ASKS_NOTHING = /^\s*<(?:command|local-command|bash)-/
+
+function startsTurn(entry: JsonRecord, content: unknown): boolean {
+  if (entry.queueTranscriptOnly === true || entry.isCompactSummary || entry.isVisibleInTranscriptOnly) return false
+  const text = typeof content === 'string' ? content : Array.isArray(content) ? (textBlocks(content)[0] ?? '') : ''
+  return !ASKS_NOTHING.test(text)
 }
 
 const LOST = 'connection_failed'
@@ -284,12 +297,17 @@ export function addEntry(t: Transcript, entry: unknown): void {
     if (recap) t.recap = { text: recap, at }
     return
   }
+  if (entry.type === 'system' && entry.subtype === 'turn_duration') {
+    t.overAt = at
+    return
+  }
   if (entry.type === 'system' && entry.subtype === 'compact_boundary') {
     addCompaction(t, entry.compactMetadata)
     return
   }
   const msg = entry.message
   if (!isRecord(msg)) return
+  if (entry.type === 'assistant' || (entry.type === 'user' && startsTurn(entry, msg.content))) t.overAt = 0
   if (entry.type === 'assistant') {
     addAssistant(t, msg, at, entry.isApiErrorMessage === true)
     addTurn(t, entry, msg, at)

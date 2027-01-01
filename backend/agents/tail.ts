@@ -155,7 +155,7 @@ export function transcriptReader(projects: string, chunk = 1 << 20, now: () => n
   }
 }
 
-const WANTED = ['"type":"assistant"', '"type":"user"', '"queue-operation"', '-title"', '"type":"agent-name"', '"subtype":"compact_boundary"', '"subtype":"away_summary"']
+const WANTED = ['"type":"assistant"', '"type":"user"', '"queue-operation"', '-title"', '"type":"agent-name"', '"subtype":"compact_boundary"', '"subtype":"away_summary"', '"subtype":"turn_duration"']
 
 const isWanted = (line: string): boolean => !line.startsWith('{"type":"api-request') && WANTED.some(w => line.includes(w))
 

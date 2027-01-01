@@ -78,6 +78,7 @@ export type Agent = {
   lastWatch?: LastWatch
   stopped?: boolean
   isStarting?: boolean
+  isFree?: boolean
   failed?: boolean
   cut?: boolean
   toReview?: number
@@ -205,7 +206,7 @@ const Status = { Waiting: 'waiting', Busy: 'busy', Idle: 'idle' } as const
 type Status = (typeof Status)[keyof typeof Status]
 const statusOf = (session: Session): Status => (session.status === 'waiting' ? Status.Waiting : session.status === 'busy' ? Status.Busy : Status.Idle)
 
-type Activity = { state: AgentState; need: Need | null; via: string; cmd: string; since: number }
+type Activity = { state: AgentState; need: Need | null; via: string; cmd: string; since: number; isFree?: boolean }
 
 function waiting(session: Session, t: Transcript, subs: Subagent[], since: number): Activity {
   const asked = askingAbout(t, subs, session.startedAt)
@@ -219,6 +220,7 @@ function waiting(session: Session, t: Transcript, subs: Subagent[], since: numbe
 }
 
 function working(session: Session, t: Transcript, since: number): Activity {
+  if (t.overAt && t.overAt >= since) return { state: AgentState.Working, need: null, via: '', cmd: text.t('agents.cmd.subagents'), since: t.overAt, isFree: true }
   const started = session.startedAt ?? 0
   const tool = t.tools.find(c => c.at >= started)
   if (!tool) return { state: AgentState.Working, need: null, via: '', cmd: text.t('agents.cmd.thinking'), since }
@@ -374,6 +376,7 @@ export function classify({ session, t, launched = '', resumed = null, recorded =
     ...(role ? { role } : {}),
     ...(session.coder ? { coder: session.coder } : {}),
     ...(session.isStarting ? { isStarting: true } : {}),
+    ...(act.isFree ? { isFree: true } : {}),
     monitors,
     ...(lastWatch ? { lastWatch } : {}),
     ...(status === Status.Idle && wasCut(t, session.startedAt ?? 0) ? { cut: true } : {}),

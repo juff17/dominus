@@ -1,4 +1,4 @@
-import type { State } from './api.ts'
+import type { Agent, State } from './api.ts'
 import { countOf } from './fold.ts'
 import type { Mark } from './marks.ts'
 
@@ -23,6 +23,8 @@ export const STATE: Record<State | Extra, Look> = {
   ended: lookOf('■', Tone.Quiet, 'Ended'),
   stale: lookOf('◌', Tone.Quiet, 'Stale'),
 }
+const SUBAGENTS: Look = { ...STATE.working, name: 'Subagents working' }
+export const stateLook = (a: Pick<Agent, 'state' | 'isStopped' | 'isFree'>): Look => (a.isStopped ? STATE.stopped : a.isFree ? SUBAGENTS : STATE[a.state])
 export const MONITORS: Look = { ...STATE.watching, name: 'Monitors' }
 
 export const counted = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`
