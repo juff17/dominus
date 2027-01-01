@@ -11,9 +11,9 @@ import { type Args, type Op, PIPELINE_URL, PR_URL, type Schema, type Tool, type 
 import { OPEN_IMAGES, POSTED_FILES, POSTED_IMAGES, PR_BODY, PUSH_BODY, PUSH_IMAGES, WHEN_VIDEO } from './posted.ts'
 import { GET_PROPOSAL, waitFor } from './wait.ts'
 import { jsonSchema } from '../server/endpoint.ts'
+import { JOB_KINDS, JobKind } from '../services/approvals/babysit-kinds.ts'
 import type { Note } from '../services/workspace/notes.ts'
 import { NewTodo } from '../services/workspace/todos/api.ts'
-
 
 const SHA = { pattern: '^[0-9a-f]{7,64}$' }
 const ID = prop('Its id, as the tool that listed it gave it', { pattern: '^[A-Za-z0-9_.-]+$' })
@@ -63,8 +63,12 @@ const OPS = {
 
 const PROPOSED = ' It waits for the user in the desktop app\'s Approvals (or runs at once if they set the kind to auto). Hear the outcome with wait_for_proposal or the watcher.'
 
-const JOB_KINDS = ['retry', 'manual', 'deploy'] as const
-type JobKind = (typeof JOB_KINDS)[number]
+async function proposeJob(a: Args, cx: ToolContext): Promise<ToolResult> {
+  const kind = a.kind as JobKind
+  if (kind !== JobKind.Retry && a.reason !== undefined && a.reason !== null) return { text: 'reason goes with retry only', isError: true }
+  const body = { ...proposed(kind, a, ['prUrl', 'pipelineUrl', 'reason']), job: { id: a.jobId, name: a.jobName, stage: a.jobStage ?? null } }
+  return reply(await cx.api.call(OPS.createProposal.method, OPS.createProposal.path, body), OPS.createProposal)
+}
 
 async function listNotes(_args: Args, cx: ToolContext): Promise<ToolResult> {
   const r = await cx.api.call(OPS.getSnapshot.method, OPS.getSnapshot.path)
@@ -276,10 +280,10 @@ export const TOOLS: readonly Tool[] = [
     OPS.createProposal,
     a => ({ body: proposed('open', a, ['worktree', 'title', 'body', 'handoff', 'remote', 'forge', 'checks', 'images', 'noShots']) }),
   ),
-  apiTool(
-    'propose_job',
-    `Propose an action on a CI job, by kind. retry runs a failed job again: on a pipeline outside a PR it runs at once while Automations' rule for a flaky job in a watched pipeline is automatic, once per job, and a second retry of the same job asks the user. manual runs a manual job: on a pipeline outside a PR it always asks the user. deploy approves a protected deployment: it always asks the user.${PROPOSED}`,
-    obj(
+  {
+    name: 'propose_job',
+    description: `Propose an action on a CI job, by kind. retry runs a failed job again: on a pipeline outside a PR it runs at once while Automations' rule for a flaky job in a watched pipeline is automatic, once per job, and a second retry of the same job asks the user. manual runs a manual job: on a pipeline outside a PR it always asks the user. deploy approves a protected deployment: it always asks the user.${PROPOSED}`,
+    inputSchema: obj(
       {
         kind: { type: 'string', enum: [...JOB_KINDS], description: 'retry: a failed job; manual: a manual job; deploy: a protected deployment or a workflow approval' },
         prUrl: PR_URL,
@@ -287,13 +291,14 @@ export const TOOLS: readonly Tool[] = [
         jobId: prop('The job id, or run:<run id> for a GitHub deployment'),
         jobName: prop("The job's name"),
         jobStage: prop("The job's stage, if the forge has stages"),
-        reason: prop('For a retry: why it should run again, shown with it'),
+        reason: prop('With retry, and only then: why it should run again, shown with it'),
       },
       ['kind', 'jobId', 'jobName'],
     ),
-    OPS.createProposal,
-    a => ({ body: { ...proposed(a.kind as JobKind, a, ['prUrl', 'pipelineUrl', 'reason']), job: { id: a.jobId, name: a.jobName, stage: a.jobStage ?? null } } }),
-  ),
+    isReadOnly: false,
+    op: OPS.createProposal,
+    run: proposeJob,
+  },
   apiTool(
     'propose_notice',
     `Tell the user, in Approvals, about a failed job you can neither fix nor retry: one whose fix is a code change in code already merged or being released (category released), or that isn't code at all, such as a project setting, a CI variable or secret, a permission or a quota (category setting). Nothing runs: the user reads it and dismisses it. A newer notice about the same job replaces yours.${PROPOSED}`,

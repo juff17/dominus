@@ -287,6 +287,8 @@ test('propose_job and propose_retract_comment refuse what would act as another k
   const said = async (name: string, args: unknown) => (await callTool(api, name, args)).content[0].text
   assert.match(await said('propose_job', { prUrl: pr, jobId: '9', jobName: 'test' }), /kind is required/)
   assert.match(await said('propose_job', { kind: 'push', prUrl: pr, jobId: '9', jobName: 'test' }), /kind must be one of retry, manual, deploy/)
+  assert.match(await said('propose_job', { kind: 'manual', prUrl: pr, jobId: '9', jobName: 'prod', reason: 'Tests passed.' }), /reason goes with retry only/)
+  assert.match(await said('propose_job', { kind: 'deploy', prUrl: pr, jobId: '9', jobName: 'prod', reason: 'Tests passed.' }), /reason goes with retry only/)
   const comment = { prUrl: pr, commentId: 'rc:1', context: 'a.ts:3 checks it.' }
   assert.match(await said('propose_retract_comment', comment), /action is required/)
   assert.match(await said('propose_retract_comment', { ...comment, action: 'delete', body: 'Fixed since.' }), /body goes with resolve only/)
