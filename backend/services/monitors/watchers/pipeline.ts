@@ -85,7 +85,27 @@ async function newerOnGitLab(forge: GitLab, pid: unknown, ref: string, sha: stri
   return `!${show(iid)} has pipeline ${show(need(latest, 'id'))} at ${short(opt(latest, 'sha'))} now`
 }
 
-async function snapshot(forge: GitHub | GitLab, pid: unknown): Promise<PipeSnap> {
+const PR_EVERY = 10
+
+class PrLooks {
+  private told: string | null = null
+  private skipped = 0
+
+  async newer({ result, approval, jobs }: Pick<PipeSnap, 'result' | 'approval' | 'jobs'>, ask: () => Promise<string | null>): Promise<string | null> {
+    const waits = JSON.stringify([approval, ...jobs.filter(j => j.status === 'failed' || j.status === 'manual').map(j => `${show(j.id)} ${j.status}`).sort()])
+    const isDue = result !== null ? this.skipped > 0 : waits !== this.told || this.skipped >= PR_EVERY - 1
+    if (!isDue) {
+      this.skipped++
+      return null
+    }
+    const newer = await ask()
+    this.told = waits
+    this.skipped = 0
+    return newer
+  }
+}
+
+async function snapshot(forge: GitHub | GitLab, pid: unknown, prLooks: PrLooks): Promise<PipeSnap> {
   if (forge instanceof GitHub) {
     const r = await forge.workflowRun(pid)
     const waits = opt(r, 'conclusion') === 'action_required' || need(r, 'status') === 'action_required'
@@ -97,7 +117,7 @@ async function snapshot(forge: GitHub | GitLab, pid: unknown): Promise<PipeSnap>
     const status = waits ? 'action required' : textIn(need(r, 'status'), 'status').replace(/_/g, ' ')
     const result = done ? (lookup(GITHUB_RESULT, opt(r, 'conclusion')) ?? 'failed') : null
     const jobs = await forge.runJobs(pid)
-    const newer = result === null ? await newerOnGitHub(forge, r, sha) : null
+    const newer = await prLooks.newer({ result, approval: waits, jobs }, () => newerOnGitHub(forge, r, sha))
     return { id: pid, url, name, ref, sha, status, result, approval: waits, jobs, newer }
   }
   const p = await forge.pipeline(pid)
@@ -108,7 +128,7 @@ async function snapshot(forge: GitHub | GitLab, pid: unknown): Promise<PipeSnap>
   const sha = show(opt(p, 'sha'))
   const status = textIn(need(p, 'status'), 'status').replace(/_/g, ' ')
   const jobs = await forge.pipelineJobs(pid)
-  const newer = result === null && ref ? await newerOnGitLab(forge, pid, ref, sha) : null
+  const newer = await prLooks.newer({ result, approval: false, jobs }, async () => (ref ? newerOnGitLab(forge, pid, ref, sha) : null))
   return { id: pid, url, name, ref, sha, status, result, approval: false, jobs, newer }
 }
 
@@ -122,7 +142,7 @@ function report(forge: GitHub | GitLab, snap: PipeSnap, state: State, until: str
   const first = !state.seen
   state.seen = true
 
-  if (snap.newer && snap.result === null) {
+  if (snap.newer) {
     if (once(state, 'superseded')) {
       emit('superseded', `a newer push replaced this pipeline (${snap.newer}), so the watch ends and its waiting approvals are withdrawn ${snap.url}${tail}`)
     }
@@ -204,6 +224,7 @@ class Poller {
   readonly emit: Emit
   readonly noteTo: Note
   readonly desk: Desk
+  private readonly prLooks = new PrLooks()
 
   constructor(args: PipeArgs, forge: GitHub | GitLab, path: string | null, emit: Emit, noteTo: Note, desk: Desk) {
     this.args = args
@@ -219,7 +240,7 @@ class Poller {
 
   async firstPoll(pid: number | null, ref: string | null): Promise<PipeSnap> {
     if (!filled(this.state.pipeline)) this.state.pipeline = pid || (await resolveRef(this.forge, ref ?? ''))
-    return snapshot(this.forge, this.state.pipeline)
+    return snapshot(this.forge, this.state.pipeline, this.prLooks)
   }
 
   attached(snap: PipeSnap, resumed: boolean): void {
@@ -257,7 +278,7 @@ class Poller {
   async poll(): Promise<PipeSnap | null> {
     try {
       const started = performance.now()
-      const snap = await snapshot(this.forge, this.state.pipeline)
+      const snap = await snapshot(this.forge, this.state.pipeline, this.prLooks)
       this.failures = 0
       if (this.log.enabled(Level.Debug)) this.log.debug('poll done', { ms: Math.round(performance.now() - started), status: snap.status })
       return snap

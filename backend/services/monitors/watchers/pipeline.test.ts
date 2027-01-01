@@ -203,6 +203,8 @@ async function watch(target: string, polls: Record<string, unknown>[], argv: str
   }
 }
 
+const times = <T>(n: number, x: T): T[] => Array.from({ length: n }, () => x)
+
 function notes(): Record<string, unknown>[] {
   const dir = join(b.root, 'state', 'dominus', 'notes')
   return existsSync(dir)
@@ -331,7 +333,7 @@ describe('a watch over several polls', () => {
       writeFileSync(join(dir, `${id}.json`), JSON.stringify({ id, kind: 'manual', status, session: 's1', title: 'Run job', pr: { key, isPipeline: true }, job: { id: '13', name: 'deploy:prod' } }))
     propose('old', 'gitlab.com/grp/app/pipelines/900')
     propose('new', 'gitlab.com/grp/app/pipelines/905')
-    const [code, lines] = await watch(GL_URL, [mrPipe(900, SHA), mrPipe(905, 'd00dfeed'.repeat(5))])
+    const [code, lines] = await watch(GL_URL, [mrPipe(900, SHA), ...times(10, mrPipe(905, 'd00dfeed'.repeat(5)))])
     assert.equal(code, 0)
     assert.deepEqual(
       lines.slice(1).map(l => l.split(' | ')[0]),
@@ -356,7 +358,7 @@ describe('a watch over several polls', () => {
     const again = { id: 905, sha: SHA }
     const ofTheMergeResult = { id: 905, sha: 'd00dfeed'.repeat(5) }
     const goesOn = async (routes: Record<string, unknown>) => {
-      const [code, lines] = await watch(GL_URL, [routes, routes])
+      const [code, lines] = await watch(GL_URL, times(11, routes))
       assert.equal(code, 'killed')
       assert.ok(!lines.some(l => l.startsWith('[superseded]')))
       assert.deepEqual(readdirSync(dir), ['old.json'])
@@ -372,7 +374,7 @@ describe('a watch over several polls', () => {
       [GH_RUN]: { id: 7001, name: 'CI', html_url: GH_URL, head_branch: 'feat', head_sha: SHA, status, conclusion, pull_requests: [{ number: 4 }] },
       'repos/o/app/pulls/4': { state, head: { sha: head } },
     })
-    let [code, lines] = await watch(GH_URL, [prRun(SHA), prRun(SHA, 'closed'), prRun('feedface'.repeat(5))])
+    let [code, lines] = await watch(GH_URL, [prRun(SHA), ...times(10, prRun(SHA, 'closed')), ...times(10, prRun('feedface'.repeat(5)))])
     assert.equal(code, 0)
     assert.equal(lines.at(-1)?.split(' | ')[0], `[superseded] a newer push replaced this pipeline (#4 is at feedface now), so the watch ends and its waiting approvals are withdrawn ${GH_URL}`)
     b.resetCalls()
@@ -381,6 +383,50 @@ describe('a watch over several polls', () => {
     assert.equal(code, 0)
     assert.ok(lines.at(-1)?.startsWith('[pipeline] passed'))
     assert.ok(!b.paths().some(p => p[2] === 'repos/o/app/pulls/4'))
+  })
+
+  describe('how often the PR is asked for', () => {
+    const MOVED = 'feedface'.repeat(5)
+    const prRun = (head: string, jobs: unknown[], status = 'in_progress', conclusion: string | null = null) => ({
+      ...ghRoutes(status, conclusion, jobs),
+      [GH_RUN]: { id: 7001, name: 'CI', html_url: GH_URL, head_branch: 'feat', head_sha: SHA, status, conclusion, pull_requests: [{ number: 4 }] },
+      'repos/o/app/pulls/4': { state: 'open', head: { sha: head } },
+    })
+    const going = [ghJob(1, 'unit', 'in_progress')]
+    const failing = [ghJob(1, 'unit', 'completed', 'failure')]
+    const passed = [ghJob(1, 'unit', 'completed', 'success')]
+    const run = async (polls: Record<string, unknown>[]) => {
+      b.resetCalls()
+      const [code, lines] = await watch(GH_URL, polls)
+      const paths = b.paths().map(p => p[2])
+      return { code, tags: lines.map(l => l.split(' ')[0]), calls: paths.length, pr: paths.filter(p => p === 'repos/o/app/pulls/4').length }
+    }
+
+    test('on the first look, each tenth after it and the last: 64 calls for 30 looks, where every look makes 89', async () => {
+      const r = await run([...times(29, prRun(SHA, going)), prRun(SHA, passed, 'completed', 'success')])
+      assert.deepEqual(r, { code: 0, tags: ['[watch]', '[pipeline]'], calls: 64, pr: 4 })
+    })
+
+    test('a short pipeline never costs more calls than before', async () => {
+      const ends = prRun(SHA, passed, 'completed', 'success')
+      assert.deepEqual([(await run([ends])).calls, (await run([prRun(SHA, going), ends])).calls, (await run([prRun(SHA, going), prRun(SHA, going), ends])).calls], [2, 5, 8])
+    })
+
+    for (const [what, jobs] of [['fails', failing], ['waits for someone', [ghJob(4, 'deploy', 'waiting')]]] as const)
+      test(`at once when a job ${what}, so nobody acts on a pipeline a newer push replaced`, async () => {
+        assert.deepEqual((await run([prRun(SHA, going), prRun(SHA, going), prRun(MOVED, [...jobs])])).tags, ['[watch]', '[superseded]'])
+      })
+
+    test('a pipeline that ends after a newer push replaced it is told as replaced, as it was before', async () => {
+      const r = await run([...times(3, prRun(SHA, going)), prRun(MOVED, going), prRun(MOVED, [ghJob(1, 'unit', 'completed', 'cancelled')], 'completed', 'cancelled')])
+      assert.deepEqual([r.code, r.tags], [0, ['[watch]', '[superseded]']])
+    })
+
+    test('a PR that could not be read is asked for again on the next look', async () => {
+      const down = { ...prRun(SHA, going), 'repos/o/app/pulls/4': { _exit: 1, _stderr: 'HTTP 502: Bad Gateway' } }
+      const r = await run([...times(10, prRun(SHA, going)), down, prRun(MOVED, going)])
+      assert.deepEqual([r.code, r.tags], [0, ['[watch]', '[superseded]']])
+    })
   })
 
   test('a first-time contributor’s run waits for approval', async () => {
