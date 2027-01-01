@@ -6,7 +6,7 @@ import { file } from '../../core/contract.ts'
 import { isRecord, rec, str } from '../../core/json.ts'
 import { LockHeld } from '../../core/lock.ts'
 import { errCode, errorMessage, logger, warnOnce } from '../../core/log.ts'
-import { jsonNames, stateFolder, stateLines } from '../../core/state-file.ts'
+import { type Only, jsonNames, stateFolder, stateLines } from '../../core/state-file.ts'
 import { Policy, type Rule, placeOf } from '../../settings/automations.ts'
 import { load as loadSettings } from '../../settings/settings.ts'
 import { t } from '../../core/text.ts'
@@ -34,13 +34,14 @@ type Proposed = { p: Stored; policy: Exclude<Policy, 'off'>; replaced: string | 
 
 const ID = /^[A-Za-z0-9_-]+$/
 const HISTORY_MOST = 512 * 1024
+const FORGET_EVERY_MS = 3600_000
 
 export type Store = {
   dir: string
   locked: <T>(id: string, fn: () => T) => T
   load: (id: string) => Stored | null
   save: (p: Stored) => void
-  every: () => Stored[]
+  every: (only?: Only) => Stored[]
   unlink: (id: string) => boolean
   history: () => HistoryEntry[]
   logSettled: (p: Stored) => void
@@ -63,10 +64,10 @@ export function fileStore(dir = file('approvals')): Store {
     locked: (id, fn) => (ID.test(id) ? withProposalLock(dir, id, fn) : fn()),
     load: id => (ID.test(id) ? read(nameOf(id)) : null),
     save: p => folder().write(nameOf(p.id), p),
-    every: () =>
+    every: only =>
       jsonNames(folder(), err => {
         if (errCode(err) !== 'ENOENT') log.warn('approvals folder unreadable', { path: dir, err })
-      })
+      }, only)
         .flatMap(name => {
           const p = read(name)
           return p && name === `${p.id}.json` ? [p] : []
@@ -170,6 +171,7 @@ export function engine(w: World): Engine {
   const running = new Set<Promise<unknown>>()
   const listeners = new Set<OnSettled>()
   const unsaved = new Map<string, { p: Stored; running: unknown }>()
+  let forgotAt = Number.NEGATIVE_INFINITY
   let tellSending: () => void = () => {}
 
   const proposeCx = (): ProposeCx => ({ exec: w.exec, fetch: w.fetch, history: w.store.history, env: w.env })
@@ -193,7 +195,7 @@ export function engine(w: World): Engine {
 
   function settleCutOff(): void {
     w.refresh?.()
-    for (const { id, running: was } of w.store.every()) {
+    for (const { id, running: was } of w.store.every('open')) {
       if (!was) continue
       try {
         const cut = w.store.locked(id, () => claimCutOff(id))
@@ -234,9 +236,11 @@ export function engine(w: World): Engine {
     const at = w.now()
     saveUnsaved()
     settleCutOff()
-    const every = w.store.every()
-    for (const p of every) if (isLongSettled(p, w.now()) && !isRunning(p)) forget(p)
-    const ran = await runDue(every.filter(p => p.status === 'scheduled' && !isRunning(p)))
+    if (at - forgotAt >= FORGET_EVERY_MS) {
+      forgotAt = at
+      for (const p of w.store.every()) if (isLongSettled(p, at) && !isRunning(p)) forget(p)
+    }
+    const ran = await runDue(w.store.every('open').filter(p => p.status === 'scheduled' && !isRunning(p)))
     if (ran) log.info('scheduled approvals ran', { n: ran, ms: w.now() - at })
     return ran
   }
@@ -495,7 +499,7 @@ export function engine(w: World): Engine {
     settleCutOff,
     saveUnsaved,
     hasUnsaved: () => unsaved.size > 0,
-    hasScheduled: () => w.store.every().some(p => p.status === 'scheduled'),
+    hasScheduled: () => w.store.every('open').some(p => p.status === 'scheduled'),
     tick,
   }
 }

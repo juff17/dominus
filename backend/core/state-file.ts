@@ -7,8 +7,9 @@ import { fileVersion, versionsIn } from './versions.ts'
 
 const state = logger('state')
 
+export type Only = 'open' | { pr: string }
 export type Folder = {
-  names: () => string[]
+  names: (only?: Only) => string[]
   read: (name: string) => JsonRead
   write: (name: string, value: unknown) => void
   remove: (name: string) => boolean
@@ -144,10 +145,10 @@ function plainFolder(dir: string, pretty: boolean): Folder {
 
 export const stateFolder = (dir: string, { pretty = false }: { pretty?: boolean } = {}): Folder => store?.folder(dir) ?? plainFolder(dir, pretty)
 
-export function jsonNames(folder: Folder, onError: (err: unknown) => void): string[] {
+export function jsonNames(folder: Folder, onError: (err: unknown) => void, only?: Only): string[] {
   let names: string[] = []
   try {
-    names = folder.names()
+    names = folder.names(only)
   } catch (err) {
     onError(err)
   }

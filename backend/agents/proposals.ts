@@ -114,7 +114,7 @@ export function readProposalFile(id: string, dir = APPROVALS): Proposal | null {
 export function readProposals(dir = APPROVALS): Proposal[] {
   const folder = stateFolder(dir)
   const out: Proposal[] = []
-  for (const f of jsonNames(folder, err => warnOnce(log, 'approvals folder unreadable', err, { path: dir }))) {
+  for (const f of jsonNames(folder, err => warnOnce(log, 'approvals folder unreadable', err, { path: dir }), 'open')) {
     const r = folder.read(f)
     if (!r.found && !r.missing) warnOnce(log, 'approval skipped', r.err, { path: join(dir, f) })
     const p = r.found ? r.value : null

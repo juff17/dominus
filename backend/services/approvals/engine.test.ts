@@ -699,6 +699,15 @@ test('a settled proposal is forgotten after a week, and one that failed or waits
     now += 2 * 24 * 3600_000
     await e.tick()
     assert.deepEqual(left(), [failed, waiting].sort())
+    const asked: unknown[] = []
+    const { every } = w.store
+    w.store.every = only => {
+      asked.push(only)
+      return every(only)
+    }
+    now += 30_000
+    await e.tick()
+    assert.deepEqual(asked, ['open', 'open'], 'settled approvals were read again within the hour')
   } finally {
     done()
   }
