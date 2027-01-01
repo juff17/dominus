@@ -162,7 +162,7 @@ export const APPROVAL_API = {
       q: z.string().optional().describe('Only those whose title, result, text, commits, repo, PR, ticket, branch or agent holds this, case ignored, or whose id is this'),
       limit: whole(500, 5000),
       whole: flag(false).describe('Past the limit, also give the older ones for the same PR, branch, ticket or agent as one within it, so no piece of work is cut'),
-      before: z.string().regex(/^.+:-?\d+(\.\d+)?$/, 'must be an entry, as id:settledAt').optional().describe('The next page: only those older than this entry, given as its `id`, a colon and its `settledAt`. `total` still counts them all'),
+      before: z.string().regex(/^.+:[0-9.-]+$/, 'must be an entry, as id:settledAt').optional().describe('The next page: only those older than this entry, given as its `id`, a colon and its `settledAt`. `total` still counts them all'),
     }),
     replies: {
       200: { says: 'The settled approvals', schema: z.object({ approvals: z.array(SettledApproval), total: z.int().describe('How many match, before the limit') }) },

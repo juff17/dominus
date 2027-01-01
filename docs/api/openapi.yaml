@@ -1182,7 +1182,7 @@ paths:
         - in: query
           name: before
           description: 'The next page: only those older than this entry, given as its `id`, a colon and its `settledAt`. `total` still counts them all'
-          schema: { type: string, pattern: ^.+:-?\d+(\.\d+)?$ }
+          schema: { type: string, pattern: '^.+:[0-9.-]+$' }
         - { $ref: '#/components/parameters/Caller' }
       responses:
         '200':
