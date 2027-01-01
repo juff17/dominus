@@ -14,11 +14,15 @@ delete process.env.TODO_FILE
 const { createDatabase } = await import('../../core/database.ts')
 const { jsonNames, keepStateIn, stateFolder, stateLines, stateVersion } = await import('../../core/state-file.ts')
 const { history } = await import('../../agents/history.ts')
+const { readProposals } = await import('../../agents/proposals.ts')
 const { fileStore } = await import('../approvals/engine.ts')
+const { watched } = await import('../approvals/watched.ts')
 const { approvalHistory } = await import('../approvals/history.ts')
 const { collection } = await import('../logs/store.ts')
 const todos = await import('../workspace/todos/store.ts')
+const { columnsAdded } = await import('./columns.ts')
 const { kinds } = await import('./kinds.ts')
+const { places } = await import('./places.ts')
 const { LAYOUT, TABLES, savedStore } = await import('./store.ts')
 type Stored = import('../approvals/types.ts').Stored
 type SettledApproval = import('../approvals/history.ts').SettledApproval
@@ -37,6 +41,7 @@ function ways(): { files: Way; database: Way; end: () => void } {
   const plain = join(root, `plain-${++n}`)
   mkdirSync(plain)
   const db = createDatabase(join(root, `${n}.db`), LAYOUT, TABLES)
+  void columnsAdded(db, places(), { info: () => {}, warn: (message, fields) => assert.fail(`${message} ${JSON.stringify(fields)}`) }, true)
   const store = savedStore(db, all)
   const way = (s: typeof store | null, at: At): Way => ({ use: () => keepStateIn(s), at })
   const pathOf = (name: string): string => {
@@ -93,6 +98,25 @@ holds('approvals and the record of what was sent too', fc.property(many(approval
     return [said, store.every(), lines().read()]
   }
 })), RUNS)
+
+const loose = fc.constantFrom<unknown>(undefined, null, false, true, 0, 1, '', 'true', [], {})
+const judgedOp = fc.record({
+  id: fc.constantFrom('a', 'b', 'c', 'dd'),
+  status: fc.constantFrom<unknown>('pending', 'failed', 'handed', 'scheduled', 'done', 'rejected', 'Done', undefined, null, 1, ['done']),
+  running: loose,
+  reported: loose,
+  result: fc.oneof(loose, fc.record({ isFinal: loose })),
+  pr: fc.constantFrom<unknown>('h/o/r#1', undefined, { key: 'h/o/r#1' }, { key: 'h/o/r#12' }, { key: 1 }),
+  session: fc.constantFrom('s', 's2'),
+})
+holds('the approvals that wait, and what became of one PR’s, are the same from the database as from every file', fc.property(many(judgedOp), same(at => {
+  const store = fileStore(at('approvals'))
+  return op => {
+    store.save({ kind: 'reply', title: 'Reply', key: 'k', at: 1, ...op } as Stored)
+    const running = store.every('open').filter(p => p.running).map(p => p.id)
+    return [readProposals(at('approvals')), running, watched(store).outcomes('h/o/r#1', 's'), store.every()]
+  }
+})), { numRuns: 200 })
 
 const settledOp = fc.array(fc.record({ id, at, text }), { minLength: 1, maxLength: 3 })
 holds('the approval history too', fc.property(many(settledOp), same(at => {
