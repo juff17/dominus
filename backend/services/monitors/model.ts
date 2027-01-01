@@ -23,6 +23,8 @@ import type { MonitorsWorld } from './monitors-world.ts'
 import { MOST_STARTS, type ReviewState, reviewAgents } from './review-agents.ts'
 import { type Gate, GateKind, GateResultWhy, type Pipe, type PipeHost, keptDismissed, keptSkips, parsePipeTarget, pipeKey, targetLabel } from '../../clients/forge/pipelines.ts'
 import type { JobLog, PipeJob, PipeRead } from '../../clients/forge/pipe-jobs.ts'
+import type { RetriedJob } from '../../server/module.ts'
+import { isOfRun } from './retried.ts'
 import { type AutoPr, type OpenedPr, unlisted } from './opened.ts'
 import { attachDefaults } from './options.ts'
 import { MonitorKind, RunGroup, type RunRow, babysitting, refLabel, runRows } from './rows.ts'
@@ -63,7 +65,7 @@ export type Monitors = {
   jobLog: (pipe: Pipe, job: PipeJob) => Promise<JobLog>
   cancelJob: (pipe: Pipe, job?: PipeJob) => Promise<Result>
   retryAll: (pipe: Pipe) => Promise<Result>
-  jobRetried: (jobId: string) => Promise<void>
+  jobRetried: (job: RetriedJob) => Promise<void>
   dismiss: (pipeKey: string, on: boolean) => void
   reviewStates: () => Map<string, ReviewState>
 }
@@ -490,8 +492,8 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     return ok(said)
   }
 
-  async function jobRetried(jobId: string): Promise<void> {
-    const its = d.pipes.hosts.flatMap(h => h.pipes).filter(p => p.broken?.some(j => j.id === jobId))
+  async function jobRetried({ id, runId }: RetriedJob): Promise<void> {
+    const its = d.pipes.hosts.flatMap(h => h.pipes).filter(p => isOfRun(runId, p) || p.broken?.some(j => j.id === id))
     await Promise.all(its.map(reread))
   }
 

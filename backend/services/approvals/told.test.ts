@@ -45,5 +45,6 @@ test('anything but an opened PR is none: a push, a failed open, or one with no l
 
 test('a retry that ran names its job, and one that waits, failed or is of another kind names none', () => {
   const retry = (more: Record<string, unknown>) => retriedJob(settled({ kind: 'retry', job: { id: '91' }, ...more }))
-  assert.deepEqual([retry({}), retry({ status: 'scheduled' }), retry({ status: 'failed' }), retry({ kind: 'manual' })], ['91', '', '', ''])
+  assert.deepEqual([retry({}), retry({ status: 'scheduled' }), retry({ status: 'failed' }), retry({ kind: 'manual' })], [{ id: '91', runId: '' }, null, null, null])
+  assert.deepEqual(retry({ job: { id: '91', run_id: 5 } }), { id: '91', runId: '5' })
 })

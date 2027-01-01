@@ -78,11 +78,22 @@ test('a job retried from anywhere has its pipeline read again, and a job of no l
   const { w, calls } = world()
   const m = monitors(w, () => [], () => [])
   m.data.pipes.hosts = [{ forge: 'gl', host: PIPE.host, at: NOW, ms: 1, pipes: [{ ...PIPE, state: 'failed', broken: [{ id: '9000', name: 'scan', stage: 'scan' }] }], ok: true }]
-  await m.jobRetried('1')
+  await m.jobRetried({ id: '1', runId: '' })
   assert.equal(calls.length, 0)
-  await m.jobRetried('9000')
+  await m.jobRetried({ id: '9000', runId: '' })
   assert.deepEqual(calls, ['jobs'])
   assert.deepEqual([m.data.pipes.hosts[0].pipes[0].state, m.data.pipes.rev], ['running', 1])
+})
+
+test('a GitHub job retried by its id from an older attempt has its run read again, and a GitLab pipeline of that number does not', async () => {
+  const { w, calls } = world()
+  const read: string[] = []
+  const m = monitors({ ...w, jobs: { ...w.jobs, read: async pipe => (read.push(pipe.forge), w.jobs.read(pipe)) } }, () => [], () => [])
+  const run: Pipe = { ...PIPE, forge: 'gh', host: 'github.com', project: PROJECT, id: 5, state: 'failed', broken: [{ id: '22', name: 'e2e', stage: '' }] }
+  m.data.pipes.hosts = [{ forge: 'gh', host: 'github.com', at: NOW, ms: 1, pipes: [run, { ...run, id: 6 }], ok: true }, { forge: 'gl', host: GITLAB_HOST, at: NOW, ms: 1, pipes: [{ ...PIPE, id: 5 }], ok: true }]
+  await m.jobRetried({ id: '2', runId: '5' })
+  assert.deepEqual([read, calls], [['gh'], ['jobs']])
+  assert.deepEqual(m.data.pipes.hosts[0].pipes.map(p => p.state), ['running', 'failed'])
 })
 
 test('polling: a PR whose newest run failed, with only an older run listed, has the pipelines read, a few times at most for each commit', async () => {

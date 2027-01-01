@@ -543,9 +543,9 @@ test('a ticket’s agent says it is starting until it is listed, also after the 
   assert.equal(await starting.count(), 0)
   assert.equal(await refused.asked(), 1)
   await page.keyboard.press('Escape')
-  await field.waitFor({ state: 'detached' })
-  await card.getByRole('button', { name: 'Add details for the worker' }).click()
-  await field.fill('Page the history call.')
+  await sheet.waitFor({ state: 'detached' })
+  await ticket.click()
+  assert.equal(await field.inputValue(), 'Page the history call.', 'Escape threw away what was written')
 
   const held = await holdStart()
   await start.click()

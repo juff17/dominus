@@ -9,8 +9,10 @@ export type Resource = { topic: Topic; version: () => unknown }
 
 export type SavedHandoff = Handoff & { session: string }
 
+export type RetriedJob = { id: string; runId: string }
+
 export type Events = {
-  'approval settled': { id: string; kind: string; handoff: { url: string; handoff: SavedHandoff } | null; retriedJob: string }
+  'approval settled': { id: string; kind: string; handoff: { url: string; handoff: SavedHandoff } | null; retriedJob: RetriedJob | null }
   'pr opened': PrRef & { id: string; url: string; openedBy: string }
   'agent closed': Agent
   'agent reopened': { id: string; from: string; jobId: string }
