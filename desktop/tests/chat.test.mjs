@@ -720,6 +720,41 @@ test('chat: an agent whose turn is over is free to chat with while its subagent 
   assert.equal(await badge.textContent(), 'Working')
 })
 
+test('chat: subagents that wait for their own background work stay in the strip, and count as working again once they carry on', async () => {
+  const names = ['Set A', 'Set B', 'Set C', 'Set D']
+  const sub = (name, isFinished, ...more) => subagentIn(t.w, { id: 's-perm', folder: 'api', agent: `agent-${name.at(-1)}`, call: `call-${name.at(-1)}`, name, isFinished, entries: [said(`Test ${name}`), uses('run', 'Bash', { command: `./test.sh ${name.at(-1)}` }), got('run', 'Running in the background'), ...more] })
+  const notice = (name, how) => said(`<task-notification>\n<task-id>${name.at(-1)}</task-id>\n<tool-use-id>call-${name.at(-1)}</tool-use-id>\n<status>completed</status>\n<summary>Agent "${name}" ${how}</summary>\n</task-notification>`)
+  const pauses = name => notice(name, 'is waiting on its own background work')
+  const line = entry => appendFileSync(transcriptIn(t.w, 's-perm', 'api'), linesOf([{ ...entry, timestamp: new Date().toISOString() }]))
+  for (const name of names) sub(name, name < 'Set C')
+  chatIn(t.w, { id: 's-perm', job: 'job-perm', folder: 'api', status: 'busy', entries: [said('Test all four sets'), ...names.flatMap(name => starts(`call-${name.at(-1)}`, name)), pauses('Set A'), pauses('Set B'), reply('They run.')] })
+  await open('s-perm')
+  const strip = chat().getByRole('region', { name: 'Tasks and agents' })
+  const head = strip.getByRole('button', { name: /agents? (working|waiting)/ })
+  await strip.getByText('2 agents working, 2 waiting', { exact: true }).waitFor()
+  await head.click()
+  const rows = strip.getByRole('button', { name: /^Set/ })
+  assert.deepEqual((await rows.allInnerTexts()).map(x => x.split('\n')[0]), ['Set C', 'Set D', 'Set A', 'Set B'])
+  assert.deepEqual(await rows.evaluateAll(all => all.map(x => [x.title.split('.')[0], !!x.querySelector('.turns'), !!x.querySelector('.shimmer')])), [['Working', true, true], ['Working', true, true], ['Waiting', false, false], ['Waiting', false, false]])
+  await rows.nth(2).click()
+  await chat().locator('.chat-subhead').getByText('Waiting', { exact: true }).waitFor()
+  assert.equal(await chat().getByRole('status').getByText('Working ·').count(), 0)
+  sub('Set A', false, said('The tests ended'), uses('diff', 'Bash', { command: 'git diff' }))
+  await chat().locator('.chat-subhead').getByText('Working', { exact: true }).waitFor()
+  await chat().getByRole('button', { name: 'Back to chat' }).click()
+  await strip.getByText('3 agents working, 1 waiting', { exact: true }).waitFor()
+  for (const name of ['Set A', 'Set C', 'Set D']) {
+    sub(name, true, reply('It runs in the background.'))
+    line(pauses(name))
+  }
+  line({ type: 'system', subtype: 'turn_duration', durationMs: 1000 })
+  await strip.getByText('4 agents waiting', { exact: true }).waitFor()
+  assert.equal(await head.evaluate(el => !!el.querySelector('.turns')), false)
+  await until('the agent to be free', async () => (await box().getAttribute('placeholder')) === 'The agent is free to chat while its subagents work')
+  for (const name of names) line(notice(name, 'finished'))
+  await strip.waitFor({ state: 'detached' })
+})
+
 test('chat: the setting puts the terminal in the same tab', async () => {
   await t.d.call('PATCH', '/v1/settings', { 'general.agentView': 'terminal' })
   await t.nav('board')

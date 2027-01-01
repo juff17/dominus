@@ -552,6 +552,95 @@ test('a subagent that failed and then went on works again', async t => {
   assert.deepEqual(agentsOf((await c.page())), [['again', 'working', 'Grep x']])
 })
 
+const clock = (s: number) => new Date(later.getTime() + s * 1000)
+const from = (s: number, e: object) => ({ ...e, timestamp: clock(s).toISOString() })
+const noticeOf = (id: string, summary: string, status = 'completed') => `<task-notification>\n<task-id>x${id}</task-id>\n<tool-use-id>${id}</tool-use-id>\n<status>${status}</status>\n<summary>${summary}</summary>\n</task-notification>`
+const PAUSE = 'Agent "Set A" is waiting on its own background work'
+const END = 'Agent "Set A" finished'
+const said = (s: number, summary: string, status?: string) => from(s, user(noticeOf('a1', summary, status)))
+const runs = (s: number, id: string, command: string) => from(s, agent(use(id, 'Bash', { command })))
+const says = (s: number, words: string) => from(s, agent(text(words)))
+
+function setA(t: TestContext) {
+  const c = talk(t, user('Go'), starts('a1', 'Set A'), isSent('a1'))
+  const write = helper(c, 'agent-1', { toolUseId: 'a1', description: 'Set A' }, user('Test it'), runs(0, 'b1', './test.sh'), from(1, result('b1', 'Running in the background')))
+  const now = async () => (await c.page()).items.flatMap(i => (i.kind === 'tool' && i.agent ? [i.agent] : []))
+  const state = async () => (await now()).map(x => x.state).join()
+  return { c, write, now, state }
+}
+
+test('a subagent that waits for its own background work stays in the list, goes back to work, and is done only when it ends', async t => {
+  const { c, write, now, state } = setA(t)
+  assert.equal(await state(), 'working')
+  write({ finished: true }, says(2, 'I’ll carry on once the tests end.'))
+  c.add(said(3, PAUSE), from(3, user('And this')))
+  const first = await c.page()
+  const [x] = first.agents
+  assert.deepEqual([x.state, x.doing, x.endedAt], ['waiting', 'Bash ./test.sh', 0], 'also after your next message')
+  write({}, from(60, user(noticeOf('b1', 'Background command "Run the tests" completed (exit code 0)'))))
+  const next = await c.page(first.version)
+  assert.deepEqual([next.agents[0].state, next.items.length], ['working', 1], 'the change is sent without a reload')
+  write({ finished: true }, says(70, 'One more run.'))
+  c.add(said(71, PAUSE))
+  assert.equal(await state(), 'waiting', 'a second pause')
+  write({}, runs(90, 'b2', 'git diff'))
+  assert.equal(await state(), 'working')
+  write({ finished: true }, says(95, 'All green.'))
+  assert.equal(await state(), 'done', 'before its notice is there')
+  c.add(said(96, END))
+  assert.deepEqual(agentsOf({ agents: await now() }), [['Set A', 'done', 'All green.']])
+})
+
+test('a subagent that carries on counts as working, also while its file still says it finished', async t => {
+  const { c, write, state } = setA(t)
+  write({ finished: true }, says(2, 'Waiting.'))
+  c.add(said(3, PAUSE))
+  assert.equal(await state(), 'waiting')
+  write({ finished: true }, runs(4, 'b2', 'git diff'))
+  assert.equal(await state(), 'working')
+})
+
+test('a notice counts from when it was queued, and not again when the agent reads it', async t => {
+  const { c, write, state } = setA(t)
+  const queued = (s: number, summary: string) => from(s, { type: 'queue-operation', operation: 'enqueue', content: noticeOf('a1', summary) })
+  write({ finished: true }, says(2, 'Waiting.'))
+  c.add(queued(3, PAUSE))
+  assert.equal(await state(), 'waiting')
+  write({}, runs(4, 'b2', 'git diff'))
+  c.add(said(20, PAUSE))
+  assert.equal(await state(), 'working', 'it carried on before the agent read the notice')
+  write({ finished: true }, says(30, 'Waiting again.'))
+  c.add(queued(31, PAUSE), queued(50, END), said(60, PAUSE))
+  assert.equal(await state(), 'done', 'an older notice read late doesn’t bring it back')
+  c.add(said(60, END))
+  assert.equal(await state(), 'done')
+})
+
+test('a waiting subagent that fails, is stopped or outlives its agent’s process no longer waits', async t => {
+  for (const [status, summary, state] of [['failed', 'Agent "Set A" failed', 'failed'], ['killed', 'Agent "Set A" was stopped', 'stopped']]) {
+    const a = setA(t)
+    a.write({ finished: true }, says(2, 'Waiting.'))
+    a.c.add(said(3, PAUSE), said(4, summary, status))
+    // ast-grep-ignore: await-in-loop
+    assert.equal(await a.state(), state)
+  }
+  const { c, write, state } = setA(t)
+  write({ finished: true }, says(2, 'Waiting.'))
+  c.add(said(3, PAUSE))
+  assert.equal(await state(), 'waiting')
+  const restarted = await openFeeds({ claudeDir: c.dir }).page({ ...c.a, startedAt: clock(60).getTime() }, {})
+  assert.deepEqual(restarted.agents.map(x => x.state), ['stopped'])
+})
+
+test('a pause in words Claude Code doesn’t use today shows as done', async t => {
+  const { c, write, state } = setA(t)
+  write({ finished: true }, says(2, 'Waiting.'))
+  c.add(said(3, 'Agent "Set A" paused for its own background work'))
+  assert.equal(await state(), 'done')
+  c.add(said(4, 'Agent "Is waiting on its own background work" finished'))
+  assert.equal(await state(), 'done')
+})
+
 test('agents done before your last message leave the list, and one still working stays', async t => {
   const c = talk(t, user('Go'), starts('a1', 'old'), isSent('a1'), starts('a2', 'slow'), isSent('a2'), user('And this'), starts('a3', 'new'), isSent('a3'))
   helper(c, 'agent-1', { toolUseId: 'a1', description: 'old', finished: true }, user('Look'))

@@ -5390,10 +5390,13 @@ components:
         id: { type: string, description: Give it as subagent to read its own conversation }
         name: { type: string, description: 'What it was asked to do, in a few words' }
         type: { type: string, description: 'The kind of agent, such as Explore' }
-        state: { type: string, enum: [ working, done, failed, stopped ] }
-        doing: { type: string, description: 'Its last tool call while it works, then the first line of its report' }
+        state:
+          type: string
+          enum: [ working, waiting, done, failed, stopped ]
+          description: 'waiting: it paused until its own background work ends, and then carries on by itself'
+        doing: { type: string, description: 'Its last tool call until it ends, then the first line of its report' }
         startedAt: { type: number }
-        endedAt: { type: number, description: 0 while it works }
+        endedAt: { type: number, description: 0 until it ends }
       required: [ id, name, type, state, doing, startedAt, endedAt ]
       additionalProperties: false
     ChatTask:

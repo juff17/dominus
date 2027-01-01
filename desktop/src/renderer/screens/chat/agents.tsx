@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import type { Subagent } from '../../../../../backend/services/chat/items.ts'
-import { SubagentState } from '../../../../../backend/services/chat/kinds.ts'
+import { SubagentState, isUnfinished } from '../../../../../backend/services/chat/kinds.ts'
 import { ago } from '../../api.ts'
 import { Glyph, ICON, Icon } from '../../icons.tsx'
 import { Ink, Shimmer } from '../../parts.tsx'
@@ -9,7 +9,7 @@ import { MOST_LISTED } from './model.ts'
 
 export type OpenAgent = (x: Subagent) => void
 
-export const lasted = (x: Subagent): string => (x.state === SubagentState.Working ? ago(x.startedAt) : x.endedAt ? ago(x.startedAt, x.endedAt) : '')
+export const lasted = (x: Subagent): string => (isUnfinished(x.state) ? ago(x.startedAt) : x.endedAt ? ago(x.startedAt, x.endedAt) : '')
 
 function AgentRow({ x, onOpen }: { x: Subagent; onOpen: OpenAgent }) {
   const look = STATE[x.state]
