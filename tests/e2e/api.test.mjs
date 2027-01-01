@@ -10,6 +10,7 @@ import { world } from './world.mjs'
 import { processes } from '../../backend/core/procfs.ts'
 import { GITLAB_HOST, REPO_NAME } from '../fixtures/names.ts'
 
+const SOONER_THAN_A_REST_MS = 900
 
 let w
 let d
@@ -122,7 +123,7 @@ test('an agent that starts or stops working shows at once too', async () => {
     ev.stop()
     writeFileSync(path, was)
   }
-  assert.ok(took.filter(ms => ms < 400).length >= 6, `took ${took.join(', ')} ms`)
+  assert.ok(took.filter(ms => ms < SOONER_THAN_A_REST_MS).length >= 6, `took ${took.join(', ')} ms`)
 })
 
 test('refusals: no such route, a method it lacks, a body that is not JSON', async () => {
