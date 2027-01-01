@@ -144,3 +144,28 @@ export function questionOn(screen: string): ScreenQuestion | null {
   if (own !== options.length - 1 || own < 1) return null
   return { question, isMany, isOneOfMany: /\sSubmit\s*$/.test(lines[top]), options: options.slice(0, own) }
 }
+
+const LIMIT_FOOTER_LINES = 8
+const LIMIT_LINE = /^\s*[▲△⚠]?\s*Usage limit reached\b/i
+const CONTINUING_LINE = /^\s*(Continuing automatically\b.*)$/i
+const CONTINUING_OPEN = /\b(?:automatically|at|in)$/i
+const CONTINUING_WAIT = /^Continuing automatically\s+(?:at|in)\s+\S/i
+const HINT_START = /^(?:esc to cancel|\/usage-credits)\b/i
+
+export function limitOn(screen: string): string | null {
+  const footer = linesOn(screen).slice(-LIMIT_FOOTER_LINES)
+  const at = footer.findLastIndex(l => LIMIT_LINE.test(l))
+  if (at < 0) return null
+  const tail = footer.slice(at + 1)
+  const from = tail.findIndex(l => CONTINUING_LINE.test(l))
+  if (from < 0) return null
+  const first = CONTINUING_LINE.exec(tail[from])?.[1] ?? ''
+  const hasDot = first.includes('·')
+  let text = first.split('·')[0].trim()
+  if (!hasDot && CONTINUING_OPEN.test(text)) {
+    const next = (tail[from + 1] ?? '').trim().split('·')[0].trim()
+    if (next && !HINT_START.test(next)) text = `${text} ${next}`
+  }
+  const clean = text.replace(/\s+/g, ' ').trim()
+  return CONTINUING_WAIT.test(clean) ? clean : null
+}

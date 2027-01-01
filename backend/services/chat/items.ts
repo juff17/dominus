@@ -47,7 +47,7 @@ export const ChatItem = z
       answers: z.array(z.string()).describe('The answer to each question, once given'),
       agent: Subagent.nullable().describe('The subagent it started, once it runs'),
     }),
-    z.object({ kind: z.literal(ItemKind.Notice), n, at, text: z.string(), isBad: z.boolean() }),
+    z.object({ kind: z.literal(ItemKind.Notice), n, at, text: z.string(), isBad: z.boolean(), isLimit: z.boolean().optional().describe('The agent hit a usage limit') }),
   ])
   .meta({ id: 'ChatItem' })
 export type ChatItem = z.output<typeof ChatItem>

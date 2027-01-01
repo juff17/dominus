@@ -882,6 +882,22 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/Problem' }
+  /v1/agents/{agentId}/chat/limit:
+    get:
+      operationId: getChatLimit
+      x-scope: read
+      summary: The auto-continue notice the terminal shows after a usage limit
+      tags: [ Chat ]
+      parameters: [ { in: path, name: agentId, required: true, description: The agent’s session id, schema: { type: string } } ]
+      responses:
+        '200':
+          description: What the terminal shows, or null when it is not waiting to continue
+          content:
+            application/json: { schema: { type: object, properties: { continuing: { type: [ string, 'null' ] } }, required: [ continuing ], additionalProperties: false } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Problem' }
   /v1/agents/{agentId}/chat/choose:
     post:
       operationId: chooseInChat
@@ -5371,6 +5387,7 @@ components:
             at: { type: number }
             text: { type: string }
             isBad: { type: boolean }
+            isLimit: { description: The agent hit a usage limit, type: boolean }
           required: [ kind, n, at, text, isBad ]
           additionalProperties: false
     ChatQuestion:

@@ -13,6 +13,7 @@ import { STATE, Tone } from '../../states.ts'
 import { NOTHING_PICKED, type Picked, givenOf, isPicked, toggled, withOther } from './model.ts'
 
 const LOOK_MS = 4000
+const LIMIT_MS = 15_000
 const NO = /^no\b/i
 
 export function useAsk(a: Agent, isShown: boolean): { ask: Ask | null; reload: () => void } {
@@ -27,6 +28,19 @@ export function useAsk(a: Agent, isShown: boolean): { ask: Ask | null; reload: (
     }, LOOK_MS)
   }, [isAsking])
   return { ask: data?.ask ?? null, reload }
+}
+
+export function useLimit(a: Agent, isWaiting: boolean, at: number): string | null {
+  const { data, reload, isLoading } = useGotOn([a.since, a.cmd, at], isWaiting, 'GET /v1/agents/{agentId}/chat/limit', { agentId: a.id })
+  const isReading = useRef(false)
+  isReading.current = isLoading
+  useSync(() => {
+    if (!isWaiting) return null
+    return everySeen(() => {
+      if (!isReading.current) reload()
+    }, LIMIT_MS)
+  }, [isWaiting])
+  return isWaiting ? (data?.continuing ?? null) : null
 }
 
 type Settle = () => void

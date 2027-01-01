@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { choicesOn, dialogOn, promptBox, questionOn, showsWords, tickedOn } from './screen.ts'
+import { choicesOn, dialogOn, limitOn, promptBox, questionOn, showsWords, tickedOn } from './screen.ts'
 
 const RULE = '─'.repeat(80)
 const DASHES = '╌'.repeat(80)
@@ -82,4 +82,27 @@ test('a question on several lines reads without the bar beside it', () => {
 
 test('a permission prompt is no question', () => {
   assert.equal(questionOn(PERMISSION), null)
+})
+
+test('the usage limit auto-continue banner is read from the footer, wrapped or plain, with or without a rule or statusline', () => {
+  const banner = [
+    '▲ Usage limit reached · limit resets 5:50pm',
+    '  Continuing automatically at 5:50pm · esc to cancel · /usage-credits to continue now',
+  ]
+  assert.equal(limitOn(screen('❯ ', ...banner, 'repo | main | Opus 5.6')), 'Continuing automatically at 5:50pm')
+  assert.equal(limitOn(screen(RULE, '❯ ', RULE, ...banner)), 'Continuing automatically at 5:50pm')
+  assert.equal(limitOn(screen(`\u001b[33m${banner[0]}\u001b[0m`, `\u001b[2m${banner[1]}\u001b[0m`)), 'Continuing automatically at 5:50pm')
+  assert.equal(limitOn([...banner, '', `${'─'.repeat(40)} Fix the bug ─`, ''].join('\n')), 'Continuing automatically at 5:50pm')
+  assert.equal(limitOn(screen('▲ Usage limit reached · limit resets 5:50pm', '  Continuing automatically at', '  5:50pm · esc to cancel')), 'Continuing automatically at 5:50pm')
+  assert.equal(limitOn(screen('▲ Usage limit reached · limit resets 5:50pm', '  Continuing automatically at 5:50pm', '  · esc to cancel')), 'Continuing automatically at 5:50pm')
+  assert.equal(limitOn(screen('▲ Usage limit reached · limit resets 5:50pm', '  Continuing automatically in 12m · esc to cancel')), 'Continuing automatically in 12m')
+})
+
+test('no usage limit banner is read from scrollback, a canceled notice, or a normal reply', () => {
+  assert.equal(limitOn(screen(':: Usage limit reached · set to continue automatically at 5:50pm', ...GAP, RULE, '❯ ', RULE, '  ? for shortcuts')), null)
+  assert.equal(limitOn(screen(':: Usage limit reached · set to continue automatically at 5:50pm', RULE, '❯ ', RULE)), null)
+  assert.equal(limitOn(screen('▲ Usage limit reached · limit resets 5:50pm', '  ? for shortcuts')), null)
+  assert.equal(limitOn(screen('● Continuing automatically at 5:50pm · esc to cancel', RULE, '❯ ', RULE, '  ? for shortcuts')), null)
+  assert.equal(limitOn(box('')), null)
+  assert.equal(limitOn(PERMISSION), null)
 })

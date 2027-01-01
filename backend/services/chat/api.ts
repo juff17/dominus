@@ -89,6 +89,13 @@ export const CHAT_API = {
     replies: { 200: { says: 'What it asks, or null when it asks nothing', schema: z.object({ ask: Ask.nullable() }) } },
     refuses: [404],
   },
+  'GET /v1/agents/{agentId}/chat/limit': {
+    id: 'getChatLimit', scope: 'read', tag, params,
+    dependsOn: [],
+    summary: 'The auto-continue notice the terminal shows after a usage limit',
+    replies: { 200: { says: 'What the terminal shows, or null when it is not waiting to continue', schema: z.object({ continuing: z.string().nullable() }) } },
+    refuses: [404],
+  },
   'POST /v1/agents/{agentId}/chat/choose': {
     id: 'chooseInChat', scope: 'approve', tag, params,
     summary: 'Pick one of the choices of a permission prompt',

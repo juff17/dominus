@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { type Agent, AgentState } from '../../agents/classify.ts'
-import { choicesOn, dialogOn, promptId, questionOn, showsWords, squash } from '../../agents/screen.ts'
+import { choicesOn, dialogOn, limitOn, promptId, questionOn, showsWords, squash } from '../../agents/screen.ts'
 import { warnOnce } from '../../core/log.ts'
 import { imagePaths, imagesLine, renumber, withoutImagesLine } from '../../core/images.ts'
 import { t } from '../../core/text.ts'
@@ -100,6 +100,18 @@ export function chatRoutes(ctx: Context, { chat, lists }: ChatWorld = chatWorld(
       return { kind: 'terminal' }
     }
   }
+  const limits = new Map<string, Promise<string | null>>()
+  const limitOnce = (a: Agent): Promise<string | null> => {
+    const under = limits.get(a.id)
+    if (under) return under
+    const look = limitFor(a).finally(() => limits.delete(a.id))
+    limits.set(a.id, look)
+    return look
+  }
+  const limitFor = async (a: Agent): Promise<string | null> => {
+    if (a.stopped || a.state === AgentState.Working || a.state === AgentState.Needs) return null
+    return limitOn(await chat.screen(a))
+  }
   const routes = [
     serve('GET /v1/agents/{agentId}/chat', async ({ params, query: { subagent, ...asked }, answer }) => {
       const a = need(params.agentId)
@@ -138,6 +150,8 @@ export function chatRoutes(ctx: Context, { chat, lists }: ChatWorld = chatWorld(
     }),
 
     serve('GET /v1/agents/{agentId}/chat/ask', async ({ params, answer }) => answer(200, { ask: await askOnce(need(params.agentId)) })),
+
+    serve('GET /v1/agents/{agentId}/chat/limit', async ({ params, answer }) => answer(200, { continuing: await limitOnce(need(params.agentId)) })),
 
     serve('POST /v1/agents/{agentId}/chat/choose', async ({ params, body, answer }) => {
       const a = live(params.agentId)

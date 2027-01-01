@@ -181,7 +181,7 @@ export const FEATURES = [
     id: 'chat',
     does: 'An agent’s session as a chat, in place of its terminal when Settings › General › Show agents as is Chat: messages, tool calls, the agent’s tasks and subagents, / for skills, permission prompts and questions. Also in Monitors, Logs, the Hub’s panel and pop-outs.',
     code: ['desktop/src/renderer/screens/chat/', 'backend/services/chat/', 'backend/agents/screen.ts'],
-    routes: ['/v1/agents/{agentId}/chat', '/v1/agents/{agentId}/chat/ask', '/v1/agents/{agentId}/commands'],
+    routes: ['/v1/agents/{agentId}/chat', '/v1/agents/{agentId}/chat/ask', '/v1/agents/{agentId}/chat/limit', '/v1/agents/{agentId}/commands'],
     tests: ['desktop/tests/chat.test.mjs', 'tests/e2e/chat.test.mjs'],
     tasks: [
       { does: 'Find a skill', file: 'desktop/tests/chat.test.mjs', test: 'chat: / filters the skills as you type, Tab picks one, and its hint shows until you write' },

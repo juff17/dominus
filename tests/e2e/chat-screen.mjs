@@ -44,6 +44,7 @@ export function chatScreen(file) {
       const tick = i => (q.multiSelect ? `[${given[at].has(i) ? '✔' : ' '}] ` : '')
       return [RULE, tabs, '', ...asked(q.question), '', ...q.options.map((o, i) => option(i + 1, o.label, i === 0, tick(i))), option(q.options.length + 1, own[at] || 'Type something else', isWriting, tick(q.options.length)), ...(q.multiSelect ? [`${isOnNext ? '  ❯ ' : '    '}   ${state.questions.length > 1 ? 'Next' : 'Submit'}`] : []), '', '  esc to cancel']
     }
+    if (state.limit) return ['Claude', '', RULE, `❯ ${typed || '\x1b[2mTry "fix the tests"\x1b[0m'}`, RULE, `▲ Usage limit reached · limit resets ${state.limit}`, `  Continuing automatically at ${state.limit} · esc to cancel · /usage-credits to continue now`]
     return ['Claude', '', RULE, `❯ ${typed || '\x1b[2mTry "fix the tests"\x1b[0m'}`, RULE, state.isBusy ? '  esc to interrupt' : '  ? for shortcuts']
   }
   const titled = () => (state.title ? `\x1b[${process.stdout.rows - 1};1H${RULE} ${state.title} ─` : '')

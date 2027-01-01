@@ -732,3 +732,21 @@ test('a subagent’s own long conversation goes back to its start, and others ge
   assert.equal(new Set(all.map(i => i.n)).size, all.length)
   assert.ok(turns > 12, `${turns} turns`)
 })
+
+test('a usage limit API error is marked so the chat checks for an auto-continue banner, and other errors are not', async t => {
+  const apiError = (msg: string, code?: string) => ({ type: 'assistant', timestamp: at, isApiErrorMessage: true, ...(code ? { apiError: code } : {}), message: { role: 'assistant', model: '<synthetic>', content: [text(msg)] } })
+  const c = talk(
+    t,
+    apiError("You've hit your 5-hour limit · resets 5:50pm (America/New_York)"),
+    apiError('API Error', 'usage_limit_reached'),
+    apiError('API Error: Connection lost mid-response.', 'connection_failed'),
+    agent(text('You hit your usage limit reached example.')),
+  )
+  const items = (await c.page()).items
+  assert.deepEqual(items.map(i => [i.kind, i.kind === 'notice' && i.isBad, i.kind === 'notice' && i.isLimit === true]), [
+    ['notice', true, true],
+    ['notice', true, true],
+    ['notice', true, false],
+    ['agent', false, false],
+  ])
+})
