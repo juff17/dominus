@@ -5,7 +5,7 @@ import { PromptBox } from '../dictation/promptbox.tsx'
 import { type Agent, D, State, openAgent, opened, useSetting, useAges } from '../api.ts'
 import { type Got, actOn, useGot, useGotOn } from '../endpoints.ts'
 import { Ago, Ages, Badge, Banner, Check, CloseButton, Ink, Pill, Shimmer, Tag } from '../parts.tsx'
-import { useSync } from '../effects.ts'
+import { changes, useSync } from '../effects.ts'
 import { STATE, Tone, stateLook } from '../states.ts'
 import { Glyph, ICON, Icon } from '../icons.tsx'
 import { Empty, Switch, useEscape } from '../ui.tsx'
@@ -167,15 +167,17 @@ function Facts({ t, d, colors }: { t: Ticket; d: TicketDetails | null; colors: E
 const ROLES = [Role.Work, Role.Review] as const
 type Details = Partial<Record<Role, string>>
 const typed = new Map<string, Details>()
+const typing = changes()
 
 function Agents({ t, agentOf, close }: { t: Ticket; agentOf: AgentOf; close: () => void }) {
-  const [details, setDetailsState] = useState<Details>(typed.get(t.key) ?? {})
+  typing.useChanges()
+  const details = typed.get(t.key) ?? {}
   const setDetails = (next: Details) => {
     typed.set(t.key, next)
-    setDetailsState(next)
+    typing.tell()
   }
   useEscape(() => {
-    const open = ROLES.filter(role => details[role] !== undefined && !starts.doing(t.key, role))
+    const open = ROLES.filter(role => details[role] !== undefined && !agentOf(t.agents[role]) && !starts.doing(t.key, role))
     if (!open.length) return close()
     setDetails({ ...details, ...Object.fromEntries(open.map(role => [role, undefined])) })
   })

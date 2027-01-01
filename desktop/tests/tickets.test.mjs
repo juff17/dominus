@@ -541,9 +541,17 @@ test('a ticket’s agent says it is starting until it is listed, also after the 
   assert.equal(await field.inputValue(), 'Page the history call.')
   assert.equal(await starting.count(), 0)
   assert.equal(await refused.asked(), 1)
+  await page.keyboard.press('Escape')
+  await field.waitFor({ state: 'detached' })
+  await card.getByRole('button', { name: 'Add details for the worker' }).click()
+  await field.fill('Page the history call.')
 
   const held = await holdStart()
   await start.click()
+  await starting.waitFor()
+  await page.keyboard.press('Escape')
+  await sheet.waitFor({ state: 'detached' })
+  await ticket.click()
   await starting.waitFor()
   await card.evaluate(el => {
     globalThis.cardSaid = []
@@ -553,5 +561,17 @@ test('a ticket’s agent says it is starting until it is listed, also after the 
   await card.getByRole('button', { name: 'Go to session: worker' }).waitFor()
   assert.equal(await starting.count(), 0)
   const said = await page.evaluate(() => globalThis.cardSaid)
+  assert.match(said.at(-1) ?? '', /^Working/)
   assert.deepEqual(said.filter(x => /Not started/.test(x)), [], 'it went back to Not started before the agent was listed')
+
+  const id = (await t.d.get('/v1/tickets')).body.tickets.find(x => x.key === 'ENG-3').agents.work
+  assert.equal((await t.d.call('POST', `/v1/agents/${encodeURIComponent(id)}/close`)).status, 200)
+  const reopen = card.getByRole('button', { name: 'Reopen', exact: true })
+  await reopen.and(page.locator(':enabled')).waitFor()
+  assert.equal(await field.count(), 0, 'details that were sent are back in the box')
+  const again = await holdStart()
+  await reopen.click()
+  await card.locator('.shimmer', { hasText: 'Reopening…' }).waitFor()
+  await again.release()
+  await until('the worker back', async () => (await t.d.get('/v1/tickets')).body.tickets.find(x => x.key === 'ENG-3').agents.work)
 })
