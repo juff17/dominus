@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { LockHeld, breakStale, lock, lockSync, withLockSync } from './lock.ts'
+import { LockHeld, breakStale, lock, lockSync, withLock, withLockSync } from './lock.ts'
 
 const quiet = { warn: () => {} }
 const dir = () => mkdtempSync(join(tmpdir(), 'lock-test-'))
@@ -127,5 +127,19 @@ test('a holder whose stale lock was taken over leaves the new one alone, which o
   first()
   assert.ok(existsSync(path), 'the first holder removed the second one’s lock')
   second()
+  assert.ok(!existsSync(path))
+})
+
+test('a lock kept fresh stays its holder’s past the time it would go stale, and ends with the work', async () => {
+  const path = join(dir(), 'a.lock')
+  const heldBy = (ms: number) => withLock(path, { staleMs: 5000, timeoutMs: ms, waitMs: 5, log: quiet }, async () => 'taken')
+  await withLock(path, { staleMs: 5000, log: quiet }, async keep => {
+    age(path, 10_000)
+    keep()
+    await assert.rejects(heldBy(30), LockHeld)
+    age(path, 10_000)
+    assert.equal(await heldBy(30), 'taken', 'one nobody keeps fresh is taken over')
+  })
+  await assert.rejects(withLock(path, { staleMs: 5000, log: quiet }, () => Promise.reject(new Error('no'))), /no/)
   assert.ok(!existsSync(path))
 })

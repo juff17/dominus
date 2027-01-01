@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { AgentState, wasCut } from '../../agents/classify.ts'
-import { respawnOnce } from '../../agents/respawn.ts'
+import { respawnIn, respawnOnce } from '../../agents/respawn.ts'
 import type { Job as BgJob } from '../../agents/stopped.ts'
 import type { Module } from '../../server/module.ts'
 import { transcriptReader } from '../../agents/tail.ts'
@@ -35,7 +35,7 @@ export function openCarryOn(ctx: Pick<Context, 'state' | 'agent'>, listed: () =>
     isOnline: () => isOnline(),
     wasCut: s => wasCut(transcripts.read(s), Number.POSITIVE_INFINITY),
     nudge: (a, prompt) => nudge({ ...clients, isMoving }, a, prompt),
-    restart: jobId => respawnOnce(jobId, () => (clients.host.has(jobId) ? clients.host.restart(jobId) : clients.run([clients.claude(), 'respawn', jobId], { timeout: RESPAWN_MS }))),
+    restart: (jobId, cwd) => respawnIn(cwd, jobId, () => respawnOnce(jobId, () => (clients.host.has(jobId) ? clients.host.restart(jobId) : clients.run([clients.claude(), 'respawn', jobId], { timeout: RESPAWN_MS })))),
     note: (title, message, session) => void writeNote(title, message, { session, pane: '', pid: process.pid }),
     file: join(STATE, 'in-work.json'),
     now: Date.now,

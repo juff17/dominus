@@ -27,7 +27,7 @@ export type CarryOnWorld = {
   isOnline: () => Promise<boolean>
   wasCut: (session: { sessionId: string; cwd: string }) => boolean
   nudge: (a: Watched, prompt: string) => Promise<Nudged>
-  restart: (jobId: string) => Promise<{ ok: boolean; err: string }>
+  restart: (jobId: string, cwd: string) => Promise<{ ok: boolean; err: string }>
   note: (title: string, message: string, session: string) => void
   file: string
   now: () => number
@@ -173,7 +173,7 @@ export function carryOn(w: CarryOnWorld): CarryOn {
     if (!w.isOn() || !inWork.has(id) || !deadSince.has(id)) return
     const started = w.now()
     deadSince.set(id, started)
-    const r = await w.restart(job.id).catch((err: unknown) => ({ ok: false, err: errorMessage(err) }))
+    const r = await w.restart(job.id, job.cwd).catch((err: unknown) => ({ ok: false, err: errorMessage(err) }))
     if (r.ok) {
       w.log.info('cut agent restarted', { id, job: job.id, ms: w.now() - started })
       return

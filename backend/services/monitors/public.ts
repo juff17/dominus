@@ -1,6 +1,6 @@
 export { monitorsDir } from './attach.ts'
 export type { PrMonitor } from './attached.ts'
 export { type FamilySources, FamilyState, type KeptPr, Part, type PrFamily, prFamilies } from './families.ts'
-export { type Git, whatWouldBeLost } from './merge-cleanup.ts'
+export { whatWouldBeLost } from './merge-cleanup.ts'
 export type { MergesWorld } from './merges.ts'
 export { monitorUrl } from './rows.ts'

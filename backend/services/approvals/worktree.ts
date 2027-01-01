@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import { lstatSync } from 'node:fs'
-import { basename, isAbsolute, join, resolve } from 'node:path'
+import { basename, join } from 'node:path'
 import type { Agent } from '../../agents/classify.ts'
 import { LIST_FILTERS, SAFE_GIT, withoutRepoFilters } from '../../core/git.ts'
+import { branchAt, holdsTrees, isSessionTree } from '../../core/repos.ts'
 import { t } from '../../core/text.ts'
 import { headed } from './headline.ts'
 import { type Exec, type Kind, OnlyUserError, ProposeError, type Stored } from './types.ts'
@@ -21,21 +22,6 @@ function text(req: Record<string, unknown>, key: string): string {
   const v = req[key]
   if (typeof v !== 'string' || !v.trim()) throw invalid(`A worktree deletion needs ${key}`, key)
   return v.trim()
-}
-
-export function isSessionTree(repo: string, path: string): boolean {
-  const root = `${join(repo, '.claude', 'worktrees')}/`
-  return isAbsolute(repo) && path.startsWith(root) && path !== root && path === resolve(path)
-}
-
-export const holdsTrees = (porcelain: string, path: string): boolean => porcelain.split('\n').some(l => l.startsWith(`worktree ${path}/`))
-
-export function branchAt(porcelain: string, path: string): string | null {
-  for (const entry of porcelain.split('\n\n')) {
-    if (entry.match(/^worktree (.+)$/m)?.[1] !== path) continue
-    return entry.match(/^branch refs\/heads\/(.+)$/m)?.[1] ?? null
-  }
-  return null
 }
 
 const treeOf = (p: Stored): TreeInfo => {

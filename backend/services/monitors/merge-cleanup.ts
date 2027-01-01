@@ -1,9 +1,10 @@
-import { readdirSync, statSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import type { Agent } from '../../agents/classify.ts'
-import { withLockSync } from '../../core/lock.ts'
-import { type Logger, errorMessage, logger, warnOnce } from '../../core/log.ts'
+import type { Git } from '../../core/git.ts'
+import { errorMessage, logger, warnOnce } from '../../core/log.ts'
 import { realOf } from '../../core/paths.ts'
+import { isDir } from '../../core/repos.ts'
 import { prRef, sameUrl } from '../../core/pr-label.ts'
 import type { RunResult } from '../../core/proc.ts'
 import { readStateFile, writeStateFile } from '../../core/state-file.ts'
@@ -11,6 +12,7 @@ import { t } from '../../core/text.ts'
 import { type Rule, appOf, find } from '../../settings/automations.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { Closable } from '../../agents/control.ts'
+import { type RemovalWorld, deleteRest, removeWorktree, withGitLock } from '../../agents/remove-worktree.ts'
 import type { AgentPr } from '../../clients/forge/agent-prs.ts'
 import type { Result } from '../../core/result.ts'
 import { loadNotes, prBase, setNotes } from './watchers/babysit.ts'
@@ -21,25 +23,20 @@ import { type GonePr, type MergedPr, PrState } from '../../clients/forge/pr-stat
 export type { MergedPr }
 
 const log = logger('monitors')
-type Log = Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>
-export type Git = (cwd: string, args: string[]) => RunResult
 
 const WorktreeOutcomeKind = { Off: 'off', None: 'none' } as const
 type WorktreeOutcomeKind = (typeof WorktreeOutcomeKind)[keyof typeof WorktreeOutcomeKind]
 export type WorktreeOutcome =
   | { kind: WorktreeOutcomeKind }
-  | { kind: 'removed'; worktree: string; branch: string }
+  | { kind: 'removed'; worktree: string; branch: string; rest?: string }
   | { kind: 'kept'; worktree: string; lost: string[] }
   | { kind: 'failed'; worktree: string; err: string }
 
-export type WorktreeWorld = {
+export type WorktreeWorld = RemovalWorld & {
   settings: () => Settings
-  git: Git
   note: (title: string, message: string, session: string) => void
-  log: Log
+  isUsed?: (worktree: string, session: string) => boolean
 }
-
-const LOCK_STALE_MS = 30_000
 
 export function babysitNotes(pr: Pick<MergedPr, 'host' | 'repo' | 'number'>): string[] {
   const base = prBase({ host: pr.host, project: pr.repo }, pr.number)
@@ -60,10 +57,8 @@ export function babysitNotes(pr: Pick<MergedPr, 'host' | 'repo' | 'number'>): st
 export const notesSession = (path: string, pr: Pick<MergedPr, 'host' | 'repo' | 'number'>): string =>
   basename(path).slice(basename(prBase({ host: pr.host, project: pr.repo }, pr.number)).length + 1, -'.notes.json'.length)
 
-const isDir = (p: string): boolean => statSync(p, { throwIfNoEntry: false })?.isDirectory() ?? false
-
-function listedBranch(git: Git, clone: string, worktree: string): string | null {
-  const r = git(clone, ['worktree', 'list', '--porcelain'])
+async function listedBranch(git: Git, clone: string, worktree: string): Promise<string | null> {
+  const r = await git(clone, ['worktree', 'list', '--porcelain'])
   if (!r.ok) return null
   let at: string | null = null
   for (const line of r.out.split('\n')) {
@@ -75,9 +70,11 @@ function listedBranch(git: Git, clone: string, worktree: string): string | null 
 
 const count = (r: RunResult): number => (r.ok ? Number(r.out.trim()) || 0 : 0)
 
-export function whatWouldBeLost(git: Git, worktree: string, lease: string | undefined): string[] | null {
-  const status = git(worktree, ['status', '--porcelain'])
-  const ahead = git(worktree, ['rev-list', '--count', 'HEAD', '--not', '--remotes', ...(lease ? [lease] : [])])
+export async function whatWouldBeLost(git: Git, worktree: string, lease?: string): Promise<string[] | null> {
+  const [status, ahead] = await Promise.all([
+    git(worktree, ['status', '--porcelain', '--untracked-files=normal', '--ignore-submodules=none']),
+    git(worktree, ['rev-list', '--count', 'HEAD', '--not', '--remotes', ...(lease ? [lease] : [])]),
+  ])
   if (!status.ok || !ahead.ok) return null
   const dirty = status.out.split('\n').filter(l => l.trim()).length
   const unpushed = count(ahead)
@@ -90,50 +87,58 @@ const closesOn = (rules: readonly Rule[], forge: MergedPr['forge'], state: GoneP
 const closesAny = (rules: readonly Rule[]): boolean => FORGES.some(f => closesOn(rules, f, PrState.Merged) || closesOn(rules, f, PrState.Closed))
 const wantsMerges = (rules: readonly Rule[]): boolean => closesAny(rules) || FORGES.some(forge => cleansMonitor(rules, { forge }))
 
-export function cleanBabysitWorktree(pr: MergedPr, path: string, w: WorktreeWorld): WorktreeOutcome {
+export async function cleanBabysitWorktree(pr: MergedPr, path: string, w: WorktreeWorld): Promise<WorktreeOutcome> {
   if (!cleansMonitor(w.settings().automations, pr)) return { kind: WorktreeOutcomeKind.Off }
-  return withLockSync(`${path}.cleanup.lock`, { staleMs: LOCK_STALE_MS, log: w.log }, () => cleanLocked(pr, path, w))
+  return withGitLock(`${path}.cleanup.lock`, w, kept => cleanLocked(pr, path, kept))
 }
 
 const babysitBranch = (pr: Pick<MergedPr, 'number'>): string => `babysit-PR${pr.number}`
 const isBabysitBranch = (branch: string, pr: Pick<MergedPr, 'forge' | 'number'>): boolean => branch === babysitBranch(pr) || (pr.forge === ForgeId.Gl && branch === `babysit-MR${pr.number}`)
 
-function cleanLocked(pr: MergedPr, path: string, w: WorktreeWorld): WorktreeOutcome {
+function keptBabysit(pr: MergedPr, path: string, worktree: string, lost: string[], w: WorktreeWorld): WorktreeOutcome {
+  if (loadNotes(path).cleanup !== 'kept') {
+    const words = { ref: `${pr.repo}${prRef(pr.forge, pr.number)}`, path: worktree, lost: lost.join(t('monitors.merged.and')) }
+    w.note(t('monitors.merged.keptTitle', words), t('monitors.merged.keptMessage', words), notesSession(path, pr))
+    setNotes(path, ['cleanup=kept'])
+  }
+  w.log.info('babysit worktree kept', { id: pr.url, path: worktree, lost })
+  return { kind: 'kept', worktree, lost }
+}
+
+async function cleanLocked(pr: MergedPr, path: string, w: WorktreeWorld): Promise<WorktreeOutcome> {
   const notes = loadNotes(path)
   if (!notes.worktree || !notes.clone) return { kind: WorktreeOutcomeKind.None }
   const clone = realOf(notes.clone)
   const worktree = realOf(notes.worktree)
   if (notes.cleanup === 'removed') return { kind: 'removed', worktree, branch: babysitBranch(pr) }
   const ours = basename(worktree) === `babysit-${pr.number}` && dirname(worktree) === join(clone, '.claude', 'worktrees')
-  const branch = ours && isDir(worktree) ? listedBranch(w.git, clone, worktree) : null
+  const branch = ours && isDir(worktree) ? await listedBranch(w.git, clone, worktree) : null
   if (!branch || !isBabysitBranch(branch, pr)) {
     w.log.info('babysit worktree skipped', { id: pr.url, path: worktree, why: ours ? 'not a babysit worktree now' : 'not made by babysit' })
     return { kind: WorktreeOutcomeKind.None }
   }
-  const lost = whatWouldBeLost(w.git, worktree, notes.lease_sha)
+  const lostAt = (at: string) => whatWouldBeLost(w.git, at, notes.lease_sha)
+  const lost = await lostAt(worktree)
   if (lost === null) {
     w.log.error('babysit worktree not checked', { id: pr.url, path: worktree })
     return { kind: 'failed', worktree, err: t('monitors.merged.unchecked') }
   }
-  if (lost.length) {
-    if (notes.cleanup !== 'kept') {
-      const words = { ref: `${pr.repo}${prRef(pr.forge, pr.number)}`, path: worktree, lost: lost.join(t('monitors.merged.and')) }
-      w.note(t('monitors.merged.keptTitle', words), t('monitors.merged.keptMessage', words), notesSession(path, pr))
-      setNotes(path, ['cleanup=kept'])
-    }
-    w.log.info('babysit worktree kept', { id: pr.url, path: worktree, lost })
-    return { kind: 'kept', worktree, lost }
+  if (lost.length) return keptBabysit(pr, path, worktree, lost, w)
+  const isUsed = () => w.isUsed?.(worktree, notesSession(path, pr)) ?? false
+  const removal = await removeWorktree({ repo: clone, path: worktree, branch, lostAt, isUsed }, w)
+  if (removal.kind === 'lost') return keptBabysit(pr, path, worktree, removal.lost, w)
+  if (removal.kind === 'used') {
+    w.log.info('babysit worktree skipped', { id: pr.url, path: worktree, why: 'an agent uses it, or it changed' })
+    return { kind: WorktreeOutcomeKind.None }
   }
-  const removed = w.git(clone, ['worktree', 'remove', worktree])
-  if (!removed.ok) {
-    w.log.error('babysit worktree not removed', { id: pr.url, path: worktree, err: removed.err.trim() })
-    return { kind: 'failed', worktree, err: removed.err.trim() }
+  if (removal.kind === 'failed') {
+    w.log.error('babysit worktree not removed', { id: pr.url, path: worktree, err: removal.err })
+    return { kind: 'failed', worktree, err: removal.err }
   }
-  const deleted = w.git(clone, ['branch', '-D', branch])
-  if (!deleted.ok) w.log.warn('babysit branch not deleted', { id: pr.url, branch, err: deleted.err.trim() })
+  if (removal.branchErr) w.log.warn('babysit branch not deleted', { id: pr.url, branch, err: removal.branchErr })
   setNotes(path, ['cleanup=removed'])
-  w.log.info('babysit worktree removed', { id: pr.url, path: worktree, branch, ok: deleted.ok })
-  return { kind: 'removed', worktree, branch }
+  w.log.info('babysit worktree removed', { id: pr.url, path: worktree, branch, ok: !removal.branchErr })
+  return { kind: 'removed', worktree, branch, rest: removal.rest }
 }
 
 export function worktreeLine(o: WorktreeOutcome): string {
@@ -292,10 +297,13 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
         await tick()
       }
       if (state !== PrState.Merged) return
+      const isUsed = (worktree: string, session: string): boolean => w.babysitLive(pr, session) || (w.isUsed?.(worktree, session) ?? false)
       for (const path of babysitNotes(pr)) {
         if (w.babysitLive(pr, notesSession(path, pr))) continue
         try {
-          cleanBabysitWorktree(pr, path, w)
+          // ast-grep-ignore: await-in-loop
+          const o = await cleanBabysitWorktree(pr, path, { ...w, isUsed })
+          if (o.kind === 'removed' && o.rest) void deleteRest(o.rest, w.log)
         } catch (err) {
           w.log.error('babysit worktree not cleaned', { id: pr.url, path, err: errorMessage(err) })
         }
