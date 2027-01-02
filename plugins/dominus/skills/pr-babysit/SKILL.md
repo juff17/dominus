@@ -219,8 +219,8 @@ one; it may be the user's or another babysitter's.
    `$HOME/.local/share/dominus/backend/bin/dominus-watch-pr <url> --set lease_sha=<head sha> --set worktree=<absolute worktree path> --set clone=<absolute clone path>`.
    It answers `[saved] ...` with what is now saved.
 7. Find the repo's checks in its CI config: lint, type check, unit tests and
-   any ratchet or quality scripts, plus the slow suites. All of them run before
-   every push (see "Getting changes back to the PR").
+   any ratchet or quality scripts, and what the repo says about which tests to run
+   locally (see "Getting changes back to the PR").
 
 Then tell the user in 2 or 3 bullets: which PR, which worktree, what is watched.
 
@@ -231,9 +231,17 @@ commit per fix.
 
 Before you propose any push, make sure nothing else is broken. Read every
 failed job, not only the one you were told about, and after a rebase, what the
-base changed in code the branch uses. Fix what you may, then run everything CI
-runs on the exact commit you'd push, slow suites too, but never a job that
-deploys or publishes. If one can't run here, or fails for a reason that isn't
+base changed in code the branch uses. Fix what you may, then check the exact
+commit you'd push:
+
+- the linters and type checks
+- the tests your commits and resolved conflicts reach
+- the tests that failed in CI
+
+Run a slow suite only for the test files that cover what you changed. The repo's
+own instructions on which tests to run come first. CI runs the rest after the
+push, so never run every suite, nightly, load or random tests, or a job that
+deploys or publishes. If a check can't run here, or fails for a reason that isn't
 yours to fix, list it in `checks` as `isOk: false` with why.
 
 Then propose the push (step 6). Approving it runs
@@ -371,7 +379,7 @@ tool takes `prUrl`, the PR link.
 | Kind | When | Tool and arguments |
 |------|------|--------------------|
 | `reply` | [references/feedback.md](references/feedback.md) says to answer a comment | `propose_reply`: `threadId` (the id from the `[comment]` event), `body` (the exact text), and optionally `commit` (the sha that addressed it), `briefing` (why it needs the user's call), `images` (screenshots to post in it, or a short video when a before and an after screenshot can't show it, as `${CLAUDE_PLUGIN_ROOT}/skills/check/references/video.md` says) and, on GitLab, `files` |
-| `push` | Fix or rebase commits are ready and everything CI runs has been run | `propose_push`: `worktree` (its absolute path), `checks` such as `[{name: "lint", isOk: true}, {name: "unit tests 214", isOk: true}]`, `reason` (`ci` when the commits fix a failing pipeline, `review` when they address review comments, `work` otherwise), `comments` with `reason: "review"` (the id of every `[comment]` event these commits address), and optionally `body` (the PR's whole new description, when the commits make the current one wrong) and `commitNotes` such as `[{sha: "<sha>", note: "#8 @alice"}]` |
+| `push` | Fix or rebase commits are ready and the checks under "Getting changes back to the PR" have run | `propose_push`: `worktree` (its absolute path), `checks` such as `[{name: "lint", isOk: true}, {name: "unit tests 214", isOk: true}]`, `reason` (`ci` when the commits fix a failing pipeline, `review` when they address review comments, `work` otherwise), `comments` with `reason: "review"` (the id of every `[comment]` event these commits address), and optionally `body` (the PR's whole new description, when the commits make the current one wrong) and `commitNotes` such as `[{sha: "<sha>", note: "#8 @alice"}]` |
 | `retry` | A failure looks flaky ([references/pipelines.md](references/pipelines.md)) | `propose_job`: `kind: retry`, `jobId`, `jobName`, `reason` (why it looks flaky) |
 | `manual` | A `[manual]` job is waiting on GitLab | `propose_job`: `kind: manual`, `jobId`, `jobName`, `jobStage` |
 | `deploy` | A `[manual]` deployment or workflow approval is waiting on GitHub | `propose_job`: `kind: deploy`, `jobId`, `jobName` |
@@ -422,13 +430,13 @@ the push is handed back to you.
    the branch from `lease_sha` with the rest.
 2. Withdraw the handed-back push with `withdraw_proposal` (its id is on the
    `[approval]` line).
-3. Run everything CI runs, then propose the push again.
+3. Check it as "Getting changes back to the PR" says, then propose the push again.
 4. Show the dropped fix's comment again as a Reply in the briefing
    ([references/feedback.md](references/feedback.md)).
 
 **`move ... approved`**: do the rebase it names, then withdraw the move with
-`withdraw_proposal`. Save the new `lease_sha`, run everything CI runs, then
-propose the push.
+`withdraw_proposal`. Save the new `lease_sha`, check it as "Getting changes back
+to the PR" says, then propose the push.
 
 **`... rejected`**: keep it for the briefing. Don't propose it again unless
 something changes.
