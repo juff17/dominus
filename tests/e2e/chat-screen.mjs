@@ -12,7 +12,6 @@ const PASTE_END = '\x1b[201~'
 export function chatScreen(file) {
   const state = JSON.parse(readFileSync(file, 'utf8'))
   let typed = state.typed ?? ''
-  let isMenu = false
   let at = state.at ?? 0
   let isWriting = false
   let isOnNext = false
@@ -34,7 +33,10 @@ export function chatScreen(file) {
     return [`  │ ${text.slice(0, cut)}`, `  │ ${text.slice(cut + 1)}`]
   }
   const body = () => {
-    if (isMenu) return ['▔'.repeat(60), '  Select model', '', option(1, 'Opus', true), option(2, 'Haiku', false), '', '  enter to save · esc to cancel']
+    if (state.menu === 'config') return ['▔'.repeat(60), '  Settings  Status   Config', '  ❯ Auto-scroll  on', '  esc to go back']
+    if (state.menu === 'search') return ['▔'.repeat(60), '  Settings  Status   Config', '  ⌕ Search', '  esc to close']
+    if (state.menu) return ['▔'.repeat(60), '  Select model', '', option(1, 'Opus', true), option(2, 'Haiku', false), '', '  enter to save · esc to cancel']
+    if (state.isBash) return ['Claude', '', RULE, '! ls', RULE, '  ! for shell mode']
     if (state.permission) return [RULE, ' Bash command', ...(state.permission.description ? [` ${state.permission.description}`] : []), DASHES, ` ${state.permission.command}`, DASHES, ' Do you want to proceed?', ...state.permission.choices.map((c, i) => option(i + 1, c, i === 0)), '', ' esc to cancel']
     if (state.questions) {
       const q = state.questions[at]
@@ -113,21 +115,25 @@ export function chatScreen(file) {
     if (Date.now() >= takesClearsAt) typed = typed.slice(0, Math.max(0, typed.lastIndexOf('\n')))
   }
   const cancel = () => {
+    if (state.menu) {
+      if (state.menu === 'config') state.menu = 'search'
+      else delete state.menu
+      return save()
+    }
     if (state.unanswered) return giveBack()
-    if (state.isBusy && !isMenu) {
+    if (state.isBusy) {
       tell(user([{ type: 'text', text: '[Request interrupted by user]' }]))
       state.isBusy = false
     }
     const id = state.permission?.id ?? state.asked
     if (state.permission || state.questions) tell(user([{ type: 'tool_result', tool_use_id: id, content: 'The user doesn’t want to proceed with this tool use.', is_error: true }]), user([{ type: 'text', text: '[Request interrupted by user for tool use]' }]))
-    if (!isMenu) settled()
-    isMenu = false
+    settled()
     delete state.permission
     delete state.questions
     save()
   }
   const enter = () => {
-    if (state.questions && !isMenu) {
+    if (state.questions && !state.menu) {
       if (!state.questions[at]) return answered()
       if (isOnNext) return next()
       if (!isWriting || state.isDeaf) return
@@ -138,8 +144,12 @@ export function chatScreen(file) {
       return
     }
     if (!typed || state.isDeaf) return
-    if (typed === '/model') {
-      isMenu = true
+    if (typed === '/config') {
+      state.menu = 'config'
+      save()
+    } else if (typed === '/model') {
+      state.menu = 'model'
+      save()
       tell({ type: 'system', subtype: 'local_command', content: '<command-name>/model</command-name><command-args></command-args>' })
     } else {
       const [, command, args = ''] = /^(\/\S+)\s*([\s\S]*)$/.exec(typed) ?? []
