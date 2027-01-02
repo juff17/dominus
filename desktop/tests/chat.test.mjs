@@ -360,6 +360,14 @@ test('chat: your own answer to a question keeps what was typed, and Enter goes o
   assert.equal(await answer.inputValue(), 'Use a real clock\nand wait')
 })
 
+test('chat: the focus ring of a question’s option goes around a round dot, not the whole row', async () => {
+  await open('s-done')
+  const radios = chat().getByRole('radio')
+  await radios.first().waitFor()
+  const boxes = await radios.evaluateAll(all => all.map(x => x.getBoundingClientRect()).map(b => [b.width, b.height]))
+  assert.deepEqual(boxes.filter(([w, h]) => w !== h), [])
+})
+
 test('chat: questions one after the other, then the answers in the talk', async () => {
   await open('s-done')
   await chat().getByText('Fake the clock').click()

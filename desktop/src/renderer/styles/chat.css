@@ -73,7 +73,7 @@
 .chat-option { display: flex; gap: 10px; padding: 8px 10px; border-radius: var(--radius-md); cursor: pointer; }
 .chat-option:hover { background: var(--hover); }
 .chat-option.on { background: var(--border); }
-.chat-option input { flex-shrink: 0; margin: 2px 0 0; accent-color: var(--accent); }
+.chat-option input { flex-shrink: 0; align-self: center; margin: 2px 0 0; accent-color: var(--accent); }
 .chat-option span { min-width: 0; overflow-wrap: anywhere; }
 .chat-option > span > * { display: block; }
 .chat-option b { font-weight: 500; }
