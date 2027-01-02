@@ -88,7 +88,8 @@ function Banners() {
 
 function ToastNote() {
   const toast = useToast()
-  if (!toast) return null
+  const isOff = useSetting('general.toasts') === false
+  if (!toast || isOff) return null
   const { action } = toast
   return (
     <div class={`toast ${toast.isOk ? '' : 'bad'}`} role="status" data-testid="toast" onMouseEnter={() => holdToast(true)} onMouseLeave={() => holdToast(false)}>

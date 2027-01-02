@@ -245,6 +245,10 @@
           "terminal": "Terminal"
         }
       },
+      "general.toasts": {
+        "label": "Toast notifications",
+        "sub": "The short messages in the bottom right corner.\n**On**: they show what was done and what failed\n**Off**: none show, failures included"
+      },
       "general.chatTextSize": {
         "label": "Chat text size",
         "sub": "For messages and the message box. Past chats keep their size.\n**Default**: 13 px, like the rest of the app\n**Medium**: 14 px, with more room between lines\n**Large**: 15 px, with the most room between lines",
