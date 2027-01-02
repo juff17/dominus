@@ -1,0 +1,32 @@
+id: runtime-folder-by-entry
+language: Tsx
+severity: error
+message: Add this file to backend/core/contract.json, with why losing it in a reboot is fine, and take its path from file() in backend/core/contract.ts.
+note: A reboot empties the runtime folder. Approvals were lost that way once. With no good reason, keep the file in the state folder.
+files:
+  - backend/**
+  - desktop/src/**
+  - plugins/dominus/**
+ignores:
+  - "**/*.test.*"
+  - "**/fixtures/**"
+  - backend/core/windows.ts
+  - plugins/dominus/lib/ts/protected.ts
+rule:
+  any:
+    - regex: ^XDG_RUNTIME_DIR$
+      any:
+        - kind: property_identifier
+        - kind: identifier
+        - kind: string_fragment
+        - kind: shorthand_property_identifier_pattern
+    - pattern: dir($RUN)
+    - pattern: dir($RUN, $$$)
+    - pattern: join(run, $NAME)
+    - pattern: join(run, $NAME, $$$)
+constraints:
+  RUN:
+    regex: ^['"`]run['"`]$
+  NAME:
+    not:
+      regex: ^contract\.files

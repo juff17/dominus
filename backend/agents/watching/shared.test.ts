@@ -141,7 +141,7 @@ describe('forge calls', () => {
 })
 
 describe('stops', () => {
-  const requests = () => join(b.run, 'agent-hub', 'stop-requests')
+  const requests = () => join(b.env().XDG_STATE_HOME, 'agent-hub', 'stop-requests')
   const request = (name: string, command: string, age = 0) => {
     mkdirSync(requests(), { recursive: true })
     const path = join(requests(), name)

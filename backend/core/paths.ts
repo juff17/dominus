@@ -8,12 +8,11 @@ import { errCode, errorMessage, logger, warnOnce } from './log.ts'
 const env = process.env
 const log = logger('paths')
 
-export const RUN = dir('run')
 export const STATE = dir('state')
 export const REVIEWED = join(STATE, 'reviewed')
 export const VIEWED = join(STATE, 'viewed')
 export const FLAGS = join(STATE, 'flags')
-export const STOPPED = join(RUN, 'stopped')
+export const STOPPED = file('stopped')
 export const CLAUDE_DIR = env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
 export const CLAUDE_FILE = file('claude')
 export const ANTIGRAVITY_DIR = env.DOMINUS_ANTIGRAVITY_DIR || join(homedir(), '.gemini', 'antigravity-cli')

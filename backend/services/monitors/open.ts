@@ -2,8 +2,9 @@ import { join } from 'node:path'
 import { agentClients } from '../../agents/clients.ts'
 import { readHostJob } from '../../agents/coders/jobs.ts'
 import { errorMessage, logger } from '../../core/log.ts'
-import { CLAUDE_DIR, JOBS_DIR, RUN } from '../../core/paths.ts'
-import { claimRestart, restartedDir } from '../../agents/respawn.ts'
+import { file } from '../../core/contract.ts'
+import { CLAUDE_DIR, JOBS_DIR } from '../../core/paths.ts'
+import { claimRestart } from '../../agents/respawn.ts'
 import { findTranscript, transcriptReader } from '../../agents/tail.ts'
 import { disarm, monitorsDir } from './attach.ts'
 import { handoffsFile, readHandoffs, recordHandoff } from './handoff.ts'
@@ -118,9 +119,9 @@ function resumeMonitors(ctx: Context, start: Start, log: ReturnType<typeof logge
   }
   return monitorResumer({
     agents: () => ctx.state()?.agents.filter(a => !isHiddenRole(a.role)) ?? null,
-    login: loginId(join(RUN, 'login')),
+    login: loginId(file('login')),
     isOn: () => settings()['hub.restartStopped'],
-    claim: jobId => void claimRestart(restartedDir(RUN), jobId),
+    claim: jobId => void claimRestart(file('restarted'), jobId),
     wasCutShort: (id, s) => (s.coder ? !readHostJob(JOBS_DIR, s.jobId, log)?.stoppedByUser : wasCutShort(Object.values(transcripts.read({ sessionId: id, cwd: s.cwd }).monitors))),
     resume,
     note: (title, message, session) => void writeNote(title, message, { session, pane: '', pid: process.pid }),

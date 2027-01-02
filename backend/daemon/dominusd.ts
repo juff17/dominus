@@ -19,7 +19,7 @@ import { rec } from '../core/json.ts'
 import { Level, errCode, logger } from '../core/log.ts'
 import { LockHeld, lock } from '../core/lock.ts'
 import { t } from '../core/text.ts'
-import { CLAUDE_DIR, CONF, REVIEWED, RUN, STOPPED, VIEWED } from '../core/paths.ts'
+import { CLAUDE_DIR, CONF, REVIEWED, STOPPED, VIEWED } from '../core/paths.ts'
 import { alivePid } from '../core/procfs.ts'
 import { watchPath } from '../core/watching.ts'
 import { mcpApi } from '../mcp/client.ts'
@@ -221,10 +221,6 @@ async function main(): Promise<void> {
     log.debug('another copy starting', { pid: process.pid })
     return
   }
-  for (const [from, to] of [[join(RUN, 'reviewed'), REVIEWED]]) {
-    const moved = moveOld(from, to)
-    if (moved) log.info('old marks moved', { from, to, moved })
-  }
   let connected: Connected
   let data: Data
   let tok: Tokens
@@ -236,7 +232,7 @@ async function main(): Promise<void> {
   let mcp: HttpMcp
   let agentd: Agentd | undefined
   let bgJobs: BgJob[] | null = null
-  const sessions = mcpSessions(processStart, join(RUN, 'mcp-sessions.json'))
+  const sessions = mcpSessions(processStart, file('mcpSessions'))
   const lastUsed = { at: Date.now() }
   const touch = () => {
     lastUsed.at = Date.now()
@@ -269,6 +265,10 @@ async function main(): Promise<void> {
     }
     retireAgentd()
     carryOver()
+    for (const [from, to] of [[file('oldReviewed'), REVIEWED], [file('oldStopped'), STOPPED], [file('oldStopRequests'), file('stopRequests')]]) {
+      const moved = moveOld(from, to)
+      if (moved) log.info('old marks moved', { from, to, moved })
+    }
     moveOldStoreOnce()
     const started = await startData({ onDamage: () => void process.kill(process.pid, 'SIGTERM') })
     if ('refused' in started) {
@@ -280,7 +280,7 @@ async function main(): Promise<void> {
     data = started.data
     process.on('exit', data.close)
     data.watch(watchPath)
-    forgetOldPanes(loginId(join(RUN, 'login')))
+    forgetOldPanes(loginId(file('login')))
     moveCheckoutEnv(dirname(CONF))
     noteLostStarts({
       holds: heldStarts,

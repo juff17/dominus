@@ -5,10 +5,11 @@ import { CoderId } from '../../agents/coders/coder.ts'
 import { type AgainResult, heldStarts } from '../../agents/holds.ts'
 import { findTranscript } from '../../agents/tail.ts'
 import { isTrusted } from '../../agents/trust.ts'
-import { claimRestart, restartedDir } from '../../agents/respawn.ts'
+import { claimRestart } from '../../agents/respawn.ts'
 import { readTextFile, writeAtomic } from '../../core/json.ts'
 import { errorMessage, logger } from '../../core/log.ts'
-import { CLAUDE_DIR, RUN, bin, expandHome, hasClaude, stable } from '../../core/paths.ts'
+import { file } from '../../core/contract.ts'
+import { CLAUDE_DIR, bin, expandHome, hasClaude, stable } from '../../core/paths.ts'
 import { run } from '../../core/proc.ts'
 import { t } from '../../core/text.ts'
 import type { AgentServices } from '../../agents/control.ts'
@@ -88,7 +89,7 @@ export function openLogs(ctx: Context, { agents: svc, isCut }: LogsNeeds): Parti
     },
   })
   const loginFile = join(centerDir(), 'login')
-  const login = loginId(join(RUN, 'login'))
+  const login = loginId(file('login'))
   const isNewLogin = readTextFile(loginFile)?.trim() !== login
   const nameOf = (x: { name: string }): string => `watch ${x.name}`.slice(0, 60)
   const begin = async (x: { id: string; name: string; cwd: string }, prompt: string, again: () => Promise<AgainResult>, resume?: string): Promise<ActionResult> => {
@@ -123,7 +124,7 @@ export function openLogs(ctx: Context, { agents: svc, isCut }: LogsNeeds): Parti
     isNewLogin,
     isCut,
     resumesAfterRestart: () => settings()['hub.restartStopped'],
-    claim: jobId => void claimRestart(restartedDir(RUN), jobId),
+    claim: jobId => void claimRestart(file('restarted'), jobId),
     now: Date.now,
     random: () => randomInt(36 ** 4, 36 ** 5).toString(36),
     log,
