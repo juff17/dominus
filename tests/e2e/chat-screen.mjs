@@ -9,6 +9,8 @@ const CLEARS_LOST_MS = 200
 const PASTE_START = '\x1b[200~'
 const PASTE_END = '\x1b[201~'
 const BACK_TAB = '\x1b[Z'
+const MODELS = ['Opus 5.6', 'Sonnet 5.6']
+const LEVELS = ['Low', 'Medium', 'High']
 const MODES = { auto: '⏵⏵ auto mode on', default: '⏸ manual mode on', acceptEdits: '⏵⏵ accept edits on' }
 
 export function chatScreen(file) {
@@ -37,6 +39,7 @@ export function chatScreen(file) {
   const body = () => {
     if (state.menu === 'config') return ['▔'.repeat(60), '  Settings  Status   Config', '  ❯ Auto-scroll  on', '  esc to go back']
     if (state.menu === 'search') return ['▔'.repeat(60), '  Settings  Status   Config', '  ⌕ Search', '  esc to close']
+    if (state.menu === 'switch') return ['▔'.repeat(60), '  Select model', ...MODELS.map((m, i) => option(i + 1, m, i === state.row)), `  ● ${LEVELS[state.level]} effort ←/→ to adjust`, '  s to use this session only · enter to save · esc to cancel']
     if (state.menu) return ['▔'.repeat(60), '  Select model', '', option(1, 'Opus', true), option(2, 'Haiku', false), '', '  enter to save · esc to cancel']
     if (state.isBash) return ['Claude', '', RULE, '! ls', RULE, '  ! for shell mode']
     if (state.permission) return [RULE, ' Bash command', ...(state.permission.description ? [` ${state.permission.description}`] : []), DASHES, ` ${state.permission.command}`, DASHES, ' Do you want to proceed?', ...state.permission.choices.map((c, i) => option(i + 1, c, i === 0)), '', ' esc to cancel']
@@ -49,7 +52,7 @@ export function chatScreen(file) {
       return [RULE, tabs, '', ...asked(q.question), '', ...q.options.map((o, i) => option(i + 1, o.label, i === 0, tick(i))), option(q.options.length + 1, own[at] || 'Type something else', isWriting, tick(q.options.length)), ...(q.multiSelect ? [`${isOnNext ? '  ❯ ' : '    '}   ${state.questions.length > 1 ? 'Next' : 'Submit'}`] : []), '', '  esc to cancel']
     }
     if (state.limit) return ['Claude', '', RULE, `❯ ${typed || '\x1b[2mTry "fix the tests"\x1b[0m'}`, RULE, `▲ Usage limit reached · limit resets ${state.limit}`, `  Continuing automatically at ${state.limit} · esc to cancel · /usage-credits to continue now`]
-    return ['Claude', '', RULE, `❯ ${typed || '\x1b[2mTry "fix the tests"\x1b[0m'}`, RULE, state.mode ? `  ${MODES[state.mode]}` : state.isBusy ? '  esc to interrupt' : '  ? for shortcuts']
+    return ['Claude', ...(state.said ? [state.said] : []), '', RULE, `❯ ${typed || '\x1b[2mTry "fix the tests"\x1b[0m'}`, RULE, state.mode ? `  ${MODES[state.mode]}` : state.isBusy ? '  esc to interrupt' : '  ? for shortcuts']
   }
   const titled = () => (state.title ? `\x1b[${process.stdout.rows - 1};1H${RULE} ${state.title} ─` : '')
   const draw = () => process.stdout.write(`\x1b[2J\x1b[H${body().join('\r\n')}${titled()}`)
@@ -149,6 +152,9 @@ export function chatScreen(file) {
     if (typed === '/config') {
       state.menu = 'config'
       save()
+    } else if (typed === '/model' && state.canSwitch) {
+      Object.assign(state, { menu: 'switch', row: state.row ?? 0, level: state.level ?? 2 })
+      save()
     } else if (typed === '/model') {
       state.menu = 'model'
       save()
@@ -186,6 +192,18 @@ export function chatScreen(file) {
           state.mode = names[(names.indexOf(state.mode) + 1) % names.length]
           save()
         }
+        continue
+      }
+      if (state.menu === 'switch' && /^(\x1b\[[ABCD]|s)/.test(rest)) {
+        const pressed = rest[0] === 's' ? 's' : rest.slice(0, 3)
+        rest = rest.slice(pressed.length)
+        state.row += { '\x1b[A': -1, '\x1b[B': 1 }[pressed] ?? 0
+        state.level += { '\x1b[D': -1, '\x1b[C': 1 }[pressed] ?? 0
+        if (pressed === 's') {
+          delete state.menu
+          state.said = `Set model to ${MODELS[state.row]} for this session only`
+        }
+        save()
         continue
       }
       const isRight = rest.startsWith('\x1b[C')

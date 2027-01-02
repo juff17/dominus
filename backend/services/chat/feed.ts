@@ -10,7 +10,7 @@ import { errorMessage, logger, warnOnce } from '../../core/log.ts'
 import { CLAUDE_DIR } from '../../core/paths.ts'
 import { t } from '../../core/text.ts'
 import { backgroundNow } from './background.ts'
-import { type Entry, type Feed, type Queued, type Talker, type ToolItem, type Prompt, agentsNow, hearLines, isLost, newFeed, runningIn, setMode, unanswered, unsend } from './hear.ts'
+import { type Entry, type Feed, type Queued, type Talker, type ToolItem, type Prompt, agentsNow, hearLines, isLost, newFeed, runningIn, setMode, switchModel, unanswered, unsend } from './hear.ts'
 import type { BackgroundCommand, ChatItem, Subagent, Task } from './items.ts'
 import { ItemKind, ToolState } from './kinds.ts'
 import { type Subagents, readSubagents, subagentOf } from './subagents.ts'
@@ -26,7 +26,7 @@ const AT_ONCE = 4
 
 type Undelivered = { n: number; text: string; images: string[] }
 type Asked = { since?: string; before?: number }
-type Page = { version: string; isWhole: boolean; items: ChatItem[]; hasOlder: boolean; running: ToolItem[]; queued: { text: string; images: number }[]; undelivered: Undelivered[]; tasks: Task[]; agents: Subagent[]; commands: BackgroundCommand[]; mode: string; problem: string }
+type Page = { version: string; isWhole: boolean; items: ChatItem[]; hasOlder: boolean; running: ToolItem[]; queued: { text: string; images: number }[]; undelivered: Undelivered[]; tasks: Task[]; agents: Subagent[]; commands: BackgroundCommand[]; mode: string; model: string; effort: string; problem: string }
 type Speaker = Pick<Agent, 'id' | 'cwd' | 'coder' | 'startedAt' | 'stopped'>
 type Talk = { id: string; isStopped: boolean; subs: Subagents; talker: Talker; run: string; file: string; size: number; base: number; isAll: boolean; feed: Feed; slimTo: number; problem: string; turn: Promise<unknown>; rest: Promise<void> | null }
 
@@ -38,9 +38,10 @@ export type Feeds = {
   unanswered: (a: Speaker) => Promise<Prompt | null>
   unsend: (a: Speaker, n: number) => Promise<void>
   setMode: (a: Speaker, mode: string) => Promise<void>
+  setModel: (a: Speaker, model: string, effort: string) => Promise<void>
 }
 
-const NOTHING: Page = { version: '', isWhole: true, items: [], hasOlder: false, running: [], queued: [], undelivered: [], tasks: [], agents: [], commands: [], mode: '', problem: '' }
+const NOTHING: Page = { version: '', isWhole: true, items: [], hasOlder: false, running: [], queued: [], undelivered: [], tasks: [], agents: [], commands: [], mode: '', model: '', effort: '', problem: '' }
 
 async function hearTo(f: Feed, file: number, size: number): Promise<void> {
   for await (const { lines, end } of linesFrom(file, f.end, size)) {
@@ -100,7 +101,7 @@ async function watchSubagents({ feed: f, talker, subs }: Talk): Promise<void> {
   }
 }
 
-const told = (f: Feed): string => JSON.stringify([f.queued, f.mode, runningIn(f), taskList(f.tasks), agentsNow(f), [...f.background.keys()]])
+const told = (f: Feed): string => JSON.stringify([f.queued, f.mode, f.model, f.effort, runningIn(f), taskList(f.tasks), agentsNow(f), [...f.background.keys()]])
 
 async function replace(talk: Talk, now: Feed): Promise<boolean> {
   const was = talk.feed
@@ -125,7 +126,7 @@ function pageOf(talk: Talk): Omit<Page, 'items' | 'isWhole'> {
   const mine = f.queued.filter(q => typedText(q.text) !== null).map(q => ({ q, text: withoutPasteTags(q.text).trim() }))
   const queued = mine.filter(({ q }) => !isUndelivered(talk, q)).map(({ text }) => withoutImagesLine(text))
   const undelivered = mine.filter(({ q }) => isUndelivered(talk, q)).map(({ q, text }) => ({ n: q.n, text: withoutImagesLine(text).text, images: imagePaths(text) }))
-  return { version: `${run}:${f.rev}`, hasOlder: !isAll, running: [...f.started.values()], queued, undelivered, tasks: taskList(f.tasks), agents: agentsNow(f), commands: backgroundNow(f.background, talker.since ?? 0, Date.now()), mode: f.mode, problem }
+  return { version: `${run}:${f.rev}`, hasOlder: !isAll, running: [...f.started.values()], queued, undelivered, tasks: taskList(f.tasks), agents: agentsNow(f), commands: backgroundNow(f.background, talker.since ?? 0, Date.now()), mode: f.mode, model: f.model, effort: f.effort, problem }
 }
 
 function latest(talk: Talk, since: string | undefined): Page {
@@ -314,6 +315,15 @@ export function openFeeds({ claudeDir = CLAUDE_DIR, settled = () => {} }: { clau
       const talk = talkAt(path, a)
       await inTurn(talk, () => {
         if (unanswered(talk.feed)?.n === n) unsend(talk.feed)
+      })
+    },
+    setModel: async (a, model, effort) => {
+      const path = pathOf(a)
+      if (!path) return
+      const talk = talkAt(path, a)
+      await inTurn(talk, async () => {
+        await follow(talk)
+        switchModel(talk.feed, model, effort)
       })
     },
     setMode: async (a, mode) => {

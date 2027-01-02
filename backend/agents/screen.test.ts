@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { choicesOn, dialogOn, limitOn, modeOn, promptBox, questionOn, showsWords, tickedOn } from './screen.ts'
+import { choicesOn, dialogOn, limitOn, modeOn, promptBox, questionOn, showsWords, tickedOn , modelMenuOn } from './screen.ts'
 
 const RULE = '─'.repeat(80)
 const DASHES = '╌'.repeat(80)
@@ -115,4 +115,11 @@ test('the mode is read off the footer under the prompt box, and only there', () 
   assert.deepEqual(['  ⏵⏵ auto mode on (shift+tab to cycle) · ← 2 agents', '  ⏸ manual mode on', '  ⏵⏵ accept edits on (shift+tab to cycle)', '  ⏸ plan mode on (shift+tab to cycle)', '  ? for shortcuts'].map(f => under(f)), ['auto', 'default', 'acceptEdits', 'plan', ''])
   assert.equal(under('  ⏸ manual mode on', '  ⏵⏵ auto mode on'), 'default')
   assert.equal(under('  branch auto mode on'), '')
+})
+
+test('a /model menu that the conversation only quotes, above the prompt box, is not one', () => {
+  const quoted = `  Select model\n    1.  Opus 5.6\n  ● High effort ←/→ to adjust\n  s to use this session only\n`
+  const rule = '─'.repeat(60)
+  assert.equal(modelMenuOn(`${quoted}\n${rule}\n❯ \n${rule}\n  esc to interrupt\n`), null)
+  assert.deepEqual(modelMenuOn(quoted)?.models, ['opus'])
 })

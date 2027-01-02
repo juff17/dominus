@@ -10,6 +10,7 @@ export const SCOPES = {
   'GET /v1/agents/{agentId}/chat/limit': 'read',
   'POST /v1/agents/{agentId}/chat/choose': 'approve',
   'POST /v1/agents/{agentId}/chat/mode': 'approve',
+  'POST /v1/agents/{agentId}/chat/model': 'approve',
   'POST /v1/agents/{agentId}/chat/stop': 'act',
   'POST /v1/agents/{agentId}/close': 'act',
   'PUT /v1/agents/{agentId}/close-when-merged': 'act',

@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { type Api, RESULT, filled, from0, image } from '../../server/endpoint.ts'
+import { EFFORTS, MODEL_IDS } from '../../settings/models.ts'
 import { BackgroundCommand, ChatItem, Question, Subagent, Task } from './items.ts'
 
 const MOST_CHARS = 100_000
@@ -65,6 +66,8 @@ export const CHAT_API = {
           agents: z.array(Subagent).describe('The subagents that work now, and the ones started since your last message'),
           commands: z.array(BackgroundCommand).describe('Commands and monitors that still run in the background'),
           mode: z.string().describe('The permission mode, such as auto, or empty when unknown'),
+          model: z.string().describe('The name of the model in use, such as Opus 5.6, or empty when unknown'),
+          effort: z.string().describe('The effort in use, such as high, or empty when unknown'),
           isWatched: z.boolean().describe('For the next 15 seconds, GET /v1/events?changes=true names this read as out of date whenever the conversation changes. Without changes=true it never does. Asking again starts them over. When false, only asking tells'),
         }),
       },
@@ -90,6 +93,14 @@ export const CHAT_API = {
     summary: 'Switch the permission mode, as Shift+Tab does',
     description: 'Only for a Claude Code agent. Nothing is pressed while a menu is open',
     body: z.object({ mode: z.enum(SwitchMode) }),
+    replies: { 200: RESULT },
+    refuses: [404, 409],
+  },
+  'POST /v1/agents/{agentId}/chat/model': {
+    id: 'setChatModel', scope: 'approve', tag, params,
+    summary: 'Switch the model or the effort, for this session only',
+    description: 'Only for a Claude Code agent. Uses its /model menu, and leaves the default for new sessions as it was',
+    body: z.object({ model: z.enum(MODEL_IDS).optional(), effort: z.enum(EFFORTS).optional() }),
     replies: { 200: RESULT },
     refuses: [404, 409],
   },

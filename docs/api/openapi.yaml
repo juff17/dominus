@@ -793,10 +793,27 @@ paths:
                     items: { $ref: '#/components/schemas/ChatBackgroundCommand' }
                     description: Commands and monitors that still run in the background
                   mode: { type: string, description: 'The permission mode, such as auto, or empty when unknown' }
+                  model: { type: string, description: 'The name of the model in use, such as Opus 5.6, or empty when unknown' }
+                  effort: { type: string, description: 'The effort in use, such as high, or empty when unknown' }
                   isWatched:
                     type: boolean
                     description: For the next 15 seconds, GET /v1/events?changes=true names this read as out of date whenever the conversation changes. Without changes=true it never does. Asking again starts them over. When false, only asking tells
-                required: [ version, isWhole, items, hasOlder, running, queued, undelivered, problem, tasks, agents, commands, mode, isWatched ]
+                required:
+                  - version
+                  - isWhole
+                  - items
+                  - hasOlder
+                  - running
+                  - queued
+                  - undelivered
+                  - problem
+                  - tasks
+                  - agents
+                  - commands
+                  - mode
+                  - model
+                  - effort
+                  - isWatched
                 additionalProperties: false
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -888,6 +905,32 @@ paths:
         required: true
         content:
           application/json: { schema: { type: object, properties: { mode: { type: string, enum: [ default, acceptEdits, auto ] } }, required: [ mode ] } }
+      responses:
+        '200': { $ref: '#/components/responses/Result' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Invalid' }
+  /v1/agents/{agentId}/chat/model:
+    post:
+      operationId: setChatModel
+      x-scope: approve
+      summary: Switch the model or the effort, for this session only
+      description: Only for a Claude Code agent. Uses its /model menu, and leaves the default for new sessions as it was
+      tags: [ Chat ]
+      parameters: [ { in: path, name: agentId, required: true, description: The agent’s session id, schema: { type: string } } ]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                model: { type: string, enum: [ fable, opus, sonnet, haiku ] }
+                effort: { type: string, enum: [ low, medium, high, xhigh, max ] }
       responses:
         '200': { $ref: '#/components/responses/Result' }
         '400': { $ref: '#/components/responses/BadRequest' }

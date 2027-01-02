@@ -9,6 +9,7 @@ import { withoutImagesLine } from '../../core/images.ts'
 import { type JsonRecord, isRecord, maybeNum, rec, records, str } from '../../core/json.ts'
 import { logger, warnOnce } from '../../core/log.ts'
 import { t } from '../../core/text.ts'
+import { modelName } from '../../settings/models.ts'
 import { type Background, applyBackground, endBackground } from './background.ts'
 import type { ChatItem, Question, Subagent } from './items.ts'
 import { ItemKind, ToolState, isUnfinished } from './kinds.ts'
@@ -28,9 +29,9 @@ export type Talker = { path: string; cwd: string; coder?: HookedId; isSub?: bool
 export type Queued = { n: number; at: number; text: string }
 export type Entry = { n: number; rev: number; line: number; done: number; item: ChatItem | null }
 export type Prompt = { n: number; before: number; parent: unknown; text: string; images: number }
-export type Feed = { talker: Talker; start: number; end: number; line: number; rev: number; entries: Entry[]; tools: Map<string, number>; started: Map<string, ToolItem>; queued: Queued[]; mode: string; tasks: Tasks; background: Background; taskCalls: Map<string, TaskCall>; agentCalls: Map<string, number>; agentEnds: Map<string, End>; early: string[]; asked: number; parent: unknown; prompt: Prompt | null; unsent: number; cut: number; isPieces: boolean }
+export type Feed = { talker: Talker; start: number; end: number; line: number; rev: number; entries: Entry[]; tools: Map<string, number>; started: Map<string, ToolItem>; queued: Queued[]; mode: string; model: string; effort: string; stale: string; tasks: Tasks; background: Background; taskCalls: Map<string, TaskCall>; agentCalls: Map<string, number>; agentEnds: Map<string, End>; early: string[]; asked: number; parent: unknown; prompt: Prompt | null; unsent: number; cut: number; isPieces: boolean }
 
-export const newFeed = (talker: Talker, start = 0, isPieces = false): Feed => ({ talker, start, end: start, line: start, rev: 0, entries: [], tools: new Map(), started: new Map(), queued: [], mode: '', tasks: new Map(), background: new Map(), taskCalls: new Map(), agentCalls: new Map(), agentEnds: new Map(), early: [], asked: -1, parent: undefined, prompt: null, unsent: -1, cut: 0, isPieces })
+export const newFeed = (talker: Talker, start = 0, isPieces = false): Feed => ({ talker, start, end: start, line: start, rev: 0, entries: [], tools: new Map(), started: new Map(), queued: [], mode: '', model: '', effort: '', stale: '', tasks: new Map(), background: new Map(), taskCalls: new Map(), agentCalls: new Map(), agentEnds: new Map(), early: [], asked: -1, parent: undefined, prompt: null, unsent: -1, cut: 0, isPieces })
 
 const copied = (s: string): string => Buffer.from(s).toString()
 const middleCut = (s: string): string => (s.length <= KEEP_CHARS * 2 ? s : copied(`${s.slice(0, KEEP_CHARS)}\n…\n${s.slice(-KEEP_CHARS)}`))
@@ -61,6 +62,24 @@ export function unsend(f: Feed): void {
 export function setMode(f: Feed, mode: string): void {
   if (mode !== f.mode) f.rev++
   f.mode = mode
+}
+
+function setModel(f: Feed, model: string, effort: string, stale = ''): void {
+  if (model !== f.model || effort !== f.effort) f.rev++
+  Object.assign(f, { model, effort, stale })
+}
+
+export const switchModel = (f: Feed, model: string, effort: string): void => setModel(f, model || f.model, effort, `${f.model}|${f.effort}`)
+
+const SET_MODEL = /^Set model to (.+?)(?: for this session only| and saved\b.*?)?(?: with (\w+) effort)?$/
+const SET_EFFORT = /^Set effort level to (\w+)\b/
+
+function hearSwitch(f: Feed, said: string): void {
+  const line = said.replaceAll('`', '').split('\n')[0].trim()
+  const model = SET_MODEL.exec(line)
+  if (model) setModel(f, model[1], model[2]?.toLowerCase() ?? (model[1] === f.model ? f.effort : ''))
+  const effort = SET_EFFORT.exec(line)
+  if (effort) setModel(f, f.model, effort[1].toLowerCase())
 }
 
 export const isLost = (f: Feed, q: Queued): boolean => q.at > 0 && q.at < (f.talker.since ?? 0)
@@ -118,7 +137,9 @@ function hearText(f: Feed, at: number, text: string, images = 0): void {
   }
   const printed = TAGGED.exec(said)
   if (printed) {
-    notice(f, at, middleCut(plainScreen(printed[2]).trim()), printed[1].endsWith('stderr'))
+    const out = plainScreen(printed[2]).trim()
+    if (printed[1] === 'local-command-stdout') hearSwitch(f, out)
+    notice(f, at, middleCut(out), printed[1].endsWith('stderr'))
     return
   }
   if (said.startsWith('[Request interrupted')) {
@@ -266,6 +287,8 @@ function hearUser(f: Feed, e: JsonRecord, at: number): void {
 
 function hearAgent(f: Feed, e: JsonRecord, at: number, cwd: string): void {
   const msg = rec(e.message)
+  const model = str(msg.model)
+  if (model && model !== '<synthetic>' && `${modelName(model)}|${str(e.effort)}` !== f.stale) setModel(f, modelName(model), str(e.effort))
   for (const b of records(msg.content)) {
     if (b.type === 'text' && str(b.text).trim()) {
       const text = str(b.text).trim()

@@ -7,6 +7,7 @@ import { onceSeen } from '../../sight.ts'
 import { countWhileSending, joinUnsent } from '../../unsent.ts'
 import { ImageFor, type Pasted, type Pictures, forget, usePastedOn } from '../../ui.tsx'
 import type { SwitchMode } from './model.ts'
+import type { ModelPick } from './modelpicker.tsx'
 import type { Typer } from '../terminal.tsx'
 import { type Draft, draftStore } from './drafts.ts'
 import { NO_TALK, type Sending, type Talk, type Unsent, isArrived, merged, withOlder, withoutFar } from './model.ts'
@@ -79,6 +80,7 @@ export type Talking = {
   say: (text: string, images: readonly Pasted[], denies?: string) => Promise<Said>
   stop: () => Promise<Unsent | null>
   setMode: (mode: SwitchMode) => Promise<void>
+  setModel: (wanted: ModelPick) => Promise<void>
 }
 
 export function useTalk(a: Agent, isShown: boolean, subagent?: string): Talking {
@@ -203,6 +205,11 @@ export function useTalk(a: Agent, isShown: boolean, subagent?: string): Talking 
       if (unsent) takeBack()
       await read()
       return unsent
+    },
+    setModel: async wanted => {
+      const how = messageOf(await send('POST /v1/agents/{agentId}/chat/model', { agentId: a.id }, wanted))
+      if (!how.isOk) say(how)
+      await read()
     },
     setMode: async mode => {
       const how = messageOf(await send('POST /v1/agents/{agentId}/chat/mode', { agentId: a.id }, { mode }))
