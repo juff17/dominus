@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { choicesOn, dialogOn, limitOn, promptBox, questionOn, showsWords, tickedOn } from './screen.ts'
+import { choicesOn, dialogOn, limitOn, modeOn, promptBox, questionOn, showsWords, tickedOn } from './screen.ts'
 
 const RULE = '─'.repeat(80)
 const DASHES = '╌'.repeat(80)
@@ -107,4 +107,12 @@ test('no usage limit banner is read from scrollback, a canceled notice, or a nor
   assert.equal(limitOn(screen('● Continuing automatically at 5:50pm · esc to cancel', RULE, '❯ ', RULE, '  ? for shortcuts')), null)
   assert.equal(limitOn(box('')), null)
   assert.equal(limitOn(PERMISSION), null)
+})
+
+test('the mode is read off the footer under the prompt box, and only there', () => {
+  const rule = '─'.repeat(40)
+  const under = (footer: string, above = '') => modeOn([above, rule, '❯ ', rule, '  api | Opus', footer].join('\n'))
+  assert.deepEqual(['  ⏵⏵ auto mode on (shift+tab to cycle) · ← 2 agents', '  ⏸ manual mode on', '  ⏵⏵ accept edits on (shift+tab to cycle)', '  ⏸ plan mode on (shift+tab to cycle)', '  ? for shortcuts'].map(f => under(f)), ['auto', 'default', 'acceptEdits', 'plan', ''])
+  assert.equal(under('  ⏸ manual mode on', '  ⏵⏵ auto mode on'), 'default')
+  assert.equal(under('  branch auto mode on'), '')
 })

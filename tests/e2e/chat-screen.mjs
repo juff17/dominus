@@ -8,6 +8,8 @@ const GIVES_BACK_MS = 600
 const CLEARS_LOST_MS = 200
 const PASTE_START = '\x1b[200~'
 const PASTE_END = '\x1b[201~'
+const BACK_TAB = '\x1b[Z'
+const MODES = { auto: '⏵⏵ auto mode on', default: '⏸ manual mode on', acceptEdits: '⏵⏵ accept edits on' }
 
 export function chatScreen(file) {
   const state = JSON.parse(readFileSync(file, 'utf8'))
@@ -47,7 +49,7 @@ export function chatScreen(file) {
       return [RULE, tabs, '', ...asked(q.question), '', ...q.options.map((o, i) => option(i + 1, o.label, i === 0, tick(i))), option(q.options.length + 1, own[at] || 'Type something else', isWriting, tick(q.options.length)), ...(q.multiSelect ? [`${isOnNext ? '  ❯ ' : '    '}   ${state.questions.length > 1 ? 'Next' : 'Submit'}`] : []), '', '  esc to cancel']
     }
     if (state.limit) return ['Claude', '', RULE, `❯ ${typed || '\x1b[2mTry "fix the tests"\x1b[0m'}`, RULE, `▲ Usage limit reached · limit resets ${state.limit}`, `  Continuing automatically at ${state.limit} · esc to cancel · /usage-credits to continue now`]
-    return ['Claude', '', RULE, `❯ ${typed || '\x1b[2mTry "fix the tests"\x1b[0m'}`, RULE, state.isBusy ? '  esc to interrupt' : '  ? for shortcuts']
+    return ['Claude', '', RULE, `❯ ${typed || '\x1b[2mTry "fix the tests"\x1b[0m'}`, RULE, state.mode ? `  ${MODES[state.mode]}` : state.isBusy ? '  esc to interrupt' : '  ? for shortcuts']
   }
   const titled = () => (state.title ? `\x1b[${process.stdout.rows - 1};1H${RULE} ${state.title} ─` : '')
   const draw = () => process.stdout.write(`\x1b[2J\x1b[H${body().join('\r\n')}${titled()}`)
@@ -175,6 +177,15 @@ export function chatScreen(file) {
         if (end < 0) return
         write(rest.slice(PASTE_START.length, end).replaceAll('\r', '\n'))
         rest = rest.slice(end + PASTE_END.length)
+        continue
+      }
+      if (rest.startsWith(BACK_TAB)) {
+        rest = rest.slice(BACK_TAB.length)
+        if (state.mode) {
+          const names = Object.keys(MODES)
+          state.mode = names[(names.indexOf(state.mode) + 1) % names.length]
+          save()
+        }
         continue
       }
       const isRight = rest.startsWith('\x1b[C')

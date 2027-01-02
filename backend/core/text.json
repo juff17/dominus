@@ -1074,6 +1074,7 @@
     }
   },
   "chat": {
+    "noMode": "This agent doesn’t offer that mode. Switch it in its terminal.",
     "interrupted": "Interrupted",
     "denied": "Denied",
     "compacted": "The conversation was shortened to free up context",

@@ -142,3 +142,6 @@ export function limitOf(items: readonly ChatItem[]): Limit | null {
   const resets = /\bresets? (.+?)\.?$/i.exec(last.text.trim())?.[1] ?? ''
   return { n: last.n, title: `${window[0].toUpperCase()}${window.slice(1)} limit reached`, resets: resets && `Resets ${resets}.` }
 }
+
+export const SWITCH_MODES = ['default', 'acceptEdits', 'auto'] as const
+export type SwitchMode = (typeof SWITCH_MODES)[number]

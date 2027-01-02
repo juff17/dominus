@@ -347,6 +347,24 @@ test('a question only the terminal shows is answered as shown', async () => {
   await until('it to work on', async () => (await stateOf('s-perm')).state === 'working')
 })
 
+test('the permission mode is switched in the terminal, and never while a menu is open', async () => {
+  chatIn(w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Done.')], mode: 'auto' })
+  const to = mode => call('POST', '/v1/agents/s-done/chat/mode', { mode })
+  assert.deepEqual((await to('acceptEdits')).body, { isOk: true, message: '' })
+  assert.equal((await chat('s-done')).body.mode, 'acceptEdits')
+  assert.deepEqual((await to('auto')).body, { isOk: true, message: '' })
+  assert.equal((await chat('s-done')).body.mode, 'auto')
+  assert.equal((await to('plan')).status, 422)
+  chatIn(w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Done.')] })
+  const unread = (await to('default')).body
+  assert.equal(unread.isOk, false)
+  assert.match(unread.message, /doesn’t offer that mode/)
+  await asks(perm({ mode: 'auto' }))
+  const blocked = (await call('POST', '/v1/agents/s-perm/chat/mode', { mode: 'default' })).body
+  assert.equal(blocked.isOk, false)
+  assert.equal((await items('s-perm')).at(-1).state, 'running', 'nothing was pressed')
+})
+
 test('Stop presses Esc in a turn, and doesn’t touch an idle agent', async () => {
   chatIn(w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: parserTalk, isBusy: true })
   await until('it to work', async () => (await stateOf('s-work')).state === 'working')

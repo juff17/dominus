@@ -149,6 +149,16 @@ export function chatRoutes(ctx: Context, { chat, lists }: ChatWorld = chatWorld(
       return answer(200, { ...how, unsent: { text: withoutImagesLine(text).text, images: imagePaths(text) } })
     }),
 
+    serve('POST /v1/agents/{agentId}/chat/mode', async ({ params, body, answer }) => {
+      const a = live(params.agentId)
+      const how = await does('set mode', a, chat.setMode(a, body.mode))
+      if (how.isOk) {
+        await feeds.setMode(a, body.mode)
+        tell(a.id)
+      }
+      return answer(200, how)
+    }),
+
     serve('GET /v1/agents/{agentId}/chat/ask', async ({ params, answer }) => answer(200, { ask: await askOnce(need(params.agentId)) })),
 
     serve('GET /v1/agents/{agentId}/chat/limit', async ({ params, answer }) => answer(200, { continuing: await limitOnce(need(params.agentId)) })),

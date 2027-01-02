@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import type { Agent } from '../../agents/classify.ts'
 import type { Host } from '../../agents/coders/host.ts'
 import { showsAntigravityPermission } from '../../agents/coders/antigravity.ts'
-import { askedOn, choicesOn, limitOn, plainScreen, promptBox, promptId, questionOn, showsWords, squash, tickedOn } from '../../agents/screen.ts'
+import { askedOn, choicesOn, limitOn, modeOn, plainScreen, promptBox, promptId, questionOn, showsWords, squash, tickedOn } from '../../agents/screen.ts'
 import { file } from '../../core/contract.ts'
 import { brief } from '../../core/plain.ts'
 import type { RunResult } from '../../core/proc.ts'
@@ -52,6 +52,7 @@ const cleanText = (text: string): string => text.replace(/\r\n?/g, '\n').replace
 const inOrder = <T>(items: readonly T[], use: (x: T, i: number) => Promise<void>): Promise<void> => items.reduce((before, x, i) => before.then(() => use(x, i)), Promise.resolve())
 
 const CHOOSING = '❯ 1. '
+const MODE_PRESSES = 4
 
 function handsOn(tmux: Tmux, target: string): Hands {
   const unscroll = (): Promise<RunResult> => tmux('if-shell', '-F', '-t', target, '#{pane_in_mode}', `send-keys -t ${target} -X cancel`)
@@ -203,6 +204,17 @@ async function stopTurn(h: Hands, takeMs: number, unanswered: () => Promise<stri
   return isEmpty ? { ok: true, isUnsent: true } : { ...refused(t('chat.halfTyped')), isUnsent: true }
 }
 
+async function switchMode(h: Hands, takeMs: number, mode: string, presses = MODE_PRESSES): Promise<Done> {
+  const now = await h.look()
+  if (!promptBox(now)) return refused(t('chat.menuOpen'))
+  const was = modeOn(now)
+  if (was === mode) return done
+  if (!was || !presses) return refused(t('chat.noMode'))
+  await h.key('BTab')
+  if (!(await seen(h, takeMs, s => modeOn(s) !== was))) return refused(t('chat.notTaken'))
+  return switchMode(h, takeMs, mode, presses - 1)
+}
+
 async function pick(h: Hands, takeMs: number, question: Question, picks: readonly number[], other: string): Promise<void> {
   const isShown = (s: string): boolean => showsWords(s, question.question) && question.options.every(o => showsWords(s, o.label))
   if (!(await seen(h, takeMs, isShown))) throw new HandsError(t('chat.questionGone'))
@@ -267,6 +279,7 @@ export type Chat = {
   send: (a: Reached, text: string, denies?: string) => Promise<Done>
   stop: (a: Reached, unanswered: () => Promise<string | null>) => Promise<Done>
   screen: (a: Reached) => Promise<string>
+  setMode: (a: Reached, mode: string) => Promise<Done>
   choose: (a: Reached, n: number, prompt: string) => Promise<Done>
   answer: (a: Reached, questions: readonly Question[], given: readonly Given[], isOnlyShown?: boolean) => Promise<Done>
 }
@@ -295,6 +308,7 @@ export function chatHands(w: HandsWorld): Chat {
     send: (a, text, denies = '') => safely(a, h => (a.coder ? sendBlind(h, w.takeMs ?? TAKE_MS, text) : sendText(h, w.takeMs ?? TAKE_MS, w.menuMs ?? MENU_MS, menus, a.id, text, denies))),
     stop: (a, unanswered) => safely(a, h => stopTurn(h, w.takeMs ?? TAKE_MS, unanswered)),
     screen: a => inTurn(a, h => h.look()),
+    setMode: (a, mode) => safely(a, h => (a.coder ? Promise.resolve(refused(t('chat.noMode'))) : switchMode(h, w.takeMs ?? TAKE_MS, mode))),
     choose: (a, n, prompt) =>
       safely(a, async h => {
         const screen = await h.look()
