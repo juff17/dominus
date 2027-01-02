@@ -51,13 +51,14 @@ export function modeOn(screen: string): string {
 }
 
 const MODEL_TITLE = /^\s*Select model\s*$/
-const MODEL_ROW = /^\s*(❯\s*)?\d\.\s+(Fable|Opus|Sonnet|Haiku)\b/
+const MODEL_ROW = /^\s*(❯\s*)?\d\.\s+(Fable|Opus|Sonnet|Haiku)\b( \d+(?:\.\d+)?)?/
 const EFFORT_ROW = /\b(Low|Medium|High|xHigh|Max) effort\b.*←\/→/
 const SWITCH_ASKS = /^\s*(?:Switch model|Change effort level)\?\s*$/m
 
-export type ModelMenu = { models: ModelId[]; at: number; effort: Effort | '' }
+export type ModelMenu = { models: ModelId[]; names: string[]; at: number; effort: Effort | '' }
 
 export function modelMenuOn(screen: string): ModelMenu | null {
+  if (promptBox(screen)) return null
   const lines = plainScreen(screen).split('\n')
   const top = lines.findLastIndex(l => MODEL_TITLE.test(l))
   const below = lines.slice(top + 1)
@@ -67,10 +68,10 @@ export function modelMenuOn(screen: string): ModelMenu | null {
     return m ? [m] : []
   })
   const effort = below.map(l => EFFORT_ROW.exec(l)?.[1]).find(Boolean)?.toLowerCase()
-  return { models: found.map(m => m[2].toLowerCase() as ModelId), at: found.findIndex(m => m[1]), effort: (effort ?? '') as Effort | '' }
+  return { models: found.map(m => m[2].toLowerCase() as ModelId), names: found.map(m => `${m[2]}${m[3] ?? ''}`), at: found.findIndex(m => m[1]), effort: (effort ?? '') as Effort | '' }
 }
 
-export const asksSwitch = (screen: string): boolean => SWITCH_ASKS.test(plainScreen(screen)) && choicesOn(screen)[0]?.label.startsWith('Yes') === true
+export const asksSwitch = (screen: string): boolean => !promptBox(screen) && SWITCH_ASKS.test(plainScreen(screen)) && choicesOn(screen)[0]?.label.startsWith('Yes') === true
 
 export type Choice = { n: number; label: string }
 

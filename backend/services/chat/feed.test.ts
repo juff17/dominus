@@ -830,7 +830,7 @@ test('the page tells the model and effort in use, and a switch changes them befo
   assert.deepEqual([first.model, first.effort], ['Opus 5.5', 'high'])
   for (const [out, model, effort] of [
     ['Set model to `Sonnet 5.6` for this session only with `low` effort', 'Sonnet 5.6', 'low'],
-    ['Set model to Haiku 5.5 and saved as your default for new sessions', 'Haiku 5.5', 'low'],
+    ['Set model to Haiku 5.5 and saved as your default for new sessions', 'Haiku 5.5', ''],
     ['Set model to `Opus 5.6` for this session only with `xHigh` effort', 'Opus 5.6', 'xhigh'],
     ['Set effort level to max (this session only): Maximum capability', 'Opus 5.6', 'max'],
     ['Kept model as `Opus 5.6`', 'Opus 5.6', 'max'],

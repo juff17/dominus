@@ -30,6 +30,7 @@ type Reached = Pick<Agent, 'id' | 'jobId' | 'pane' | 'cwd' | 'coder'>
 type Waits = { takeMs?: number; menuMs?: number; openMs?: number }
 type HandsWorld = Waits & { tabs: Tmux; hosted: Tmux; hidden: Tmux; host: Pick<Host, 'has'>; claude: () => string }
 export type Done = { ok: true; isMenu?: boolean; isUnsent?: boolean } | { ok: false; why: string; isTyped?: boolean; isUnsent?: boolean }
+type Switched = Done & { model?: string; effort?: string }
 
 const done: Done = { ok: true }
 const refused = (why: string): Done => ({ ok: false, why })
@@ -242,31 +243,48 @@ async function towards(h: Hands, takeMs: number, [back, on]: readonly [string, s
 
 type ModelPick = { model?: ModelId; effort?: Effort }
 
-async function chooseModel(h: Hands, takeMs: number, { model, effort }: ModelPick): Promise<Done> {
+async function chooseModel(h: Hands, takeMs: number, { model, effort }: ModelPick): Promise<Switched> {
   if (model) {
     if (!modelMenuOn(await h.look())?.models.includes(model)) return refused(t('chat.noModel'))
     if (!(await towards(h, takeMs, ['Up', 'Down'], m => m.models.indexOf(model) - m.at))) return refused(t('chat.notTaken'))
   }
   if (effort && !(await towards(h, takeMs, ['Left', 'Right'], m => (m.effort ? EFFORTS.indexOf(effort) - EFFORTS.indexOf(m.effort) : null)))) return refused(t('chat.notTaken'))
+  const menu = modelMenuOn(await h.look())
+  if (!menu) return refused(t('chat.notTaken'))
+  const name = menu.names[menu.at] ?? ''
   await h.key('s')
-  if (!(await seen(h, takeMs, s => asksSwitch(s) || isReady(s)))) return refused(t('chat.notTaken'))
-  if (!asksSwitch(await h.look())) return done
-  await h.key('1')
-  return (await seen(h, takeMs, isReady)) ? done : refused(t('chat.notTaken'))
+  const isSaid = (s: string): boolean => isReady(s) && squash(plainScreen(s)).includes(squash(`Set model to ${name}`))
+  if (!(await seen(h, takeMs, s => asksSwitch(s) || isSaid(s)))) return refused(t('chat.notTaken'))
+  if (asksSwitch(await h.look())) {
+    await h.key('1')
+    if (!(await seen(h, takeMs, isSaid))) return refused(t('chat.notTaken'))
+  }
+  return { ok: true, model: name, effort: menu.effort }
 }
 
-async function setModel(h: Hands, { takeMs = TAKE_MS, openMs }: Waits, wanted: ModelPick): Promise<Done> {
+async function leaveModel(h: Hands, takeMs: number): Promise<void> {
+  await closeMenu(h, takeMs, s => promptBox(s) === null)
+  if (promptBox(await h.look())?.typed === '/model') await h.clear()
+}
+
+async function setModel(h: Hands, { takeMs = TAKE_MS, openMs }: Waits, wanted: ModelPick): Promise<Switched> {
   const now = await opened(h, openMs)
   if (!isReady(now)) return refused(t(promptBox(now) ? 'chat.halfTyped' : 'chat.menuOpen'))
-  await h.paste('/model')
-  if (!(await seen(h, takeMs, s => !!promptBox(s)?.typed))) return leftTyped()
-  await h.submit()
-  const isOpen = (s: string): boolean => modelMenuOn(s) !== null
-  if (!(await seen(h, takeMs, isOpen))) return leftTyped()
-  const how = await chooseModel(h, takeMs, wanted)
-  const left = await h.look()
-  if (!how.ok && (isOpen(left) || asksSwitch(left))) await h.key('Escape')
-  return how
+  let how: Switched = refused(t('chat.notTaken'))
+  try {
+    await h.paste('/model')
+    if (!(await seen(h, takeMs, s => !!promptBox(s)?.typed))) return how
+    const isOpen = (s: string): boolean => modelMenuOn(s) !== null
+    await h.submit()
+    if (!(await seen(h, takeMs / 2, isOpen))) {
+      if (promptBox(await h.look())?.typed) await h.submit()
+      if (!(await seen(h, takeMs / 2, isOpen))) return how
+    }
+    how = await chooseModel(h, takeMs, wanted)
+    return how
+  } finally {
+    if (!how.ok) await leaveModel(h, takeMs)
+  }
 }
 
 async function pick(h: Hands, takeMs: number, question: Question, picks: readonly number[], other: string): Promise<void> {
@@ -334,7 +352,7 @@ export type Chat = {
   stop: (a: Reached, unanswered: () => Promise<string | null>) => Promise<Done>
   screen: (a: Reached) => Promise<string>
   setMode: (a: Reached, mode: string) => Promise<Done>
-  setModel: (a: Reached, wanted: ModelPick) => Promise<Done>
+  setModel: (a: Reached, wanted: ModelPick) => Promise<Switched>
   choose: (a: Reached, n: number, prompt: string) => Promise<Done>
   answer: (a: Reached, questions: readonly Question[], given: readonly Given[], isOnlyShown?: boolean) => Promise<Done>
 }
@@ -354,7 +372,7 @@ export function chatHands(w: HandsWorld): Chat {
     next.then(clear, clear)
     return next
   }
-  const safely = (a: Reached, use: (h: Hands) => Promise<Done>): Promise<Done> =>
+  const safely = <T extends Done>(a: Reached, use: (h: Hands) => Promise<T>): Promise<T | Done> =>
     inTurn(a, use).catch((err: unknown) => {
       if (err instanceof HandsError) return refused(err.message)
       throw err

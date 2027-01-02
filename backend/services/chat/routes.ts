@@ -161,8 +161,13 @@ export function chatRoutes(ctx: Context, { chat, lists }: ChatWorld = chatWorld(
 
     serve('POST /v1/agents/{agentId}/chat/model', async ({ params, body, answer }) => {
       const a = live(params.agentId)
-      const how = await does('set model', a, chat.setModel(a, body))
-      if (how.isOk) tell(a.id)
+      const set = chat.setModel(a, body)
+      const how = await does('set model', a, set)
+      const r = await set
+      if (r.ok && 'effort' in r) {
+        await feeds.setModel(a, r.model ?? '', r.effort ?? '')
+        tell(a.id)
+      }
       return answer(200, how)
     }),
 
