@@ -9,6 +9,7 @@ import { withoutImagesLine } from '../../core/images.ts'
 import { type JsonRecord, isRecord, maybeNum, rec, records, str } from '../../core/json.ts'
 import { logger, warnOnce } from '../../core/log.ts'
 import { t } from '../../core/text.ts'
+import { type Background, applyBackground, endBackground } from './background.ts'
 import type { ChatItem, Question, Subagent } from './items.ts'
 import { ItemKind, ToolState, isUnfinished } from './kinds.ts'
 import { type End, reportIn } from './subagents.ts'
@@ -26,9 +27,9 @@ type TaskCall = { tool: string; input: JsonRecord }
 export type Talker = { path: string; cwd: string; coder?: HookedId; isSub?: boolean }
 export type Entry = { n: number; rev: number; line: number; done: number; item: ChatItem | null }
 export type Prompt = { n: number; before: number; parent: unknown; text: string; images: number }
-export type Feed = { talker: Talker; start: number; end: number; line: number; rev: number; entries: Entry[]; tools: Map<string, number>; started: Map<string, ToolItem>; queued: string[]; mode: string; tasks: Tasks; taskCalls: Map<string, TaskCall>; agentCalls: Map<string, number>; agentEnds: Map<string, End>; early: string[]; asked: number; parent: unknown; prompt: Prompt | null; unsent: number; cut: number; isPieces: boolean }
+export type Feed = { talker: Talker; start: number; end: number; line: number; rev: number; entries: Entry[]; tools: Map<string, number>; started: Map<string, ToolItem>; queued: string[]; mode: string; tasks: Tasks; background: Background; taskCalls: Map<string, TaskCall>; agentCalls: Map<string, number>; agentEnds: Map<string, End>; early: string[]; asked: number; parent: unknown; prompt: Prompt | null; unsent: number; cut: number; isPieces: boolean }
 
-export const newFeed = (talker: Talker, start = 0, isPieces = false): Feed => ({ talker, start, end: start, line: start, rev: 0, entries: [], tools: new Map(), started: new Map(), queued: [], mode: '', tasks: new Map(), taskCalls: new Map(), agentCalls: new Map(), agentEnds: new Map(), early: [], asked: -1, parent: undefined, prompt: null, unsent: -1, cut: 0, isPieces })
+export const newFeed = (talker: Talker, start = 0, isPieces = false): Feed => ({ talker, start, end: start, line: start, rev: 0, entries: [], tools: new Map(), started: new Map(), queued: [], mode: '', tasks: new Map(), background: new Map(), taskCalls: new Map(), agentCalls: new Map(), agentEnds: new Map(), early: [], asked: -1, parent: undefined, prompt: null, unsent: -1, cut: 0, isPieces })
 
 const copied = (s: string): string => Buffer.from(s).toString()
 const middleCut = (s: string): string => (s.length <= KEEP_CHARS * 2 ? s : copied(`${s.slice(0, KEEP_CHARS)}\n…\n${s.slice(-KEEP_CHARS)}`))
@@ -78,6 +79,7 @@ function you(f: Feed, at: number, text: string, images: number, isSkill = false)
 }
 
 function hearEnd(f: Feed, at: number, said: string): void {
+  if (endBackground(f.background, said)) f.rev++
   const end = agentEnd(said)
   if (end) f.agentEnds.set(end.call, { ...end, at })
 }
@@ -213,6 +215,7 @@ function finish(f: Feed, block: JsonRecord, result: unknown): void {
   const isFailed = block.is_error === true
   const output = outputOf(block.content)
   const shown = isFailed && DENIED.test(output) ? { note: t('chat.denied'), out: '', add: 0, del: 0 } : resultOf(was.name, output, rec(result))
+  if (!isFailed && applyBackground(f.background, was, result, was.at)) f.rev++
   settle(f, entry, { ...was, ...shown, state: isFailed ? ToolState.Failed : ToolState.Done, answers: was.questions.map(q => str(answers[q.question])) })
 }
 

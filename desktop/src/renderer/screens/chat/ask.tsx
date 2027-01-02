@@ -10,10 +10,12 @@ import { Glyph, ICON } from '../../icons.tsx'
 import { GlyphBox, Ink } from '../../parts.tsx'
 import { everySeen } from '../../sight.ts'
 import { STATE, Tone } from '../../states.ts'
-import { NOTHING_PICKED, type Picked, givenOf, isPicked, toggled, withOther } from './model.ts'
+import { type Limit, NOTHING_PICKED, type Picked, givenOf, isPicked, toggled, withOther } from './model.ts'
 
 const LOOK_MS = 4000
 const LIMIT_MS = 15_000
+const FOUND_TICKS = 4
+const MOST_TICKS = 20
 const NO = /^no\b/i
 
 export function useAsk(a: Agent, isShown: boolean): { ask: Ask | null; reload: () => void } {
@@ -30,17 +32,40 @@ export function useAsk(a: Agent, isShown: boolean): { ask: Ask | null; reload: (
   return { ask: data?.ask ?? null, reload }
 }
 
-export function useLimit(a: Agent, isWaiting: boolean, at: number): string | null {
+export function useLimit(a: Agent, isWaiting: boolean, at: number): string | null | undefined {
   const { data, reload, isLoading } = useGotOn([a.since, a.cmd, at], isWaiting, 'GET /v1/agents/{agentId}/chat/limit', { agentId: a.id })
-  const isReading = useRef(false)
-  isReading.current = isLoading
+  const seen = useRef({ isReading: false, continuing: data?.continuing })
+  seen.current = { isReading: isLoading, continuing: data?.continuing }
   useSync(() => {
     if (!isWaiting) return null
+    let gap = 1
+    let waited = 0
     return everySeen(() => {
-      if (!isReading.current) reload()
+      if (seen.current.isReading || ++waited < gap) return
+      waited = 0
+      gap = seen.current.continuing ? FOUND_TICKS : Math.min(gap * 2, MOST_TICKS)
+      reload()
     }, LIMIT_MS)
-  }, [isWaiting])
-  return isWaiting ? (data?.continuing ?? null) : null
+  }, [isWaiting, at])
+  return isWaiting ? data?.continuing : undefined
+}
+
+export function LimitBox({ limit, continuing, toTerminal }: { limit: Limit; continuing?: string | null; toTerminal?: () => void }) {
+  const next = continuing ? `${continuing}.` : continuing === null ? 'Send a message after the reset to carry on.' : ''
+  return (
+    <div class="chat-says chat-limit" role="status">
+      <GlyphBox look={{ glyph: '▲', tone: Tone.Warn }} />
+      <span class="grow">
+        <b>{limit.title}</b>
+        <span class="sub">{[limit.resets, next].filter(Boolean).join(' ')}</span>
+      </span>
+      {toTerminal && (
+        <Button size="small" onClick={toTerminal}>
+          Open terminal
+        </Button>
+      )}
+    </div>
+  )
 }
 
 type Settle = () => void

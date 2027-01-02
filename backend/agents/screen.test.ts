@@ -96,6 +96,8 @@ test('the usage limit auto-continue banner is read from the footer, wrapped or p
   assert.equal(limitOn(screen('▲ Usage limit reached · limit resets 5:50pm', '  Continuing automatically at', '  5:50pm · esc to cancel')), 'Continuing automatically at 5:50pm')
   assert.equal(limitOn(screen('▲ Usage limit reached · limit resets 5:50pm', '  Continuing automatically at 5:50pm', '  · esc to cancel')), 'Continuing automatically at 5:50pm')
   assert.equal(limitOn(screen('▲ Usage limit reached · limit resets 5:50pm', '  Continuing automatically in 12m · esc to cancel')), 'Continuing automatically in 12m')
+  assert.equal(limitOn(screen('▲ Usage limit reached · limit resets 5:50pm', '  Continuing shortly · esc to cancel')), 'Continuing shortly')
+  assert.equal(limitOn(screen('▲ Usage limit reached · limit resets Mon 1am', '  Continuing automatically on Mon at 1am · esc to cancel')), 'Continuing automatically on Mon at 1am')
 })
 
 test('no usage limit banner is read from scrollback, a canceled notice, or a normal reply', () => {

@@ -3,14 +3,12 @@ import type { Subagent } from '../../../../../backend/services/chat/items.ts'
 import { type Agent, State, useOnce } from '../../api.ts'
 import { actOn } from '../../endpoints.ts'
 import { Button } from '../../button.tsx'
-import { GlyphBox } from '../../parts.tsx'
-import { Tone } from '../../states.ts'
 import { Empty } from '../../ui.tsx'
-import { AskCard, TerminalOnly, useAsk, useLimit } from './ask.tsx'
+import { AskCard, LimitBox, TerminalOnly, useAsk, useLimit } from './ask.tsx'
 import { Composer } from './composer.tsx'
 import { Flow } from './flow.tsx'
 import { Blocks, LiveLine, You } from './items.tsx'
-import { blocksOf, halted, keptFrom, latestOf, openGroup } from './model.ts'
+import { blocksOf, halted, keptFrom, latestOf, limitOf, openGroup } from './model.ts'
 import { Strip } from './strip.tsx'
 import { SubChat } from './subchat.tsx'
 import { useTalk } from './talk.ts'
@@ -28,9 +26,8 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
   const { ask, reload } = useAsk(a, isShown && !ended)
   const [isRestarting, once] = useOnce()
   const isBusy = isLive && a.state === State.Working && !a.isFree
-  const last = talk.items.at(-1)
-  const isAtLimit = isShown && isLive && !isBusy && a.state !== State.Needs && last?.kind === 'notice' && last.isLimit === true
-  const continuing = useLimit(a, isAtLimit, last?.n ?? -1)
+  const limit = isLive && !isBusy && a.state !== State.Needs && !sending.length && !talk.queued.length ? limitOf(talk.items) : null
+  const continuing = useLimit(a, isShown && !!limit, limit?.n ?? -1)
   const blocks = useMemo(() => blocksOf([...talk.items, ...talk.running]), [talk.items, talk.running])
   const from = useMemo(() => keptFrom(blocks), [blocks])
   const isReading = !ended && !chat.isRead && !talk.items.length
@@ -43,7 +40,7 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
   return (
     <div class="chat" hidden={!isShown} data-testid="chat">
       {opened && <SubChat key={opened.id} a={a} x={latestOf(talk, opened)} isShown={isShown} isLive={isLive} ended={ended} back="Back to chat" onBack={() => setOpened(null)} />}
-      <Flow label="Chat" isHidden={!!opened} hasOlder={talk.hasOlder} why={chat.why} paging={chat.paging} loaded={talk.items.length} onOlder={chat.older} onFar={holdPlace => from !== null && chat.forget(from, holdPlace)} follows={[talk, sending, ask, isBusy, isShown, chat.notSent, chat.menu, continuing]}>
+      <Flow label="Chat" isHidden={!!opened} hasOlder={talk.hasOlder} why={chat.why} paging={chat.paging} loaded={talk.items.length} onOlder={chat.older} onFar={holdPlace => from !== null && chat.forget(from, holdPlace)} follows={[talk, sending, ask, isBusy, isShown, chat.notSent, chat.menu]}>
         {ended && !talk.items.length && <Empty isSmall>This agent has ended. Its chat is under Past.</Empty>}
         {!ended && !chat.why && !talk.items.length && !sending.length && (
           <Empty isSmall isLate>
@@ -59,15 +56,6 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
         {sending.map(s => (
           <You key={s.id} text={s.text} images={s.images} isWaiting />
         ))}
-        {continuing && (
-          <div class="chat-says" role="status">
-            <GlyphBox look={{ glyph: '▲', tone: Tone.Warn }} />
-            <span class="grow">{continuing}</span>
-            <Button size="small" onClick={onTerminal}>
-              Open terminal
-            </Button>
-          </div>
-        )}
         {chat.menu && <TerminalOnly text={`${chat.menu} opened a menu that only the terminal can show.`} toTerminal={onTerminal} />}
       </Flow>
       {!ended && (
@@ -75,7 +63,8 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
           {chat.notSent && <TerminalOnly isBad text={`Not sent. ${chat.notSent}`} toTerminal={onTerminal} />}
           {ask && <AskCard a={a} ask={ask} settled={settled} skip={chat.stop} toTerminal={onTerminal} />}
           <div class="chat-write" hidden={!!opened}>
-            <Strip tasks={talk.tasks} agents={talk.agents} isBusy={isBusy} onOpen={setOpened} />
+            {limit && <LimitBox limit={limit} continuing={continuing} toTerminal={onTerminal} />}
+            <Strip tasks={talk.tasks} agents={talk.agents} commands={talk.commands} isBusy={isBusy} onOpen={setOpened} />
             {a.isStopped ? (
               <div class="chat-says">
                 <span class="grow">This agent is stopped. Restart it to carry on.</span>

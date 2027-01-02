@@ -777,11 +777,15 @@ paths:
                     type: array
                     items: { $ref: '#/components/schemas/ChatSubagent' }
                     description: The subagents that work now, and the ones started since your last message
+                  commands:
+                    type: array
+                    items: { $ref: '#/components/schemas/ChatBackgroundCommand' }
+                    description: Commands and monitors that still run in the background
                   mode: { type: string, description: 'The permission mode, such as auto, or empty when unknown' }
                   isWatched:
                     type: boolean
                     description: For the next 15 seconds, GET /v1/events?changes=true names this read as out of date whenever the conversation changes. Without changes=true it never does. Asking again starts them over. When false, only asking tells
-                required: [ version, isWhole, items, hasOlder, running, queued, problem, tasks, agents, mode, isWatched ]
+                required: [ version, isWhole, items, hasOlder, running, queued, problem, tasks, agents, commands, mode, isWatched ]
                 additionalProperties: false
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -5424,6 +5428,15 @@ components:
       type: object
       properties: { id: { type: string }, text: { type: string }, state: { type: string, enum: [ todo, doing, done ] } }
       required: [ id, text, state ]
+      additionalProperties: false
+    ChatBackgroundCommand:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string, description: 'What the agent says it is for, or else the command' }
+        command: { type: string, description: 'Its first line, or empty' }
+        startedAt: { type: number }
+      required: [ id, name, command, startedAt ]
       additionalProperties: false
     ChatAsk:
       oneOf:

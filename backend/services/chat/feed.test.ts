@@ -748,3 +748,22 @@ test('a usage limit API error is marked so the chat checks for an auto-continue 
     ['agent', false, false],
   ])
 })
+
+const ran = (id: string, name: string, input: object) => ({ type: 'assistant', timestamp: at, message: { role: 'assistant', model: 'm', content: [{ type: 'tool_use', id, name, input }] } })
+const came = (id: string, result: object) => ({ type: 'user', timestamp: at, toolUseResult: result, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } })
+const noted = (task: string, more: string) => ({ type: 'user', timestamp: at, message: { role: 'user', content: `<task-notification>\n<task-id>${task}</task-id>\n<summary>s</summary>\n${more}\n</task-notification>` } })
+
+test('background commands and monitors are listed until they end or are stopped', async t => {
+  const started = [
+    ran('u1', 'Bash', { command: 'npm run soak', description: 'Soak test', run_in_background: true }),
+    came('u1', { backgroundTaskId: 'b1' }),
+    ran('u2', 'Monitor', { description: 'Watch the pipeline', command: 'watch.sh' }),
+    came('u2', { taskId: 'm1', persistent: true, timeoutMs: 0 }),
+    ran('u3', 'Bash', { command: 'sleep 9', run_in_background: true }),
+    came('u3', { backgroundTaskId: 'b2' }),
+  ]
+  const c = talk(t, ...started)
+  assert.deepEqual((await c.page()).commands.map(x => x.id), ['b1', 'm1', 'b2'])
+  const over = talk(t, ...started, noted('m1', '<event>still here</event>'), noted('b1', '<status>completed</status>'), ran('u4', 'TaskStop', { task_id: 'b2' }), came('u4', { task_id: 'b2' }))
+  assert.deepEqual((await over.page()).commands.map(x => x.id), ['m1'])
+})
