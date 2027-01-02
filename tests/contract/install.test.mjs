@@ -202,7 +202,10 @@ test('picking AGY installs its plugin from the version in use, and none of Claud
   try {
     assert.equal(r.status, 0, r.stderr + r.stdout)
     assert.match(r.stdout, /AGY \(Antigravity\) plugin/)
-    assert.deepEqual(calls.filter(c => /^(agy|claude) plugin install/.test(c)), [`agy plugin install ${MARKET(box)}/plugins/antigravity`])
+    const plugin = calls.filter(c => /^(agy|claude) plugin (install|enable)/.test(c))
+    assert.equal(plugin.length, 2, plugin.join('\n'))
+    assert.match(plugin[0], /^agy plugin install \S+\/dominus-agy\.\w+$/)
+    assert.equal(plugin[1], 'agy plugin enable dominus')
   } finally {
     box.cleanup()
   }

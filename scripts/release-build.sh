@@ -72,6 +72,8 @@ build() {
   for part in VERSION LICENSE README.md CHANGELOG.md .env.example install.sh package.json package-lock.json .claude-plugin backend install plugins theme node_modules; do
     [[ -e $src/$part ]] && cp -a "$src/$part" "$out/"
   done
+  [[ -d $out/plugins/antigravity/skills ]] || cp -R "$out/plugins/dominus/skills" "$out/plugins/antigravity/skills"
+  [[ -d $out/plugins/antigravity/references ]] || cp -R "$out/plugins/dominus/references" "$out/plugins/antigravity/references"
   (cd "$src/desktop" && npm pack --silent --pack-destination "$stage" >/dev/null)
   tar -xzf "$stage"/dominus-desktop-*.tgz -C "$out/desktop/app" --strip-components=1
   cp -a "$src/desktop/node_modules/electron/dist" "$out/desktop/electron"

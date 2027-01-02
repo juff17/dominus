@@ -24,7 +24,7 @@ const script = (box, path, text) => chmodSync(box.write(path, `#!/bin/sh\n${text
 function source(box) {
   const src = join(box.root, 'src')
   for (const part of PARTS) /^(VERSION|LICENSE)$|\.(md|json|sh|example)$/.test(part) ? box.write(join(src, part), `${part}\n`) : mkdirSync(join(src, part), { recursive: true })
-  mkdirSync(join(src, 'plugins', 'diagram-pane'), { recursive: true })
+  for (const dir of ['diagram-pane', 'antigravity', 'dominus/skills', 'dominus/references']) mkdirSync(join(src, 'plugins', dir), { recursive: true })
   script(box, join(src, 'install.sh'), 'echo "set up $0"')
   box.write(join(src, 'desktop', 'package.json'), readFileSync(join(REPO, 'desktop', 'package.json'), 'utf8'))
   box.write(join(src, 'desktop', 'build.mjs'), "import { mkdirSync, writeFileSync } from 'node:fs'\nmkdirSync('dist')\nfor (const f of ['main.js', 'preload.js']) writeFileSync(`dist/${f}`, '')\n")

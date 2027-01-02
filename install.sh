@@ -85,9 +85,19 @@ refresh_plugin() {
 }
 
 install_agy_plugin() {
-  local from=$MARKET_DIR/plugins/antigravity
+  local from=$MARKET_DIR/plugins/antigravity agy stage
+  agy=$(agy_cmd)
+  stage=$(mktemp -d "${TMPDIR:-/tmp}/dominus-agy.XXXXXX")
+  cp -R "$from/." "$stage/"
+  [[ -d $stage/skills ]] || cp -R "$MARKET_DIR/plugins/dominus/skills" "$stage/skills"
+  [[ -d $stage/references ]] || cp -R "$MARKET_DIR/plugins/dominus/references" "$stage/references"
   echo "==> AGY (Antigravity) plugin"
-  "$(agy_cmd)" plugin install "$from" || echo "    couldn't install the AGY plugin: run agy plugin install $from" >&2
+  if "$agy" plugin install "$stage"; then
+    "$agy" plugin enable dominus || echo "    couldn't enable the AGY plugin: run agy plugin enable dominus" >&2
+  else
+    echo "    couldn't install the AGY plugin: run agy plugin install $from && agy plugin enable dominus" >&2
+  fi
+  rm -rf "$stage"
 }
 
 official=0
