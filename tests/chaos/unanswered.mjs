@@ -233,10 +233,10 @@ const SENT = [
       const api = await h.start()
       await api.post('/v1/tickets/refresh?wait=true')
       h.w.jiraSaid.set(MOVES, { method: 'POST', lost: how })
-      const r = await api.post('/v1/tickets/ENG-1/move?wait=true', { columnId: '1' })
+      const r = await api.post('/v1/tickets/ENG-1/move?wait=true', { columnId: 's3' })
       assert.equal(r.body.isOk, true, `the move was told as failed: ${r.body.title}`)
       await once(() => jiraGot(h, MOVES))
-      assert.equal((await api.get('/v1/tickets')).body.tickets.find(x => x.key === 'ENG-1').column, '1')
+      assert.equal((await api.get('/v1/tickets')).body.tickets.find(x => x.key === 'ENG-1').column, 's3')
     },
   },
   {
@@ -250,10 +250,10 @@ const SENT = [
       h.w.jiraSaid.set(STANDS, { status: 500, body: {} })
       await api.get('/v1/tickets')
       await api.post('/v1/tickets/refresh?wait=true')
-      const r = await api.post('/v1/tickets/ENG-1/move?wait=true', { columnId: '1' })
+      const r = await api.post('/v1/tickets/ENG-1/move?wait=true', { columnId: 's3' })
       assert.match(r.body.title ?? r.body.message, /ENG-1 may have moved to In Progress already/, `it was told as: ${r.body.title}`)
       await once(() => jiraGot(h, MOVES))
-      await until('the board to show the move', async () => (await api.get('/v1/tickets')).body.tickets.find(x => x.key === 'ENG-1').column === '1')
+      await until('the board to show the move', async () => (await api.get('/v1/tickets')).body.tickets.find(x => x.key === 'ENG-1').column === 's3')
     },
   },
   {
