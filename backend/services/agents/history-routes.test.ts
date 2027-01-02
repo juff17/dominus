@@ -7,7 +7,7 @@ import type { BgStarted, Start } from '../../agents/start.ts'
 import type { Tell } from '../../server/module.ts'
 import { tellingReopens } from './history-routes.ts'
 
-const PLAN = launch({ kind: 'task', cwd: '/work', name: 'x', model: '', mode: '', effort: '' })
+const PLAN = launch({ kind: 'task', cwd: '/work', coder: 'claude', name: 'x', model: '', mode: '', effort: '' })
 const began = (jobId: string): BgStarted => ({ err: jobId ? '' : 'not trusted', ran: !!jobId, out: '', name: 'x', jobId })
 
 test('a session that starts again under a new job is told of, also once its folder is trusted, and a failed start is not', async () => {

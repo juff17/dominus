@@ -155,9 +155,9 @@ test('a session that could only read is still denied every write once reopened, 
     return argv[argv.indexOf('--settings') + 1] ?? ''
   }
   opened().record([
-    ended('reviewer', settingsOf({ kind: 'ticket', cwd: '/r/payments', url: pullUrl(7), lines: [], role: 'review', readOnly: true })),
-    ended('writer', settingsOf({ kind: 'draft', cwd: '/r/payments', id: 'dabc1234', lines: [] })),
-    ended('worker', settingsOf({ kind: 'task', cwd: '/r/payments', prompt: 'go' })),
+    ended('reviewer', settingsOf({ kind: 'ticket', cwd: '/r/payments', coder: 'claude', url: pullUrl(7), lines: [], role: 'review', readOnly: true })),
+    ended('writer', settingsOf({ kind: 'draft', cwd: '/r/payments', coder: 'claude', id: 'dabc1234', lines: [] })),
+    ended('worker', settingsOf({ kind: 'task', coder: 'claude', cwd: '/r/payments', prompt: 'go' })),
   ])
   const reopened = async (id: string) => {
     const s = spawner()

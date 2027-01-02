@@ -50,7 +50,7 @@ async function looking(typed: string) {
   }
   const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
   const host = createHost({ dir, tmux, log: quiet })
-  const started = await host.start({ cwd: dir, program: 'claude', argv: ['claude', '--bg', 'hello'], name: 'hi' })
+  const started = await host.start({ cwd: dir, coder: 'claude', program: 'claude', argv: ['claude', '--bg', 'hello'], name: 'hi' })
   assert.ok(started.ok)
   const w = { tabs: tmux, hidden: tmux, host, claude: () => '/bin/claude', isMoving: () => true, sentMs: 1, readyMs: 1 }
   const typedTexts = () => calls.filter(c => c[0] === 'send-keys' && c.includes('-l')).map(c => c.at(-1))

@@ -25,6 +25,7 @@ import { type Gate, GateKind, GateResultWhy, type Pipe, type PipeHost, keptDismi
 import type { JobLog, PipeJob, PipeRead } from '../../clients/forge/pipe-jobs.ts'
 import type { RetriedJob } from '../../server/module.ts'
 import { isOfRun } from './retried.ts'
+import { serial } from './serial.ts'
 import { type AutoPr, type OpenedPr, unlisted } from './opened.ts'
 import { attachDefaults } from './options.ts'
 import { MonitorKind, RunGroup, type RunRow, babysitting, refLabel, runRows } from './rows.ts'
@@ -77,28 +78,6 @@ const MOST_RUNNING = 20
 const MOST_READS = 10
 const MOST_HEAD_READS = 3
 const POLL_KEY = { gh: 'monitors.githubPoll', gl: 'monitors.gitlabPoll' } as const
-
-function serial(work: () => Promise<void>): () => Promise<void> {
-  let now: Promise<void> | null = null
-  let next: Promise<void> | null = null
-  const go = (): Promise<void> => {
-    if (!now) {
-      now = work().finally(() => {
-        now = null
-      })
-      return now
-    }
-    next ??= now.then(
-      () => {},
-      () => {},
-    ).then(() => {
-      next = null
-      return go()
-    })
-    return next
-  }
-  return go
-}
 
 export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], proposals: () => readonly Proposal[], authorLineOf: (url: string, openedBy?: string) => Promise<string> = () => Promise.resolve('')): Monitors {
   const cached = readCache(w.cacheFile)

@@ -151,7 +151,7 @@ export function createAgentd({
   const RESTARTED = inRun('restarted')
   const orphans = orphanSweeper({ dir: approvals, sessionsDir: SESSIONS, dismiss })
   const formerOf = formerSessions(join(state, 'former-sessions.json'), log)
-  const rightStarts = startTimes({ file: join(run, 'session-starts.json'), now, uptime, log, readOnly })
+  const rightStarts = startTimes({ file: inRun('sessionStarts'), now, uptime, log, readOnly })
   const transcripts = transcriptReader(join(claudeDir, 'projects'), undefined, now)
   const quiet = quietReader()
   const place = jobPlacer(claudeDir)

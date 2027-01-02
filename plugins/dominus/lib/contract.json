@@ -27,6 +27,7 @@
     "dominusdPid": { "dir": "run", "path": "dominusd.pid", "lostInReboot": "Names a running process, and a reboot ends it." },
     "desktopPid": { "dir": "run", "path": "desktop.pid", "lostInReboot": "Names a running process, and a reboot ends it." },
     "login": { "dir": "run", "path": "login", "lostInReboot": "Losing it is how Dominus sees that the computer restarted. In the state folder, no reboot would ever be noticed." },
+    "sessionStarts": { "dir": "run", "path": "session-starts.json", "lostInReboot": "Says when each running session was first seen, and no session runs on through a reboot." },
     "restarted": { "dir": "run", "path": "restarted", "lostInReboot": "An agent is started again once per login. Kept, it would stop the next reboot from starting that agent again." },
     "mcpSessions": { "dir": "run", "path": "mcp-sessions.json", "lostInReboot": "Lists the processes connected to dominusd, and a reboot ends them all." },
     "sending": { "dir": "run", "path": "dominusd.sending", "lostInReboot": "Names the dominusd that is sending an approval, and a reboot ends it. The approval itself says it was cut off." },
