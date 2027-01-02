@@ -221,6 +221,17 @@ test('the ring turns while an agent works, also on a count, and holds still with
   assert.equal(await turning(t.page.getByRole('button', { name: /^\d+ working$/ })), 'spin')
 })
 
+test('the count in the folded sidebar turns and shimmers too', async () => {
+  await t.page.getByRole('button', { name: 'Collapse sidebar' }).click()
+  try {
+    const count = t.page.getByRole('button', { name: 'Working: 1' })
+    await count.waitFor()
+    assert.deepEqual(await count.evaluate(el => ['.glyph.turns', '.light'].map(x => getComputedStyle(el.querySelector(x)).animationName)), ['spin', 'shimmer'])
+  } finally {
+    await t.page.getByRole('button', { name: 'Expand sidebar' }).click()
+  }
+})
+
 test('a count of none working holds still, so an app at rest draws nothing', async () => {
   const at = { board: t.page.getByRole('button', { name: /^\d+ working$/ }), heading: t.page.locator('section[aria-label=Working] h2 .badge'), hub: t.page.locator('.hub-counts .badge').filter({ hasText: /^\d+ working$/ }), lane: t.page.locator('.hw-lanes section[aria-label=Working] h3 .badge') }
   const names = async where => at[where].evaluate(el => [el.querySelector('.glyph.turns'), el.querySelector('.light')].map(x => getComputedStyle(x).animationName))

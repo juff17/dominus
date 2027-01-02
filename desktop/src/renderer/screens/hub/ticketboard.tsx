@@ -1,7 +1,7 @@
 import { memo } from 'preact/compat'
 import { useMemo } from 'preact/hooks'
 import { TicketBoardShow } from '../../../../../backend/services/workspace/hub/layout.ts'
-import { Ink, Pill } from '../../parts.tsx'
+import { Ink, MarkedState, Pill } from '../../parts.tsx'
 import { useSameList } from '../../samelist.ts'
 import { STATE, Tone } from '../../states.ts'
 import { Screen, State, go, useLive } from '../../api.ts'
@@ -18,7 +18,6 @@ import type { Ticket, Tickets as TicketView } from '../../../../../backend/servi
 import { FetchState, Lane, type TicketCardProps, inColumn, leadOf } from '../tickets.tsx'
 import { Frame, type Hot, type MenuAct, type Shown, ShownKind, readShown, staleHot, useRead } from './frame.tsx'
 import { PeekKind, type WidgetProps, isOn, optionOf } from './peek.ts'
-import { Marked } from '../../icons.tsx'
 
 export const needsJira = (v: TicketView | null): Shown | null => (v && !v.board && v.missing.length ? { kind: ShownKind.Setup, text: 'Connect Jira to see your board.', act: { name: 'Open Settings › Jira', run: () => void go({ screen: Screen.Settings, id: 'jira' }) } } : null)
 
@@ -54,7 +53,7 @@ const BoardTicket = memo(({ t, role, agent, isOn, isMoving, cardProps, color, pe
       <Epic name={t.parent} color={color} />
       {status && (
         <Ink class="ellipsis hw-aside" title={status} tone={isMoving ? Tone.Quiet : refused ? Tone.Danger : line.tone}>
-          <Marked>{status}</Marked>
+          <MarkedState>{status}</MarkedState>
         </Ink>
       )}
     </button>

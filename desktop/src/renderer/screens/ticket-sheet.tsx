@@ -235,7 +235,7 @@ function RoleCard({ t, role, a, isNext, firstScope, form }: { t: Ticket; role: R
         <Ink class="ticket-glyph" tone={tone}><Glyph mark={s?.glyph ?? h?.glyph ?? '○'} /></Ink>
         <RoleTag role={TICKET_ROLE[role]} isColored />
         <Ink class="said ellipsis grow" data-ended={e?.how} title={ended} tone={tone}>
-          <StateWords mark={s?.glyph}>{now}</StateWords>
+          <StateWords class="flows" mark={s?.glyph}>{now}</StateWords>
         </Ink>
         {a ? (
           <Button size="small" aria-label={`Go to session: ${name}`} onClick={() => void openAgent(a)}>

@@ -7,7 +7,7 @@ import { type Agent, type Note, type ProposalSummary, RunGroup, Screen, State, g
 import { type Got, actOn, useGotCurrent, useGotLast, useGotOn } from '../../endpoints.ts'
 import { countOf } from '../../fold.ts'
 import { plainText } from '../../markdown.ts'
-import { Badge, Check, Ink, Pill, StateWords, Tag } from '../../parts.tsx'
+import { Badge, Check, Ink, MarkedState, Pill, StateWords, Tag } from '../../parts.tsx'
 import { useSameList } from '../../samelist.ts'
 import { type Look, STATE, Tone, needsYou } from '../../states.ts'
 import { prRef, sameUrl } from '../../../../../backend/core/pr-label.ts'
@@ -63,7 +63,7 @@ function Approvals({ chrome, peek, peeked }: WidgetProps) {
   const cols = useMemo<Col<ProposalSummary>[]>(() => [
     { key: 'glyph', width: '14px', cell: p => glyph(lookOfApproval(p)) },
     { key: 'name', width: 'minmax(0, 1fr)', cell: p => name(aboutOf(p), hasFailed(p) ? STATE.failed.tone : p.isRunning ? Tone.Quiet : undefined) },
-    { key: 'action', width: '110px', from: 420, cell: p => txt(doingNow(p), Tone.Quiet) },
+    { key: 'action', width: '110px', from: 420, cell: p => txt(<StateWords class="flows" mark={lookOfApproval(p).glyph}>{doingNow(p)}</StateWords>, Tone.Quiet) },
     { key: 'where', width: '90px', from: 580, cell: p => txt(p.work.repo, Tone.Quiet, true) },
     { key: 'size', width: 'minmax(0, .6fr)', from: 700, cell: p => txt(actionOf(p).detail, Tone.Quiet, true) },
     { key: 'age', width: '28px', isEnd: true, cell: p => age(p.at) },
@@ -283,7 +283,7 @@ const agentsOn = (t: Ticket) => Object.values(t.agents).filter((x): x is string 
 const lookOfTicket = (t: Ticket, a: Agent | undefined): Look => (a ? STATE[a.lane ?? a.state] : agentsOn(t).length ? STATE.ended : STATE.idle)
 function agentCell(t: Ticket, a: Agent | undefined): ComponentChildren {
   const look = lookOfTicket(t, a)
-  return agentsOn(t).length > 0 && txt(<><Glyph mark={look.glyph} isLead /><StateWords mark={look.glyph}>{look.name.toLowerCase()}</StateWords></>, look.tone)
+  return agentsOn(t).length > 0 && txt(<MarkedState>{`${look.glyph} ${look.name.toLowerCase()}`}</MarkedState>, look.tone)
 }
 const NO_COLUMNS: readonly Column[] = []
 

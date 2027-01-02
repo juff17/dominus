@@ -148,7 +148,7 @@ function JobPane({ p, job, acting, now }: { p: Pipeline; job: Job; acting: Actin
           {job.name}
         </h3>
         <Ink class="pj-word" color={color}>
-          <StateWords mark={g}>{wordOf(job)}</StateWords>
+          <StateWords class="flows" mark={g}>{wordOf(job)}</StateWords>
         </Ink>
         <span class="mono sub">{timeOf(job, now)}</span>
         <span class="grow" />

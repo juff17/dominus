@@ -141,7 +141,7 @@ function Kid({ k, isAt }: { k: RunKid; isAt: boolean }) {
       </Ink>
       <b class="ellipsis">{memberLabel(k.member)}</b>
       <span class="ellipsis tree-note in-tone" data-tone={!row && look.isUrgent ? Tone.Warn : Tone.Quiet}>
-        <StateWords mark={glyph.glyph}>{text}</StateWords>
+        <StateWords class="flows" mark={glyph.glyph}>{text}</StateWords>
       </span>
       <span class="age">{row && <Ago at={at} />}</span>
     </Row>

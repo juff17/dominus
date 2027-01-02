@@ -53,6 +53,7 @@ h2, h3 { margin: 0; }
 .shimmer { position: relative; }
 .shimmer:not(.ellipsis) { display: inline-block; overflow: clip; vertical-align: bottom; }
 .light { position: absolute; inset: 0; display: none; overflow: hidden; color: var(--fg); mask: linear-gradient(100deg, transparent 25%, #000 50%, transparent 75%); pointer-events: none; }
+.flows > .light { line-height: normal; }
 .light > span { display: block; overflow: hidden; text-overflow: ellipsis; }
 [data-words]::before { content: attr(data-words); }
 @media (prefers-reduced-motion: no-preference) {

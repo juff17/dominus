@@ -1,4 +1,4 @@
-import type { ComponentChildren, HTMLAttributes } from 'preact'
+import { type ComponentChildren, Fragment, type HTMLAttributes } from 'preact'
 import { useRef } from 'preact/hooks'
 import type { Going } from './ahead.ts'
 import { type AgoOf, useAges } from './api.ts'
@@ -6,7 +6,7 @@ import { useDom } from './effects.ts'
 import { countOf } from './fold.ts'
 import { tabStep } from './tabstep.ts'
 import { Glyph, ICON } from './icons.tsx'
-import type { Mark } from './marks.ts'
+import { type Mark, isMark, splitMarks } from './marks.ts'
 import { Scrim, autoFocus } from './ui.tsx'
 import { type Look, STATE, type Tone, colorOf } from './states.ts'
 import { Button, IconButton, type Native, classes } from './button.tsx'
@@ -40,6 +40,8 @@ export const Shimmer = ({ children, class: also = '', isOn = true }: ShimmerProp
 )
 
 export const StateWords = ({ mark, class: also, children }: { mark: Mark | undefined; class?: string; children: string }) => <Shimmer class={also} isOn={mark === STATE.working.glyph}>{children}</Shimmer>
+
+export const MarkedState = ({ children }: { children: string }) => <>{splitMarks(children).map((s, i, all) => (isMark(s) ? <Glyph key={i} mark={s} isLead /> : all[i - 1] === STATE.working.glyph ? <Shimmer key={i} class="flows">{s}</Shimmer> : <Fragment key={i}>{s}</Fragment>))}</>
 
 type BadgeProps = { look?: Pick<Look, 'glyph' | 'tone' | 'name'>; tone?: Tone; mark?: Mark; isSmall?: boolean; isStill?: boolean; title?: string; children?: ComponentChildren }
 export const Badge = ({ look, tone = look?.tone, mark = look?.glyph, isSmall, isStill, title, children = look?.name }: BadgeProps) => (

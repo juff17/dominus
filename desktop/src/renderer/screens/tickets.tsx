@@ -10,11 +10,11 @@ import { type Column, Phase, ROLE_NAME, type Role } from './ticket-model.ts'
 import { type Agent, Screen, State, go, useLive, useNav } from '../api.ts'
 import type { Ticket, Tickets as Board } from '../../../../backend/services/tickets/api.ts'
 import { actOn, useGot, useGotCurrent } from '../endpoints.ts'
-import { Ago, Badge, Banner, Ink, Pill, Tabs } from '../parts.tsx'
+import { Ago, Badge, Banner, Ink, MarkedState, Pill, Tabs } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { useSameList } from '../samelist.ts'
 import { type Look, STATE, Tone, lookOf } from '../states.ts'
-import { Glyph, ICON, Marked } from '../icons.tsx'
+import { Glyph, ICON } from '../icons.tsx'
 import { isMark, splitMarks } from '../marks.ts'
 import { Empty, Search, useClickAway } from '../ui.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
@@ -182,7 +182,7 @@ function StatusLine({ line }: { line: Line }) {
     <>
       {line.icon && <JiraIcon path={line.icon} />}
       <span class="ellipsis in-tone" data-tone={line.tone}>
-        <Marked>{line.text}</Marked>
+        <MarkedState>{line.text}</MarkedState>
       </span>
     </>
   )
