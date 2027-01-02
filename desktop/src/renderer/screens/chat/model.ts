@@ -4,14 +4,14 @@ import type { Got } from '../../endpoints.ts'
 
 export type Page = Got<'GET /v1/agents/{agentId}/chat'>
 export type ToolItem = Extract<ChatItem, { kind: 'tool' }>
-export type Talk = { version: string; items: readonly ChatItem[]; hasOlder: boolean; running: readonly ChatItem[]; queued: readonly { text: string; images: number }[]; undelivered: readonly Undelivered[]; tasks: readonly Task[]; agents: readonly Subagent[]; commands: readonly BackgroundCommand[]; mode: string }
+export type Talk = { version: string; items: readonly ChatItem[]; hasOlder: boolean; running: readonly ChatItem[]; queued: readonly { text: string; images: number }[]; undelivered: readonly Undelivered[]; tasks: readonly Task[]; agents: readonly Subagent[]; commands: readonly BackgroundCommand[]; mode: string; model: string; effort: string }
 export type Undelivered = Page['undelivered'][number]
 export type Block = { kind: 'agents'; n: number; agents: readonly Subagent[] } | { kind: 'tools'; n: number; tools: readonly ToolItem[] } | { kind: 'item'; n: number; item: Exclude<ChatItem, ToolItem> } | { kind: 'asked'; n: number; tool: ToolItem } | { kind: 'undelivered'; n: number; sent: Undelivered }
 
-export const NO_TALK: Talk = { version: '', items: [], hasOlder: false, running: [], queued: [], undelivered: [], tasks: [], agents: [], commands: [], mode: '' }
+export const NO_TALK: Talk = { version: '', items: [], hasOlder: false, running: [], queued: [], undelivered: [], tasks: [], agents: [], commands: [], mode: '', model: '', effort: '' }
 
 export function merged(was: Talk, page: Page): Talk {
-  const rest = { version: page.version, running: page.running, queued: page.queued, undelivered: page.undelivered, tasks: page.tasks, agents: page.agents, commands: page.commands, mode: page.mode }
+  const rest = { version: page.version, running: page.running, queued: page.queued, undelivered: page.undelivered, tasks: page.tasks, agents: page.agents, commands: page.commands, mode: page.mode, model: page.model, effort: page.effort }
   if (page.isWhole) return { ...rest, items: page.items, hasOlder: page.hasOlder }
   if (!page.items.length) return { ...rest, items: was.items, hasOlder: was.hasOlder }
   const byPlace = new Map(was.items.map(i => [i.n, i]))

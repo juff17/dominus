@@ -14,6 +14,7 @@ const GOOD = {
   'POST /v1/agents/{agentId}/chat': { text: 'x' },
   'POST /v1/agents/{agentId}/chat/choose': { id: 'x', n: 1 },
   'POST /v1/agents/{agentId}/chat/mode': { mode: 'auto' },
+  'POST /v1/agents/{agentId}/chat/model': { effort: 'low' },
   'POST /v1/agents/{agentId}/chat/answers': { id: 'x', answers: [{ picks: [0], other: '' }] },
   'PATCH /v1/logs/comments/{commentId}': { state: 'resolved' },
   'PATCH /v1/reports/{reportId}': { isSeen: true },

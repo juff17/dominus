@@ -821,3 +821,22 @@ test('background commands and monitors are listed until they end or are stopped'
   const over = talk(t, ...started, noted('m1', '<event>still here</event>'), noted('b1', '<status>completed</status>'), ran('u4', 'TaskStop', { task_id: 'b2' }), came('u4', { task_id: 'b2' }))
   assert.deepEqual((await over.page()).commands.map(x => x.id), ['m1'])
 })
+
+const printed = (out: string) => ({ type: 'user', timestamp: at, message: { role: 'user', content: `<local-command-stdout>${out}</local-command-stdout>` } })
+
+test('the page tells the model and effort in use, and a switch changes them before the next reply', async t => {
+  const c = talk(t, { ...agent({ type: 'text', text: 'Hi' }), effort: 'high' })
+  const first = await c.page()
+  assert.deepEqual([first.model, first.effort], ['Opus 5.5', 'high'])
+  for (const [out, model, effort] of [
+    ['Set model to `Sonnet 5.6` for this session only with `low` effort', 'Sonnet 5.6', 'low'],
+    ['Set model to Haiku 5.5 and saved as your default for new sessions', 'Haiku 5.5', 'low'],
+    ['Set model to `Opus 5.6` for this session only with `xHigh` effort', 'Opus 5.6', 'xhigh'],
+    ['Set effort level to max (this session only): Maximum capability', 'Opus 5.6', 'max'],
+    ['Kept model as `Opus 5.6`', 'Opus 5.6', 'max'],
+  ]) {
+    c.add(printed(out))
+    const now = await c.page(first.version)
+    assert.deepEqual([now.model, now.effort], [model, effort], out)
+  }
+})

@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'preact/hooks'
-import type { Agent } from '../../api.ts'
+import { modelName } from '../../../../../backend/settings/models.ts'
+import { type Agent, State } from '../../api.ts'
 import { Button } from '../../button.tsx'
 import { PromptBox, SubmitOn } from '../../dictation/promptbox.tsx'
 import { useAdjust, useDom, useSync, useWhileShown } from '../../effects.ts'
@@ -8,6 +9,7 @@ import { ICON, Icon } from '../../icons.tsx'
 import { Tag } from '../../parts.tsx'
 import { type Pasted, forget } from '../../ui.tsx'
 import { isTyping } from '../terminal.tsx'
+import { type ModelPick, ModelPicker } from './modelpicker.tsx'
 import { type Found, findCommands, hintFor, piecesOf, slashIn } from './commands.ts'
 import { type SwitchMode, type Unsent, SWITCH_MODES, modeName, pickedUp } from './model.ts'
 import { Said, addToDraft, useDraft, useDraftPictures } from './talk.ts'
@@ -64,9 +66,9 @@ function CommandList({ id, found, isReading, isPartial, at, query, onPick, onAt 
   )
 }
 
-type ComposerProps = { a: Agent; isShown: boolean; isBusy: boolean; mode: string; placeholder: string; onSend: (text: string, images: readonly Pasted[]) => Promise<Said>; onStop: () => Promise<Unsent | null>; onMode: (mode: SwitchMode) => Promise<void> }
+type ComposerProps = { a: Agent; isShown: boolean; isBusy: boolean; mode: string; placeholder: string; onSend: (text: string, images: readonly Pasted[]) => Promise<Said>; onStop: () => Promise<Unsent | null>; onMode: (mode: SwitchMode) => Promise<void>; model: string; effort: string; onModel: (wanted: ModelPick) => Promise<void> }
 
-export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop, onMode }: ComposerProps) {
+export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop, onMode, model, effort, onModel }: ComposerProps) {
   const [text, setText] = useDraft(a.id)
   const pictures = useDraftPictures(a.id)
   const { data, reload } = useGot('GET /v1/agents/{agentId}/commands', { agentId: a.id })
@@ -169,7 +171,16 @@ export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop
         onSubmit={submit}
         onKey={onKey}
         pictures={pictures}
-        note={a.coder || a.isStopped || !modeName(mode) ? modeName(mode) : <ModePicker mode={mode} onPick={onMode} />}
+        note={
+          a.coder || a.isStopped ? (
+            modeName(mode)
+          ) : (
+            <>
+              {modeName(mode) && <ModePicker mode={mode} onPick={onMode} />}
+              <ModelPicker model={model || (a.model ? modelName(a.model) : '')} effort={effort} isBlocked={a.state === State.Needs} onPick={onModel} />
+            </>
+          )
+        }
         send={{
           label: 'Send',
           isBlocked: pictures.isAdding,

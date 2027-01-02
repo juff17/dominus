@@ -5,12 +5,13 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import type { Agent } from '../../agents/classify.ts'
 import type { Host } from '../../agents/coders/host.ts'
 import { showsAntigravityPermission } from '../../agents/coders/antigravity.ts'
-import { askedOn, choicesOn, limitOn, modeOn, plainScreen, promptBox, promptId, questionOn, showsWords, squash, tickedOn } from '../../agents/screen.ts'
+import { type ModelMenu, askedOn, asksSwitch, choicesOn, limitOn, modeOn, modelMenuOn, plainScreen, promptBox, promptId, questionOn, showsWords, squash, tickedOn } from '../../agents/screen.ts'
 import { file } from '../../core/contract.ts'
 import { brief } from '../../core/plain.ts'
 import type { RunResult } from '../../core/proc.ts'
 import { t } from '../../core/text.ts'
 import type { Tmux } from '../../core/tmux.ts'
+import { EFFORTS, type Effort, type ModelId } from '../../settings/models.ts'
 import type { Question } from './items.ts'
 
 const LOOK_MS = 120
@@ -225,6 +226,49 @@ async function switchMode(h: Hands, takeMs: number, mode: string, presses = MODE
   return switchMode(h, takeMs, mode, presses - 1)
 }
 
+async function towards(h: Hands, takeMs: number, [back, on]: readonly [string, string], away: (menu: ModelMenu) => number | null): Promise<boolean> {
+  const menu = modelMenuOn(await h.look())
+  const far = menu && away(menu)
+  if (far === null) return false
+  if (far === 0) return true
+  await h.key(far < 0 ? back : on)
+  const isNearer = (s: string): boolean => {
+    const now = modelMenuOn(s)
+    const left = now && away(now)
+    return left !== null && Math.abs(left) < Math.abs(far)
+  }
+  return (await seen(h, takeMs, isNearer)) && towards(h, takeMs, [back, on], away)
+}
+
+type ModelPick = { model?: ModelId; effort?: Effort }
+
+async function chooseModel(h: Hands, takeMs: number, { model, effort }: ModelPick): Promise<Done> {
+  if (model) {
+    if (!modelMenuOn(await h.look())?.models.includes(model)) return refused(t('chat.noModel'))
+    if (!(await towards(h, takeMs, ['Up', 'Down'], m => m.models.indexOf(model) - m.at))) return refused(t('chat.notTaken'))
+  }
+  if (effort && !(await towards(h, takeMs, ['Left', 'Right'], m => (m.effort ? EFFORTS.indexOf(effort) - EFFORTS.indexOf(m.effort) : null)))) return refused(t('chat.notTaken'))
+  await h.key('s')
+  if (!(await seen(h, takeMs, s => asksSwitch(s) || isReady(s)))) return refused(t('chat.notTaken'))
+  if (!asksSwitch(await h.look())) return done
+  await h.key('1')
+  return (await seen(h, takeMs, isReady)) ? done : refused(t('chat.notTaken'))
+}
+
+async function setModel(h: Hands, { takeMs = TAKE_MS, openMs }: Waits, wanted: ModelPick): Promise<Done> {
+  const now = await opened(h, openMs)
+  if (!isReady(now)) return refused(t(promptBox(now) ? 'chat.halfTyped' : 'chat.menuOpen'))
+  await h.paste('/model')
+  if (!(await seen(h, takeMs, s => !!promptBox(s)?.typed))) return leftTyped()
+  await h.submit()
+  const isOpen = (s: string): boolean => modelMenuOn(s) !== null
+  if (!(await seen(h, takeMs, isOpen))) return leftTyped()
+  const how = await chooseModel(h, takeMs, wanted)
+  const left = await h.look()
+  if (!how.ok && (isOpen(left) || asksSwitch(left))) await h.key('Escape')
+  return how
+}
+
 async function pick(h: Hands, takeMs: number, question: Question, picks: readonly number[], other: string): Promise<void> {
   const isShown = (s: string): boolean => showsWords(s, question.question) && question.options.every(o => showsWords(s, o.label))
   if (!(await seen(h, takeMs, isShown))) throw new HandsError(t('chat.questionGone'))
@@ -290,6 +334,7 @@ export type Chat = {
   stop: (a: Reached, unanswered: () => Promise<string | null>) => Promise<Done>
   screen: (a: Reached) => Promise<string>
   setMode: (a: Reached, mode: string) => Promise<Done>
+  setModel: (a: Reached, wanted: ModelPick) => Promise<Done>
   choose: (a: Reached, n: number, prompt: string) => Promise<Done>
   answer: (a: Reached, questions: readonly Question[], given: readonly Given[], isOnlyShown?: boolean) => Promise<Done>
 }
@@ -319,6 +364,7 @@ export function chatHands(w: HandsWorld): Chat {
     stop: (a, unanswered) => safely(a, h => stopTurn(h, w, unanswered)),
     screen: a => inTurn(a, h => h.look()),
     setMode: (a, mode) => safely(a, h => (a.coder ? Promise.resolve(refused(t('chat.noMode'))) : switchMode(h, w.takeMs ?? TAKE_MS, mode))),
+    setModel: (a, wanted) => safely(a, h => (a.coder ? Promise.resolve(refused(t('chat.noModel'))) : setModel(h, w, wanted))),
     choose: (a, n, prompt) =>
       safely(a, async h => {
         const screen = await h.look()

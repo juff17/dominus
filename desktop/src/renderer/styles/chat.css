@@ -95,6 +95,9 @@
   .chat-command > .sub { display: none; }
 }
 select.chat-mode { min-height: var(--size-control); display: inline-flex; vertical-align: middle; align-items: center; gap: 6px; padding: 0 6px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--sub); font: var(--text-sm) var(--font-ui); cursor: pointer; }
-select.chat-mode:hover:not(:disabled) { background: var(--border); color: var(--fg); }
+.chat-model-chip { min-height: var(--size-control); display: inline-flex; vertical-align: middle; align-items: center; padding: 0 6px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--sub); font: var(--text-sm) var(--font-ui); cursor: pointer; }
+select.chat-mode:hover:not(:disabled), .chat-model-chip:hover:not(:disabled), .chat-model-chip[aria-expanded=true] { background: var(--border); color: var(--fg); }
+.chat-model { display: inline-flex; vertical-align: middle; }
+.chat-model .pop-box > .menu { top: auto; bottom: calc(100% + 6px); color: var(--fg); }
 select.chat-mode:disabled { cursor: default; }
 select.chat-mode::picker-icon { content: ''; width: 5px; height: 5px; margin: -3px 2px 0 0; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }

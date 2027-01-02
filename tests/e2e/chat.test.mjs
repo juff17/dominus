@@ -365,6 +365,17 @@ test('the permission mode is switched in the terminal, and never while a menu is
   assert.equal((await items('s-perm')).at(-1).state, 'running', 'nothing was pressed')
 })
 
+test('the model and effort are switched in the terminal, and never while it asks something', async () => {
+  chatIn(w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Done.')], canSwitch: true })
+  const to = wanted => call('POST', '/v1/agents/s-done/chat/model', wanted)
+  assert.deepEqual((await to({ model: 'sonnet', effort: 'low' })).body, { isOk: true, message: '' })
+  const page = (await chat('s-done')).body
+  assert.deepEqual([page.model, page.effort], ['Sonnet 5.6', 'low'])
+  assert.match((await to({ model: 'haiku' })).body.message, /doesn’t offer that model/)
+  assert.equal((await to({ model: 'gpt' })).status, 422)
+  assert.equal((await call('POST', '/v1/agents/s-stopped/chat/model', { effort: 'low' })).status, 409)
+})
+
 test('Stop presses Esc in a turn, and doesn’t touch an idle agent', async () => {
   chatIn(w, { id: 's-work', job: 'job-work', folder: 'web', status: 'busy', entries: parserTalk, isBusy: true })
   await until('it to work', async () => (await stateOf('s-work')).state === 'working')

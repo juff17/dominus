@@ -159,6 +159,13 @@ export function chatRoutes(ctx: Context, { chat, lists }: ChatWorld = chatWorld(
       return answer(200, how)
     }),
 
+    serve('POST /v1/agents/{agentId}/chat/model', async ({ params, body, answer }) => {
+      const a = live(params.agentId)
+      const how = await does('set model', a, chat.setModel(a, body))
+      if (how.isOk) tell(a.id)
+      return answer(200, how)
+    }),
+
     serve('GET /v1/agents/{agentId}/chat/ask', async ({ params, answer }) => answer(200, { ask: await askOnce(need(params.agentId)) })),
 
     serve('GET /v1/agents/{agentId}/chat/limit', async ({ params, answer }) => answer(200, { continuing: await limitOnce(need(params.agentId)) })),

@@ -352,6 +352,19 @@ test('chat: the mode under the message box switches the agent’s permission mod
   chatIn(t.w, { id: 's-done', job: 'job-done', folder: 'api', status: 'waiting', entries: [said('Fix it'), uses('ask', 'AskUserQuestion', { questions: QUESTIONS })], asked: 'ask', questions: QUESTIONS })
 })
 
+test('chat: the button under the message box switches the model and effort for the session', async () => {
+  chatIn(t.w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Ready.')], canSwitch: true })
+  await open('s-done')
+  const chip = chat().getByRole('button', { name: /^Model and effort/ })
+  await chip.click()
+  await chat().getByRole('button', { name: /^Sonnet/ }).click()
+  await chat().getByRole('button', { name: 'Model and effort: Sonnet 5.6 · High' }).waitFor()
+  await chip.click()
+  await chat().getByRole('radio', { name: 'Low' }).click()
+  await chat().getByRole('button', { name: 'Model and effort: Sonnet 5.6 · Low' }).waitFor()
+  chatIn(t.w, { id: 's-done', job: 'job-done', folder: 'api', status: 'waiting', entries: [said('Fix it'), uses('ask', 'AskUserQuestion', { questions: QUESTIONS })], asked: 'ask', questions: QUESTIONS })
+})
+
 test('chat: a permission prompt is answered from its card', async () => {
   await open('s-perm')
   const card = chat().getByRole('region', { name: 'Permission' })

@@ -1077,6 +1077,7 @@
     }
   },
   "chat": {
+    "noModel": "This agent doesn’t offer that model. Switch it in its terminal.",
     "noMode": "This agent doesn’t offer that mode. Switch it in its terminal.",
     "interrupted": "Interrupted",
     "denied": "Denied",
