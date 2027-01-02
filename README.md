@@ -610,8 +610,8 @@ there's no need to run them all before each commit. Pre-commit runs `unit` and `
 npm run setup            # once per checkout or worktree: the dev tools and Electron, in the root and desktop/
 npm run check            # types, ratchets, knip, lint rules, links and constraints, in about 2 s
 ./test.sh changed        # the unit and hub tests this branch's changes reach
-./test.sh contract api   # one or more of: unit, changed, contract, api, desktop, hub, mods, fuzz, property, chaos
-./test.sh                # every suite but fuzz and chaos, and property, which unit and hub hold
+./test.sh contract api   # one or more of: unit, changed, contract, api, desktop, hub, mods, fuzz, property, chaos, model
+./test.sh                # every suite but fuzz, chaos and model, and property, which unit and hub hold
 ```
 
 | Suite | Covers | Runner |
@@ -626,6 +626,7 @@ npm run check            # types, ratchets, knip, lint rules, links and constrai
 | `fuzz` | the fuzzers themselves, each on code with a line taken out. Only runs when you name it, and every night | `node --test` |
 | `property` | only the [property-based tests](#property-based-tests), which `unit` and `hub` run too | `node --test` |
 | `chaos` | every [chaos test](#chaos-tests), slow ones too, and that each fails without its recovery code. Only runs when you name it. `api` runs the quick ones | `node --test` |
+| `model` | the [random orders of approval events](#approval-model-tests). Only runs when you name it, and every night | `node --test` |
 
 `npm run test:windows` in `desktop/` runs the window tests on a hidden GNOME and KDE desktop, or on one
 of them with `-- gnome` or `-- kde`. It skips a desktop that isn't installed, except on CI, which
@@ -748,6 +749,23 @@ then lose its answer when a `.lost` file is beside the answer, and hold a read w
 The fake Jira does both through `jiraSaid`. A restart of the computer is covered by
 `tests/e2e/monitors-restart.test.mjs`.
 
+### Approval model tests
+
+`tests/model` runs random orders of events against the approval code and against a simple version of
+it, and compares them after each step: propose, approve, reject, withdraw, a closed session, a crash,
+a restart, a reboot and the PR watchers. Nothing may be sent twice, lost, or sent without a yes.
+[`moves.mjs`](tests/model/moves.mjs) lists every move between states, and a move it doesn't list fails. One
+half runs the engine in memory, the other a real dominusd in the fake world that it kills part way.
+
+```bash
+npm run model                    # a new seed, in about a minute
+npm run model -- --seed=1234     # the same orders again
+npm run model -- --times=5       # five times as many orders, as every night
+```
+
+A failure prints the shortest failing order and the command that repeats it. Fix the bug and add a
+normal test that plays that exact order. These never run with the unit tests, on a commit or on a PR.
+
 ### Mutation tests
 
 A mutation test breaks the code on purpose, such as `>=` to `>`, and runs the tests that reach it. If
@@ -800,7 +818,7 @@ expressions and the entries of a list are never broken, so a perfect score says 
 ### Nightly tests
 
 [`nightly.yml`](.github/workflows/nightly.yml) runs every slow test on the newest `main` each night,
-each on a machine of its own: the property-based tests with 400 times the inputs, the chaos tests,
+each on a machine of its own: the property-based tests with 400 times the inputs, the approval model tests, the chaos tests,
 the API tests ten times under load, every fuzzer, and mutation tests for each area.
 
 ```bash

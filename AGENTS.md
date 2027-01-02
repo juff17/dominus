@@ -45,4 +45,5 @@ Never run load, soak or full mutation tests on the user's machine, such as `scri
 - A pattern that looks for code or commands gets a test for each other way to write the same thing, and for the nearest thing it must leave alone.
 - After an await, read shared state again before you use or write it, and drop a reply when a newer request has gone out.
 - In a loop over items or listeners, one that fails or hangs doesn't stop the rest: give each a time limit, catch its error, log which one, and go on.
+- A new action or event on state that random orders test (`tests/model`) joins them in the same commit.
 - A mistake made twice becomes a lint rule in `scripts/ast-grep/rules` or a ratchet, not another line here.

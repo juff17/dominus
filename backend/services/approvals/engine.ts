@@ -15,7 +15,7 @@ import { JobKind } from './babysit-kinds.ts'
 import { titled } from './headline.ts'
 import { decide } from './policy.ts'
 import { dueRunner } from './scheduled.ts'
-import { historyEntry, isLongSettled, mayBeSent, maybeText } from './settled.ts'
+import { historyEntry, isLongSettled, mayBeSent, maybeText, sameThing } from './settled.ts'
 import { type SettledApproval, addTry, pinTries, withLateTries } from './tries.ts'
 import type { Clock, Exec, Fetch, HandBack, HistoryEntry, Kind, ProposeCx, RunCx, Stored, Who } from './types.ts'
 import { By, OnlyUserError, OutdatedError, ProposeError } from './types.ts'
@@ -220,6 +220,7 @@ export function engine(w: World): Engine {
           return isSame
         })
         unsaved.delete(id)
+        logOutcome(p)
         log.info(isSaved ? 'outcome saved late' : 'late outcome dropped', { id, status: p.status })
       } catch (err) {
         warnOnce(log, 'outcome still not saved', err, { id })
@@ -265,6 +266,15 @@ export function engine(w: World): Engine {
     }
   }
 
+  function logOutcome(p: Stored): void {
+    if (p.status !== 'done' && p.status !== 'failed') return
+    try {
+      w.store.logSettled(p)
+    } catch (err) {
+      log.warn('history not written', { id: p.id, err })
+    }
+  }
+
   function noteTry(p: Stored, by: By): void {
     try {
       addTry(p, w.tryOf?.(p, by) ?? null)
@@ -285,6 +295,7 @@ export function engine(w: World): Engine {
     if (by === By.Agent) p.approved_by = 'agent'
     p.reported = by === By.Agent && !extra.isCutOff && !isLate
     noteTry(p, by)
+    logOutcome(p)
     try {
       saveSettled(p)
     } catch (err) {
@@ -293,13 +304,6 @@ export function engine(w: World): Engine {
       unsaved.set(p.id, { p, running: was })
     }
     if (status === 'done' || status === 'rejected') dropCopies(p)
-    if (status === 'done' || status === 'failed') {
-      try {
-        w.store.logSettled(p)
-      } catch (err) {
-        log.warn('history not written', { id: p.id, err })
-      }
-    }
     for (const fn of listeners) {
       try {
         fn(p, status, by)
@@ -431,32 +435,40 @@ export function engine(w: World): Engine {
     let replaced: string | null
     try {
       if (policy === Policy.Off) throw new ProposeError(422, 'kind-off', t('automations.notes.off', { place: said.off ? placeOf(said.off) : p.kind }))
-      replaced = replaceOlder(p, who.ids)
+      replaced = saveInPlaceOfOlder(p, who.ids)
     } catch (err) {
-      dropCopies(p)
+      if (!w.store.load(p.id)) dropCopies(p)
       throw err
     }
-    w.store.save(p)
     log.info('proposed', { id: p.id, kind: p.kind, mode: policy, pr: p.pr.key, replaced })
     const started = isByUser ? approve(p.id, { by: By.User }) : policy === Policy.Auto ? approve(p.id, { by: By.Auto }) : null
     return { p, policy, replaced, started }
   }
 
-  const sameThing = (old: Stored, p: Stored): boolean => old.pr?.key === p.pr.key && (old.key === p.key || (old.key === `jira:${old.session}` && p.key === `jira:${p.session}`))
-
-  function replaceOlder(p: Stored, ids: readonly string[] = [p.session]): string | null {
-    let replaced: string | null = null
-    for (const old of w.store.every()) {
-      const same = sameThing(old, p) && ids.includes(old.session) && (old.status === 'pending' || old.status === 'failed' || old.status === 'scheduled' || (old.status === 'handed' && old.reported === true))
-      if (!same) continue
-      w.store.locked(old.id, () => {
-        if (isRunning(w.store.load(old.id) ?? old)) throw new ProposeError(409, 'running', `${old.id} is being approved right now; wait for its outcome`)
-        w.store.takeOut(old.id)
-      })
-      dropCopies(old)
-      replaced = old.id
+  function saveInPlaceOfOlder(p: Stored, ids: readonly string[] = [p.session]): string | null {
+    const older = w.store.every().filter(old => sameThing(old, p) && ids.includes(old.session) && (old.status === 'pending' || old.status === 'failed' || old.status === 'scheduled' || (old.status === 'handed' && old.reported === true)))
+    const refuseSending = (old: Stored): void => {
+      if (isRunning(old)) throw new ProposeError(409, 'running', `${old.id} is being approved right now; wait for its outcome`)
     }
-    return replaced
+    older.forEach(refuseSending)
+    let removed = 0
+    try {
+      w.store.locked(p.id, () => {
+        w.store.save(p)
+        for (const old of older) {
+          w.store.locked(old.id, () => {
+            refuseSending(w.store.load(old.id) ?? old)
+            w.store.takeOut(old.id)
+          })
+          removed++
+        }
+      })
+    } catch (err) {
+      if (!removed && w.store.load(p.id)) w.store.takeOut(p.id)
+      throw err
+    }
+    older.forEach(old => dropCopies(old))
+    return older.at(-1)?.id ?? null
   }
 
   async function reject(id: string): Promise<Settled> {

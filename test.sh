@@ -77,6 +77,7 @@ suite_hub() { run_cached "plugins/dominus/**/*.test.ts" "plugins/shared/**/*.tes
 suite_fuzz() { run_tests --test-concurrency=2 "$ROOT"/tests/fuzz/*.test.mjs; }
 suite_property() { run_tests --test-timeout=600000 "{backend,desktop/src,scripts,plugins/dominus}/**/*.property.test.ts"; }
 suite_chaos() { run_tests --test-timeout=300000 "$ROOT"/tests/chaos/*.test.mjs; }
+suite_model() { run_tests --test-concurrency=1 --test-timeout=1800000 "$ROOT"/tests/model/*.test.mjs; }
 suite_mods() {
   if ! command -v claude >/dev/null; then
     echo "skip: claude CLI not found"
@@ -98,8 +99,8 @@ suites=("$@")
 failed=()
 for suite in "${suites[@]}"; do
   case $suite in
-    unit | changed | contract | api | desktop | hub | mods | fuzz | property | chaos) ;;
-    *) echo "unknown suite: $suite (unit, changed, contract, api, desktop, hub, mods, fuzz, property, chaos)" >&2; exit 2 ;;
+    unit | changed | contract | api | desktop | hub | mods | fuzz | property | chaos | model) ;;
+    *) echo "unknown suite: $suite (unit, changed, contract, api, desktop, hub, mods, fuzz, property, chaos, model)" >&2; exit 2 ;;
   esac
   echo "== $suite"
   : >"$DOMINUS_FAILED_TESTS"
