@@ -45,6 +45,12 @@ test('a shape both sent and answered says what may be sent: unknown fields are i
   assert.equal(written(answers).components.schemas.Thing.additionalProperties, false)
 })
 
+test('a pattern with a flag is refused, because the spec would hold it without the flag and say something else', () => {
+  const taking = (host: z.ZodType) => one({ query: z.object({ host }) })
+  assert.throws(() => written(taking(z.string().regex(/^[a-z]+$/i))), /\^\[a-z\]\+\$\/i has a flag/)
+  assert.equal(written(taking(z.string().regex(/^[A-Za-z]+$/))).paths['/v1/things'].get.parameters[0].schema.pattern, '^[A-Za-z]+$')
+})
+
 test('an old address is marked, and names the one to use', () => {
   const { get } = written(one({ useInstead: 'GET /v1/others' })).paths['/v1/things']
   assert.equal(get.deprecated, true)

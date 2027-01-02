@@ -48,7 +48,9 @@ const SAFE = new Set([Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER])
 export function jsonSchema(schema: z.ZodType, io: 'input' | 'output' = 'input'): Record<string, unknown> {
   const { $schema: _, ...rest } = z.toJSONSchema(schema, {
     io,
-    override: ({ jsonSchema: s }) => {
+    override: ({ zodSchema, jsonSchema: s }) => {
+      const flagged = (zodSchema._zod.def.checks ?? []).map(c => Object.entries(c._zod.def).find(([k]) => k === 'pattern')?.[1]).find((p): p is RegExp => p instanceof RegExp && p.flags !== '')
+      if (flagged) throw new Error(`The pattern ${flagged} has a flag, which JSON Schema can’t hold. Write it without one`)
       if (typeof s.minimum === 'number' && SAFE.has(s.minimum)) delete s.minimum
       if (typeof s.maximum === 'number' && SAFE.has(s.maximum)) delete s.maximum
     },

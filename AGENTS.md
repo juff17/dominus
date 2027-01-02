@@ -20,6 +20,8 @@ To start the app, or drive it from a script, follow `docs/run-app.md`.
 
 Pre-commit runs the check and every unit and hub test. CI runs everything. Don't wait on CI: open the PR and let its monitor report.
 
+Never run load, soak or full mutation tests on the user's machine, such as `scripts/soak.sh`, `npm run mutation` on a whole area or a suite again and again, even when a ticket names the command. They belong to the nightly run. For a nightly failure, fix each issue, run the one test that shows the fix, and open the PR. Say there what you didn't run, and let the next nightly run check it.
+
 ## Where things go
 
 - `backend/` is layered, lowest first: core, settings, clients (Jira, GitHub and GitLab), agents, server (routes and what a module is), services, then bin, daemon, mcp and release.

@@ -4049,7 +4049,7 @@ paths:
           name: cli
           description: gh or glab; name it with host, or neither for every host
           schema: { type: string, enum: [ gh, glab ] }
-        - { in: query, name: host, schema: { type: string, pattern: '^[a-z0-9.-]+(:\d{1,5})?$' } }
+        - { in: query, name: host, schema: { type: string, pattern: '^[A-Za-z0-9.-]+(:\d{1,5})?$' } }
         - { $ref: '#/components/parameters/Wait' }
       responses:
         '200': { $ref: '#/components/responses/Result' }

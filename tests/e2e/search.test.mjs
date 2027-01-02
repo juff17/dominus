@@ -29,8 +29,12 @@ const search = async q => (await api.get(`/v1/search?q=${encodeURIComponent(q)}`
 const found = async q => (await search(q)).chats.map(c => c.id)
 
 test('a past agent is found by what it answered, in any order, with the words around the match', async () => {
-  const { chats, isReading } = await search('twice retries')
-  assert.equal(isReading, false)
+  let chats
+  await until('every chat to be read', async () => {
+    const now = await search('twice retries')
+    chats = now.chats
+    return !now.isReading
+  })
   assert.deepEqual(chats.map(c => [c.id, c.title, c.repo, c.how]), [['s-past', 'login-retry', 'api', 'finished']])
   assert.match(chats[0].said, /it retries twice/)
   assert.ok(chats[0].at > 0)

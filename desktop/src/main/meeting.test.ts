@@ -16,6 +16,10 @@ test('in an installed release, each pair of versions does one thing', () => {
   assert.equal(meet(app(), backend({ build: '' })), 'same', 'nothing to compare')
 })
 
+test('a backend whose version can’t be read isn’t known to be older, so it is never replaced', () => {
+  for (const build of ['dev', '1.2', '../../evil']) assert.equal(meet(app(), backend({ build, api: 1 })), 'differs', build)
+})
+
 test('an app that isn’t the version in use never replaces the backend, so a rollback isn’t undone', () => {
   assert.equal(meet(app({ inUse: '0.5.0' }), backend({ build: '0.5.0', api: 1 })), 'differs')
   assert.equal(meet(app({ inUse: '' }), backend({ build: '0.5.0', api: 1 })), 'differs')

@@ -816,3 +816,71 @@ test('a settled proposal is put away after a week, and one that failed or waits 
     done()
   }
 })
+
+test('what is refused says it did not go through, and sends nothing', async () => {
+  const kind = fakeKind()
+  const { w, done } = world(kind)
+  try {
+    const e = engine(w)
+    const { p } = await e.propose({ kind: 'reply' }, who)
+    const no = (message: string, id = p.id) => ({ ok: false, message, id })
+    const both = (id: string) => Promise.all([e.approve(id), e.reject(id)])
+    assert.deepEqual(await Promise.all([both('gone'), e.dismiss('gone')]), [[no('That approval is gone', 'gone'), no('That approval is gone', 'gone')], no('That approval is gone', 'gone')])
+    assert.deepEqual(await e.approve(p.id, { skipImages: true }), no('Only a new PR or a push can leave its screenshots out'))
+    const pasted = await e.approve((await e.propose({ kind: 'retry' }, who)).p.id, { images: ['/none.png'] })
+    assert.deepEqual([pasted.ok, pasted.message], [false, 'Only a PR comment or reply takes pasted pictures'])
+    w.store.save({ ...p, running: { at: 1, pid: process.pid } })
+    assert.deepEqual(await both(p.id), [no('Already running'), no('Already running')])
+    assert.deepEqual(await e.dismiss(p.id), no('It’s being approved right now'))
+    const settled = ['done', 'rejected', 'handed'].map(status => ({ ...p, id: `${p.id}-${status}`, status }))
+    settled.forEach(w.store.save)
+    assert.deepEqual(await Promise.all(settled.map(s => both(s.id))), settled.map(s => [no(`Already ${s.status}`, s.id), no(`Already ${s.status}`, s.id)]))
+    w.store.save({ ...p, status: 'failed' })
+    assert.deepEqual(await e.reject(p.id), no('Already failed'))
+    assert.equal(kind.ran.length, 0)
+  } finally {
+    done()
+  }
+})
+
+test('dominusd hears when the first send starts and when the last one ends', async () => {
+  const releases: (() => void)[] = []
+  const kind = fakeKind({ run: () => new Promise(r => releases.push(() => r({ message: 'Did it' }))) })
+  const { w, done } = world(kind)
+  try {
+    const e = engine(w)
+    const heard: boolean[] = []
+    e.onSending(() => heard.push(e.isSending()))
+    const ids = [(await e.propose({ kind: 'reply' }, who)).p.id, (await e.propose({ kind: 'reply', thing: 2 }, who)).p.id]
+    assert.equal(e.isSending(), false)
+    const sends = ids.map(id => e.approve(id))
+    assert.deepEqual([heard, e.isSending()], [[true], true])
+    releases[0]?.()
+    await sends[0]
+    assert.deepEqual(heard, [true])
+    releases[1]?.()
+    await sends[1]
+    await e.settled()
+    assert.deepEqual([heard, e.isSending(), e.hasUnsaved()], [[true, false], false, false])
+  } finally {
+    done()
+  }
+})
+
+test('an agent approves no manual job while those are off', async () => {
+  const kind = fakeKind({ kinds: ['manual', 'retry'] })
+  const { w, done } = world(kind, () => rulesWith({ 'github-flaky-pr-retry': { gate: 'agent' }, 'gitlab-manual-pr-run': { gate: 'agent' } }))
+  try {
+    const e = engine(w)
+    const { p } = await e.propose({ kind: 'retry' }, who)
+    const run = { ...p, kind: 'manual', pr: { ...p.pr, forge: 'gitlab' } }
+    assert.equal(e.mayAgentApprove(run), true)
+    manual.isOn = false
+    assert.equal(e.mayAgentApprove(run), false)
+    assert.equal(e.mayAgentApprove(p), true, 'a retry is no manual job')
+    assert.equal(e.mayAgentApprove({ ...p, kind: 'unknown' }), false)
+  } finally {
+    manual.isOn = true
+    done()
+  }
+})

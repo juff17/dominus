@@ -12,6 +12,7 @@ import { client, world } from './world.mjs'
 const PUSH = '1001-push-gizmo'
 const DAEMON = join(CONF, 'daemon', 'dominusd.ts')
 const START = join(CONF, 'core', 'start.ts')
+const STARTS_OR_RUNS = /\/daemon\/dominusd\.ts\0|\/bin\/dominusd\0/
 
 /** @type {Awaited<ReturnType<typeof world>>} */
 let w
@@ -53,7 +54,7 @@ async function fresh(t) {
     readdirSync('/proc').filter(pid => {
       if (!/^\d+$/.test(pid)) return false
       try {
-        return readFileSync(`/proc/${pid}/cmdline`, 'utf8').includes('daemon/dominusd.ts') && readFileSync(`/proc/${pid}/environ`, 'utf8').includes(`XDG_RUNTIME_DIR=${own.env.XDG_RUNTIME_DIR}\0`)
+        return STARTS_OR_RUNS.test(readFileSync(`/proc/${pid}/cmdline`, 'utf8')) && readFileSync(`/proc/${pid}/environ`, 'utf8').includes(`XDG_RUNTIME_DIR=${own.env.XDG_RUNTIME_DIR}\0`)
       } catch {
         return false
       }

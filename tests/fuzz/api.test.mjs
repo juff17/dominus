@@ -128,7 +128,7 @@ before(async () => {
   dir = mkdtempSync(join(tmpdir(), 'dominus-fuzz-'))
   writeFileSync(join(dir, 'spec.json'), JSON.stringify(specOf()))
   server = createServer(async (req, res) => {
-    if ((req.method === 'DELETE' && req.url === '/v1/settings') || req.url === '/v1/tickets/refresh?wait=true') return fine(res)
+    if ((req.method === 'DELETE' && req.url === '/v1/settings') || /^\/v1\/(prs|tickets)\/refresh\?wait=true$/.test(req.url ?? '')) return fine(res)
     if (req.method === 'PATCH' && req.url === '/v1/settings') {
       settingsPut.push(await bodyOf(req))
       return fine(res)
@@ -141,8 +141,9 @@ before(async () => {
       .replace(/(?<=\/parts\/).+/, '{partId}')
       .replace(/(?<=^\/v1\/crates\/)[^/]+/, '{crateId}')
     const found = ROUTES[`${req.method} ${path}`]
-    if (!found?.takes) req.resume()
-    found?.answer(res, req)
+    if (!found) return refuse(res, 404, 'not-found')
+    if (!found.takes) req.resume()
+    found.answer(res, req)
   })
   await /** @type {Promise<void>} */ (new Promise(r => server.listen(join(dir, 'api.sock'), () => r())))
 })
@@ -266,14 +267,10 @@ test('a path is one its item lists, and still sometimes the token’s file', { s
 
 test('the world’s settings are put back after a route changed them', { skip }, async () => {
   settingsPut = []
-  await ask('user', ['GET /v1/fine', 'DELETE /v1/settings/{key}'])
-  assert.deepEqual(settingsPut, [], 'put back with no settings to put')
-  await ask('user', ['GET /v1/fine', 'DELETE /v1/settings/{key}'], { settings: { 'jira.board': '42' } })
-  assert.ok(settingsPut.length)
-  for (const body of settingsPut) assert.deepEqual(body, { 'jira.board': '42' })
-  settingsPut = []
-  await ask('user', ['GET /v1/fine', 'GET /v1/settings'], { settings: { 'jira.board': '42' } })
-  assert.deepEqual(settingsPut, [], 'put back after a route that only reads')
+  const changes = ['GET /v1/fine', 'DELETE /v1/settings/{key}']
+  await Promise.all([ask('user', changes), ask('user', changes, { settings: { 'jira.board': '42' } }), ask('user', ['GET /v1/fine', 'GET /v1/settings'], { settings: { 'jira.board': 'only read' } })])
+  assert.ok(settingsPut.length, 'never put back')
+  for (const body of settingsPut) assert.deepEqual(body, { 'jira.board': '42' }, 'put back with no settings to put, or after a route that only reads')
 })
 
 test('neither dominusd nor Schemathesis can reach the network', { skip }, async () => {

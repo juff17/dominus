@@ -75,3 +75,12 @@ test('forgeMarkdown: a video shows as a link, in a table too, because its tag al
   assert.equal(forgeMarkdown(`<table><tr><td>${video}</td></tr></table>`), '| [Video](https://x.test/flow.mp4) |')
   assert.equal(forgeMarkdown('<video src="javascript:alert(1)"></video>'), 'Video')
 })
+
+test('tags that are never closed don’t freeze the app, however many there are', () => {
+  for (const name of ['code', 'pre', 'a', 'b', 'table', 'h2', 'summary', 'blockquote']) {
+    const started = performance.now()
+    assert.equal(forgeMarkdown(`<${name}><tr><td>one</td></tr></${name}>${`<${name}>`.repeat(60_000)}`).includes('one'), true, name)
+    const ms = performance.now() - started
+    assert.ok(ms < 1500, `${name} took ${Math.round(ms)} ms`)
+  }
+})

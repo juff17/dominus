@@ -75,5 +75,7 @@ test('a big service: pods in trouble are followed first, then the newest, up to 
 test('a label or count kubectl would never print reads as empty or 0', () => {
   assert.equal(selectorOf({ selector: { matchLabels: { app: { toString: 1 } }, matchExpressions: [{ key: 't', operator: 'In', values: [{ toString: 1 }, 'a'] }] } }), 'app=,t in (,a)')
   assert.equal(readWorkload({ kind: 'constructor' }), null)
+  assert.equal(readWorkload(JSON.parse('{"kind":"Deployment","spec":{"replicas":31e999}}'))?.want, 1)
+  assert.equal(readWorkload({ kind: 'Deployment', spec: { replicas: 0 } })?.want, 0)
   assert.equal(readPods('NAME   READY     STATUS\nweb-1  1/1e999   Running\n', 'web')[0]?.containers, 1)
 })

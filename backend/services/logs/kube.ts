@@ -1,7 +1,7 @@
 import { count, text } from '../../core/coerce.ts'
 import { own } from '../../core/own.ts'
 import { onPath } from '../../core/forge.ts'
-import { isRecord, num, rec, records, str } from '../../core/json.ts'
+import { isRecord, maybeNum, num, rec, records, str } from '../../core/json.ts'
 import { warnOnce } from '../../core/log.ts'
 import { Kind, type Place, kindSegment, nameOf, placeText, splitKind } from '../../core/log-place.ts'
 import { type ClusterEvent, type Rollout, RolloutState, type Status, Tone, type Unit } from './types.ts'
@@ -119,7 +119,7 @@ export function readWorkload(v: unknown): Found | null {
   const meta = rec(o.metadata)
   const image = str(records(rec(rec(rec(kind === Kind.Cronjob ? rec(spec.jobTemplate).spec : spec).template).spec).containers)[0]?.image)
   const isDaemon = kind === Kind.Daemonset
-  const want = isDaemon ? num(status.desiredNumberScheduled) : kind === Kind.Cronjob || kind === Kind.Job ? 0 : (typeof spec.replicas === 'number' ? spec.replicas : 1)
+  const want = isDaemon ? num(status.desiredNumberScheduled) : kind === Kind.Cronjob || kind === Kind.Job ? 0 : (maybeNum(spec.replicas) ?? 1)
   const ready = isDaemon ? num(status.numberReady) : num(status.readyReplicas)
   const updated = isDaemon ? num(status.updatedNumberScheduled) : num(status.updatedReplicas)
   const total = isDaemon ? want : num(status.replicas)
