@@ -8,7 +8,7 @@ import { orphanSweeper } from '../../backend/agents/orphans.ts'
 import { logger } from '../../backend/core/log.ts'
 import { engine, fileStore, realClock } from '../../backend/services/approvals/engine.ts'
 import { takeWithdrawals } from '../../backend/services/approvals/left-withdrawals.ts'
-import { OnlyUserError } from '../../backend/services/approvals/types.ts'
+import { OnlyUserError, ProposeError } from '../../backend/services/approvals/types.ts'
 import { watched } from '../../backend/services/approvals/watched.ts'
 import { rulesWith } from '../../backend/settings/rule-fixtures.test.ts'
 import { PROJECT, REPO_NAME, pullUrl } from '../fixtures/names.ts'
@@ -32,7 +32,7 @@ const diesAt = fc.constantFrom(0, 0, 0, 0, 1, 2)
 const session = fc.constantFrom(...SESSIONS)
 const event = (name, fields = {}) => fc.record({ do: fc.constant(name), ...fields })
 export const EVENTS = fc.oneof(
-  { weight: 6, arbitrary: event('propose', { kind: fc.constantFrom(...KINDS), thing, session, diesAt }) },
+  { weight: 6, arbitrary: event('propose', { kind: fc.constantFrom(...KINDS), thing, session, diesAt, sha: fc.constantFrom('a', 'b') }) },
   { weight: 5, arbitrary: event('approve', { pick, by: fc.constantFrom('user', 'user', 'agent'), isDropped: fc.boolean() }) },
   { weight: 5, arbitrary: event('answer', { pick, outcome: fc.constantFrom('sent', 'sent', 'refused', 'unanswered', 'later'), diesAt }) },
   { weight: 3, arbitrary: event('restart') },
@@ -169,7 +169,7 @@ async function proposeAndDie(w, m, e) {
   const same = m.live().filter(i => i.thing === e.thing && i.kind === e.kind && i.session === e.session)
   Object.assign(w, { diesAt: e.diesAt, writes: 0 })
   try {
-    const made = await w.engine.propose({ kind: e.kind, thing: e.thing, sha: 'a' }, { session: e.session, pane: '', tmux: '' })
+    const made = await w.engine.propose({ kind: e.kind, thing: e.thing, sha: e.sha }, { session: e.session, pane: '', tmux: '' })
     await made.started
   } catch {}
   restart(w, m)
@@ -179,7 +179,7 @@ async function proposeAndDie(w, m, e) {
     m.move(old, 'replaced', 'gone')
   }
   for (const p of added) {
-    const item = { id: p.id, kind: e.kind, thing: e.thing, session: e.session, state: 'none', sha: 'a' }
+    const item = { id: p.id, kind: e.kind, thing: e.thing, session: e.session, state: 'none', sha: e.sha }
     m.items.set(item.id, item)
     m.move(item, 'propose', 'waiting')
   }
@@ -190,7 +190,7 @@ async function answerAndDie(w, m, item, run, outcome, diesAt) {
   run.answer(outcome)
   await settle()
   restart(w, { ...m, live: () => m.live().filter(i => i !== item) })
-  if (stateOf(w.store.load(item.id)) !== 'unsure') return finish(m, item, outcome)
+  if (outcome === 'later' && diesAt === 2) return finish(m, item, outcome)
   item.reported = false
   m.unsure.set(m.place(item), true)
   m.move(item, 'restart', 'unsure')
@@ -208,15 +208,14 @@ const PLAY = {
     const isAuto = w.gate === 'auto' && !(e.kind !== 'move' && m.unsure.get(m.place(e)))
     let made
     try {
-      made = await w.engine.propose({ kind: e.kind, thing: e.thing, sha: 'a' }, { session: e.session, pane: '', tmux: '' })
+      made = await w.engine.propose({ kind: e.kind, thing: e.thing, sha: e.sha }, { session: e.session, pane: '', tmux: '' })
     } catch (err) {
-      assert.ok(isRunning, `a proposal was refused: ${String(err)}`)
-      for (const i of replaced) if (!w.store.load(i.id)) m.move(i, 'replaced', 'gone')
+      assert.ok(isRunning && err instanceof ProposeError && err.status === 409, `a proposal was refused: ${String(err)}`)
       return
     }
     assert.ok(!isRunning, 'a proposal replaced one that is being sent')
     for (const i of replaced) m.move(i, 'replaced', 'gone')
-    const item = { id: made.p.id, kind: e.kind, thing: e.thing, session: e.session, state: 'none', sha: 'a' }
+    const item = { id: made.p.id, kind: e.kind, thing: e.thing, session: e.session, state: 'none', sha: e.sha }
     m.items.set(item.id, item)
     m.move(item, 'propose', 'waiting')
     assert.equal(made.policy === 'auto', isAuto, 'it was sent by itself, or held back, against the rule')

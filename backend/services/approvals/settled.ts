@@ -38,3 +38,5 @@ export function isLongSettled(p: Stored, now: number): boolean {
   const isOver = p.status === 'done' || p.status === 'rejected' || (p.status === 'failed' && r.isFinal === true)
   return isOver && now - (num(r.at) || p.at) > SETTLED_KEEP_MS
 }
+
+export const sameThing = (old: Stored, p: Stored): boolean => old.pr?.key === p.pr.key && (old.key === p.key || (old.key === `jira:${old.session}` && p.key === `jira:${p.session}`))

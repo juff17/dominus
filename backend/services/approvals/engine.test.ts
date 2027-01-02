@@ -968,3 +968,47 @@ test('a post with no answer, saved just before dominusd dies, is not posted agai
     done()
   }
 })
+
+test('a new proposal that can’t remove the older one is not kept beside it', async () => {
+  const { w, done } = world(fakeKind())
+  try {
+    const first = await engine(w).propose({ kind: 'reply', body: 'one' }, who)
+    const takeOut = (id: string): boolean => {
+      if (id === first.p.id) throw new Error('the disk is full')
+      return w.store.takeOut(id)
+    }
+    await assert.rejects(engine({ ...w, store: { ...w.store, takeOut } }).propose({ kind: 'reply', body: 'two' }, who), /the disk is full/)
+    assert.deepEqual(w.store.every().map(p => p.id), [first.p.id])
+  } finally {
+    done()
+  }
+})
+
+test('a post with no answer that is saved late is in the history too', async () => {
+  const { w, done } = world(fakeKind({ run: async () => { throw new OnlyUserError('No answer came back') } }))
+  try {
+    let isFull = false
+    const e = engine({
+      ...w,
+      store: {
+        ...w.store,
+        save: p => {
+          if (isFull && p.status === 'failed') throw new Error('the disk is full')
+          w.store.save(p)
+        },
+        logSettled: p => {
+          if (isFull) throw new Error('the disk is full')
+          w.store.logSettled(p)
+        },
+      },
+    })
+    const { p } = await e.propose({ kind: 'reply', body: 'one' }, who)
+    isFull = true
+    await e.approve(p.id)
+    isFull = false
+    e.saveUnsaved()
+    assert.deepEqual(w.store.history().map(h => h.isUnsure), [true])
+  } finally {
+    done()
+  }
+})

@@ -80,4 +80,7 @@ one may have been sent.
 - `restart` covers a crash, a stop and a reboot: approvals are kept in the state folder, so all three
   leave the same records.
 - A closed session keeps a scheduled proposal, and a failed one that had been scheduled.
+- A `failed` one whose target is outdated is kept only for History, and leaves Approvals.
+- A new proposal and the removal of the ones it replaces are saved together. Only with files in
+  place of the database can a crash between them leave both.
 - `new-head` is for job proposals (retry, manual, deploy) of an older commit.

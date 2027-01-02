@@ -28,9 +28,10 @@ const target = fc.constantFrom(...Object.keys(TARGETS))
 const event = (name, fields = {}) => fc.record({ do: fc.constant(name), ...fields })
 const EVENTS = fc.oneof(
   { weight: 4, arbitrary: event('approve', { target }) },
-  { weight: 4, arbitrary: event('kill', { target, point: fc.constantFrom(...Object.keys(POINTS)) }) },
+  { weight: 4, arbitrary: event('kill', { target, point: fc.constantFrom(...Object.keys(POINTS)), isRebooted: fc.boolean() }) },
+  { weight: 1, arbitrary: event('withdraw', { target }) },
   { weight: 2, arbitrary: event('self-approve', { target }) },
-  { weight: 2, arbitrary: event('approve-while-the-pr-ends') },
+  { weight: 2, arbitrary: event('approve-while-the-pr-ends', { isEndFirst: fc.boolean() }) },
   { weight: 2, arbitrary: event('restart') },
   { weight: 2, arbitrary: event('reboot') },
   { weight: 1, arbitrary: event('reject', { target }) },
@@ -80,6 +81,7 @@ async function dominus(gap) {
         reply: posts.filter(c => c.some(a => a.includes(NOTES) && a.endsWith('/notes'))).length,
       }
     },
+    statuses: async () => Object.fromEntries(await Promise.all(Object.keys(TARGETS).map(async name => [name, (await box.read(name))?.status ?? null]))),
     read: async name => {
       const r = await api.get(`/v1/proposals/${TARGETS[name].id}`)
       return r.status === 200 ? r.body : null
@@ -107,8 +109,21 @@ const PLAY = {
   },
   async 'self-approve'(box, e) {
     if (box.hasRebooted) return {}
+    const before = await box.read(e.target)
     const r = await box.api.call('POST', `/v1/proposals/${TARGETS[e.target].id}/self-approve?wait=true`, {}, asAgentOf(box.w))
     assert.notEqual(r.status, 200, `an agent approved the ${e.target}, which only you may`)
+    if (before?.status === 'pending') assert.equal(r.status, 403, JSON.stringify(r.body))
+    return {}
+  },
+  async withdraw(box, e) {
+    if (box.hasRebooted) return {}
+    const before = await box.read(e.target)
+    const r = await box.api.call('POST', `/v1/proposals/${TARGETS[e.target].id}/withdraw`, {}, asAgentOf(box.w))
+    if (!isOver(before)) {
+      assert.equal(r.status, 204, JSON.stringify(r.body))
+      box.removed.add(e.target)
+      assert.equal(await box.read(e.target), null)
+    }
     return {}
   },
   async kill(box, e) {
@@ -122,7 +137,7 @@ const PLAY = {
     const child = box.child
     await until('dominusd to die', () => child.exitCode !== null || child.signalCode !== null)
     box.faults({})
-    await box.start()
+    await (e.isRebooted ? box.reboot() : box.start())
     const after = await box.read(e.target)
     assert.ok(after, `the ${e.target} was lost in a crash ${e.point}`)
     if (leaves === 'untouched') assert.equal(after.status, before.status)
@@ -134,26 +149,35 @@ const PLAY = {
     return { [e.target]: due }
   },
   async restart(box) {
+    const before = await box.statuses()
     await box.stop()
     await box.start()
+    assert.deepEqual(await box.statuses(), before, 'a restart changed what waits')
     return {}
   },
   async reboot(box) {
+    const before = await box.statuses()
     await box.reboot()
+    assert.deepEqual(await box.statuses(), before, 'a reboot changed what waits')
     return {}
   },
   async reject(box, e) {
+    const before = await box.read(e.target)
     await box.api.post(`/v1/proposals/${TARGETS[e.target].id}/reject`)
+    if (before?.status === 'pending') assert.equal((await box.read(e.target))?.status, 'rejected')
     return {}
   },
-  async 'approve-while-the-pr-ends'(box) {
+  async 'approve-while-the-pr-ends'(box, e) {
     const before = await box.read('reply')
-    const [approved, withdrawn] = await Promise.all([approve(box, 'reply'), box.api.post('/v1/watched/withdraw', prEnds)])
+    const end = () => box.api.post('/v1/watched/withdraw', prEnds)
+    const early = e.isEndFirst ? end() : null
+    const approving = approve(box, 'reply')
+    const [approved, withdrawn] = await Promise.all([approving, early ?? end()])
     assert.equal(withdrawn.status, 200, JSON.stringify(withdrawn.body))
     const isSent = approved.body.isOk === true
     const isWithdrawn = !(await box.read('reply'))
     if (isWithdrawn) box.removed.add('reply')
-    assert.ok(isOver(before) || isSent || isWithdrawn, `the reply was neither sent nor withdrawn: ${JSON.stringify(approved.body)}`)
+    assert.ok(isOver(before) || isSent !== isWithdrawn, `the reply was not exactly one of sent and withdrawn: ${JSON.stringify(approved.body)}`)
     return { reply: isSent ? 1 : 0 }
   },
   async 'pr-ends-while-dominusd-is-down'(box) {
