@@ -247,7 +247,7 @@
       },
       "general.toasts": {
         "label": "Toast notifications",
-        "sub": "The short messages in the bottom right corner.\n**On**: they show what was done and what failed\n**Off**: none show, failures included"
+        "sub": "The short messages in the bottom right corner.\n**On**: they show what was done and what failed\n**Off**: only one with an Undo button shows. Failures stay hidden too"
       },
       "general.chatTextSize": {
         "label": "Chat text size",

@@ -6,6 +6,8 @@ export type Toast = Said & { id: number }
 
 const ACTION_MS = 8000
 
+export const isShown = (t: Toast, isOff: boolean): boolean => !isOff || (t.isOk && !!t.action)
+
 export type Toasts = {
   say: (r: Said) => void
   hold: (isHeld: boolean) => void
