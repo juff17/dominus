@@ -152,6 +152,7 @@ export const SCOPES = {
   'PATCH /v1/watchers/{watcherId}': 'act',
   'GET /v1/watchers/{watcherId}/feed': 'read',
   'GET /v1/data': 'local',
+  'POST /v1/load/turns': 'local',
   'POST /v1/data/check': 'local',
   'POST /v1/data/differences': 'local',
   'POST /v1/data/export': 'local',

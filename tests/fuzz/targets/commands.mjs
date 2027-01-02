@@ -106,7 +106,7 @@ export async function open(root) {
 
   function scripts(r) {
     notes.scripts++
-    const name = r.pick(['dominus-attach', 'dominus-term', 'dominus-watch-logs', 'dominus-watch-pr', 'dominus-env', 'dominus-logs-gate', 'dominus-session-hook', 'dominus-hook'])
+    const name = r.pick(['dominus-attach', 'dominus-term', 'dominus-watch-logs', 'dominus-watch-pr', 'dominus-env', 'dominus-logs-gate', 'dominus-session-hook', 'dominus-turn', 'dominus-hook'])
     const args = Array.from({ length: r.int(4) }, () => r.pick(['a1', '../../x', '$(touch ran)', '`touch ran`', '; touch ran', text(r).replaceAll('\0', '').slice(0, 5000)]))
     shown = JSON.stringify([name, ...args])
     const work = join(root, 'work')
@@ -114,7 +114,7 @@ export async function open(root) {
     const ran = spawnSync(join(BIN, name), args, { cwd: work, input: r.pick(['', '{}', text(r)]), encoding: 'utf8', timeout: 20_000, env: { ...process.env, PATH: `${join(root, 'bin')}:${join(process.execPath, '..')}:/usr/bin:/bin` } })
     if (ran.signal) return `${name} never ended`
     if ([readdirSync(root).sort(), readdirSync(work).sort()].join() !== was) return `${name} wrote outside its folders`
-    if (name === 'dominus-session-hook' && (ran.status !== 0 || typeof JSON.parse(ran.stdout) !== 'object')) return `${name} did not answer with JSON and exit 0`
+    if (['dominus-session-hook', 'dominus-turn'].includes(name) && (ran.status !== 0 || typeof JSON.parse(ran.stdout) !== 'object')) return `${name} did not answer with JSON and exit 0`
     if (name === 'dominus-logs-gate' && ran.status !== 2) return `${name} let a call through without a role`
     for (const f of readdirSync(run)) if (f.endsWith('.lock')) rmSync(join(run, f))
     return ''

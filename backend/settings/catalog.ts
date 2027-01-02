@@ -76,6 +76,8 @@ const DEFINED = [
     choice('hub.doneUntil', ['reviewed', 'opened'], 'reviewed'),
     bool('hub.limitGroups', false),
     number('hub.groupMax', 3, { min: 1, max: 50, when: 'hub.limitGroups' }),
+    head('load'),
+    bool('hub.limitLoad', false),
     head('stopping'),
     bool('hub.askStopAgent', true),
     head('stopped'),

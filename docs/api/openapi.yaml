@@ -2736,6 +2736,34 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '413': { $ref: '#/components/responses/TooLarge' }
         '422': { $ref: '#/components/responses/Invalid' }
+  /v1/load/turns:
+    post:
+      operationId: askTurn
+      x-scope: local
+      summary: Ask whether an agent’s command may start, while Limit agents’ load is on
+      description: The turn hook asks again until the answer is yes. A turn nobody asks for again within 3 seconds is dropped, and after 5 minutes the answer is always yes.
+      tags: [ Agents ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id: { type: string, pattern: \S, description: The same for every ask about one command }
+                command: { type: string }
+                cwd: { type: string }
+              required: [ id, command, cwd ]
+      responses:
+        '200':
+          description: Whether it may start now
+          content:
+            application/json: { schema: { type: object, properties: { mayStart: { type: boolean } }, required: [ mayStart ], additionalProperties: false } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '422': { $ref: '#/components/responses/Invalid' }
   /v1/logs/stream:
     get:
       operationId: streamLogs

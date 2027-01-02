@@ -32,7 +32,7 @@ Each place that takes input Dominus doesn't control, with the fuzzer in [`tests/
 | The ticket guard, `ticket-guard.ts` | `hooks` | A ticket session never moves, edits or comments on its ticket, however the call is wrapped |
 | Antigravity's guard, `tool-guard.ts` | `hooks` | The same protected files, through its own tool names |
 | `fetch-before-worktree.sh` | `hooks` | A repo's own git config runs no program |
-| `dominus-logs-gate`, `dominus-logs-context`, `dominus-session-hook` | `hooks` | A logs session gets only its own tools, and a session is written only under its own process |
+| `dominus-logs-gate`, `dominus-logs-context`, `dominus-session-hook`, `dominus-turn` | `hooks` | A logs session gets only its own tools, and a session is written only under its own process |
 | PRs, pipelines, checks, comments and links from GitHub and GitLab, and git's diffs | `forge` | Answers broken in every place give known states, one-line events, and projects that stay inside their API path |
 | Tickets, boards, fields and documents from Jira | `tickets` | Links are web links, and a fact line for an agent is one line |
 | Docker's and kubectl's output, log lines, searches and places | `logs` | A log line can't close its fence, a place can't be read as a flag, and a secret never shows in a command's output |

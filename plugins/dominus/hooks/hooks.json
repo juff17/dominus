@@ -22,6 +22,16 @@
         ]
       },
       {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.local/share/dominus/backend/bin/dominus-turn claude 300 || true",
+            "timeout": 330
+          }
+        ]
+      },
+      {
         "matcher": "Bash|Read|Grep|Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [
           {

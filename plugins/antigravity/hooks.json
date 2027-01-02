@@ -59,6 +59,16 @@
         ]
       },
       {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "$HOME/.local/share/dominus/backend/bin/dominus-turn antigravity 30 || echo '{}'",
+            "timeout": 40
+          }
+        ]
+      },
+      {
         "matcher": "call_mcp_tool",
         "hooks": [
           {

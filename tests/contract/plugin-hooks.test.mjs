@@ -103,3 +103,17 @@ test('the Antigravity session hook answers with JSON and exit 0 whatever it read
   assert.deepEqual(ask(JSON.stringify({ hookEventName: 'Stop' })), {})
   assert.deepEqual(ask(JSON.stringify({ hookEventName: 'SessionStart' })), { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: 'be brief' } })
 })
+
+test('the turn hook lets a command go at once, whoever asks, while nothing heavy runs or the agent is outside the limited group', t => {
+  const box = sandbox('turn-hook')
+  t.after(() => box.cleanup())
+  const env = { ...box.env, PATH: `${dirname(process.execPath)}:${box.env.PATH}`, AGENT_HUB_LOG_DIR: join(box.root, 'logs') }
+  const ask = (...args) => {
+    const r = spawnSync(join(REPO, 'backend', 'bin', 'dominus-turn'), args, { env, input: JSON.stringify({ tool_input: { command: 'make' }, cwd: '/' }), encoding: 'utf8', timeout: 30_000 })
+    assert.equal(r.status, 0, r.stderr)
+    return JSON.parse(r.stdout)
+  }
+  assert.deepEqual(ask('claude', '300'), {})
+  box.write(join(box.runtime, 'agent-hub', 'heavy-running'), '')
+  assert.deepEqual(ask('antigravity', '30'), {})
+})

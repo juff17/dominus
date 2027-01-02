@@ -6,6 +6,7 @@ import { WATCHED_API } from '../services/approvals/watched-api.ts'
 import { DIFF_API } from '../services/approvals/diffs/api.ts'
 import { AUTOMATION_API } from '../services/automations/api.ts'
 import { CHAT_API } from '../services/chat/api.ts'
+import { LOAD_API } from '../services/load/api.ts'
 import { LOG_API } from '../services/logs/api.ts'
 import { WATCHER_API } from '../services/logs/watchers-api.ts'
 import { MONITOR_API } from '../services/monitors/api.ts'
@@ -35,6 +36,7 @@ export const APIS: readonly Api[] = [
   MONITOR_API,
   TICKET_API,
   DRAFT_API,
+  LOAD_API,
   LOG_API,
   WATCHER_API,
   TODO_API,
