@@ -2,7 +2,7 @@ import type { Agent } from '../../agents/classify.ts'
 import { MonitorId, type MonitorSpec, launch } from '../../agents/launch.ts'
 import type { Proposal } from '../../agents/proposals.ts'
 import { pluginMissing } from '../../core/hub-skills.ts'
-import { ForgeId, Why, keepsData } from '../../core/forge.ts'
+import { ForgeId, Why, isUnanswered, keepsData } from '../../core/forge.ts'
 import type { Image } from '../../core/images.ts'
 import { type Fields, errorMessage, logger } from '../../core/log.ts'
 import { prRef, sameUrl } from '../../core/pr-label.ts'
@@ -430,13 +430,21 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
 
   const refOf = (pipe: Pipe): string => (pipe.pr ? pipe.prRef : pipe.ref)
 
+  const reread = async (pipe: Pipe): Promise<void> => {
+    await readJobs(pipe).catch(err => log.warn('pipeline not read after an action', { id: pipeKey(pipe), err: errorMessage(err) }))
+  }
+
   async function acted(pipe: Pipe, work: () => Promise<void>, said: string, what: string): Promise<Result> {
     try {
       await work()
     } catch (err) {
+      if (isUnanswered(err)) {
+        await reread(pipe)
+        return bad(t('monitors.pipes.notes.unanswered', { what, err: errorMessage(err) }))
+      }
       return bad(t('monitors.pipes.notes.notDone', { what, err: errorMessage(err) }))
     }
-    await readJobs(pipe).catch(err => log.warn('pipeline not read after an action', { id: pipeKey(pipe), err: errorMessage(err) }))
+    await reread(pipe)
     return ok(said)
   }
 
@@ -453,6 +461,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     await refreshPipes().catch(err => log.warn('pipelines not refreshed', { err: errorMessage(err) }))
     if (r.ok) return ok(t(gate.kind === GateKind.Deployment ? 'monitors.pipes.notes.approved' : 'monitors.pipes.notes.ran', { ...words, env: gate.env }))
     if (r.why === GateResultWhy.Changed) return warn(t('monitors.pipes.notes.changed', { ...words, why: r.err }))
+    if (r.isUnsure) return bad(t('monitors.pipes.notes.unanswered', { what: t('monitors.pipes.notes.run', { what: gate.name }), err: r.err }))
     return bad(t('monitors.pipes.notes.failed', { ...words, err: r.err }))
   }
 

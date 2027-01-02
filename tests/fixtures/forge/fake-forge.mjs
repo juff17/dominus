@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-import { appendFileSync, existsSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { PROJECT, pullUrl } from '../names.ts'
 import { FLAGS, writeProblem } from './writes.ts'
@@ -52,10 +53,16 @@ function file() {
 
 const name = file()
 const said = join(process.env.FAKE_FORGE_SAID ?? HERE, name)
+const parent = process.ppid
+async function silentWhile(isSilent) {
+  while (isSilent()) {
+    if (process.ppid !== parent) process.exit(1)
+    await sleep(50)
+  }
+}
 if (existsSync(`${said}.hang`)) {
   process.on('SIGTERM', () => {})
-  const parent = process.ppid
-  await new Promise(() => setInterval(() => process.ppid !== parent && process.exit(1), 500))
+  await silentWhile(() => true)
 }
 if (existsSync(`${said}.err`)) {
   process.stderr.write(readFileSync(`${said}.err`, 'utf8'))
@@ -73,6 +80,17 @@ if (args.includes('-X')) {
     process.exit(1)
   }
   const answer = join(process.env.FAKE_FORGE_SAID ?? HERE, `${cli}-${method}`, `${path.replaceAll('/', '_')}.json`)
+  if (existsSync(`${answer}.lost`)) {
+    const { how, then = {} } = JSON.parse(readFileSync(`${answer}.lost`, 'utf8'))
+    for (const [read, now] of Object.entries(then)) {
+      const to = join(process.env.FAKE_FORGE_SAID ?? HERE, read)
+      mkdirSync(dirname(to), { recursive: true })
+      writeFileSync(to, JSON.stringify(now))
+    }
+    if (how === 'silence') await silentWhile(() => true)
+    process.stderr.write(`Post "https://${valuesOf('--hostname')[0]}/${path}": unexpected EOF\n`)
+    process.exit(1)
+  }
   process.stdout.write(existsSync(answer) ? readFileSync(answer, 'utf8') : '{}')
   process.exit(0)
 }
@@ -92,5 +110,9 @@ if (cli === 'gh' && args.includes('graphql') && process.env.FAKE_FORGE_ASSIGNED)
   const bump = { ...json.data.review.nodes[0], number: 246, title: 'Bump the npm group', url: pullUrl(246), repository: { nameWithOwner: PROJECT }, author: { __typename: 'Bot', login: 'dependabot' }, reviewRequests: { nodes: [] } }
   json.data.assigned.nodes = [bump, null]
   body = JSON.stringify(json)
+}
+if (existsSync(`${said}.hold`)) {
+  writeFileSync(`${said}.held`, '')
+  await silentWhile(() => existsSync(`${said}.hold`))
 }
 process.stdout.write(body)

@@ -94,6 +94,8 @@ Object.assign(fs, {
   },
   renameSync: (from, to) => killAround('save', String(to), () => real.renameSync(from, to)),
 })
+const { fetch: realFetch } = globalThis
+globalThis.fetch = (url, init) => realFetch(typeof url === 'string' ? url.replace(/^https:\/\/127\.0\.0\.1:/, 'http://127.0.0.1:') : url, init)
 childProcess.spawn = /** @type {typeof spawn} */ ((...args) => killAround('run', [args[0], ...(Array.isArray(args[1]) ? args[1] : [])].join(' '), () => Reflect.apply(spawn, childProcess, args)))
 syncBuiltinESMExports()
 

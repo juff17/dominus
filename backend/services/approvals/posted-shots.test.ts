@@ -210,10 +210,18 @@ test('a video is called a video in the heading and the result, and leaving it ou
 })
 
 test('a push that went out stays done when its screenshots can’t be posted, and says why', async t => {
-  const b = box(t, { routes: { 'POST repos/jd/gizmo/issues/7/comments': { _exit: 1, _stderr: 'HTTP 502: Bad Gateway' } } })
+  const b = box(t, { routes: { 'POST repos/jd/gizmo/issues/7/comments': { _exit: 1, _stderr: 'HTTP 422: Unprocessable Entity' } } })
   const p = await b.propose({ kind: 'push', prUrl: pullUrl(7), images: [b.shot('a.png')] })
   const r = await b.approve(p.id)
   assert.equal(r.ok, true, 'a second try would be refused, because the branch has moved')
-  assert.match(r.message, /its screenshots weren’t posted \(.*502/)
+  assert.match(r.message, /its screenshots weren’t posted \(.*422/)
   assert.equal(git(b.remote, 'rev-parse', 'feat'), p.head)
+})
+
+test('screenshots whose post got no answer after a push may be posted already', async t => {
+  const b = box(t, { routes: { 'POST repos/jd/gizmo/issues/7/comments': { _exit: 1, _stderr: 'HTTP 502: Bad Gateway' } } })
+  const p = await b.propose({ kind: 'push', prUrl: pullUrl(7), images: [b.shot('a.png')] })
+  const r = await b.approve(p.id)
+  assert.equal(r.ok, true)
+  assert.match(r.message, /no answer came back about its screenshots \(.*502.*\), so they may be posted already/)
 })

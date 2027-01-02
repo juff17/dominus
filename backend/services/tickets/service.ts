@@ -297,6 +297,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       fire(key, to.id)
       return ok(t('tickets.notes.moved', { key, column: to.name }))
     }
+    if (r.isUnsure) void refresh({ reconcile: [key] })
     return bad(moveRefused(key, to.name, r), r.refused ?? r.why)
   }
 

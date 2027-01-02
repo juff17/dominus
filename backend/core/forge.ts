@@ -64,6 +64,14 @@ export function callFailed(r: RunResult, cmd: string[], timeoutMs?: number): Cal
   return why === Why.Auth ? new AuthError(message, why, cmd, r.exit, r.out, http) : new ApiError(message, why, cmd, r.exit, r.out, http)
 }
 
+const NOT_SENT = /error connecting to|check your internet connection|no such host|connection refused|network is unreachable|dial tcp/i
+export const isUnanswered = (e: unknown): boolean => e instanceof SyntaxError || (e instanceof ApiError && (e.http ? e.http >= 500 : e.why === Why.Failed && !NOT_SENT.test(e.message)))
+
+export function listOf(v: unknown, what: string): unknown[] {
+  if (!Array.isArray(v)) throw new ApiError(`no list in the answer for ${what}`, Why.Failed, [], 0)
+  return v
+}
+
 export function jsonCall(run: Runner, timeoutMs: number): (cmd: string[]) => Promise<unknown> {
   return async cmd => {
     const r = await run(cmd, { timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024 })
@@ -173,8 +181,7 @@ export async function pages(call: Call, r: Repo, path: string, key?: string): Pr
   const sep = path.includes('?') ? '&' : '?'
   for (let page = 1; ; page++) {
     const data = await api(call, r, `${path}${sep}per_page=100&page=${page}`)
-    const batch = key ? (data as Record<string, unknown> | null)?.[key] : data
-    const list = Array.isArray(batch) ? batch : []
+    const list = listOf(key ? (data as Record<string, unknown> | null)?.[key] : data, path)
     items.push(...list)
     if (list.length < 100) return items
   }

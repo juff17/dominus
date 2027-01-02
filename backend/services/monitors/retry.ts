@@ -1,3 +1,4 @@
+import { rec } from '../../core/json.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { t } from '../../core/text.ts'
 import { type Result, bad, ok } from '../../core/result.ts'
@@ -19,6 +20,7 @@ export async function retryJob(engine: Retrying, pipe: Pipe, job: PipeJob): Prom
     log.info('job retried', { id: job.id, pipeline: pipe.id, project: pipe.project, ok: r?.ok === true, later: isLater })
     if (isLater) return ok(t('monitors.pipes.notes.retryLater', { what: job.name }))
     await engine.dismiss(p.id)
+    if (r && rec(p.result).isForUser === true) return bad(r.message)
     return r?.ok ? ok(t('monitors.pipes.notes.retried', { what: job.name })) : failed(r?.message ?? '')
   } catch (err) {
     log.error('job not retried', { id: job.id, pipeline: pipe.id, project: pipe.project, err: errorMessage(err) })

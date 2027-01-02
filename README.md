@@ -721,10 +721,12 @@ reaching it. Break the rule on purpose once to see a new test fail.
 
 A chaos test breaks something on purpose, in the fake world of `tests/e2e/world.mjs`, and checks that
 Dominus recovers: it's killed in the middle of an approval, a write fails as on a full disk, `gh`,
-`glab` or Jira hangs or answers rubbish, an agent or a watcher dies, or the computer sleeps.
+`glab` or Jira hangs or answers rubbish, an agent or a watcher dies, or the computer sleeps. It also
+checks a change that was sent and never answered (`unanswered.mjs`), a read that failed (`unread.mjs`)
+and an answer that came late (`late.mjs`).
 
 ```bash
-npm run chaos              # every case, in about 3 minutes
+npm run chaos              # every case, in about 5 minutes
 npm run chaos -- gh-hangs  # one case
 ```
 
@@ -735,7 +737,9 @@ The cases are in [`tests/chaos/cases.mjs`](tests/chaos/cases.mjs). Each one name
 it covers in `gaps`, and `npm run chaos` runs it again with that code taken out and expects it to
 fail. Mark a case that waits for a real timeout `isSlow`, so `./test.sh api` leaves it out. dominusd
 runs with [`fault.mjs`](tests/chaos/fault.mjs) loaded, which kills it at a named save or command, or
-fails the writes under a folder. No real disk is filled. A restart of the computer is covered by
+fails the writes under a folder. No real disk is filled. The fake `gh` and `glab` take a change and
+then lose its answer when a `.lost` file is beside the answer, and hold a read while a `.hold` file is.
+The fake Jira does both through `jiraSaid`. A restart of the computer is covered by
 `tests/e2e/monitors-restart.test.mjs`.
 
 ### Mutation tests

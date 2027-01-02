@@ -1,4 +1,4 @@
-import { ForgeId } from '../../core/forge.ts'
+import { ForgeId, listOf } from '../../core/forge.ts'
 import { type JsonRecord as Json, num, rec, records as list, str } from '../../core/json.ts'
 import { PipeFrom } from '../../settings/pipe-from.ts'
 import { githubPrNumber, githubStarted, gitlabPrNumber, gitlabStarted, minePath } from './mine.ts'
@@ -9,6 +9,9 @@ const STARTED_READ = 50
 const STARTED_MOST = 10
 
 const enc = encodeURIComponent
+
+const pipesIn = (answer: unknown): Json[] => list(listOf(answer, 'pipelines'))
+const runsIn = (answer: unknown): Json[] => list(listOf(rec(answer).workflow_runs, 'workflow runs'))
 
 type Client = { call: (forge: ForgeId, host: string, path: string) => Promise<unknown>; now: () => number }
 
@@ -53,9 +56,9 @@ export async function gitlabBranches(c: Client, host: string, project: string, r
   const p = `projects/${enc(project)}`
   const info = rec(await c.call(ForgeId.Gl, host, p))
   const main = str(info.default_branch)
-  const recent = list(await c.call(ForgeId.Gl, host, `${p}/pipelines?per_page=30`))
-  const onMain = main && refs.includes('default branch') ? list(await c.call(ForgeId.Gl, host, `${p}/pipelines?ref=${enc(main)}&per_page=5`)) : []
-  const tagged = refs.some(r => r !== 'default branch') ? list(await c.call(ForgeId.Gl, host, `${p}/pipelines?scope=tags&per_page=30`)) : []
+  const recent = pipesIn(await c.call(ForgeId.Gl, host, `${p}/pipelines?per_page=30`))
+  const onMain = main && refs.includes('default branch') ? pipesIn(await c.call(ForgeId.Gl, host, `${p}/pipelines?ref=${enc(main)}&per_page=5`)) : []
+  const tagged = refs.some(r => r !== 'default branch') ? pipesIn(await c.call(ForgeId.Gl, host, `${p}/pipelines?scope=tags&per_page=30`)) : []
   const tags = new Set(tagged.map(x => num(x.id)))
   const kept = latestPerRef(newestFirst([recent, onMain, tagged]), x => str(x.ref), x => str(x.ref), ref => refMatches(ref, refs, main))
   return kept.map(x => found(project, [PipeFrom.Branches], x, { isTag: tags.has(num(x.id)) }))
@@ -64,8 +67,8 @@ export async function gitlabBranches(c: Client, host: string, project: string, r
 export async function githubBranches(c: Client, host: string, project: string, refs: readonly string[]): Promise<Found[]> {
   const r = `repos/${project}`
   const main = str(rec(await c.call(ForgeId.Gh, host, r)).default_branch)
-  const runs = list(rec(await c.call(ForgeId.Gh, host, `${r}/actions/runs?per_page=30`)).workflow_runs)
-  const onMain = main && refs.includes('default branch') ? list(rec(await c.call(ForgeId.Gh, host, `${r}/actions/runs?branch=${enc(main)}&exclude_pull_requests=true&per_page=10`)).workflow_runs) : []
+  const runs = runsIn(await c.call(ForgeId.Gh, host, `${r}/actions/runs?per_page=30`))
+  const onMain = main && refs.includes('default branch') ? runsIn(await c.call(ForgeId.Gh, host, `${r}/actions/runs?branch=${enc(main)}&exclude_pull_requests=true&per_page=10`)) : []
   const kept = latestPerRef(newestFirst([runs, onMain]), x => str(x.head_branch), runKey, ref => refMatches(ref, refs, main))
   return kept.map(x => found(project, [PipeFrom.Branches], x))
 }
@@ -75,7 +78,7 @@ const runKey = (x: Json): string => `${str(x.head_branch)}\t${str(x.name)}`
 export async function startedIn(c: Client, forge: ForgeId, host: string, project: string, me: string): Promise<Found[]> {
   const answer = await c.call(forge, host, minePath(forge, project, me, c.now() - STARTED_MS, STARTED_READ))
   const isGitlab = forge === ForgeId.Gl
-  const mine = newestFirst([isGitlab ? gitlabStarted(answer, me) : githubStarted(answer, me)])
+  const mine = newestFirst([isGitlab ? gitlabStarted(pipesIn(answer), me) : githubStarted({ workflow_runs: runsIn(answer) }, me)])
   const kept = latestPerRef(mine, x => str(isGitlab ? x.ref : x.head_branch), isGitlab ? x => str(x.ref) : runKey, () => true, STARTED_MOST)
   return kept.map(x => {
     const n = isGitlab ? gitlabPrNumber(x) : githubPrNumber(x)
@@ -87,13 +90,13 @@ export async function startedIn(c: Client, forge: ForgeId, host: string, project
 
 export async function onPr(c: Client, host: string, pr: PrSource): Promise<Found[]> {
   if (pr.forge === ForgeId.Gl) {
-    const [latest] = list(await c.call(ForgeId.Gl, host, `projects/${enc(pr.project)}/merge_requests/${pr.number}/pipelines?per_page=1`))
+    const [latest] = pipesIn(await c.call(ForgeId.Gl, host, `projects/${enc(pr.project)}/merge_requests/${pr.number}/pipelines?per_page=1`))
     return latest ? [found(pr.project, pr.from, latest, { pr: pr.url, prRef: `!${pr.number}`, isBrief: true })] : []
   }
   const r = `repos/${pr.project}`
   const sha = pr.sha || str(rec(rec(await c.call(ForgeId.Gh, host, `${r}/pulls/${pr.number}`)).head).sha)
   if (!sha) return []
-  const runs = list(rec(await c.call(ForgeId.Gh, host, `${r}/actions/runs?head_sha=${sha}&per_page=10`)).workflow_runs)
+  const runs = runsIn(await c.call(ForgeId.Gh, host, `${r}/actions/runs?head_sha=${sha}&per_page=10`))
   return latestPerRef(runs, x => str(x.head_branch) || sha, x => str(x.name), () => true).map(x => found(pr.project, pr.from, x, { pr: pr.url, prRef: `#${pr.number}` }))
 }
 

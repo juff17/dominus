@@ -55,7 +55,7 @@ test('GitHub: a search with more than one page of PRs is followed to the end', a
     const query = args.find(a => a.startsWith('query=')) ?? ''
     if (query.includes('viewer { login }')) {
       const empty = { nodes: [], pageInfo: { hasNextPage: false } }
-      return ok({ data: { viewer: { login: LOGIN }, mine: { nodes: range(50).map(ghPr), pageInfo: { hasNextPage: true, endCursor: 'p2' } }, review: empty, reviewed: empty } })
+      return ok({ data: { viewer: { login: LOGIN }, mine: { nodes: range(50).map(ghPr), pageInfo: { hasNextPage: true, endCursor: 'p2' } }, review: empty, reviewed: empty, assigned: empty } })
     }
     return ok({ data: { search: { nodes: range(7, 50).map(ghPr), pageInfo: { hasNextPage: false } } } })
   }

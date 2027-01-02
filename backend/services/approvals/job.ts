@@ -1,7 +1,8 @@
 import { rec, str } from '../../core/json.ts'
-import { prWord } from '../../core/pr-label.ts'
+import { prLabel, prWord } from '../../core/pr-label.ts'
+import { t } from '../../core/text.ts'
 import { ApiError, ForgeKind, MERGE_REF, type Repo, api, pages } from '../../core/forge.ts'
-import { type Caller, type Sender, call, forgeOf, headNow, prUrlOf, proj, send, targetOf, testsHead, text } from './forge.ts'
+import { type Caller, type Sender, call, forgeOf, headNow, prUrlOf, proj, send, sendingOnce, targetOf, testsHead, text } from './forge.ts'
 import { headed, prFacts, subjectOf } from './headline.ts'
 import { type Kind, OutdatedError, type PrInfo, type ProposeCx, ProposeError, type Ran, type RunCx, type Stored, type Who } from './types.ts'
 import { built, mustAsk, ran, savedNotes, whereOf } from './babysit.ts'
@@ -103,13 +104,14 @@ async function runJob(p: Stored, cx: Sender): Promise<Ran> {
   const kind = p.kind
   const jid = text(job.id)
   const name = text(job.name)
+  const once = <T>(post: () => Promise<T>): Promise<T> => sendingOnce(p, post, err => t('approvals.unansweredJob', { err, job: name, ref: prLabel(text(p.pr.ref)) }))
   const stale = !p.pr.isPipeline || kind === 'retry' ? await staleHead(cx, p.pr, job) : ''
   if (stale) throw new OutdatedError(`${stale}; nothing was run`)
   if (f.kind === ForgeKind.Github) {
     if (jid.startsWith('status:')) throw new Error(`${name} is an outside CI status; it can only be rerun from its own page`)
     if (jid.startsWith('run:')) {
       if (kind !== 'deploy') throw new Error('A workflow approval is only run as a deployment')
-      await send(cx, f, `repos/${f.project}/actions/runs/${jid.slice(4)}/approve`, 'POST')
+      await once(() => send(cx, f, `repos/${f.project}/actions/runs/${jid.slice(4)}/approve`, 'POST'))
       return { message: `Approved workflow run ${name}` }
     }
     if (kind === 'retry') {
@@ -117,7 +119,7 @@ async function runJob(p: Stored, cx: Sender): Promise<Ran> {
       const run = runId ? await runNow(cx, f, runId) : {}
       if (runId && !hasEnded(run)) return { message: `Runs when run ${runId} ends: GitHub retries a job only once its whole run has ended`, isLater: true }
       const current = Number(run.run_attempt) > 1 ? await inLatestAttempt(cx, f, runId, jid, name) : jid
-      await send(cx, f, `repos/${f.project}/actions/jobs/${current}/rerun`, 'POST')
+      await once(() => send(cx, f, `repos/${f.project}/actions/jobs/${current}/rerun`, 'POST'))
       return { message: `Retried ${name}` }
     }
     const runId = text(job.run_id)
@@ -131,7 +133,7 @@ async function runJob(p: Stored, cx: Sender): Promise<Ran> {
     for (const e of envs) cmd.push('-F', `environment_ids[]=${text(e)}`)
     cx.clock.inTime('the approval')
     try {
-      await call(cx)(cmd)
+      await once(() => call(cx)(cmd))
     } catch (e) {
       if (e instanceof ApiError && NO_ACCESS.test(e.message))
         throw new Error(
@@ -142,7 +144,7 @@ async function runJob(p: Stored, cx: Sender): Promise<Ran> {
     return { message: `Approved the deployment for ${name}` }
   }
   const action = kind === 'retry' ? 'retry' : 'play'
-  await send(cx, f, `${proj(f)}/jobs/${jid}/${action}`, 'POST')
+  await once(() => send(cx, f, `${proj(f)}/jobs/${jid}/${action}`, 'POST'))
   return { message: `${action === 'retry' ? 'Retried' : 'Started'} ${name}` }
 }
 

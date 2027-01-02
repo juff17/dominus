@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { type FetchLike, type JiraConfig, DESCRIPTION_MAX, adfText, columnPhase, jiraClient, parseMeta, pickSprint, sprintJql } from './jira.ts'
+import { type FetchLike, type JiraConfig, DESCRIPTION_MAX, columnPhase, jiraClient, parseMeta, sprintJql } from './jira.ts'
+import { pickSprint } from './sprints.ts'
+import { adfText } from './adf-text.ts'
 import { factLines, handoffFacts, scoutText, startedColumn } from './tracker.ts'
 import { ACCOUNT_EMAIL, SITE_URL, ticketUrl } from '../../../tests/fixtures/names.ts'
 
@@ -452,4 +454,26 @@ test("a move Jira refuses says Jira's reason, never the token", async () => {
   assert.equal(!r.ok && r.why, 'auth')
   assert.match(!r.ok ? r.err : '', /HTTP 403 on \/rest\/api\/3\/issue\/ENG-1\/transitions: You do not have permission/)
   assert.ok(!JSON.stringify(r).includes('secret-token'))
+})
+
+test('a move or an assign that got no answer is looked for in Jira, and is unknown until it shows there', async () => {
+  const standing: { now: unknown } = { now: null }
+  const sent: string[] = []
+  const reply = (status: number, body: unknown) => ({ ok: status < 400, status, headers: { get: () => null }, text: async () => JSON.stringify(body) })
+  const fetch: FetchLike = async (url, init) => {
+    if (init.method !== 'GET') {
+      sent.push(init.method ?? '')
+      throw new TypeError('fetch failed', { cause: new Error('socket hang up') })
+    }
+    if (url.includes('/transitions')) return reply(200, { transitions: [transition('21', '3', 'In Progress')] })
+    return standing.now ? reply(200, { fields: standing.now }) : reply(503, {})
+  }
+  const jira = jiraClient({ config: { ...CONFIG, kind: 'classic' }, fetch, log: quiet })
+  const both = async () => [await jira.move('ENG-1', ['3']), await jira.assign('ENG-1', 'me-1')]
+  assert.deepEqual((await both()).map(r => [r.ok, !r.ok && r.isUnsure]), [[false, true], [false, true]])
+  standing.now = { status: { id: '1' }, assignee: null }
+  assert.deepEqual((await both()).map(r => [r.ok, !r.ok && r.isUnsure]), [[false, true], [false, true]], 'Jira may still do it after it was asked')
+  standing.now = { status: { id: '3' }, assignee: { accountId: 'me-1', displayName: 'Me' } }
+  assert.deepEqual(await both(), [{ ok: true, value: { status: 'In Progress' } }, { ok: true, value: null }])
+  assert.deepEqual(sent, ['POST', 'PUT', 'POST', 'PUT', 'POST', 'PUT'], 'nothing is sent a second time')
 })
