@@ -21,6 +21,7 @@ const MENU_MS = 1200
 const REDRAW_MS = 300
 const CLEARS = '20'
 const CLEAR_MS = 400
+const CLOSES = 3
 const CLIENT = ['-x', '160', '-y', '50']
 const CONTROLS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g
 
@@ -130,7 +131,26 @@ async function sendBlind(h: Hands, takeMs: number, text: string): Promise<Done> 
   return done
 }
 
-async function sendText(h: Hands, takeMs: number, menuMs: number, text: string, denies: string): Promise<Done> {
+const BASH_LINE = /─{8,}[^\n]*\n\s*!/
+
+const isPanel = (screen: string): boolean => {
+  const plain = plainScreen(screen)
+  return !!plain.trim() && !INTERRUPTS.test(plain) && !BASH_LINE.test(plain) && promptBox(screen) === null && askedOn(screen) === null && !choicesOn(screen).length && limitOn(screen) === null
+}
+
+const stays = async (h: Hands, isSo: (screen: string) => boolean): Promise<boolean> => isSo(await h.look()) && !(await seen(h, REDRAW_MS, s => !isSo(s)))
+
+async function closeMenu(h: Hands, takeMs: number, isOpen: (screen: string) => boolean, left = CLOSES): Promise<void> {
+  if (!left || !(await stays(h, isOpen))) return
+  await h.key('Escape')
+  await seen(h, takeMs / CLOSES, s => promptBox(s) !== null)
+  return closeMenu(h, takeMs, isOpen, left - 1)
+}
+
+async function sendText(h: Hands, takeMs: number, menuMs: number, menus: Map<string, string>, id: string, text: string, denies: string): Promise<Done> {
+  const opener = menus.get(id)
+  if (!denies) await closeMenu(h, takeMs, s => isPanel(s) || (!!opener && promptId(s) === opener))
+  menus.delete(id)
   const now = await h.look()
   if (!isReady(now)) {
     if (promptBox(now)) return refused(t('chat.halfTyped'))
@@ -139,6 +159,7 @@ async function sendText(h: Hands, takeMs: number, menuMs: number, text: string, 
     await h.key('Escape')
     if (!(await seen(h, takeMs, isReady))) return refused(t('chat.menuOpen'))
   }
+  const wasWorking = INTERRUPTS.test(plainScreen(now))
   await h.paste(text)
   if (!(await seen(h, takeMs, s => !!promptBox(s)?.typed))) return leftTyped()
   const isMenu = (s: string): boolean => text.startsWith('/') && promptBox(s) === null
@@ -149,7 +170,9 @@ async function sendText(h: Hands, takeMs: number, menuMs: number, text: string, 
     if (!(await seen(h, takeMs / 2, isSent))) return leftTyped()
   }
   if (!text.startsWith('/')) return done
-  return { ok: true, isMenu: (await seen(h, menuMs, isMenu)) && !(await seen(h, REDRAW_MS, s => !isMenu(s))) }
+  const opened = (await seen(h, menuMs, isMenu)) && !(await seen(h, REDRAW_MS, s => !isMenu(s)))
+  if (opened && !wasWorking) menus.set(id, promptId(await h.look()))
+  return { ok: true, isMenu: opened }
 }
 
 const interruptions = (s: string): number => plainScreen(s).split(INTERRUPTED).length
@@ -250,6 +273,7 @@ export type Chat = {
 
 export function chatHands(w: HandsWorld): Chat {
   const lines = new Map<string, Promise<unknown>>()
+  const menus = new Map<string, string>()
   const inTurn = <T>(a: Reached, use: (h: Hands) => Promise<T>): Promise<T> => {
     const next = (lines.get(a.id) ?? Promise.resolve()).then(
       () => through(w, a, use),
@@ -268,7 +292,7 @@ export function chatHands(w: HandsWorld): Chat {
       throw err
     })
   return {
-    send: (a, text, denies = '') => safely(a, h => (a.coder ? sendBlind(h, w.takeMs ?? TAKE_MS, text) : sendText(h, w.takeMs ?? TAKE_MS, w.menuMs ?? MENU_MS, text, denies))),
+    send: (a, text, denies = '') => safely(a, h => (a.coder ? sendBlind(h, w.takeMs ?? TAKE_MS, text) : sendText(h, w.takeMs ?? TAKE_MS, w.menuMs ?? MENU_MS, menus, a.id, text, denies))),
     stop: (a, unanswered) => safely(a, h => stopTurn(h, w.takeMs ?? TAKE_MS, unanswered)),
     screen: a => inTurn(a, h => h.look()),
     choose: (a, n, prompt) =>

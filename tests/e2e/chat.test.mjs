@@ -131,6 +131,37 @@ test('a command that opens a menu says so, and text left in the terminal is not 
   assert.deepEqual((await items('s-done')).filter(i => i.kind === 'you'), [])
 })
 
+test('a menu that a command left open is closed before the next message', async () => {
+  for (const command of ['/model', '/config']) {
+    chatIn(w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Done.')] })
+    assert.equal((await call('POST', '/v1/agents/s-done/chat', { text: command })).body.isMenu, true)
+    const sent = (await call('POST', '/v1/agents/s-done/chat', { text: 'hello' })).body
+    assert.deepEqual(sent, { isOk: true, message: '', isTyped: false, isMenu: false }, command)
+  }
+})
+
+test('numbered choices that no command of the chat opened are left alone', async () => {
+  chatIn(w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Done.')], menu: 'model' })
+  const r = (await call('POST', '/v1/agents/s-done/chat', { text: 'hello' })).body
+  assert.equal(r.isOk, false)
+  assert.match(r.message, /shows a menu/)
+})
+
+test('a shell command half typed in the terminal is left alone', async () => {
+  chatIn(w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Done.')], isBash: true })
+  const r = (await call('POST', '/v1/agents/s-done/chat', { text: 'hello' })).body
+  assert.equal(r.isOk, false)
+  assert.match(r.message, /shows a menu/)
+})
+
+test('closing a panel never goes on to deny a prompt that waited behind it', async () => {
+  chatIn(w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Done.')], menu: 'search', permission: { id: 'p1', command: 'rm -rf build', choices: CHOICES } })
+  const r = (await call('POST', '/v1/agents/s-done/chat', { text: 'hello' })).body
+  assert.equal(r.isOk, false)
+  assert.match(r.message, /shows a menu/)
+  assert.deepEqual((await items('s-done')).filter(i => i.state), [])
+})
+
 test('a message that is typed but not taken says where it is, so nobody sends it twice', async () => {
   chatIn(w, { id: 's-done', job: 'job-done', folder: 'api', entries: [reply('Done.')], isDeaf: true })
   const r = (await call('POST', '/v1/agents/s-done/chat', { text: 'hello' })).body
