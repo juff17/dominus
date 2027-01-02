@@ -42,6 +42,7 @@ import { links } from './refs.ts'
 import { startWindows } from './windows.ts'
 import { startLeaving } from './leavewindow.ts'
 import { Marked } from './icons.tsx'
+import { isShown } from './toasts.ts'
 
 const SCREENS = { hub: Hub, board: Board, session: Session, logs: Logs, monitors: Monitors, approvals: Approvals, tickets: Tickets, todo: TodoScreen, diagrams: Diagrams, automations: Automations, settings: Settings }
 
@@ -88,7 +89,8 @@ function Banners() {
 
 function ToastNote() {
   const toast = useToast()
-  if (!toast) return null
+  const isOff = useSetting('general.toasts') === false
+  if (!toast || !isShown(toast, isOff)) return null
   const { action } = toast
   return (
     <div class={`toast ${toast.isOk ? '' : 'bad'}`} role="status" data-testid="toast" onMouseEnter={() => holdToast(true)} onMouseLeave={() => holdToast(false)}>

@@ -63,3 +63,17 @@ test('the message closes at once from its Dismiss button', async () => {
   await toast().waitFor({ state: 'detached', timeout: 1000 })
   assert.ok(await link().isVisible())
 })
+
+test('with toast notifications turned off, no message shows', async () => {
+  await t.settled()
+  const reads = await t.heard('GET /v1/settings')
+  await t.d.call('PATCH', '/v1/settings', { 'general.toasts': false })
+  await until('the app to read the setting', async () => (await t.heard('GET /v1/settings')) > reads)
+  await t.painted()
+  rmSync(opened, { force: true })
+  writeFileSync(isBroken, '')
+  await link().click()
+  await until('the browser to be asked', () => opens().length === 1)
+  await stays('no message', async () => !(await toast().count()), 3000)
+  await t.d.call('PATCH', '/v1/settings', { 'general.toasts': true })
+})

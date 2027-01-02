@@ -54,6 +54,7 @@ const DEFINED = [
     head('folders'),
     file('general.folder', { dir: true }),
     head('appearance'),
+    bool('general.toasts', true),
     choice('general.agentView', AGENT_VIEWS, AgentView.Terminal),
     choice('general.chatTextSize', CHAT_TEXTS, ChatText.Default),
     choice('general.codeColors', CODE_COLORS, CodeColor.Dominus),

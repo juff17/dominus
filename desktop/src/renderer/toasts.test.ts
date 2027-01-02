@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { toasts } from './toasts.ts'
+import { isShown, toasts } from './toasts.ts'
 
 function clock() {
   let now = 0
@@ -122,4 +122,13 @@ test('the timers are called bare, as the browser needs of setTimeout', () => {
   t.hold(true)
   t.hold(false)
   assert.equal(t.current()?.message, 'Opened')
+})
+
+test('with toasts turned off, only one that can be undone shows, and no failure does', () => {
+  const action = { name: 'Undo', run: () => {} }
+  const ok = { id: 1, isOk: true, message: 'Widget removed' }
+  assert.equal(isShown(ok, false), true)
+  assert.equal(isShown(ok, true), false)
+  assert.equal(isShown({ ...ok, action }, true), true)
+  assert.equal(isShown({ ...ok, isOk: false, action }, true), false)
 })
