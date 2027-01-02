@@ -6,7 +6,6 @@ import { after, test } from 'node:test'
 import { git } from '../../../tests/fixtures/proposals/fake-forge.ts'
 import type { Agent } from '../../agents/classify.ts'
 import type { Proposal } from '../../agents/proposals.ts'
-import type { Context } from '../../server/context.ts'
 
 const TMP = mkdtempSync(join(tmpdir(), 'proposal-diff-'))
 const SETTINGS = join(TMP, 'settings.json')
@@ -119,7 +118,7 @@ test('the flags an agent left are shown on a push, and a file the base brought n
   const flag = { path: 'a.ts', start: 1, end: 1, kind: 'auth', why: 'Check who may' }
   saveCheck(FLAGS, 's-1', { at: 5, files: { 'a.ts': await sigOf(r.dir, 'a.ts') }, flags: [flag] } as Parameters<typeof saveCheck>[2])
   const p = proposal({ worktree: r.dir, head: r.head })
-  const review = (id: string, more: Partial<Proposal> = {}, same: ReadonlyMap<string, string> = new Map()) => diff.pushReview({ ...p, ...more }, id, files, same)
+  const review = (id: string, more: Partial<Proposal> = {}, same: ReadonlyMap<string, string> = new Map()) => diff.pushReview({ ...p, ...more }, { id }, files, same)
 
   writeFileSync(SETTINGS, JSON.stringify({ 'approvals.flags': false }))
   assert.deepEqual(await review('s-1'), { review: null, files })
