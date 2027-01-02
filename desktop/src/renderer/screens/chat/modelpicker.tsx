@@ -6,7 +6,7 @@ import { Pop } from '../logs/pop.tsx'
 export type ModelPick = { model?: ModelId; effort?: Effort }
 
 const MODELS: Record<ModelId, { name: string; what: string }> = { fable: { name: 'Fable', what: 'Hardest problems' }, opus: { name: 'Opus', what: 'Complex work' }, sonnet: { name: 'Sonnet', what: 'Everyday tasks' }, haiku: { name: 'Haiku', what: 'Fastest' } }
-const EFFORT_NAMES: Record<Effort, string> = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'X-high', max: 'Max' }
+const EFFORT_NAMES: Record<Effort, string> = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'xhigh', max: 'Max' }
 
 type PickerProps = { model: string; effort: string; isBlocked: boolean; onPick: (wanted: ModelPick) => Promise<void> }
 
