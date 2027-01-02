@@ -99,6 +99,7 @@ test('a card opens its session: the sidebar as it was, live terminal, inspector'
   await until('the attached terminal', async () => /attached to job-perm/.test(await page.getByTestId('terminal').innerText()))
   await shot('session-terminal')
   assert.match(await page.locator('aside[aria-label=Inspector]').innerText(), /Context\s*16% used/)
+  assert.doesNotMatch(await page.locator('aside[aria-label=Inspector]').innerText(), /^(Model|Runs)$/m)
 })
 
 test('the Shell tab opens your shell in the agent’s folder', async () => {
