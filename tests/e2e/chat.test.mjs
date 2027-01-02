@@ -447,6 +447,7 @@ test('a stopped agent can be read, and takes no message', async () => {
   const r = await call('POST', '/v1/agents/s-stopped/chat', { text: 'hello' })
   assert.equal(r.status, 409)
   assert.equal((await call('POST', '/v1/agents/s-stopped/chat/stop')).status, 409)
+  assert.equal((await call('POST', '/v1/agents/s-stopped/chat/mode', { mode: 'auto' })).status, 409)
 })
 
 test('a usage limit auto-continue message is read from the terminal', async () => {
