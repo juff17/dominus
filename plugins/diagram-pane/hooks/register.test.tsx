@@ -29,7 +29,7 @@ const ok = (stdout = '') => ({
 const SCRATCH = '/tmp/diagram-pane.test'
 const RELEASE_ELECTRON = '/home/test/.local/share/dominus/current/desktop/electron/electron'
 const CHECKOUT_ELECTRON = '/home/test/.local/share/dominus/current/desktop/node_modules/electron/dist/electron'
-const isDraw = (argv: string[], kind?: 'mermaid' | 'svg') => argv[0] === 'env' && argv[5]?.endsWith('/render/draw.mjs') === true && (!kind || argv[6] === kind)
+const isDraw = (argv: string[], kind?: 'mermaid' | 'svg' | 'layout') => argv[0] === 'env' && argv[5]?.endsWith('/render/draw.mjs') === true && (!kind || argv[6] === kind)
 
 const fakeRenders = (
   on: On,
@@ -96,7 +96,7 @@ const fakeRenders = (
         ? `${SCRATCH}\n`
         : e.argv[0] === 'stat'
           ? '64769:1234\n'
-          : isDraw(e.argv, 'svg')
+          : isDraw(e.argv, 'svg') || isDraw(e.argv, 'layout')
             ? svgOut
             : ''
     const result = ok(out)
@@ -608,4 +608,44 @@ test('a path the engine won’t let the mod check still falls back to the next E
   expect((await show($, 'A')).deny).toBeUndefined()
   expect(drawOf(ran, 'mermaid')?.[3]).toBe(CHECKOUT_ELECTRON)
   expect(logLines(ran).some(line => / WARN diagram-pane: electron unreadable \{/.test(line))).toBe(true)
+})
+
+const OUTLINE = 'map\na: Agent\nb: You\na -> b: asks'
+const PLACED = '<svg viewBox="0 0 10 10"><rect width="4" height="4"/></svg>'
+const showLayout = ($: Engine, title: string, outline = OUTLINE) => $.tool.call({ tool: 'mcp__diagram-pane__show_layout', title, outline })
+
+test('an outline is placed by the drawing process, and its SVG is what the app gets', async ($, on) => {
+  const { ran, written } = fakeRenders(on, { tmux: true, files: { [`${SCRATCH}/diagram.svg`]: PLACED } })
+
+  expect((await showLayout($, 'Placed')).deny).toBeUndefined()
+  const argv = drawOf(ran, 'layout')
+  expect(argv?.slice(7)).toEqual([`${SCRATCH}/outline.txt`, `${SCRATCH}/diagram.png`, `${SCRATCH}/diagram.svg`])
+  expect(written[`${SCRATCH}/outline.txt`]).toBe(OUTLINE)
+  expect(keptAs(ran, `${SCRATCH}/diagram.svg`)).toMatch(/\.svg$/)
+  expect(JSON.parse(written[PANE_FILE]!).diagrams[0]).toMatchObject({ title: 'Placed', kind: 'svg', source: PLACED })
+})
+
+test('an outline that can’t be read goes back with its line, and nothing is drawn', async ($, on) => {
+  const { ran } = fakeRenders(on)
+
+  const call = await showLayout($, 'Broken', 'map\na: Agent\na -> nobody: asks')
+  expect(call.deny).toContain('no box has that id')
+  expect(ran.some(argv => isDraw(argv))).toBe(false)
+})
+
+test('a placed picture shows even when the layout check finds something, and the log says what', async ($, on) => {
+  const { ran } = fakeRenders(on, { files: { [`${SCRATCH}/diagram.svg`]: PLACED }, svgOut: JSON.stringify({ width: 10, height: 10, problems: ['"asks" sits on a line'] }) })
+
+  const call = await showLayout($, 'Tight')
+  expect(call.deny).toBeUndefined()
+  expect(String(call.result)).toContain('found 1 problem left in it: "asks" sits on a line')
+  expect(logLines(ran).some(line => / WARN diagram-pane: layout left problems \{/.test(line) && line.includes('sits on a line'))).toBe(true)
+})
+
+test('with no Electron an outline comes back in a fence', async ($, on) => {
+  fakeRenders(on, { electron: [] })
+
+  const call = await showLayout($, 'Placed')
+  expect(call.deny).toContain("Can't draw")
+  expect(call.deny).toContain(OUTLINE)
 })

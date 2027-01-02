@@ -375,6 +375,8 @@ run-app page" and it writes one, tries it and proposes the PR. Dominus's own is
     checkout).
   - It runs `plugins/diagram-pane/render/draw.mjs` in a hidden window to draw Mermaid (mermaid.js)
     or SVG to a PNG, with the SVG layout check.
+  - In high-quality mode the agent writes a short outline, and `plugins/diagram-pane/hooks/layout/`
+    places the boxes, arrows and labels. `tests/evals/diagrams/` measures its speed and quality.
   - The desktop app's Diagrams draws each one again from its source, Mermaid with mermaid.js and
     SVG as is.
   - With no Electron, the plugin says it can't draw and gives the agent the source to show in a
@@ -544,7 +546,7 @@ everything else agents run.
 | [`install/`](install) | the install walkthrough (`install/walkthrough`, Node), the layout it makes (`install/links.sh`), and the one-line installer each release uploads (`install/get.sh`) | |
 | [`scripts/`](scripts) | the checks behind `npm run check`, `release.sh`, which makes a release, and `release-test.sh`, which installs, upgrades and rolls one back | |
 | `changelog.d/` | one file per change since the last release, which `release.sh` gathers into `CHANGELOG.md` | |
-| [`tests/`](tests) | contract tests, end-to-end API tests, the fixtures they share, and `tests/evals`, which tries the logs agents' prompts on real Claude by hand (`node tests/evals/logs.mjs`) | |
+| [`tests/`](tests) | contract tests, end-to-end API tests, the fixtures they share, and `tests/evals`, which tries real Claude by hand: the logs agents' prompts (`node tests/evals/logs.mjs`) and [how fast and well it draws diagrams](tests/evals/diagrams/README.md) (`node tests/evals/diagrams/run.mjs`) | |
 | [`docs/`](docs) | `dominusd`'s API ([`docs/api/openapi.yaml`](docs/api/openapi.yaml), made by `npm run spec` from the endpoints' `api.ts` files), which the API tests check every response against, and what CI does after a clean rebase ([`docs/rebase-ci.md`](docs/rebase-ci.md)) | |
 
 ### Running from a checkout (dev mode)

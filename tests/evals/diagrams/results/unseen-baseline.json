@@ -1,0 +1,223 @@
+{
+ "name": "unseen-baseline",
+ "date": "2027-01-01",
+ "models": [
+  "claude-opus-5-6"
+ ],
+ "effort": "medium",
+ "judge": "opus",
+ "runs": 2,
+ "rows": [
+  {
+   "request": "webhook-retry",
+   "mode": "quality",
+   "run": 1,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 61.1,
+   "readSeconds": 4.5,
+   "firstSeconds": 56.5,
+   "retrySeconds": 0,
+   "tokens": 6698,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 9,
+   "correct": 4,
+   "readable": 2,
+   "clean": 3,
+   "faults": [
+    "the 'answer' label sits between the signed POST line and the answer line, so it needs a brief look to match",
+    "flow inside the Fan out group runs up and down from the middle box, so the order is not purely left to right",
+    "arrow labels are somewhat small for the picture's width"
+   ]
+  },
+  {
+   "request": "pull-request-states",
+   "mode": "quality",
+   "run": 1,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 39.4,
+   "readSeconds": 4.1,
+   "firstSeconds": 35.3,
+   "retrySeconds": 0,
+   "tokens": 4248,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 9,
+   "correct": 3,
+   "readable": 3,
+   "clean": 3,
+   "faults": [
+    "subtitle says a new push always sends the pull request back to In review, but the facts say so only for Approved and Changes requested",
+    "arrow labels are slightly small and grey for such a wide picture",
+    "'reviewer asks for changes' fills nearly the whole gap between the line's bend and the Changes requested box"
+   ]
+  },
+  {
+   "request": "hiring",
+   "mode": "quality",
+   "run": 1,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 86.8,
+   "readSeconds": 4.3,
+   "firstSeconds": 62.2,
+   "retrySeconds": 20.3,
+   "tokens": 10203,
+   "attempts": 2,
+   "problems": [
+    4,
+    0
+   ],
+   "isForced": false,
+   "quality": 9,
+   "correct": 4,
+   "readable": 2,
+   "clean": 3,
+   "faults": [
+    "edge labels and sub-labels are small and grey for a picture this wide",
+    "'yes' from Hire? sits below the line's corner, away from most of its arrow",
+    "passing the candidate on after the call is only a sub-label in 'Books a call'",
+    "'No interview' is a dead end, with nobody shown telling the candidate"
+   ]
+  },
+  {
+   "request": "release-plan",
+   "mode": "quality",
+   "run": 1,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 21,
+   "readSeconds": 4.3,
+   "firstSeconds": 16.7,
+   "retrySeconds": 0,
+   "tokens": 2143,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 10,
+   "correct": 4,
+   "readable": 3,
+   "clean": 3,
+   "faults": [
+    "grey bars and timeline have low contrast against the dark background",
+    "bars have no guide lines up to the dates, so their ends must be lined up by eye"
+   ]
+  },
+  {
+   "request": "webhook-retry",
+   "mode": "quality",
+   "run": 2,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 57.5,
+   "readSeconds": 4,
+   "firstSeconds": 53.6,
+   "retrySeconds": 0,
+   "tokens": 6232,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 8,
+   "correct": 4,
+   "readable": 2,
+   "clean": 2,
+   "faults": [
+    "edge labels are small for such a wide picture",
+    "'signed POST' and 'not 2xx: longer wait' are squeezed between two parallel arrows, so each needs a second look to match to its line",
+    "the pause arrow leaves the sender with a small jog close to the 'after 8 tries' mail arrow"
+   ]
+  },
+  {
+   "request": "pull-request-states",
+   "mode": "quality",
+   "run": 2,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 35.5,
+   "readSeconds": 4.2,
+   "firstSeconds": 31.3,
+   "retrySeconds": 0,
+   "tokens": 3884,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 10,
+   "correct": 4,
+   "readable": 3,
+   "clean": 3,
+   "faults": [
+    "subtitle says a new push always returns the pull request to In review, which overstates the facts (only from Approved and Changes requested)",
+    "\"author queues it\" does not name the merge queue",
+    "edge labels are somewhat small for the picture's width"
+   ]
+  },
+  {
+   "request": "hiring",
+   "mode": "quality",
+   "run": 2,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 66.4,
+   "readSeconds": 4.2,
+   "firstSeconds": 62.2,
+   "retrySeconds": 0,
+   "tokens": 7386,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 8,
+   "correct": 4,
+   "readable": 2,
+   "clean": 2,
+   "faults": [
+    "yes and no arrows leave 'Passes screen?' on the same line before splitting",
+    "'no' and 'yes' labels are stacked close together at the screen split, so 'no' needs a second look",
+    "'yes' and 'asks for changes' arrows share a line out of 'Accepts offer?'",
+    "'Interview or not?' is a plain box rather than a diamond, and shows no exit for a no",
+    "'if yes' and the 'no' above 'Hire?' sit tight against lane or shape edges"
+   ]
+  },
+  {
+   "request": "release-plan",
+   "mode": "quality",
+   "run": 2,
+   "model": "claude-opus-5-6",
+   "shown": true,
+   "seconds": 19.7,
+   "readSeconds": 3.9,
+   "firstSeconds": 15.8,
+   "retrySeconds": 0,
+   "tokens": 1988,
+   "attempts": 1,
+   "problems": [
+    0
+   ],
+   "isForced": false,
+   "quality": 10,
+   "correct": 4,
+   "readable": 3,
+   "clean": 3,
+   "faults": [
+    "'Both systems start' is slightly vague: it could mean both systems launch, not that they start running side by side",
+    "grey bars and timeline are low contrast against the dark background",
+    "bar labels are fairly small for the picture's width"
+   ]
+  }
+ ]
+}

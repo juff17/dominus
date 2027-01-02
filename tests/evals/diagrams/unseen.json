@@ -1,0 +1,59 @@
+[
+  {
+    "id": "webhook-retry",
+    "layout": "map",
+    "ask": "Draw how we deliver webhooks to customers, for the engineers on the team.",
+    "facts": [
+      "The orders service and the billing service publish events to an event bus.",
+      "The dispatcher reads events from the bus and looks up subscriptions in the subscriptions table.",
+      "For each subscription it puts a delivery on the delivery queue.",
+      "A sender takes a delivery, signs it with a key from the secrets store and posts it to the customer's endpoint.",
+      "On a 2xx answer the sender writes success to the delivery log.",
+      "On any other answer it puts the delivery back with a longer wait, up to 8 times.",
+      "After 8 tries it marks the subscription as paused and emails the customer through the mail service."
+    ]
+  },
+  {
+    "id": "pull-request-states",
+    "layout": "states",
+    "ask": "Draw the states of a pull request and what moves it between them, for a new engineer.",
+    "facts": [
+      "It starts as Draft and goes to In review when the author marks it ready.",
+      "In review goes back to Draft when the author converts it to a draft.",
+      "In review goes to Changes requested when a reviewer asks for changes, and back to In review on a new push.",
+      "In review goes to Approved when a reviewer approves.",
+      "Approved goes back to In review on a new push.",
+      "Approved goes to Queued when the author adds it to the merge queue.",
+      "Queued goes to Merged when the checks pass, and back to Approved when they fail.",
+      "Draft, In review and Changes requested can all go to Closed. Closed goes back to In review when it is reopened."
+    ]
+  },
+  {
+    "id": "hiring",
+    "layout": "swimlanes",
+    "ask": "Draw who does what when we hire someone, for the whole company.",
+    "facts": [
+      "The actors are the candidate, the recruiter, the hiring manager and the interviewers.",
+      "The candidate applies. The recruiter screens the application and either rejects it or books a call.",
+      "After the call, the recruiter passes the candidate to the hiring manager, who decides whether to interview.",
+      "If yes, the interviewers hold three interviews and write feedback.",
+      "The hiring manager reads the feedback and decides. A no goes to the recruiter, who tells the candidate.",
+      "A yes goes to the recruiter, who sends an offer. The candidate accepts it or asks for changes, which the hiring manager reviews before a new offer goes out."
+    ]
+  },
+  {
+    "id": "release-plan",
+    "layout": "timeline",
+    "ask": "Draw the plan for moving our customers to the new billing system, for engineering leaders.",
+    "facts": [
+      "2030-01-07 Both systems start to run side by side.",
+      "2030-02-04 The first 5% of customers move.",
+      "2030-03-04 Half of all customers have moved. This is the last day to turn back.",
+      "2030-04-01 Every customer has moved.",
+      "2030-04-29 The old system is switched off.",
+      "The two systems run side by side from the first date to the last.",
+      "Customers move from 2030-02-04 to 2030-04-01.",
+      "None of it has happened yet."
+    ]
+  }
+]

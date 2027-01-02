@@ -16,6 +16,7 @@ const FONT = '"JetBrains Mono", ui-monospace, monospace'
 export const MERMAID_CONFIG = {
   theme: 'base',
   fontFamily: FONT,
+  gantt: { useWidth: 1200 },
   sequence: { actorFontFamily: FONT, noteFontFamily: FONT, messageFontFamily: FONT },
   themeVariables: {
     darkMode: true,

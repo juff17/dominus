@@ -1,0 +1,125 @@
+[
+  {
+    "id": "system-map",
+    "layout": "columns",
+    "ask": "Draw how a photo upload moves through our service, for the engineers on the team.",
+    "facts": [
+      "Clients: the web app and the mobile app. Both send POST /uploads to the API gateway.",
+      "The API gateway checks the token with the auth service, which answers yes or no.",
+      "The gateway passes the upload to the upload service.",
+      "The upload service writes the original to the object store and puts a resize job on the job queue.",
+      "The resize worker takes jobs from the queue, reads the original from the object store and writes the thumbnails back to it.",
+      "When a resize fails, the worker puts the job back on the queue. After 3 tries it goes to the dead letter queue.",
+      "When a resize succeeds, the worker marks the photo ready in the photos database.",
+      "The web app reads the photo's state from the photos database through the gateway."
+    ]
+  },
+  {
+    "id": "pipeline",
+    "layout": "columns",
+    "ask": "Draw how a commit reaches production, for engineering leaders. The point is that a person approves only once.",
+    "facts": [
+      "A merge to main starts the build.",
+      "The build produces one image, which goes to the registry.",
+      "Unit tests, the security scan and contract tests all run at the same time on that image.",
+      "All three have to pass before the deploy to staging.",
+      "Smoke tests run on staging. If they fail, staging rolls back and the author is told.",
+      "If they pass, the release manager approves. This is the only approval by a person.",
+      "After the approval a canary takes 5% of production traffic for 20 minutes.",
+      "If the error rate rises, the canary rolls back and the author is told. Otherwise the image goes to all of production."
+    ]
+  },
+  {
+    "id": "state-machine",
+    "layout": "state machine",
+    "ask": "Draw the states of an order and what moves it between them, for the engineers on the team.",
+    "facts": [
+      "An order starts as Draft.",
+      "Draft goes to Pending payment on checkout.",
+      "Pending payment goes to Paid when the payment is captured.",
+      "Pending payment goes to Payment failed when the card is declined. Payment failed goes back to Pending payment on retry.",
+      "Pending payment and Payment failed both go to Cancelled after 24 hours.",
+      "Paid goes to Packing when the warehouse accepts it.",
+      "Packing goes to Shipped when the label is scanned.",
+      "Packing goes back to Paid when an item is out of stock.",
+      "Shipped goes to Delivered when the carrier confirms.",
+      "Paid and Delivered both go to Refunded when support refunds the order."
+    ]
+  },
+  {
+    "id": "sequence",
+    "layout": "lanes",
+    "ask": "Draw the calls made when a user signs in with a one-time code, for the engineers on the team.",
+    "facts": [
+      "The parts are the browser, the web server, the auth service, the code store and the mail service.",
+      "1. The browser sends POST /login with the email to the web server.",
+      "2. The web server asks the auth service to start a sign-in.",
+      "3. The auth service saves a hashed code in the code store, kept for 10 minutes.",
+      "4. The auth service asks the mail service to send the code.",
+      "5. The web server answers 202 to the browser.",
+      "6. The browser sends POST /verify with the code to the web server.",
+      "7. The web server asks the auth service to check the code.",
+      "8. The auth service reads the hash from the code store, and the store returns it.",
+      "9. If the code matches: the auth service deletes it from the store, returns a session token, and the web server sets a cookie in the browser.",
+      "10. If the code is wrong: the auth service counts the try itself, and the web server answers 401 to the browser. After 5 tries the code is deleted."
+    ]
+  },
+  {
+    "id": "swimlanes",
+    "layout": "swimlanes",
+    "ask": "Draw who does what when a customer asks for a refund, for the product and business teams.",
+    "facts": [
+      "The actors are the customer, the support agent, the finance team and the payment system.",
+      "The customer asks for a refund.",
+      "The support agent checks the order.",
+      "The support agent decides whether it is inside 30 days. If not, the agent declines and the customer gets a message with the reason.",
+      "If it is, the agent decides whether it is over 500 dollars. If it is not, the refund goes straight to the payment system.",
+      "If it is over 500 dollars, the finance team reviews it. Finance approves it, or sends it back to the agent to ask the customer for a receipt.",
+      "Once the customer sends the receipt, finance reviews it again.",
+      "An approved refund goes to the payment system, which sends the money back.",
+      "The customer gets a message that the money is on its way."
+    ]
+  },
+  {
+    "id": "layers",
+    "layout": "layers",
+    "ask": "Draw what our desktop notes app is made of, from the user down to the machine, for a new engineer.",
+    "facts": [
+      "The user touches three things: the editor window, the quick-note popup and the tray icon.",
+      "Under them, the app shell has the window manager, the command palette and the shortcut handler.",
+      "Under that, the services are notes, search and sync.",
+      "Under that, storage has the SQLite database, the search index and the attachments folder.",
+      "At the bottom, the machine gives the file system, the network and the system keychain.",
+      "The path that matters: typing in the editor window goes through the window manager to the notes service, which writes to the SQLite database, which is a file on the file system.",
+      "The sync service skips storage and talks straight to the network."
+    ]
+  },
+  {
+    "id": "timeline",
+    "layout": "timeline",
+    "ask": "Draw what happened in the checkout outage, for engineering leaders. The point is that the alert came 18 minutes late.",
+    "facts": [
+      "14:02 A config change lowers the database connection limit from 200 to 20.",
+      "14:05 Checkout starts to time out for some customers.",
+      "14:11 The first customer writes to support.",
+      "14:23 The alert fires, 18 minutes after the timeouts began.",
+      "14:31 The on-call engineer finds the config change.",
+      "14:36 The change is rolled back.",
+      "14:41 Checkout is healthy again.",
+      "Customers were affected from 14:05 to 14:41.",
+      "The engineer worked on it from 14:23 to 14:41."
+    ]
+  },
+  {
+    "id": "compare",
+    "layout": "compare",
+    "ask": "Draw our search before and after the change side by side, for the engineers on the team.",
+    "facts": [
+      "Before: the web app calls the API. The API calls the search service. The search service queries the main database directly.",
+      "Before: a write goes from the API to the main database.",
+      "After: the web app calls the API. The API calls the search service. The search service reads a search index, and no longer touches the main database.",
+      "After: a write still goes from the API to the main database. The database sends its changes to a new indexer, and the indexer updates the search index.",
+      "After: when the index is down, the search service falls back to a read replica, which is new and copies the main database."
+    ]
+  }
+]
