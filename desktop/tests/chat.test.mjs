@@ -392,6 +392,7 @@ test('chat: the button under the message box switches the model and effort for t
   await chat().getByRole('button', { name: /^Sonnet/ }).click()
   await chat().getByRole('button', { name: 'Model and effort: Sonnet 5.6 · High' }).waitFor()
   await chip.click()
+  await chat().getByRole('radio', { name: 'xhigh' }).waitFor()
   await chat().getByRole('radio', { name: 'Low' }).click()
   await chat().getByRole('button', { name: 'Model and effort: Sonnet 5.6 · Low' }).waitFor()
   chatIn(t.w, { id: 's-done', job: 'job-done', folder: 'api', status: 'waiting', entries: [said('Fix it'), uses('ask', 'AskUserQuestion', { questions: QUESTIONS })], asked: 'ask', questions: QUESTIONS })
