@@ -340,6 +340,18 @@ test('chat: Send shows once there is text, and Stop takes its place while the ag
   assert.deepEqual([await send().count(), await stop().count()], [0, 0])
 })
 
+test('chat: the mode under the message box switches the agent’s permission mode', async () => {
+  chatIn(t.w, { id: 's-done', job: 'job-done', folder: 'api', entries: [{ type: 'permission-mode', permissionMode: 'auto' }, reply('Ready.')], mode: 'auto' })
+  await open('s-done')
+  const mode = chat().getByRole('combobox', { name: 'Permission mode' })
+  await mode.waitFor()
+  assert.equal(await mode.inputValue(), 'auto')
+  await mode.selectOption('acceptEdits')
+  await until('the new mode', async () => (await t.d.get('/v1/agents/s-done/chat')).body.mode === 'acceptEdits')
+  await until('the picker to show it', async () => (await mode.inputValue()) === 'acceptEdits' && mode.isEnabled())
+  chatIn(t.w, { id: 's-done', job: 'job-done', folder: 'api', status: 'waiting', entries: [said('Fix it'), uses('ask', 'AskUserQuestion', { questions: QUESTIONS })], asked: 'ask', questions: QUESTIONS })
+})
+
 test('chat: a permission prompt is answered from its card', async () => {
   await open('s-perm')
   const card = chat().getByRole('region', { name: 'Permission' })

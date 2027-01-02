@@ -57,6 +57,11 @@ export function unsend(f: Feed): void {
   f.cut = ++f.rev
 }
 
+export function setMode(f: Feed, mode: string): void {
+  if (mode !== f.mode) f.rev++
+  f.mode = mode
+}
+
 const USAGE_LIMIT = 'usage_limit_reached'
 const LIMIT_TEXT = /\bhit your (?:[\w-]+ )?limit\b|\busage limit reached\b/i
 const isLimitError = (e: JsonRecord, text: string): boolean => e.apiError === USAGE_LIMIT || LIMIT_TEXT.test(text)
@@ -293,9 +298,7 @@ function hear(f: Feed, e: unknown, cwd: string): void {
   f.parent = e.parentUuid
   const at = time(e.timestamp)
   if (e.type === 'permission-mode') {
-    const mode = str(e.permissionMode)
-    if (mode !== f.mode) f.rev++
-    f.mode = mode
+    setMode(f, str(e.permissionMode))
   } else if (e.type === 'call-started') start(f, at, e, cwd)
   else if (e.type === 'queue-operation') hearQueue(f, e, at)
   else if (e.type === 'system') hearSystem(f, e, at)

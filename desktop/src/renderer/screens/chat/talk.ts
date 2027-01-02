@@ -4,6 +4,7 @@ import { changes, useRetry, useSync, useWhileShown } from '../../effects.ts'
 import { send, urlOf } from '../../endpoints.ts'
 import { onceSeen } from '../../sight.ts'
 import type { Pasted } from '../../ui.tsx'
+import type { SwitchMode } from './model.ts'
 import type { Typer } from '../terminal.tsx'
 import { NO_TALK, type Sending, type Talk, type Unsent, isArrived, merged, withOlder, withoutFar } from './model.ts'
 
@@ -55,6 +56,7 @@ export type Talking = {
   forget: (from: number, holdPlace: () => boolean) => void
   say: (text: string, images: readonly Pasted[], denies?: string) => Promise<Said>
   stop: () => Promise<Unsent | null>
+  setMode: (mode: SwitchMode) => Promise<void>
 }
 
 export function useTalk(a: Agent, isShown: boolean, subagent?: string): Talking {
@@ -179,6 +181,11 @@ export function useTalk(a: Agent, isShown: boolean, subagent?: string): Talking 
       if (unsent) takeBack()
       await read()
       return unsent
+    },
+    setMode: async mode => {
+      const how = messageOf(await send('POST /v1/agents/{agentId}/chat/mode', { agentId: a.id }, { mode }))
+      if (!how.isOk) say(how)
+      await read()
     },
   }
 }

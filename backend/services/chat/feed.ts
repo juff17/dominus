@@ -10,7 +10,7 @@ import { errorMessage, logger, warnOnce } from '../../core/log.ts'
 import { CLAUDE_DIR } from '../../core/paths.ts'
 import { t } from '../../core/text.ts'
 import { backgroundNow } from './background.ts'
-import { type Entry, type Feed, type Talker, type ToolItem, type Prompt, agentsNow, hearLines, newFeed, runningIn, unanswered, unsend } from './hear.ts'
+import { type Entry, type Feed, type Talker, type ToolItem, type Prompt, agentsNow, hearLines, newFeed, runningIn, setMode, unanswered, unsend } from './hear.ts'
 import type { BackgroundCommand, ChatItem, Subagent, Task } from './items.ts'
 import { ItemKind, ToolState } from './kinds.ts'
 import { type Subagents, readSubagents, subagentOf } from './subagents.ts'
@@ -36,6 +36,7 @@ export type Feeds = {
   running: (a: Speaker) => Promise<ToolItem[]>
   unanswered: (a: Speaker) => Promise<Prompt | null>
   unsend: (a: Speaker, n: number) => Promise<void>
+  setMode: (a: Speaker, mode: string) => Promise<void>
 }
 
 const NOTHING: Page = { version: '', isWhole: true, items: [], hasOlder: false, running: [], queued: [], tasks: [], agents: [], commands: [], mode: '', problem: '' }
@@ -303,6 +304,15 @@ export function openFeeds({ claudeDir = CLAUDE_DIR, settled = () => {} }: { clau
       const talk = talkAt(path, a)
       await inTurn(talk, () => {
         if (unanswered(talk.feed)?.n === n) unsend(talk.feed)
+      })
+    },
+    setMode: async (a, mode) => {
+      const path = pathOf(a)
+      if (!path) return
+      const talk = talkAt(path, a)
+      await inTurn(talk, async () => {
+        await follow(talk)
+        setMode(talk.feed, mode)
       })
     },
   }

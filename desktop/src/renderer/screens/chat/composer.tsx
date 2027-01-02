@@ -9,10 +9,33 @@ import { Tag } from '../../parts.tsx'
 import { ImageFor, type Pasted, forget, usePasted } from '../../ui.tsx'
 import { isTyping } from '../terminal.tsx'
 import { type Found, findCommands, hintFor, piecesOf, slashIn } from './commands.ts'
-import { type Unsent, modeName, pickedUp } from './model.ts'
+import { type SwitchMode, type Unsent, SWITCH_MODES, modeName, pickedUp } from './model.ts'
 import { Said, addToDraft, useDraft } from './talk.ts'
 
 const MOST_SHOWN = 60
+
+function ModePicker({ mode, onPick }: { mode: string; onPick: (mode: SwitchMode) => Promise<void> }) {
+  const [picked, setPicked] = useState('')
+  const pickMode = (next: SwitchMode) => {
+    setPicked(next)
+    void onPick(next).finally(() => setPicked(''))
+  }
+  const isListed = (SWITCH_MODES as readonly string[]).includes(mode)
+  return (
+    <select class="chat-mode" aria-label="Permission mode" title="Permission mode" value={picked || mode} disabled={picked !== ''} onChange={e => pickMode((e.target as HTMLSelectElement).value as SwitchMode)}>
+      {!isListed && (
+        <option value={mode} disabled>
+          {modeName(mode)}
+        </option>
+      )}
+      {SWITCH_MODES.map(m => (
+        <option key={m} value={m}>
+          {modeName(m)}
+        </option>
+      ))}
+    </select>
+  )
+}
 
 function CommandList({ id, found, isReading, isPartial, at, query, onPick, onAt }: { id: string; found: readonly Found[]; isReading: boolean; isPartial: boolean; at: number; query: string; onPick: (c: Found) => void; onAt: (i: number) => void }) {
   const list = useRef<HTMLDivElement>(null)
@@ -41,9 +64,9 @@ function CommandList({ id, found, isReading, isPartial, at, query, onPick, onAt 
   )
 }
 
-type ComposerProps = { a: Agent; isShown: boolean; isBusy: boolean; mode: string; placeholder: string; onSend: (text: string, images: readonly Pasted[]) => Promise<Said>; onStop: () => Promise<Unsent | null> }
+type ComposerProps = { a: Agent; isShown: boolean; isBusy: boolean; mode: string; placeholder: string; onSend: (text: string, images: readonly Pasted[]) => Promise<Said>; onStop: () => Promise<Unsent | null>; onMode: (mode: SwitchMode) => Promise<void> }
 
-export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop }: ComposerProps) {
+export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop, onMode }: ComposerProps) {
   const [text, setText] = useDraft(a.id)
   const pictures = usePasted(ImageFor.Agent)
   const { data, reload } = useGot('GET /v1/agents/{agentId}/commands', { agentId: a.id })
@@ -146,7 +169,7 @@ export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop
         onSubmit={submit}
         onKey={onKey}
         pictures={pictures}
-        note={modeName(mode)}
+        note={a.coder || a.isStopped || !modeName(mode) ? modeName(mode) : <ModePicker mode={mode} onPick={onMode} />}
         send={{
           label: 'Send',
           isBlocked: pictures.isAdding,

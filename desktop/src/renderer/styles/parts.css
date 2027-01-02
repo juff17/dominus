@@ -52,17 +52,17 @@
 input.field { min-width: 0; outline: none; color: var(--fg); font-size: var(--text-sm); }
 .field:focus, .field:focus-within { border-color: var(--sub); }
 select.field { --stroke: transparent calc(50% - 1.2px), var(--sub) calc(50% - .5px) calc(50% + .5px), transparent calc(50% + 1.2px); display: inline-flex; vertical-align: middle; overflow: clip; overflow-clip-margin: content-box; min-width: 170px; min-height: 0; padding-right: 30px; background-image: linear-gradient(45deg, var(--stroke)), linear-gradient(-45deg, var(--stroke)); background-repeat: no-repeat; background-position: right 15px center, right 10px center; background-size: 5px 5px; color: var(--fg); font: var(--text-md)/18px var(--font-ui); white-space: nowrap; outline: none; cursor: pointer; }
-:is(select.field, select.auto-answer), :is(select.field, select.auto-answer)::picker(select) { appearance: base-select; }
+:is(select.field, select.auto-answer, select.chat-mode), :is(select.field, select.auto-answer, select.chat-mode)::picker(select) { appearance: base-select; }
 :is(select.field, select.auto-answer):open { border-color: var(--sub); }
 select.field:disabled { color: var(--dim); cursor: default; }
 select.field::picker-icon { display: none; }
-.menu, :is(select.field, select.auto-answer)::picker(select) { padding: 6px; border: 0; border-radius: var(--radius-xl); background: var(--card); box-shadow: var(--shadow-menu); }
+.menu, :is(select.field, select.auto-answer, select.chat-mode)::picker(select) { padding: 6px; border: 0; border-radius: var(--radius-xl); background: var(--card); box-shadow: var(--shadow-menu); }
 .menu { position: absolute; z-index: var(--layer-menu); display: flex; flex-direction: column; }
-:is(select.field, select.auto-answer)::picker(select) { position-try-order: normal; min-width: anchor-size(width); max-height: 340px; margin: 4px 0; }
-.menu-opt, :is(select.field, select.auto-answer) option { display: flex; align-items: flex-start; gap: 9px; min-height: 32px; flex-shrink: 0; padding: 7px 10px; border: 0; border-radius: var(--radius-sm); outline: none; background: transparent; color: var(--fg); font: 400 var(--text-md)/18px var(--font-ui); text-align: left; white-space: nowrap; cursor: pointer; }
-:is(.menu-opt, :is(select.field, select.auto-answer) option):is(:hover, :focus-visible):not(:disabled) { background: var(--border); }
-:is(.menu-opt[aria-checked=true], .menu-opt[aria-pressed=true], :is(select.field, select.auto-answer) option:checked) { background: var(--border); font-weight: 500; }
-.menu-opt:is([aria-checked], [aria-pressed])::after, :is(select.field, select.auto-answer) option::checkmark { content: ''; order: 1; width: 14px; height: 18px; flex-shrink: 0; margin-left: auto; background: var(--fg); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat; }
+:is(select.field, select.auto-answer, select.chat-mode)::picker(select) { position-try-order: normal; min-width: anchor-size(width); max-height: 340px; margin: 4px 0; }
+.menu-opt, :is(select.field, select.auto-answer, select.chat-mode) option { display: flex; align-items: flex-start; gap: 9px; min-height: 32px; flex-shrink: 0; padding: 7px 10px; border: 0; border-radius: var(--radius-sm); outline: none; background: transparent; color: var(--fg); font: 400 var(--text-md)/18px var(--font-ui); text-align: left; white-space: nowrap; cursor: pointer; }
+:is(.menu-opt, :is(select.field, select.auto-answer, select.chat-mode) option):is(:hover, :focus-visible):not(:disabled) { background: var(--border); }
+:is(.menu-opt[aria-checked=true], .menu-opt[aria-pressed=true], :is(select.field, select.auto-answer, select.chat-mode) option:checked) { background: var(--border); font-weight: 500; }
+.menu-opt:is([aria-checked], [aria-pressed])::after, :is(select.field, select.auto-answer, select.chat-mode) option::checkmark { content: ''; order: 1; width: 14px; height: 18px; flex-shrink: 0; margin-left: auto; background: var(--fg); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 14px no-repeat; }
 .menu-opt:is([aria-checked=false], [aria-pressed=false])::after { visibility: hidden; }
 .menu-opt svg { height: 18px; flex-shrink: 0; }
 :is(.menu-opt, select.auto-answer option) .sub { font-size: var(--text-sm); font-weight: 400; }

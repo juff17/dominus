@@ -41,6 +41,14 @@ export function promptBox(screen: string): { typed: string } | null {
   return { typed }
 }
 
+const MODE_LINES = [['default', 'manual mode on'], ['acceptEdits', 'accept edits on'], ['auto', 'auto mode on'], ['plan', 'plan mode on']] as const
+
+export function modeOn(screen: string): string {
+  const lines = screen.split('\n').map(plainScreen)
+  const footer = lines.slice(lines.findLastIndex(l => RULE.test(l)) + 1)
+  return MODE_LINES.find(([, words]) => footer.some(l => new RegExp(`^\\s*[⏵⏸]+ ${words}\\b`).test(l)))?.[0] ?? ''
+}
+
 export type Choice = { n: number; label: string }
 
 function linesOn(screen: string): string[] {

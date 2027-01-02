@@ -3,6 +3,7 @@ import { type Api, RESULT, filled, from0, image } from '../../server/endpoint.ts
 import { BackgroundCommand, ChatItem, Question, Subagent, Task } from './items.ts'
 
 const MOST_CHARS = 100_000
+const SwitchMode = { Default: 'default', AcceptEdits: 'acceptEdits', Auto: 'auto' } as const
 
 const Command = z
   .object({
@@ -81,6 +82,14 @@ export const CHAT_API = {
     summary: 'Interrupt what the agent is doing now, as Esc does',
     description: 'Stopped before its first word, the agent hands your last message back. That message then leaves the conversation and the terminal, and comes in `unsent`',
     replies: { 200: { says: 'How it went', schema: z.object({ isOk: z.boolean(), message: z.string(), unsent: z.object({ text: z.string(), images: z.array(z.string()).describe('The paths of its images, in order') }).nullable().describe('The message it handed back, for you to send again or drop, or null') }) } },
+    refuses: [404, 409],
+  },
+  'POST /v1/agents/{agentId}/chat/mode': {
+    id: 'setChatMode', scope: 'approve', tag, params,
+    summary: 'Switch the permission mode, as Shift+Tab does',
+    description: 'Only for a Claude Code agent. Nothing is pressed while a menu is open',
+    body: z.object({ mode: z.enum(SwitchMode) }),
+    replies: { 200: RESULT },
     refuses: [404, 409],
   },
   'GET /v1/agents/{agentId}/chat/ask': {
