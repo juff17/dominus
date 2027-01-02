@@ -49,14 +49,15 @@ test('Stop on an agent that is still starting presses Esc only once there is som
   assert.deepEqual(did, ['drawn: Escape'])
 })
 
-test('a real menu still refuses a message and gets no key: at once when its choices can be read, else when the wait is over', async () => {
+test('a menu still refuses a message: at once and with no key when its choices can be read, else once Esc has not closed it', async () => {
   const refused = { ok: false, why: t('chat.menuOpen') }
   const asks = terminal({ shows: PERMISSION })
   assert.deepEqual(await asks.chat.send(agent, 'go on'), refused)
   assert.ok(asks.looks() < 4, `${asks.looks()} looks`)
   const other = terminal({ shows: UNNUMBERED, openMs: 1 })
   assert.deepEqual(await other.chat.send(agent, 'go on'), refused)
-  assert.deepEqual([...asks.did, ...other.did], [])
+  assert.deepEqual(asks.did, [])
+  assert.deepEqual([...new Set(other.did)], ['drawn: Escape'])
 })
 
 test('a terminal that stays blank is out of reach, for a message and for Stop', async () => {

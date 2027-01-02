@@ -180,9 +180,9 @@ async function sendText(h: Hands, { takeMs = TAKE_MS, menuMs = MENU_MS, openMs }
     if (!(await seen(h, takeMs / 2, isSent))) return leftTyped()
   }
   if (!text.startsWith('/')) return done
-  const opened = (await seen(h, menuMs, isMenu)) && !(await seen(h, REDRAW_MS, s => !isMenu(s)))
-  if (opened && !wasWorking) menus.set(id, promptId(await h.look()))
-  return { ok: true, isMenu: opened }
+  const isOpened = (await seen(h, menuMs, isMenu)) && !(await seen(h, REDRAW_MS, s => !isMenu(s)))
+  if (isOpened && !wasWorking) menus.set(id, promptId(await h.look()))
+  return { ok: true, isMenu: isOpened }
 }
 
 const interruptions = (s: string): number => plainScreen(s).split(INTERRUPTED).length
