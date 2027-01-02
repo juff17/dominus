@@ -18,6 +18,7 @@ const FILED = { ...DRAFT, id: 'dfiled1', state: 'filed', notes: [], writer: link
 const NOTED = { ...DRAFT, id: 'dnoted1', state: 'ready', notes: [{ id: 'n1', at: 2, text: 'Say which exports' }], writer: link('job-gone'), closing: [] }
 const PERIODS = {
   'balance load': 500,
+  'limit agents': 3000,
   'read agents': 1000,
   publish: 1000,
   'follow sessions at work': 1000,

@@ -8,14 +8,15 @@ type Guess = { isHeavy: boolean; chance: number; cost: Cost }
 const FADE = 0.8
 const DOUBT = 4
 const START_CHANCE = 0.1
-const HEAVY_CHANCE = 0.4
+const HEAVY_CHANCE = 0.3
 const MOST_KEPT = 20_000
 const MOST_PARTS = 25
 const MOST_WORDS = 40
-const MOST_TEXT = 20_000
+const MOST_READ = 200_000
+const MOST_TEXT = 4000
 const UNKNOWN: Cost = { cores: 0, memory: 0 }
 
-const HEREDOC = /<<-?\s*(['"]?)(\w+)\1[\s\S]*?\n\s*\2(?=\n|$)/g
+const HEREDOC = /(?<!<)<<-?[ \t]{0,9}['"]?([A-Za-z_]\w{0,99})/
 const WORKTREE = /\/\S*\/\.claude\/worktrees\/[^/\s]+\/?/g
 const TEMPORARY = /(?:\/tmp|\/var\/tmp|\/dev\/shm)\/\S*/g
 const HEX = /\b(?=[0-9a-f]*\d)[0-9a-f]{7,}\b/g
@@ -24,11 +25,28 @@ const QUOTES = /["']/g
 const REDIRECT = /^#?[<>]/
 const ASSIGNS = /^[A-Za-z_]\w*=/
 
+function withoutHeredocs(text: string): string {
+  const lines = text.split('\n')
+  const lastAt = new Map(lines.map((l, i) => [l.trim(), i]))
+  const kept: string[] = []
+  let end = ''
+  for (const [i, line] of lines.entries()) {
+    if (end) {
+      if (line.trim() === end) end = ''
+      continue
+    }
+    kept.push(line)
+    const word = HEREDOC.exec(line)?.[1] ?? ''
+    if ((lastAt.get(word) ?? -1) > i) end = word
+  }
+  return kept.join('\n')
+}
+
 function partsOf(command: string): string[] {
   const parts: string[] = []
   let part = ''
   let quote = ''
-  for (const c of command.slice(0, MOST_TEXT).replace(HEREDOC, ' ')) {
+  for (const c of withoutHeredocs(command.slice(0, MOST_READ)).slice(0, MOST_TEXT)) {
     if (!quote && ';|&\n()'.includes(c)) {
       parts.push(part)
       part = ''

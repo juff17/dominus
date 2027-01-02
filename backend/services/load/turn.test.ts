@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type Turn, askedOf, waitTurn } from './turn.ts'
+import { Answer, type Turn, askedOf, waitTurn } from './turn.ts'
 
 test('the command and its folder are read from each coding agent’s own event', () => {
   assert.deepEqual(askedOf('claude', { tool_input: { command: 'make' }, cwd: '/srv' }), { command: 'make', cwd: '/srv' })
@@ -8,23 +8,39 @@ test('the command and its folder are read from each coding agent’s own event',
   assert.deepEqual(askedOf('claude', {}), { command: '', cwd: '' })
 })
 
-test('it asks under one id until the answer is yes', async () => {
+function asker(...answers: Answer[]) {
   const asked: Turn[] = []
-  await waitTurn({ command: 'make', cwd: '/srv' }, { mostMs: 60_000, ask: async turn => asked.push(turn) === 2 })
-  assert.equal(asked.length, 2)
-  assert.equal(new Set(asked.map(a => a.id)).size, 1)
+  let clock = 0
+  const ask = async (turn: Turn): Promise<Answer> => {
+    asked.push(turn)
+    clock += 1000
+    return answers.length > 1 ? (answers.shift() ?? Answer.None) : answers[0]
+  }
+  return { asked, wait: (mostMs: number, command = 'make') => waitTurn({ command, cwd: '/srv' }, { mostMs, ask, now: () => clock }) }
+}
+
+test('it asks under one id until the answer is yes', async () => {
+  const a = asker(Answer.No, Answer.Yes)
+  const ended = await a.wait(60_000)
+  assert.deepEqual([ended.how, ended.ms, a.asked.length], ['started', 2000, 2])
+  assert.deepEqual(new Set(a.asked.map(x => x.id)), new Set([ended.id]))
 })
 
-test('it stops asking once its time is up, and asks nothing without a command', async () => {
-  let clock = 0
-  let asks = 0
-  const ask = async (): Promise<boolean> => {
-    asks++
-    clock += 1000
-    return false
-  }
-  await waitTurn({ command: '', cwd: '' }, { mostMs: 1000, ask, now: () => clock })
-  assert.equal(asks, 0)
-  await waitTurn({ command: 'make', cwd: '' }, { mostMs: 1000, ask, now: () => clock })
-  assert.equal(asks, 1)
+test('it gives up once its time is up, and asks nothing without a command', async () => {
+  const a = asker(Answer.No)
+  assert.equal((await a.wait(1000)).how, 'gave up')
+  assert.equal(a.asked.length, 1)
+  await a.wait(1000, '')
+  assert.equal(a.asked.length, 1)
+})
+
+test('with no dominusd it goes at once, and a turn already waited for outlasts a restart', async () => {
+  const gone = asker(Answer.None)
+  assert.equal((await gone.wait(60_000)).how, 'no answer')
+  assert.equal(gone.asked.length, 1)
+  const back = asker(Answer.No, Answer.None, Answer.No, Answer.Yes)
+  assert.equal((await back.wait(60_000)).how, 'started')
+  const left = asker(Answer.No, Answer.None)
+  assert.equal((await left.wait(60_000)).how, 'no answer')
+  assert.equal(left.asked.length, 6)
 })

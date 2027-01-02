@@ -10,12 +10,13 @@ import type { Context } from '../../server/context.ts'
 import type { Module } from '../../server/module.ts'
 import { serving } from '../../server/serve.ts'
 import { load as settings } from '../../settings/settings.ts'
-import { writeNote } from '../workspace/public.ts'
+import { dropNote, writeNote } from '../workspace/public.ts'
 import { LOAD_API } from './api.ts'
 import { createBalancer } from './balancer.ts'
 import { cgroups, freeMemory } from './groups.ts'
 
 const EVERY_MS = 500
+const ADOPT_MS = 3000
 const serve = serving(LOAD_API)
 const log = logger('load')
 
@@ -29,6 +30,7 @@ export function openLoadModule(ctx: Context): LoadModule {
   const costs = file('loadCosts')
   const busy = file('loadBusy')
   const on = file('loadOn')
+  let note = ''
   const balancer = createBalancer({
     ...world,
     groups: cgroups({ ...world, run, log }),
@@ -40,13 +42,16 @@ export function openLoadModule(ctx: Context): LoadModule {
     markBusy: isBusy => mark(busy, isBusy),
     isLeftOn: () => existsSync(on),
     markOn: isOn => mark(on, isOn),
-    cantLimit: () => void writeNote(t('load.cantLimitTitle'), t('load.cantLimit'), { session: '', pane: '', pid: process.pid }, { isKept: true }),
+    tell: problem => {
+      if (note) dropNote(note)
+      note = problem ? writeNote(t(`load.${problem}.title`), t(`load.${problem}.message`), { session: '', pane: '', pid: process.pid }, { isKept: true }).file : ''
+    },
     log,
     now: Date.now,
   })
   return {
     routes: [serve('POST /v1/load/turns', ({ body, answer }) => answer(200, { mayStart: balancer.turn(body) }))],
-    jobs: [{ name: 'balance load', everyMs: EVERY_MS, run: balancer.tick }],
+    jobs: [{ name: 'balance load', everyMs: EVERY_MS, run: balancer.tick }, { name: 'limit agents', everyMs: ADOPT_MS, run: balancer.adopt }],
     resources: [],
     on: [],
     letGo: balancer.close,

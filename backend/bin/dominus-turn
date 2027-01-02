@@ -5,7 +5,7 @@ if [[ -e $AH_LOAD_BUSY ]] && IFS= read -r group </proc/self/cgroup && [[ $group 
   source "$bin/dominus-lib.sh"
   if find_node 2>/dev/null; then
     keep_node_code
-    "$NODE" "$DOMINUS_BACKEND/bin/lib/turn.ts" "$@" || ah_log error load "turn not asked" id "${1:-}"
+    "$NODE" "$DOMINUS_BACKEND/bin/lib/turn.ts" "$@" || ah_log warn load "turn not asked" id "${1:-}"
   fi
 fi
 echo '{}'

@@ -22,6 +22,7 @@ function box(t: TestContext, { isOk = true } = {}) {
   }
   put(join(slice, SCOPE, 'cgroup.procs'), '')
   put(join(slice, SCOPE, 'cgroup.subtree_control'), 'cpu memory')
+  put(join(slice, 'cgroup.controllers'), 'cpuset cpu io memory pids')
   const calls: string[][] = []
   const run = async (cmd: string[]) => {
     calls.push(cmd)
@@ -38,7 +39,7 @@ function box(t: TestContext, { isOk = true } = {}) {
     }
     put(join(own, 'cgroup.procs'), all.map(p => `${p.pid}\n`).join(''))
   }
-  return { slice, proc, own, put, has, calls, groups: cgroups({ run, log: quiet, cores: 16, memory: 1000, uid: 7, root, proc, now: () => 9 }) }
+  return { slice, proc, own, put, has, calls, groups: cgroups({ run, log: quiet, cores: 16, memory: 1000, uid: 7, root, proc, self: 999, now: () => 9 }) }
 }
 
 test('the caps are set for all agents together, and taken away again', async t => {
@@ -48,12 +49,17 @@ test('the caps are set for all agents together, and taken away again', async t =
   await b.groups.ready(false)
   assert.deepEqual(b.calls[2].slice(-4), ['CPUQuota=', 'MemoryMax=infinity', 'MemoryHigh=infinity', 'CPUWeight='])
   assert.equal(await box(t, { isOk: false }).groups.ready(true), false)
+  for (const has of ['memory pids', 'cpuset cpu']) {
+    const old = box(t)
+    old.put(join(old.slice, 'cgroup.controllers'), has)
+    assert.equal(await old.groups.ready(true), false, has)
+  }
 })
 
 test('an agent joins with every process it has, once', async t => {
   const b = box(t)
   b.has({ pid: 50, parent: 1, exe: '/bin/claude' }, { pid: 51, parent: 50, exe: '/bin/node' }, { pid: 52, parent: 51, exe: '/bin/node' }, { pid: 90, parent: 1, exe: '/bin/other' })
-  await b.groups.adopt(50)
+  assert.equal(await b.groups.adopt(50), true)
   const call = b.calls[0].join(' ')
   assert.match(call, /StartTransientUnit \S+ dominus-agent-50-9\.scope fail 4 PIDs au 3 50 51 52 Slice s dominus\.slice Delegate b true/)
   b.has({ pid: 60, parent: 1, exe: '/bin/claude', group: `/user.slice/dominus.slice/${SCOPE}/agent` })
@@ -77,6 +83,31 @@ test('a command is whatever the agent’s own program starts, with everything un
   assert.equal(found[0].cwd, '/srv')
 })
 
+test('Dominus and the server its agents run in are never taken, moved or paused with a command', async t => {
+  const b = box(t)
+  const command = join(b.slice, SCOPE, 'cmd-5-60')
+  b.has({ pid: 50, parent: 77, exe: '/bin/claude', group: `/user.slice/dominus.slice/${SCOPE}/agent` }, { pid: 60, parent: 50, exe: '/bin/zsh' }, { pid: 999, parent: 60, exe: '/bin/node', group: `/user.slice/dominus.slice/${SCOPE}/cmd-5-60` })
+  await b.groups.adopt(50)
+  assert.deepEqual(b.groups.started(b.groups.agents()[0]), [])
+  b.put(join(command, 'cgroup.freeze'), '0')
+  for (const pids of ['60\n999\n', '60\n77\n']) {
+    b.put(join(command, 'cgroup.procs'), pids)
+    assert.equal(b.groups.setPaused(command, true), false)
+  }
+  assert.equal(readFileSync(join(command, 'cgroup.freeze'), 'utf8'), '0')
+  await b.groups.stepOut()
+  await b.groups.stepOut()
+  assert.equal(b.calls.length, 1)
+  assert.match(b.calls[0].join(' '), /dominusd-999-9\.scope fail 4 PIDs au 1 999 Slice s app\.slice/)
+})
+
+test('a group that can’t be set up is not left behind', t => {
+  const b = box(t)
+  const agent = join(b.slice, SCOPE)
+  assert.throws(() => b.groups.take(agent, { pid: 60, pids: [60], argv: [], cwd: '' }, 5))
+  assert.equal(existsSync(join(agent, 'cmd-5-60')), false)
+})
+
 test('a process that slipped away as its command was moved follows it', t => {
   const b = box(t)
   const command = `${SCOPE}/cmd-5-60`
@@ -92,11 +123,13 @@ test('what a command uses leaves out the files Linux only keeps in memory', t =>
   const group = join(b.slice, SCOPE, 'cmd-5-60')
   b.put(join(group, 'cpu.stat'), 'usage_usec 2500000\nuser_usec 1\n')
   b.put(join(group, 'memory.stat'), 'anon 300\nfile 9000\nshmem 20\n')
+  b.put(join(group, 'memory.events'), 'oom 2\noom_kill 1\n')
+  b.put(join(group, 'cpu.weight'), '100')
   b.put(join(group, 'cgroup.events'), 'populated 1\nfrozen 0\n')
   b.put(join(group, 'cgroup.freeze'), '0\n')
-  assert.deepEqual(b.groups.use(group), { seconds: 2.5, memory: 320, isEmpty: false, isPaused: false })
+  assert.deepEqual(b.groups.use(group), { seconds: 2.5, memory: 320, killed: 1, isEmpty: false, isPaused: false })
   assert.deepEqual(b.groups.commands(join(b.slice, SCOPE)), [{ path: group, startedAt: 5, pid: 60 }])
-  b.groups.setPaused(group, true)
+  assert.equal(b.groups.setPaused(group, true), true)
   b.groups.setWeight(group, 10)
   assert.deepEqual([readFileSync(join(group, 'cgroup.freeze'), 'utf8'), readFileSync(join(group, 'cpu.weight'), 'utf8')], ['1', '10'])
   assert.equal(b.groups.use(join(b.slice, 'gone')), null)

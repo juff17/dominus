@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { createBalancer } from './balancer.ts'
+import { type Problem, createBalancer } from './balancer.ts'
 import { type Groups, type Use, Weight } from './groups.ts'
 
 const GB = 1024 ** 3
@@ -11,35 +11,46 @@ type Box = Use & { ready: number; command: string; pid: number; weight: number; 
 type Look = () => Box
 type Using = readonly [Look, number]
 
-function world({ kept = {} as unknown, isReady = true } = {}) {
-  const s = { now: 1_000_000, isOn: true, used: 0, busy: [] as boolean[], kept, limits: [] as boolean[], told: 0, isLeftOn: false, adopted: [] as number[] }
+function world({ kept = {} as unknown } = {}) {
+  const s = { isReady: true, isSafe: false, canSave: true, canMove: true, inOut: 0, now: 1_000_000, isOn: true, used: 0, busy: [] as boolean[], kept, limits: [] as boolean[], told: [] as (Problem | null)[], isLeftOn: false, adopted: [] as number[] }
   const fresh: { pid: number; command: string }[] = []
   const boxes = new Map<string, Box>()
   let pid = 100
   const groups: Groups = {
     ready: async isOn => {
       s.limits.push(isOn)
-      return isReady
+      return s.isReady
     },
-    adopt: async p => void s.adopted.push(p),
+    adopt: async p => {
+      s.adopted.push(p)
+      return s.canMove
+    },
+    stepOut: async () => void s.inOut++,
     agents: () => [{ path: AGENT, pid: 1 }],
     commands: () => [...boxes].map(([path, b]) => ({ path, pid: b.pid, startedAt: b.at })),
     started: () => fresh.splice(0).map(f => ({ pid: f.pid, pids: [f.pid], cwd: '/srv', argv: ['/bin/zsh', '-c', `true && eval '${f.command}'`] })),
     take: (_, x, at) => {
       const path = `${AGENT}/cmd-${x.pid}`
-      boxes.set(path, { seconds: 0, ready: 0, memory: 0, isEmpty: false, isPaused: false, command: x.argv[2], pid: x.pid, weight: Weight.Fresh, at })
+      boxes.set(path, { seconds: 0, killed: 0, ready: 0, memory: 0, isEmpty: false, isPaused: false, command: x.argv[2], pid: x.pid, weight: Weight.Fresh, at })
       return { path, pid: x.pid, startedAt: at }
     },
     use: path => boxes.get(path) ?? null,
     wanting: path => boxes.get(path)?.ready ?? 0,
     used: () => s.used,
     setWeight: (path, weight) => Object.assign(boxes.get(path) ?? {}, { weight }),
-    setPaused: (path, isPaused) => void Object.assign(boxes.get(path) ?? {}, { isPaused }),
+    setPaused: (path, isPaused) => {
+      if (isPaused && s.isSafe) return false
+      Object.assign(boxes.get(path) ?? {}, { isPaused })
+      return true
+    },
     remove: path => void boxes.delete(path),
   }
   const open = () => createBalancer({
     groups, cores: 16, memory: 32 * GB, freeMemory: () => 24 * GB, isOn: () => s.isOn, agentPids: async () => [1], kept: () => s.kept,
-    keep: book => void (s.kept = structuredClone(book)), markBusy: b => void s.busy.push(b), isLeftOn: () => s.isLeftOn, markOn: on => void (s.isLeftOn = on), cantLimit: () => void s.told++, log: quiet, now: () => s.now,
+    keep: book => {
+      if (!s.canSave) throw new Error('disk full')
+      s.kept = structuredClone(book)
+    }, markBusy: b => void s.busy.push(b), isLeftOn: () => s.isLeftOn, markOn: on => void (s.isLeftOn = on), tell: problem => void s.told.push(problem), log: quiet, now: () => s.now,
   })
   const balancer = open()
   const run = (command: string): Look => {
@@ -130,11 +141,18 @@ test('a turn whose agent is gone is dropped, and one that waited five minutes st
   await w.pass(500)
   assert.equal(w.ask('make check', 'gone'), false)
   await w.pass(4000, [[first, 13]])
+  assert.equal(w.ask('make check', 'next'), false)
+  first().isEmpty = true
+  await w.pass(500)
+  assert.equal(w.ask('make check', 'next'), true, 'the one that is gone still holds the line')
+  const other = w.run('make check')
+  await w.pass(500)
+  await w.pass(4000, [[other, 13]])
   let answer = false
   let waited = 0
   while (!answer && waited < 400_000) {
     answer = w.ask('make check', 'kept')
-    if (!answer) await w.pass(1000, [[first, 13]])
+    if (!answer) await w.pass(1000, [[other, 13]])
     waited += 1000
   }
   assert.ok(answer && waited > 299_000 && waited < 303_000, `${waited}`)
@@ -218,10 +236,149 @@ test('what it learned is kept for the next start', async () => {
   assert.equal(next.ask('make check', 'two'), false)
 })
 
-test('where the limits can’t be set, the user is told once and every command starts', async () => {
-  const w = world({ isReady: false })
+async function taught() {
+  const w = world()
+  await w.teach('make check', 13)
+  w.balancer.close()
+  return w.s.kept
+}
+
+test('where the limits can’t be set, the user is told once, every command starts, and the note goes once they can', async () => {
+  const w = world({ kept: await taught() })
+  w.s.isReady = false
   await w.pass(130_000)
-  assert.equal(w.s.told, 1)
+  assert.deepEqual(w.s.told, ['notLimited'])
   assert.ok(w.s.limits.length >= 2 && w.s.limits.length <= 4, `${w.s.limits.length} tries`)
+  assert.deepEqual([w.ask('make check', 'one'), w.ask('make check', 'two')], [true, true])
+  w.s.isReady = true
+  await w.pass(61_000)
+  assert.deepEqual(w.s.told, ['notLimited', null])
+})
+
+test('limits that couldn’t be taken away are tried again until they are, and the user is told', async () => {
+  const w = world()
+  await w.pass(1000)
+  w.s.isOn = false
+  w.s.isReady = false
+  await w.pass(30_000)
+  assert.deepEqual([w.s.limits, w.s.told, w.s.isLeftOn], [[true, false], ['notFreed'], true])
+  w.s.isReady = true
+  await w.pass(61_000)
+  assert.deepEqual([w.s.limits, w.s.told, w.s.isLeftOn], [[true, false, false], ['notFreed', null], false])
+  await w.pass(61_000)
+  assert.equal(w.s.limits.length, 3)
+})
+
+test('turned on and off again, it limits and lets go each time', async () => {
+  const w = world({ kept: await taught() })
+  for (const isOn of [true, false, true, false]) {
+    w.s.isOn = isOn
+    await w.pass(1000)
+    w.ask('make check', 'one')
+    assert.equal(w.ask('make check', 'two'), !isOn)
+  }
+  assert.deepEqual(w.s.limits, [true, false, true, false])
+})
+
+test('what it learned can’t be saved, and the limits still go', async () => {
+  const w = world()
+  await w.teach('make check', 13)
+  w.s.canSave = false
+  w.s.isOn = false
+  await w.pass(1000)
+  assert.deepEqual(w.s.limits, [true, false])
+})
+
+test('a command a crash left paused goes on even while the limits can’t be set', async () => {
+  const w = world()
+  const b = w.run('make one')
+  await w.pass(500)
+  b().isPaused = true
+  w.s.isReady = false
+  await w.open().tick()
+  assert.equal(b().isPaused, false)
+})
+
+test('a pause something else made ends after a minute too', async () => {
+  const w = world()
+  const old = w.run('make old')
+  const b = w.run('make one')
+  await w.pass(500)
+  await w.pass(5000, [[old, 6]])
+  w.s.used = 26 * GB
+  b().isPaused = true
+  await w.pass(50_000, [[old, 6]])
+  assert.equal(b().isPaused, true)
+  await w.pass(12_000, [[old, 6]])
+  assert.equal(b().isPaused, false)
+})
+
+test('a command Dominus itself depends on is never paused, and that is asked once', async () => {
+  const w = world()
+  const old = w.run('make one')
+  await w.pass(1000)
+  const late = w.run('dominus restart')
+  await w.pass(500)
+  await w.pass(5000, [[old, 6], [late, 6]])
+  w.s.isSafe = true
+  w.s.used = 26 * GB
+  await w.pass(1000)
+  w.s.isSafe = false
+  await w.pass(1000)
+  assert.deepEqual([old().isPaused, late().isPaused], [false, false])
+})
+
+test('agents that can’t be moved are told to the user after a few tries, and the next that works takes the note away', async () => {
+  const w = world()
+  await w.pass(500)
+  w.s.canMove = false
+  for (let i = 0; i < 5; i++) await w.balancer.adopt()
+  assert.deepEqual(w.s.told, ['notLimited'])
+  w.s.canMove = true
+  await w.balancer.adopt()
+  assert.deepEqual(w.s.told, ['notLimited', null])
+  w.s.isOn = false
+  const before = w.s.adopted.length
+  await w.balancer.adopt()
+  assert.equal(w.s.adopted.length, before)
+})
+
+test('a command stopped for memory is heavy the next time', async () => {
+  const w = world()
+  for (let i = 0; i < 3; i++) {
+    const b = w.run('make huge')
+    await w.pass(500)
+    b().memory = 0.9 * GB
+    await w.pass(500)
+    Object.assign(b(), { killed: 1, isEmpty: true })
+    await w.pass(500)
+  }
+  assert.equal(w.ask('make huge', 'one'), true)
+  assert.equal(Object.values(w.s.kept as object).length, 0)
+  w.balancer.close()
+  assert.ok(Object.values(w.s.kept as Record<string, number[]>).every(([heavy, , , memory]) => heavy > 2 && memory === 0.9 * GB))
+})
+
+test('a balancer that stopped looking holds nobody back', async () => {
+  const w = world()
+  await w.teach('make check', 13)
+  w.run('make check')
+  await w.pass(500)
+  assert.equal(w.ask('make check'), false)
+  w.s.now += 6000
   assert.equal(w.ask('make check'), true)
+})
+
+test('one command that can’t be read doesn’t stop the others', async () => {
+  const w = world()
+  const bad = w.run('make bad')
+  await w.pass(500)
+  const good = w.run('make good')
+  await w.pass(500)
+  Object.defineProperty(bad(), 'seconds', { get: () => { throw new Error('EIO') } })
+  for (let i = 0; i < 8; i++) {
+    good().seconds += 4
+    await w.pass(500)
+  }
+  assert.equal(good().weight, Weight.Heavy)
 })

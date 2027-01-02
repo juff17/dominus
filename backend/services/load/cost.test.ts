@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { cpuMs } from '../../../tests/cpu.ts'
 import { costBook } from './cost.ts'
 
 const COST = { cores: 8, memory: 2_000_000_000 }
@@ -26,10 +27,16 @@ test('a command that was heavy is expected to be again, at the same cost, in any
   }
 })
 
-test('what one repo taught helps in another, in its worktrees and with other numbers and temporary paths', () => {
-  const book = taught([['cargo test --jobs 8 > /tmp/a1/out.txt', true]])
-  assert.equal(isHeavy(book, 'cargo test --jobs 4 > /tmp/b2/log', '/home/jd/other'), true)
-  assert.equal(isHeavy(book, 'cargo test --jobs 8', `${REPO}/.claude/worktrees/eng-1`), true)
+test('what one repo taught helps in another', () => {
+  assert.equal(isHeavy(taught([['cargo test --all', true]]), 'cargo test --all', '/home/jd/other'), true)
+})
+
+test('numbers, commit ids, temporary paths and worktrees make no new command', () => {
+  const keys = (command: string, cwd = REPO) => Object.keys(taught([[command, true, cwd]]).saved()).sort()
+  const same = keys('make check --jobs 8 --at 1a2b3c4d5 --out /tmp/a1/x')
+  assert.deepEqual(keys('make check --jobs 4 --at 99ffee001 --out /tmp/b2/y', `${REPO}/.claude/worktrees/eng-1`), same)
+  assert.notDeepEqual(keys('make check --jobs 8 --at 1a2b3c4d5 --out /srv/x'), same)
+  assert.notDeepEqual(keys('make check --jobs 8 --at 1a2b3c4d5 --out /tmp/a1/x', '/home/jd/other'), same)
 })
 
 test('the closest match wins: one light script stays light when its siblings are heavy', () => {
@@ -49,6 +56,19 @@ test('words in quotes or a heredoc are not commands', () => {
   const book = taught([['make check', true]])
   assert.equal(isHeavy(book, 'echo "first; make check"'), false)
   assert.equal(isHeavy(book, "cat > a.txt <<'EOF'\nmake check\nEOF"), false)
+})
+
+test('what only looks like a heredoc hides no command', () => {
+  const book = taught([['make check', true]])
+  assert.equal(isHeavy(book, 'cat <<< word\nmake check\nword'), true)
+  assert.equal(isHeavy(book, 'echo $((1 <<n))\nmake check'), true)
+})
+
+test('a command made to be slow to read is read at once', () => {
+  const spent = cpuMs(() => {
+    for (const c of [`: <<${'a'.repeat(9000)}${'\n'.repeat(10_000)}`, '/'.repeat(20_000), `${'<<a '.repeat(5000)}`, `${'<<a\n'.repeat(5000)}a`]) costBook().guess(c, REPO)
+  })
+  assert.ok(spent < 1000, `${spent} ms`)
 })
 
 test('a command that became light is soon taken as light', () => {

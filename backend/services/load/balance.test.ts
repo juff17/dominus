@@ -29,7 +29,8 @@ test('a heavy command starts beside others only while their cores and memory lea
   const beside = [running()]
   assert.equal(fits({ cores: 8, memory: GB }, beside, budget, calm, NOW), true)
   assert.equal(fits({ cores: 19, memory: GB }, beside, budget, calm, NOW), false)
-  assert.equal(fits({ cores: 2, memory: 22 * GB }, beside, budget, calm, NOW), false)
+  assert.equal(fits({ cores: 2, memory: 18 * GB }, beside, budget, calm, NOW), true)
+  assert.equal(fits({ cores: 2, memory: 18 * GB }, [running({ memory: 5 * GB })], budget, calm, NOW), false)
   assert.equal(fits({ cores: 2, memory: 6 * GB }, beside, budget, { ...calm, free: 8 * GB }, NOW), false)
 })
 

@@ -451,7 +451,7 @@
       },
       "hub.limitLoad": {
         "label": "Limit agents’ load",
-        "sub": "Many agents running tests or builds at once can slow your computer down. This needs Linux with systemd\n**On**: agents together use at most 85% of your processor and 80% of your memory. Dominus learns which commands are heavy, in any language, and they take turns. Quick commands start at once\n**Off**: agents use as much as they ask for"
+        "sub": "Many agents running tests or builds at once can slow your computer down. This needs Linux with systemd 252 or later\n**On**: agents together use at most 85% of your processor and 80% of your memory. Dominus learns which commands are heavy, in any language, and they take turns. Quick commands start at once\n**Off**: agents use as much as they ask for"
       },
       "hub.restartStopped": {
         "label": "Carry on after an interruption",
@@ -835,8 +835,14 @@
     }
   },
   "load": {
-    "cantLimitTitle": "Agents’ load isn’t limited",
-    "cantLimit": "Limit agents’ load is on, but Dominus couldn’t set the limits. It needs Linux with systemd running for your login. Dominus tries again every minute."
+    "notLimited": {
+      "title": "Agents’ load isn’t limited",
+      "message": "Limit agents’ load is on, but Dominus couldn’t set the limits. It needs Linux with systemd 252 or later running for your login. Dominus keeps trying."
+    },
+    "notFreed": {
+      "title": "Agents’ load is still limited",
+      "message": "Limit agents’ load is off, but Dominus couldn’t take the limits away. It tries again every minute."
+    }
   },
   "hub": {
     "pluginMissing": "the dominus Claude Code plugin isn’t installed: run ~/.local/share/dominus/current/install.sh",
