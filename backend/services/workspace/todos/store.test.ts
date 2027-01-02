@@ -195,10 +195,10 @@ const systemOf = (argv: readonly string[]): string => (argv.includes('--append-s
 test('a hand-off starts one task agent per item, in its repo', () => {
   const it = { id: 'k2x', title: 'Make todo edit show title and notes', cat: 'feature', repo: 'dot', root: '/r/dot', worktree: '/r/dot/.claude/worktrees/w', cwd: '/r/dot/.claude/worktrees/w', branch: 'wt', note: 'Show every\nfield.' } as Item
   const all = () => true
-  const spec = handoffSpec(it, {}, all)!
+  const spec = handoffSpec(it, { coder: 'claude' }, all)!
   assert.equal(spec.cwd, '/r/dot', 'a worktree agent starts from the main checkout')
   assert.equal(spec.name, 'make-todo-edit-show-k2x')
-  const long = (id: string, where: string) => handoffSpec({ ...it, id, title: `Investigate authentication middleware timeouts on ${where}` }, {}, all)!.name
+  const long = (id: string, where: string) => handoffSpec({ ...it, id, title: `Investigate authentication middleware timeouts on ${where}` }, { coder: 'claude' }, all)!.name
   assert.equal(long('k2x', 'staging'), 'investigate-authentication-middlewar-k2x')
   assert.notEqual(long('k2x', 'staging'), long('p7q', 'prod'))
   assert.equal(spec.prompt, 'Make todo edit show title and notes\n\nShow every\nfield.', 'the todo as written')
@@ -209,19 +209,19 @@ test('a hand-off starts one task agent per item, in its repo', () => {
   assert.equal(spec.note, 'This is todo k2x from my todo list, a feature in dot, added on wt. Once it\'s finished, mark it done with the dominus MCP tool finish_todo, ids ["k2x"].')
   assert.deepEqual(launch(spec).argv.slice(2, 8), ['--model', 'opus', '--permission-mode', 'auto', '--effort', 'medium'])
   assert.match(systemOf(launch(spec).argv), /EnterWorktree/, 'the agent makes and names its worktree')
-  assert.equal(handoffSpec(it, { worktree: false }, all)!.cwd, '/r/dot/.claude/worktrees/w', 'on the current branch, where it was added')
-  assert.doesNotMatch(handoffSpec(it, { worktree: false }, all)!.hub!.join(' '), /remove the worktree/, 'no cleanup offer without a worktree of its own')
-  assert.match(handoffSpec(it, { merge: 'ask' }, all)!.hub!.join(' '), /ask the user whether to merge it; never merge unasked/, 'Settings can have it ask to merge')
-  assert.match(handoffSpec(it, { merge: 'never' }, all)!.hub!.join(' '), /never merge it, the user merges it/, 'Settings can rule merging out')
-  assert.equal(handoffSpec(it, { worktree: false }, d => d === '/r/dot')!.cwd, '/r/dot', 'falls back when its worktree is gone')
-  assert.equal(handoffSpec(it, {}, () => false), undefined)
-  const loose = handoffSpec({ ...it, repo: 'none', root: '/r/pix', worktree: '', cwd: '/r/pix' }, {}, all)!
+  assert.equal(handoffSpec(it, { coder: 'claude', worktree: false }, all)!.cwd, '/r/dot/.claude/worktrees/w', 'on the current branch, where it was added')
+  assert.doesNotMatch(handoffSpec(it, { coder: 'claude', worktree: false }, all)!.hub!.join(' '), /remove the worktree/, 'no cleanup offer without a worktree of its own')
+  assert.match(handoffSpec(it, { coder: 'claude', merge: 'ask' }, all)!.hub!.join(' '), /ask the user whether to merge it; never merge unasked/, 'Settings can have it ask to merge')
+  assert.match(handoffSpec(it, { coder: 'claude', merge: 'never' }, all)!.hub!.join(' '), /never merge it, the user merges it/, 'Settings can rule merging out')
+  assert.equal(handoffSpec(it, { coder: 'claude', worktree: false }, d => d === '/r/dot')!.cwd, '/r/dot', 'falls back when its worktree is gone')
+  assert.equal(handoffSpec(it, { coder: 'claude' }, () => false), undefined)
+  const loose = handoffSpec({ ...it, repo: 'none', root: '/r/pix', worktree: '', cwd: '/r/pix' }, { coder: 'claude' }, all)!
   assert.equal(loose.worktree, false, 'no worktree outside git')
   assert.equal(inGit({ repo: 'none', root: '/r/pix' }, all), false)
   assert.equal(inGit(it, all), true)
   assert.doesNotMatch(systemOf(launch(loose).argv), /EnterWorktree|worktree's name/)
-  assert.equal(handoffSpec(it, {}, d => d !== '/r/dot/.git')!.worktree, false, 'nor in a folder git no longer tracks')
-  const bg = launch(handoffSpec({ ...it, note: '' }, { model: 'sonnet' }, all)!)
+  assert.equal(handoffSpec(it, { coder: 'claude' }, d => d !== '/r/dot/.git')!.worktree, false, 'nor in a folder git no longer tracks')
+  const bg = launch(handoffSpec({ ...it, note: '' }, { coder: 'claude', model: 'sonnet' }, all)!)
   assert.deepEqual([bg.argv.slice(0, 2), bg.name], [['claude', '--bg'], 'make-todo-edit-show-k2x'])
   assert.match(bg.argv.at(-1)!, /^Make todo edit show title and notes\n\nThis is todo k2x [^\n]*$/, 'no paragraph for a missing note')
 })
@@ -231,9 +231,9 @@ test('an item outside git is handed off in the folder chosen for it', () => {
   const loose = { id: 'xp9', title: 'Show task type', cat: 'feature', repo: 'none', root: '/r/pix', worktree: '', cwd: '/r/pix', branch: '' } as Item
   const dot = { folder: '/r/dot/.claude/worktrees/w', root: '/r/dot', repo: 'dot', worktree: '/r/dot/.claude/worktrees/w', branch: 'wt' }
   const placed = handoffPlace(loose, dot, all)
-  assert.equal(handoffSpec(placed, {}, all)!.cwd, '/r/dot', 'a worktree from the open repo')
-  assert.equal(handoffSpec(placed, { worktree: false }, all)!.cwd, '/r/dot/.claude/worktrees/w', 'or the open worktree itself')
-  assert.equal(handoffSpec(placed, {}, all)!.note?.split('. ')[0], 'This is todo xp9 from my todo list, a feature in dot', 'no branch it was never added on')
+  assert.equal(handoffSpec(placed, { coder: 'claude' }, all)!.cwd, '/r/dot', 'a worktree from the open repo')
+  assert.equal(handoffSpec(placed, { coder: 'claude', worktree: false }, all)!.cwd, '/r/dot/.claude/worktrees/w', 'or the open worktree itself')
+  assert.equal(handoffSpec(placed, { coder: 'claude' }, all)!.note?.split('. ')[0], 'This is todo xp9 from my todo list, a feature in dot', 'no branch it was never added on')
   const plain = handoffPlace(loose, { folder: '/home/me/notes', root: '/home/me/notes', repo: 'none', worktree: '', branch: '' }, all)
   assert.deepEqual([plain.cwd, inGit(plain, all)], ['/home/me/notes', false], 'an open folder outside git, as it is')
   const own = { ...loose, repo: REPO_NAME, root: '/r/gizmo', cwd: '/r/gizmo' }
@@ -268,11 +268,11 @@ test('the filer is sent the todo skill with the filing id, where it was typed an
 
 test('a hand-off gives the agent the todo’s images, and leaves their placeholders out of its name', () => {
   const it = { id: 'k2x', title: 'Fix [Image #1] the rail', cat: 'bug', repo: 'dot', root: '/r/dot', note: 'Like [Image #2].', images: [{ n: 1, path: '/s/a.png' }, { n: 2, path: '/s/b.png' }] } as Item
-  const spec = handoffSpec(it, {}, () => true)!
+  const spec = handoffSpec(it, { coder: 'claude' }, () => true)!
   assert.equal(spec.name, 'fix-the-rail-k2x')
   assert.deepEqual(spec.images, it.images)
   assert.match(launch(spec).argv.at(-1)!, /^Fix \[Image #1\] the rail\n\nLike \[Image #2\]\.\n\nThe prompt has images attached: \[Image #1\] is \/s\/a\.png, \[Image #2\] is \/s\/b\.png\. Read each one with the Read tool before you start\.\n\nThis is todo k2x /)
-  assert.equal('images' in handoffSpec({ ...it, images: undefined }, {}, () => true)!, false)
+  assert.equal('images' in handoffSpec({ ...it, images: undefined }, { coder: 'claude' }, () => true)!, false)
 })
 
 test('the list moves from its old folder once, and never over a newer one', () => {

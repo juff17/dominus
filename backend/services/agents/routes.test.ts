@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { launch } from '../../agents/launch.ts'
 import type { Settings } from '../../settings/catalog.ts'
-import { load } from '../../settings/settings.ts'
+import { load, set } from '../../settings/settings.ts'
 import { sessionSpec as specOf, taskSpec } from './new-agent.ts'
 
 const root = mkdtempSync(join(tmpdir(), 'session-spec-'))
@@ -16,9 +16,20 @@ const skills = { plugin: () => true, skills: () => [{ id: 'my-work', name: 'my-w
 const sessionSpec = (v: Settings) => specOf(v, skills)
 const values = (over: Partial<Settings>): Settings => ({ ...load(join(root, 'none.json')), ...over })
 
+test('a new agent and a new session run in the coding agent in Settings, and a new agent in one picked for it', t => {
+  t.after(() => void set('general.coder', 'claude'))
+  for (const [inSettings, other] of [['claude', 'antigravity'], ['antigravity', 'claude']] as const) {
+    set('general.coder', inSettings)
+    const session = sessionSpec(values({ 'general.coder': inSettings }))
+    assert.deepEqual([session.coder, session.skill], [inSettings, inSettings === 'claude' ? 'dominus:work' : undefined], 'Antigravity loads no skill by name')
+    assert.equal(taskSpec({ folder: repo, prompt: 'go' }, skills).coder, inSettings)
+    assert.equal(taskSpec({ folder: repo, prompt: 'go', coder: other }, skills).coder, other)
+  }
+})
+
 test('a new session starts in the Default folder with New agent’s defaults, never in a worktree', () => {
   const v = values({ 'general.folder': repo, 'newAgent.task.model': 'haiku', 'newAgent.task.mode': 'plan', 'newAgent.task.effort': 'high', 'newAgent.task.branch': 'worktree' })
-  assert.deepEqual(sessionSpec(v), { kind: 'task', blank: true, cwd: repo, model: 'haiku', mode: 'plan', effort: 'high', worktree: false, skill: 'dominus:work' })
+  assert.deepEqual(sessionSpec(v), { kind: 'task', blank: true, coder: 'claude', cwd: repo, model: 'haiku', mode: 'plan', effort: 'high', worktree: false, skill: 'dominus:work' })
 })
 
 test('a new session with no Default folder starts in the home folder', () => {

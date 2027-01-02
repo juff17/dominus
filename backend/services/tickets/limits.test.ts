@@ -17,7 +17,7 @@ import { ACCOUNT_EMAIL, SITE_URL } from '../../../tests/fixtures/names.ts'
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'
 
-const SETTINGS = { 'jira.board': '42', 'jira.boardName': 'Payments', 'jira.teamId': '', 'jira.fieldDefaults': [], 'jira.cloudId': '', 'tickets.folder': '/work', 'tickets.showDone': false, 'agents.skill': 'dominus:work', 'tickets.review.skill': 'dominus:check' } as unknown as Settings
+const SETTINGS = { 'general.coder': 'claude', 'jira.board': '42', 'jira.boardName': 'Payments', 'jira.teamId': '', 'jira.fieldDefaults': [], 'jira.cloudId': '', 'tickets.folder': '/work', 'tickets.showDone': false, 'agents.skill': 'dominus:work', 'tickets.review.skill': 'dominus:check' } as unknown as Settings
 const ENV = { JIRA_SITE: SITE_URL, JIRA_EMAIL: ACCOUNT_EMAIL, JIRA_API_TOKEN: 'secret-token' }
 const setup = { env: { JIRA_SITE: true, JIRA_EMAIL: true, JIRA_API_TOKEN: true, JIRA_TOKEN_KIND: false }, board: '42', boardName: 'Payments', mcp: true, check: { state: 'ok' as const, name: 'Me' } }
 

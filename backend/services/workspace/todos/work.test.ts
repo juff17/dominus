@@ -14,7 +14,6 @@ process.env.TODO_FILE = join(scratch, 'todos.json')
 process.env.AGENT_HUB_SETTINGS = join(scratch, 'settings.json')
 const { todoServices } = await import('./work.ts')
 const { add, change } = await import('./store.ts')
-const { set } = await import('../../../settings/settings.ts')
 const { heldStarts } = await import('../../../agents/holds.ts')
 const { starter } = await import('../../../agents/start.ts')
 const { logger } = await import('../../../core/log.ts')
@@ -37,7 +36,8 @@ const checkout = realpathSync(mkdtempSync(join(scratch, 'repo-')))
 mkdirSync(join(checkout, '.git'))
 const item: Item = { id: 'abc1', title: 'Tidy the prompts', cat: 'task', note: '', created: 1, done: null, root: checkout, repo: 'dominus' }
 const here = { folder: checkout, root: checkout, repo: 'dominus', worktree: '', branch: '' }
-const NO_FETCH = { 'worktree.fetch': false } as Settings
+const SETTINGS = { 'worktree.fetch': false, 'general.coder': 'claude' } as Settings
+const ON_AGY = { 'general.coder': 'antigravity', 'agents.skill': 'dominus:work' }
 
 function world(gitOk: boolean, over: object = {}, answer = { out: 'backgrounded job-1\n', exit: 0 }) {
   const git: string[][] = []
@@ -56,7 +56,7 @@ function world(gitOk: boolean, over: object = {}, answer = { out: 'backgrounded 
     start: starter({ spawn, claude: 'claude', log: logger('todo'), home: scratch }),
     kill: () => assert.fail('nothing is killed'),
     isFiler: () => false,
-    settings: () => ({ ...NO_FETCH, ...over }),
+    settings: () => ({ ...SETTINGS, ...over }),
     skills: { plugin: () => true, skills: () => [] },
     node: 'node',
     todoCli: 'dominus-todo',
@@ -69,14 +69,8 @@ function world(gitOk: boolean, over: object = {}, answer = { out: 'backgrounded 
   return { w, git, spawned }
 }
 
-const onAgy = (t: { after(fn: () => void): void }) => {
-  set('general.coder', 'antigravity')
-  t.after(() => void set('general.coder', 'claude'))
-}
-
-test('a hand-off to Antigravity, which makes no worktree itself, starts in one made for it', async t => {
-  onAgy(t)
-  const { w, git, spawned } = world(true)
+test('a hand-off to Antigravity, which makes no worktree itself, starts in one made for it', async () => {
+  const { w, git, spawned } = world(true, ON_AGY)
   const r = await w.handOffOne(item, here, { worktree: true, model: 'opus' })
   assert.equal(r.error, undefined)
   const add = git.find(a => a.includes('worktree'))
@@ -89,11 +83,11 @@ test('a hand-off to Antigravity, which makes no worktree itself, starts in one m
   const prompt = args[args.indexOf('--append-system-prompt') + 1]
   assert.ok(prompt.includes(MADE_WORKTREE))
   assert.ok(!prompt.includes(OWN_WORKTREE))
+  assert.doesNotMatch(prompt, /dominus:work skill/, 'Antigravity loads no skill by name')
 })
 
-test("a hand-off to Antigravity says so when the worktree can't be made", async t => {
-  onAgy(t)
-  const { w, spawned } = world(false)
+test("a hand-off to Antigravity says so when the worktree can't be made", async () => {
+  const { w, spawned } = world(false, ON_AGY)
   const r = await w.handOffOne(item, here, { worktree: true, model: 'opus' })
   assert.match(r.error ?? '', /Couldn’t make a worktree .*not allowed/)
   assert.equal(spawned.length, 0)

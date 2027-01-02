@@ -264,6 +264,7 @@ export function draftsService(w: DraftWorld) {
     const spec: DraftSpec = {
       kind: 'draft',
       id: d.id,
+      coder: v['general.coder'],
       cwd,
       lines,
       revise,

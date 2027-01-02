@@ -14,6 +14,7 @@ import { LockHeld, withLockSync } from '../../../core/lock.ts'
 import { errCode, errorMessage, logger, warnOnce } from '../../../core/log.ts'
 import { readState, withFileLock, writeStateFile } from '../../../core/state-file.ts'
 import { t } from '../../../core/text.ts'
+import type { CoderId } from '../../../agents/coders/coder.ts'
 import { type TaskSpec, slug } from '../../../agents/launch.ts'
 import { readCmdline } from '../../../core/procfs.ts'
 import { load as settings } from '../../../settings/settings.ts'
@@ -305,7 +306,7 @@ export async function handoffHere(
 
 export type HandoffSpec = TaskSpec & { name: string; prompt: string }
 
-export type HandoffOptions = { worktree?: boolean; model?: string; mode?: string; effort?: string; merge?: Settings['todo.handoff.merge'] }
+export type HandoffOptions = { coder: CoderId; worktree?: boolean; model?: string; mode?: string; effort?: string; merge?: Settings['todo.handoff.merge'] }
 
 const handoffTask = (item: Item): string => [item.title.trim(), item.note?.trim()].filter(Boolean).join('\n\n')
 
@@ -313,7 +314,7 @@ const handoffAbout = (item: Item): string => [`a ${item.cat} in ${item.repo}`, i
 
 export function handoffSpec(
   item: Item,
-  { worktree = true, model = 'opus', mode = 'auto', effort = 'medium', merge = Merge.Pr }: HandoffOptions = {},
+  { coder, worktree = true, model = 'opus', mode = 'auto', effort = 'medium', merge = Merge.Pr }: HandoffOptions,
   exists: Exists = existsSync,
 ): HandoffSpec | undefined {
   const own = worktree && inGit(item, exists)
@@ -327,6 +328,7 @@ export function handoffSpec(
   return {
     kind: 'task',
     agent: PromptId.TodoHandoff,
+    coder,
     cwd,
     name,
     prompt: handoffTask(item),

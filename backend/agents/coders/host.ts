@@ -5,7 +5,7 @@ import type { RunResult } from '../../core/proc.ts'
 import { type Tmux, noServer } from '../../core/tmux.ts'
 import { type Job, isFinished } from '../stopped.ts'
 import { findTranscript } from '../tail.ts'
-import { CoderId, type HookedId } from './coder.ts'
+import type { CoderId, HookedId } from './coder.ts'
 import { isHooked } from './hooked.ts'
 import { type HostJob, listHostJobs, newJobId, newSessionId, readHostJob, removeHostJob, saveHostJob, splitClaudeArgv, updateHostJob, writeJobScript } from './jobs.ts'
 
@@ -62,7 +62,7 @@ type HostStartSpec = {
   program: string
   argv: readonly string[]
   name: string
-  coder?: CoderId
+  coder: CoderId
   now?: number
   worktreePath?: string
   worktreeBranch?: string
@@ -128,7 +128,7 @@ export function createHost({ dir, tmux, log, now = Date.now, projects = join(CLA
 
   async function start(spec: HostStartSpec): Promise<{ ok: true; job: HostJob } | { ok: false; err: string }> {
     const split = splitClaudeArgv(spec.argv)
-    const coder = spec.coder ?? CoderId.Claude
+    const { coder } = spec
     const ended = split.sessionId ? await endedJobOf(split.sessionId, coder) : { ok: true as const, job: undefined }
     if (!ended.ok) return ended
     const had = ended.job

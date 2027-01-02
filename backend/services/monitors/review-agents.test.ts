@@ -260,6 +260,7 @@ test('the launch of a reviewer that tests: <PR> --feedback for dominus:check, wi
   const plan = launch(spec)
   assert.match(plan.argv.at(-1)!, /^https:\/\/github\.com\/amy\/site\/pull\/12 --feedback\n/)
   assert.deepEqual([plan.name, spec.readOnly, spec.effort], ['review amy/site #12', undefined, 'low'])
+  assert.equal(launch(at('both', { 'general.coder': 'antigravity' })).coder, 'antigravity', 'in the coding agent in Settings')
   assert.match(launch(at('test', {})).argv.at(-1)!, / --test-only --feedback\n/)
 })
 

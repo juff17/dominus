@@ -5,19 +5,20 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { type LaunchSpec, Role, agentRole, launch } from './launch.ts'
 import { jobFacts, jobRoles, resumedOfFlags, roleOf, roleOfFlags, roleOfStart } from './roles.ts'
+import { launchSpec } from '../../tests/fixtures/launch-spec.ts'
 
 const flagsOf = (spec: LaunchSpec): string[] => launch(spec).argv
 
 test('every launch records the role it was started for', () => {
   const ticket = { cwd: '/p', url: 'https://x/browse/A-1', lines: [] }
   const cases: [LaunchSpec, string][] = [
-    [{ kind: 'ticket', ...ticket }, 'worker'],
-    [{ kind: 'ticket', ...ticket, role: Role.Review }, 'reviewer'],
-    [{ kind: 'draft', cwd: '/p', id: 'dabc1234', lines: [] }, 'writer'],
-    [{ kind: 'task', cwd: '/p', prompt: 'tidy', agent: 'todo-handoff' }, 'todo'],
-    [{ kind: 'task', cwd: '/p', prompt: 'go' }, 'new'],
-    [{ kind: 'task', cwd: '/p', blank: true }, 'new'],
-    [{ kind: 'monitor', cwd: '/p', skill: 'logs', target: 'docker logs api' }, 'monitor'],
+    [launchSpec({ kind: 'ticket', ...ticket }), 'worker'],
+    [launchSpec({ kind: 'ticket', ...ticket, role: Role.Review }), 'reviewer'],
+    [launchSpec({ kind: 'draft', cwd: '/p', id: 'dabc1234', lines: [] }), 'writer'],
+    [launchSpec({ kind: 'task', cwd: '/p', prompt: 'tidy', agent: 'todo-handoff' }), 'todo'],
+    [launchSpec({ kind: 'task', cwd: '/p', prompt: 'go' }), 'new'],
+    [launchSpec({ kind: 'task', cwd: '/p', blank: true }), 'new'],
+    [launchSpec({ kind: 'monitor', cwd: '/p', skill: 'logs', target: 'docker logs api' }), 'monitor'],
   ]
   for (const [spec, role] of cases) {
     assert.equal(agentRole(spec), role, spec.kind)
@@ -28,7 +29,7 @@ test('every launch records the role it was started for', () => {
 test('a logs chat and a log watcher are tagged logs, and so is one started before the tag', () => {
   const logs = { cwd: '/p', name: 'local logs', gate: '/bin/dominus-logs-gate' }
   for (const role of ['chat', 'watcher'] as const) {
-    const spec: LaunchSpec = { kind: 'logs', role, ...logs }
+    const spec: LaunchSpec = launchSpec({ kind: 'logs', role, ...logs })
     assert.equal(agentRole(spec), 'logs')
     assert.equal(roleOfFlags(flagsOf(spec)), 'logs', role)
   }
@@ -38,10 +39,10 @@ test('a logs chat and a log watcher are tagged logs, and so is one started befor
 })
 
 test('a reopened session keeps its old role, or none, unless it is a ticket’s', () => {
-  assert.equal(agentRole({ kind: 'task', cwd: '/p', resume: 's1', label: 'todo' }), 'todo')
-  assert.equal(agentRole({ kind: 'task', cwd: '/p', resume: 's1', label: null }), null)
-  assert.equal(roleOfFlags(flagsOf({ kind: 'task', cwd: '/p', resume: 's1', label: null })), null)
-  assert.equal(agentRole({ kind: 'task', cwd: '/p', resume: 's1', label: null, role: Role.Review, key: 'A-1' }), 'reviewer')
+  assert.equal(agentRole(launchSpec({ kind: 'task', cwd: '/p', resume: 's1', label: 'todo' })), 'todo')
+  assert.equal(agentRole(launchSpec({ kind: 'task', cwd: '/p', resume: 's1', label: null })), null)
+  assert.equal(roleOfFlags(flagsOf(launchSpec({ kind: 'task', cwd: '/p', resume: 's1', label: null }))), null)
+  assert.equal(agentRole(launchSpec({ kind: 'task', cwd: '/p', resume: 's1', label: null, role: Role.Review, key: 'A-1' })), 'reviewer')
 })
 
 test('a session Dominus didn’t start takes the role its starting skill implies, and none without one', () => {
@@ -66,7 +67,7 @@ test('a job’s role is read once from its state file, and a missing one gives n
   const dir = join(root, 'jobs', 'j1')
   mkdirSync(dir, { recursive: true })
   const write = (flags: unknown) => writeFileSync(join(dir, 'state.json'), JSON.stringify({ respawnFlags: flags }))
-  write(flagsOf({ kind: 'task', cwd: '/p', prompt: 'go', agent: 'todo-handoff' }))
+  write(flagsOf(launchSpec({ kind: 'task', cwd: '/p', prompt: 'go', agent: 'todo-handoff' })))
   const roles = jobRoles(root, join(root, 'hosted'))
   assert.equal(roles('j1'), 'todo')
   write(['--settings', '{"env":{"DOMINUS_ROLE":"reviewer"}}'])
@@ -78,15 +79,15 @@ test('a job’s role is read once from its state file, and a missing one gives n
 })
 
 test('a reopened session records the session it resumes, and a fresh one records none', t => {
-  assert.equal(resumedOfFlags(flagsOf({ kind: 'task', cwd: '/p', resume: 's1', label: null })), 's1')
-  assert.equal(resumedOfFlags(flagsOf({ kind: 'task', cwd: '/p', resume: 's1', label: 'todo' })), 's1')
-  assert.equal(resumedOfFlags(flagsOf({ kind: 'task', cwd: '/p', prompt: 'go' })), '')
-  assert.equal(resumedOfFlags(flagsOf({ kind: 'task', cwd: '/p', blank: true })), '')
+  assert.equal(resumedOfFlags(flagsOf(launchSpec({ kind: 'task', cwd: '/p', resume: 's1', label: null }))), 's1')
+  assert.equal(resumedOfFlags(flagsOf(launchSpec({ kind: 'task', cwd: '/p', resume: 's1', label: 'todo' }))), 's1')
+  assert.equal(resumedOfFlags(flagsOf(launchSpec({ kind: 'task', cwd: '/p', prompt: 'go' }))), '')
+  assert.equal(resumedOfFlags(flagsOf(launchSpec({ kind: 'task', cwd: '/p', blank: true }))), '')
   const root = mkdtempSync(join(tmpdir(), 'roles-test-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const dir = join(root, 'jobs', 'j2')
   mkdirSync(dir, { recursive: true })
-  writeFileSync(join(dir, 'state.json'), JSON.stringify({ respawnFlags: flagsOf({ kind: 'task', cwd: '/p', resume: 's1', label: 'todo' }) }))
+  writeFileSync(join(dir, 'state.json'), JSON.stringify({ respawnFlags: flagsOf(launchSpec({ kind: 'task', cwd: '/p', resume: 's1', label: 'todo' })) }))
   assert.deepEqual(jobFacts(root, join(root, 'hosted'))('j2'), { role: 'todo', resumedFrom: 's1' })
   assert.deepEqual(jobFacts(root, join(root, 'hosted'))('gone'), { role: null, resumedFrom: '' })
 })

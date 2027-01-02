@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { test } from 'node:test'
 
 import type { Agent } from './classify.ts'
@@ -10,6 +10,7 @@ import type { Host } from './coders/host.ts'
 import { MADE_WORKTREE } from '../core/prompts/shared.ts'
 import { starter } from './start.ts'
 import { type AgentWorld, agentServices } from './control.ts'
+import { launchSpec } from '../../tests/fixtures/launch-spec.ts'
 
 process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'agents-settings-')), 'settings.json')
 
@@ -147,12 +148,13 @@ test('closing an Antigravity agent names the command that opens it again', async
 test('an Antigravity agent starts in a worktree made for it, and one that can’t run read-only is refused before any is made', async () => {
   const repo = realpathSync(mkdtempSync(join(tmpdir(), 'agents-repo-')))
   mkdirSync(join(repo, '.git'))
-  const spec = { kind: 'task', cwd: repo, prompt: 'Fix the export', worktree: true, coder: 'antigravity' } as const
+  const spec = launchSpec({ kind: 'task', cwd: repo, prompt: 'Fix the export', worktree: true, coder: 'antigravity' })
   const made = hosted()
   assert.equal((await made.svc.start(spec)).isOk, true)
   const path = join(repo, '.claude', 'worktrees', 'fix-the-export')
   assert.deepEqual([made.calls.some(c => c.includes('worktree') && c.includes(path)), made.started[0]?.cwd], [true, path])
   assert.ok(made.started[0]?.argv.some(x => x.includes(MADE_WORKTREE)))
+  assert.deepEqual([made.started[0]?.coder, basename(made.started[0]?.program ?? '')], ['antigravity', 'agy'])
   const refused = hosted()
   const r = await refused.svc.start({ ...spec, readOnly: true })
   assert.deepEqual([r.isOk, refused.calls, refused.started], [false, [], []])

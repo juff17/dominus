@@ -9,6 +9,7 @@ import type { Agent } from './classify.ts'
 import type { Job } from './stopped.ts'
 import type { AgentdState } from './tick.ts'
 import { PROJECT, pullUrl } from '../../tests/fixtures/names.ts'
+import { launchSpec } from '../../tests/fixtures/launch-spec.ts'
 
 type Box = { root: string; claude: string; env: Record<string, string>; cleanup(): void }
 type World = { runner: number; panePid: number; pane: string; deadPid: number; monitorCmd: string; goneCmd: string }
@@ -167,7 +168,7 @@ test('a reopened session keeps its old title until its own transcript is written
   })
   mkdirSync(job, { recursive: true })
   mkdirSync(folder, { recursive: true })
-  const flags = launch({ kind: 'task', cwd: box.root, resume: 'oldsess', label: null }).argv.slice(2)
+  const flags = launch(launchSpec({ kind: 'task', cwd: box.root, resume: 'oldsess', label: null })).argv.slice(2)
   writeFileSync(join(job, 'state.json'), JSON.stringify({ intent: '', respawnFlags: flags }))
   writeFileSync(join(folder, 'oldsess.jsonl'), prompt('fix the sprites') + line({ type: 'ai-title', aiTitle: 'Sprite exporter' }))
   writeFileSync(session, JSON.stringify({ sessionId: 'reopened', pid: process.pid, cwd: box.root, kind: 'bg', jobId: 'reopened', status: 'idle', startedAt: BASE }))

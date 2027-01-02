@@ -1,7 +1,6 @@
 import type * as z from 'zod'
 import type { TaskSpec } from '../../agents/launch.ts'
 import { type SkillWorld, workSkill } from '../../agents/work-skill.ts'
-import { CoderId } from '../../agents/coders/coder.ts'
 import { mergeLine } from '../../core/prompts/merge.ts'
 import { expandHome } from '../../core/paths.ts'
 import { isDir } from '../../core/repos.ts'
@@ -25,7 +24,7 @@ export function taskSpec(asked: Task, w?: SkillWorld): TaskSpec & { cwd: string 
   return {
     kind: 'task',
     cwd,
-    ...(coder !== CoderId.Claude ? { coder } : {}),
+    coder,
     prompt,
     name: asked.name || undefined,
     model: asked.model ?? v['newAgent.task.model'],
@@ -43,13 +42,13 @@ export function sessionSpec(v: Settings = settings(), w?: SkillWorld): TaskSpec 
   const cwd = expandHome(folder)
   if (!isDir(cwd)) throw invalid('folder', t('desktop.api.noFolder', { folder }))
   const coder = v['general.coder']
-  const { skill, refused } = workSkill(v, {}, w)
+  const { skill, refused } = workSkill(v, { coder }, w)
   if (refused) throw invalid('skill', refused)
   return {
     kind: 'task',
     blank: true,
     cwd,
-    ...(coder !== CoderId.Claude ? { coder } : {}),
+    coder,
     model: v['newAgent.task.model'],
     mode: v['newAgent.task.mode'],
     effort: v['newAgent.task.effort'],

@@ -12,6 +12,7 @@ import { rec } from '../core/json.ts'
 import { t } from '../core/text.ts'
 import { type Scope, scopeFlag } from '../core/scope.ts'
 import { short } from './text.ts'
+import { LOADS_SKILLS } from './work-skill.ts'
 import { antigravityLaunchArgs } from './coders/antigravity.ts'
 import { CoderId } from './coders/coder.ts'
 import { AgentRole, RESUMED_ENV, ROLE_ENV } from './roles.ts'
@@ -24,7 +25,7 @@ export type SpecKind = (typeof SpecKind)[keyof typeof SpecKind]
 
 type SpecBase = {
   cwd: string
-  coder?: CoderId
+  coder: CoderId
   model?: string
   mode?: string
   effort?: string
@@ -51,7 +52,7 @@ const ROLE_PROMPT: Record<Role, PromptId> = { work: PromptId.Ticket, review: Pro
 
 export type TicketSpec = SpecBase & { kind: typeof SpecKind.Ticket; key?: string; url: string; lines: string[]; role?: Role; scope?: Scope; skill?: string; fix?: boolean; proof?: boolean; hub?: string[]; env?: Record<string, string> }
 export type DraftSpec = SpecBase & { kind: typeof SpecKind.Draft; id: string; lines: string[]; skill?: string; revise?: boolean; resume?: string; readOnly?: never }
-type LogsSpec = Pick<SpecBase, 'cwd' | 'model' | 'effort' | 'prompt'> & { kind: typeof SpecKind.Logs; role: LogsRole; name: string; gate: string; command?: string; hook?: string; resume?: string }
+type LogsSpec = Pick<SpecBase, 'cwd' | 'model' | 'effort' | 'prompt'> & { kind: typeof SpecKind.Logs; coder: typeof CoderId.Claude; role: LogsRole; name: string; gate: string; command?: string; hook?: string; resume?: string }
 type AgentSpec = TaskSpec | MonitorSpec | TicketSpec | DraftSpec
 export type LaunchSpec = AgentSpec | LogsSpec
 
@@ -72,7 +73,7 @@ export function ticketSessionOf(said: string): TicketSession | null {
   return key ? { role, key } : { role }
 }
 
-export type LaunchPlan = { cwd: string; argv: string[]; name: string; coder?: CoderId; refused?: string; takesEnvironment?: boolean }
+export type LaunchPlan = { cwd: string; argv: string[]; name: string; coder: CoderId; refused?: string; takesEnvironment?: boolean }
 
 export const slug = (s: string): string =>
   String(s)
@@ -119,17 +120,20 @@ const SETTINGS = '--settings'
 
 const roleOf = (spec: TaskSpec | TicketSpec): Role | undefined => spec.role ?? (spec.kind === SpecKind.Ticket ? Role.Work : undefined)
 
-const coderOf = (spec: Pick<SpecBase, 'coder'>): CoderId => spec.coder ?? settings()['general.coder']
+const CODERS: Record<CoderId, { plan: (spec: AgentSpec) => LaunchPlan; isOwnWorktreeMaker: boolean; readOnlyRefusal: () => string | null }> = {
+  claude: { plan: claudePlan, isOwnWorktreeMaker: true, readOnlyRefusal: () => null },
+  antigravity: { plan: antigravityPlan, isOwnWorktreeMaker: false, readOnlyRefusal: () => t('agents.antigravity.readOnly') },
+}
 
-export const coderRefusal = (spec: Pick<SpecBase, 'coder' | 'readOnly'>): string | null => (spec.readOnly && coderOf(spec) === CoderId.Antigravity ? t('agents.antigravity.readOnly') : null)
+export const coderRefusal = (spec: Pick<SpecBase, 'coder' | 'readOnly'>): string | null => (spec.readOnly ? CODERS[spec.coder].readOnlyRefusal() : null)
 
 export function worktreeRepo(spec: TaskSpec, plan: LaunchPlan): string | null {
-  return spec.worktree && plan.coder === CoderId.Antigravity && !plan.refused ? repoRoot(spec.cwd) : null
+  return spec.worktree && !CODERS[plan.coder].isOwnWorktreeMaker && !plan.refused ? repoRoot(spec.cwd) : null
 }
 
 const ticketSkill = (spec: TicketSpec): string => spec.skill ?? `${HUB_PLUGIN}:${ROLE_SKILL[spec.role ?? Role.Work]}`
 
-const loadsTicketSkill = (spec: AgentSpec): spec is TicketSpec => spec.kind === SpecKind.Ticket && coderOf(spec) === CoderId.Claude
+const loadsTicketSkill = (spec: AgentSpec): spec is TicketSpec => spec.kind === SpecKind.Ticket && LOADS_SKILLS[spec.coder]
 
 const flagRules = (): string[] => (settings()['approvals.flags'] ? [`${REVIEW_FLAGS}\n\n${instructions(PromptFile.Flags)}`] : [])
 
@@ -141,7 +145,7 @@ function standingRules(spec: AgentSpec): (string | false | undefined)[] {
   return [
     spec.kind === SpecKind.Task && !spec.resume && spec.skill && workSkillLine(spec.skill),
     loadsTicketSkill(spec) && `${workSkillLine(ticketSkill(spec))} ${SKILL_ARGS}`,
-    spec.kind === SpecKind.Task && spec.worktree && coderOf(spec) === CoderId.Claude && OWN_WORKTREE,
+    spec.kind === SpecKind.Task && spec.worktree && CODERS[spec.coder].isOwnWorktreeMaker && OWN_WORKTREE,
     spec.readOnly && READ_ONLY,
     ...(spec.hub ?? []),
     ...(spec.key && role ? [TICKET_CORE, ROLE_LINE[role]] : []),
@@ -239,29 +243,33 @@ function logsPlan(spec: LogsSpec): LaunchPlan {
   const rulesText = rules.filter(Boolean).join('\n\n')
   const logSettings = logsSettings(spec.role, spec)
   const opts = [...chosen({ ...spec, mode: 'dontAsk' }), `--tools=${logsBuiltIns(spec.role)}`, APPEND_SYSTEM, rulesText, '--settings', logSettings]
-  return { cwd: spec.cwd, argv: ['claude', '--bg', '--name', spec.name, ...(spec.resume ? ['--resume', spec.resume] : []), ...opts, ...(spec.prompt ? [spec.prompt] : [])], name: spec.name }
+  return { cwd: spec.cwd, argv: ['claude', '--bg', '--name', spec.name, ...(spec.resume ? ['--resume', spec.resume] : []), ...opts, ...(spec.prompt ? [spec.prompt] : [])], name: spec.name, coder: spec.coder }
 }
 
 export function launch(spec: LaunchSpec): LaunchPlan {
-  if (spec.kind === SpecKind.Logs) return logsPlan(spec)
-  if (coderOf(spec) === CoderId.Antigravity) {
-    const { prompt: told, name } = job(spec)
-    const resume = spec.kind === SpecKind.Task ? spec.resume : undefined
-    const prompt = spec.kind === SpecKind.Task && (spec.blank || spec.resume) ? undefined : told
-    const refused = coderRefusal(spec)
-    const args = antigravityLaunchArgs({ model: spec.model, effort: spec.effort, mode: spec.mode, resume, prompt })
-    const rules = systemPrompt(standingRules(spec))
-    const env = launchEnv(spec)
-    const cfg = agentSettings(cannotWrite(spec), env)
-    return {
-      cwd: spec.cwd,
-      argv: ['agy', ...args, APPEND_SYSTEM, rules, SETTINGS, cfg],
-      name,
-      coder: CoderId.Antigravity,
-      ...(refused ? { refused } : {}),
-      ...(takesEnvironment(spec) ? { takesEnvironment: true } : {}),
-    }
+  return spec.kind === SpecKind.Logs ? logsPlan(spec) : CODERS[spec.coder].plan(spec)
+}
+
+function antigravityPlan(spec: AgentSpec): LaunchPlan {
+  const { prompt: told, name } = job(spec)
+  const resume = spec.kind === SpecKind.Task ? spec.resume : undefined
+  const prompt = spec.kind === SpecKind.Task && (spec.blank || spec.resume) ? undefined : told
+  const refused = coderRefusal(spec)
+  const args = antigravityLaunchArgs({ model: spec.model, effort: spec.effort, mode: spec.mode, resume, prompt })
+  const rules = systemPrompt(standingRules(spec))
+  const env = launchEnv(spec)
+  const cfg = agentSettings(cannotWrite(spec), env)
+  return {
+    cwd: spec.cwd,
+    argv: ['agy', ...args, APPEND_SYSTEM, rules, SETTINGS, cfg],
+    name,
+    coder: CoderId.Antigravity,
+    ...(refused ? { refused } : {}),
+    ...(takesEnvironment(spec) ? { takesEnvironment: true } : {}),
   }
+}
+
+function claudePlan(spec: AgentSpec): LaunchPlan {
   const opts = options(spec)
   if (spec.kind === SpecKind.Task && spec.resume) return promptless(spec, ['--resume', spec.resume, ...opts], spec.name || spec.resume)
   if (spec.kind === SpecKind.Task && spec.blank) return promptless(spec, opts, spec.name || 'new-session')
@@ -269,11 +277,11 @@ export function launch(spec: LaunchSpec): LaunchPlan {
   const prompt = told.startsWith('-') ? ` ${told}` : told
   const named = spec.kind === SpecKind.Task ? [] : ['--name', name]
   const resumed = spec.kind === SpecKind.Draft && spec.resume ? ['--resume', spec.resume] : []
-  return { cwd: spec.cwd, argv: ['claude', '--bg', ...named, ...resumed, ...opts, prompt], name, ...(takesEnvironment(spec) ? { takesEnvironment: true } : {}) }
+  return { cwd: spec.cwd, argv: ['claude', '--bg', ...named, ...resumed, ...opts, prompt], name, coder: CoderId.Claude, ...(takesEnvironment(spec) ? { takesEnvironment: true } : {}) }
 }
 
 function promptless(spec: TaskSpec, args: string[], name: string): LaunchPlan {
-  return { cwd: spec.cwd, argv: ['claude', '--bg', ...args], name, ...(takesEnvironment(spec) ? { takesEnvironment: true } : {}) }
+  return { cwd: spec.cwd, argv: ['claude', '--bg', ...args], name, coder: CoderId.Claude, ...(takesEnvironment(spec) ? { takesEnvironment: true } : {}) }
 }
 
 export function jobIdOf(out: string): string {
