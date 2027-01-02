@@ -210,7 +210,7 @@ test('a past chat: older messages come in above the ones on screen, which are no
   assert.equal(await flow.getByText(/^Question \d+$/).count(), 300)
 })
 
-test('the ring turns while an agent works, and holds still on a count and with reduced motion', async () => {
+test('the ring turns while an agent works, also on a count, and holds still with reduced motion', async () => {
   const turning = at => at.locator('.glyph').first().evaluate(n => getComputedStyle(n).animationName)
   await open('s-work')
   assert.equal(await turning(chat().getByRole('status').filter({ hasText: 'Working' })), 'spin')
@@ -218,7 +218,39 @@ test('the ring turns while an agent works, and holds still on a count and with r
   assert.equal(await turning(chat().getByRole('status').filter({ hasText: 'Working' })), 'none')
   await t.page.emulateMedia({ reducedMotion: 'no-preference' })
   await t.nav('board')
-  assert.equal(await turning(t.page.getByRole('button', { name: /^\d+ working$/ })), 'none')
+  assert.equal(await turning(t.page.getByRole('button', { name: /^\d+ working$/ })), 'spin')
+})
+
+test('the count in the folded sidebar turns and shimmers too', async () => {
+  await t.page.getByRole('button', { name: 'Collapse sidebar' }).click()
+  try {
+    const count = t.page.getByRole('button', { name: 'Working: 1' })
+    await count.waitFor()
+    assert.deepEqual(await count.evaluate(el => ['.glyph.turns', '.light'].map(x => getComputedStyle(el.querySelector(x)).animationName)), ['spin', 'shimmer'])
+  } finally {
+    await t.page.getByRole('button', { name: 'Expand sidebar' }).click()
+  }
+})
+
+test('a count of none working holds still, so an app at rest draws nothing', async () => {
+  const at = { board: t.page.getByRole('button', { name: /^\d+ working$/ }), heading: t.page.locator('section[aria-label=Working] h2 .badge'), hub: t.page.locator('.hub-counts .badge').filter({ hasText: /^\d+ working$/ }), lane: t.page.locator('.hw-lanes section[aria-label=Working] h3 .badge') }
+  const names = async where => at[where].evaluate(el => [el.querySelector('.glyph.turns'), el.querySelector('.light')].map(x => getComputedStyle(x).animationName))
+  const file = join(t.w.box.claude, 'sessions', 's-work.json')
+  const kept = readFileSync(file, 'utf8')
+  await t.nav('hub')
+  assert.deepEqual([await names('hub'), await names('lane')], [['spin', 'shimmer'], ['spin', 'shimmer']])
+  const busy = (await t.d.get('/v1/snapshot')).body.agents.filter(a => a.state === 'working').map(a => a.id)
+  assert.deepEqual(busy, ['s-work'])
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(kept), status: 'idle', statusUpdatedAt: Date.now() }))
+  try {
+    await at.hub.filter({ hasText: '0 working' }).waitFor()
+    assert.deepEqual([await names('hub'), await names('lane')], [['none', 'none'], ['none', 'none']])
+    await t.nav('board')
+    assert.deepEqual([await names('board'), await names('heading')], [['none', 'none'], ['none', 'none']])
+  } finally {
+    writeFileSync(file, kept)
+  }
+  await t.page.getByRole('button', { name: '1 working' }).waitFor()
 })
 
 test('the ring and the shimmer only move layers, 60 times a second at most, and all together', async () => {
@@ -240,18 +272,17 @@ test('the ring and the shimmer only move layers, 60 times a second at most, and 
   )
 })
 
-test('nothing moves behind an open dialog', async () => {
+test('the ring and the shimmer go on behind an open dialog', async () => {
   const moving = () => t.page.evaluate(() => document.getAnimations().filter(a => ['spin', 'shimmer', 'shimmer-words', 'wheel-live'].includes(a.animationName) && !a.effect.target.closest('.dialog')).length)
   await open('s-work')
   await until('the motion to start', async () => (await moving()) > 2)
   await t.page.keyboard.press('Control+k')
   await t.page.locator('.scrim').first().waitFor()
-  await until('the motion to stop', async () => (await moving()) === 0)
+  assert.ok((await moving()) > 2)
   await t.page.keyboard.press('Escape')
-  await until('the motion to go on', async () => (await moving()) > 2)
 })
 
-test('the words shimmer while an agent works, and hold still on a heading and with reduced motion', async () => {
+test('the words shimmer while an agent works, also in a heading and a count, and hold still with reduced motion', async () => {
   const light = at =>
     at.first().evaluate(n => {
       const l = n.querySelector('.light')
@@ -272,7 +303,8 @@ test('the words shimmer while an agent works, and hold still on a heading and wi
   await t.page.emulateMedia({ reducedMotion: 'no-preference' })
   await t.nav('board')
   assert.deepEqual(await light(card()), LIT)
-  assert.deepEqual(await light(t.page.locator('section[aria-label=Working] h2 .badge .ellipsis')), DARK)
+  assert.deepEqual(await light(t.page.locator('section[aria-label=Working] h2 .badge .ellipsis')), LIT)
+  assert.deepEqual(await light(t.page.getByRole('button', { name: /^\d+ working$/ }).locator('.shimmer')), LIT)
 })
 
 test('chat: / filters the skills as you type, Tab picks one, and its hint shows until you write', async () => {

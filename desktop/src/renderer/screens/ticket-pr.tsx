@@ -1,9 +1,9 @@
 import { RefWord, refWord } from '../../../../backend/core/pr-label.ts'
 import { type AgoOf, type Agent, D, Screen, State, asking, currentNav, go, openAgent, opened, useAges, whenListed } from '../api.ts'
 import { actOn } from '../endpoints.ts'
-import { Badge } from '../parts.tsx'
+import { Badge, MarkedState } from '../parts.tsx'
 import { STATE, Tone } from '../states.ts'
-import { ICON, Icon, Marked } from '../icons.tsx'
+import { ICON, Icon } from '../icons.tsx'
 import type { Role } from './ticket-model.ts'
 import type { TicketPr } from '../../../../backend/services/tickets/api.ts'
 import { type Ended, type Line, MONITOR_NAME, PrState, approvals, branchText, checksText, endedLine, lastEnded, prLine } from './ticket-trail.ts'
@@ -77,7 +77,7 @@ export function PrSection({ pr }: { pr: TicketPr }) {
               <div key={label} data-pr-row={label}>
                 <dt class="sub">{label}</dt>
                 <dd class="ellipsis in-tone" data-tone={l.tone} title={l.text}>
-                  <Marked>{l.text}</Marked>
+                  <MarkedState>{l.text}</MarkedState>
                 </dd>
               </div>
             ))}

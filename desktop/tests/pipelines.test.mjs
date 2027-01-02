@@ -60,6 +60,13 @@ test('a monitor shows the pipeline on main after the merge above the PR’s own,
   await shot('pipelines')
 })
 
+test('the event history holds its ring still: it tells what happened before', async () => {
+  await page.getByRole('button', { name: 'Show Events' }).click()
+  const ring = page.getByRole('region', { name: 'Events' }).locator('.glyph.turns')
+  await ring.first().waitFor()
+  assert.deepEqual(await ring.evaluateAll(all => all.map(x => getComputedStyle(x).animationName)), ['none'])
+})
+
 test('a monitor’s pipelines are plain rows: a wheel, how it stands, and nothing to open', async () => {
   const main = card('main after the merge')
   assert.equal(await main.getByRole('img', { name: '2 passed, 1 waits for you' }).count(), 1)

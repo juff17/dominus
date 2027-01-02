@@ -14,7 +14,7 @@ import { popAgent, popClicks } from '../windows.ts'
 import { PopPageButton } from './popout.tsx'
 import { RoleTag } from './roles.tsx'
 import { TrustCard } from './trust.tsx'
-import { Ago, Badge, GlyphBox, Ink, Pill, Row, Shimmer, Tag } from '../parts.tsx'
+import { Ago, Badge, GlyphBox, Ink, Pill, Row, Shimmer, StateWords, Tag } from '../parts.tsx'
 import { type Look, MONITORS, STATE, Tone, counted } from '../states.ts'
 import { Glyph, ICON, Icon } from '../icons.tsx'
 import { Empty, HIGH_CONTEXT, Ring, Search, Seg } from '../ui.tsx'
@@ -166,7 +166,7 @@ export function Board() {
           {!hidden.has('working') && (
             <section class="lane" aria-label="Working">
               <h2>
-                <Badge look={STATE.working} />
+                <Badge look={STATE.working} isStill={!working.length} />
                 <Pill>{working.length}</Pill>
               </h2>
               {working.map(a => (
@@ -343,9 +343,9 @@ const MonitorLine = memo(({ a, m, hoverProps }: CardProps & { m: Monitor }) => {
 
 function CountChip({ look, n, words, isOn, onClick }: { look: Look; n: number; words: string; isOn: boolean; onClick: () => void }) {
   return (
-    <button type="button" class="toggle-pill" data-tone={look.tone} aria-pressed={isOn} aria-label={`${n} ${words}`} title={`${n} ${words}`} onClick={onClick}>
+    <button type="button" class={`toggle-pill${n ? '' : ' still'}`} data-tone={look.tone} aria-pressed={isOn} aria-label={`${n} ${words}`} title={`${n} ${words}`} onClick={onClick}>
       <Glyph mark={look.glyph} size={13} />
-      {countOf(n)} <span class="bar-wide">{words}</span>
+      {countOf(n)} <StateWords class="bar-wide" mark={look.glyph}>{words}</StateWords>
     </button>
   )
 }

@@ -8,7 +8,7 @@ import { IconButton } from '../button.tsx'
 import { useSteady } from '../effects.ts'
 import { countOf, groupMax } from '../fold.ts'
 import { Glyph, ICON } from '../icons.tsx'
-import { Ago, Badge, Ink, Pill, Row } from '../parts.tsx'
+import { Ago, Badge, Ink, Pill, Row, StateWords } from '../parts.tsx'
 import { SideGroup } from '../sidegroup.tsx'
 import { type Look, MONITORS, STATE } from '../states.ts'
 import { canStop, stopIcon, stopWord } from '../stopagent.ts'
@@ -113,7 +113,7 @@ export function QueueRail() {
         return (
           <button type="button" key={id} class="queue-btn in-tone" data-tone={tone} aria-label={`${name}: ${n}`} title={`${name}: ${n}`} aria-haspopup="dialog" aria-expanded={open === id} onClick={() => setOpen(open === id ? null : id)}>
             <Glyph mark={glyph} />
-            <span>{countOf(n)}</span>
+            <StateWords mark={glyph}>{countOf(n)}</StateWords>
           </button>
         )
       })}

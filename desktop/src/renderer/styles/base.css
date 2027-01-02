@@ -53,12 +53,11 @@ h2, h3 { margin: 0; }
 .shimmer { position: relative; }
 .shimmer:not(.ellipsis) { display: inline-block; overflow: clip; vertical-align: bottom; }
 .light { position: absolute; inset: 0; display: none; overflow: hidden; color: var(--fg); mask: linear-gradient(100deg, transparent 25%, #000 50%, transparent 75%); pointer-events: none; }
+.flows > .light { line-height: normal; }
 .light > span { display: block; overflow: hidden; text-overflow: ellipsis; }
 [data-words]::before { content: attr(data-words); }
 @media (prefers-reduced-motion: no-preference) {
-  .glyph.turns:not(:is(h2, h3, .side-group-head, .toggle-pill, .hub-counts, .queue-btn, .events) *) { animation: spin 1s steps(60) infinite; }
-  .light:not(:is(h2, h3, .side-group-head, .toggle-pill, .hub-counts, .queue-btn, .events) *) { display: block; animation: shimmer 2s steps(120) infinite; }
+  .glyph.turns:not(:is(.events, .still) *) { animation: spin 1s steps(60) infinite; }
+  .light:not(:is(.events, .still) *) { display: block; animation: shimmer 2s steps(120) infinite; }
   .light > span { animation: shimmer-words 2s steps(120) infinite; }
-  :root:has(.scrim) :is(.glyph.turns, .light, .light > span, .wheel-ring > .live):not(.dialog *) { animation: none; }
-  :root:has(.scrim) .light:not(.dialog *) { display: none; }
 }

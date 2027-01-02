@@ -3,7 +3,7 @@ import { ShownKind, type TicketField } from '../../../../backend/clients/jira/ti
 import { PromptBox } from '../dictation/promptbox.tsx'
 import { type Agent, D, State, openAgent, opened, useSetting, useAges } from '../api.ts'
 import { type Got, actOn, useGot, useGotOn } from '../endpoints.ts'
-import { Ago, Ages, Badge, Banner, Check, CloseButton, Ink, Pill, Shimmer, Tag } from '../parts.tsx'
+import { Ago, Badge, Banner, Check, CloseButton, Ink, Pill, StateWords, Tag } from '../parts.tsx'
 import { STATE, Tone, stateLook } from '../states.ts'
 import { Glyph, ICON, Icon } from '../icons.tsx'
 import { useSync } from '../effects.ts'
@@ -209,6 +209,7 @@ function RoleCard({ t, role, a, isNext, firstScope, form }: { t: Ticket; role: R
   const canStart = !a && !doing
   const s = a ? stateLook(a) : doing ? { ...STATE.working, name: doing } : null
   const e = a ? undefined : t.ended?.[role]
+  const now = useAges(ago => (a ? `${s?.name} ${ago(a.stateSince)}` : doing || (e ? endedText({ ...e, branch: '' }, ago) : 'Not started')))
   const ended = useAges(ago => (e ? endedText(e, ago) : '')) || undefined
   const h = e ? howOf(e) : null
   const tone = (s ?? h)?.tone
@@ -234,7 +235,7 @@ function RoleCard({ t, role, a, isNext, firstScope, form }: { t: Ticket; role: R
         <Ink class="ticket-glyph" tone={tone}><Glyph mark={s?.glyph ?? h?.glyph ?? '○'} /></Ink>
         <RoleTag role={TICKET_ROLE[role]} isColored />
         <Ink class="said ellipsis grow" data-ended={e?.how} title={ended} tone={tone}>
-          {doing && !a ? <Shimmer>{doing}</Shimmer> : <Ages say={ago => (a ? `${s?.name} ${ago(a.stateSince)}` : e ? endedText({ ...e, branch: '' }, ago) : 'Not started')} />}
+          <StateWords class="flows" mark={s?.glyph}>{now}</StateWords>
         </Ink>
         {a ? (
           <Button size="small" aria-label={`Go to session: ${name}`} onClick={() => void openAgent(a)}>

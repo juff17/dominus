@@ -326,7 +326,7 @@ type Counts = ReturnType<typeof useNeedsCount>
 type HeadProps = { counts: Counts; editing: boolean; canUndo: boolean; edit: () => void; done: () => void; undo: () => void; reset: () => void; adding: boolean; setAdding: (v: boolean) => void; add: (type: WidgetType) => void; layout: Layout | null }
 
 const Tally = ({ look, n, words = `${typeof n === 'number' ? countOf(n) : n} ${look.name.toLowerCase()}` }: { look: Look; n?: number | string; words?: string }) => (
-  <Badge look={look}>{words}</Badge>
+  <Badge look={look} isStill={typeof n !== 'number' || n === 0}>{words}</Badge>
 )
 
 function HubHead({ counts, editing, canUndo, edit, done, undo, reset, adding, setAdding, add, layout }: HeadProps) {
