@@ -28,7 +28,7 @@
     "desktop": {
       "entry": ["src/main/main.ts", "src/preload.ts", "src/renderer/main.tsx", "src/renderer/highlight.worker.ts", "src/renderer/dictation/mic.worklet.ts", "src/**/*.test.ts", "tests/**/*.mjs"],
       "project": ["src/**/*.{ts,tsx}", "tests/**/*.mjs"],
-      "ignoreDependencies": ["mermaid"]
+      "ignoreDependencies": ["mermaid", "@fontsource/noto-sans"]
     },
     "plugins/diagram-pane": {
       "entry": ["hooks/**/*.{ts,tsx}", "render/**/*.{ts,mjs}"],

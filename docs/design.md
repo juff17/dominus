@@ -8,7 +8,7 @@ How the design fits together, and where to change it. Nothing about the look is 
 |---|---|
 | Colors, text sizes, corners, shadows, control heights | `theme/app.json`, then run `node theme/build.mjs` |
 | The app and tray icon | `icon` in `theme/app.json`, then run `node theme/build.mjs` |
-| Fonts | the files in `fonts/`, then `styles/fonts.css`. See [Fonts](#fonts) |
+| Fonts | `styles/fonts.css`, which imports them from npm. See [Fonts](#fonts) |
 | Buttons | `button.tsx` for what there is, `.b` in `styles/parts.css` for how it looks |
 | Icons and state marks | `icons.tsx`: `ICON` for drawings, `ART` for the marks a state has |
 | What a state is called, its mark and its color | `STATE` in `states.ts` |
@@ -44,11 +44,11 @@ Paths are inside `desktop/src/renderer`. `styles/index.css` lists the files in t
 
 ## Fonts
 
-The app ships Noto Sans 2.015 and JetBrains Mono 2.304 in `fonts/`, each with its license, so it looks the same on every computer. They come from the releases of `notofonts/latin-greek-cyrillic` (the hinted TTFs, packed as WOFF2) and `JetBrains/JetBrainsMono`.
+The app ships Noto Sans and JetBrains Mono, each with its license, so it looks the same on every computer. They come from the npm packages `@fontsource/noto-sans` and `@fontsource/jetbrains-mono`, which split each weight into a file per script. `build.mjs` copies them into `dist/fonts`. Symbols the packages lack, such as `✓` in a terminal, come from the computer's fonts.
 
 - **Three weights:** 400, 500 and 600. Bolder text is drawn in 600, and italics are the upright letters slanted.
 - **Nothing is drawn before they load.** `loadFonts` in `fonts.ts` waits for all of them, so text never changes width and the terminal measures the right cells.
-- **A diagram carries its own copy.** It shows as a picture, which can't use the page's fonts, so `withFont` puts JetBrains Mono inside it.
+- **A diagram carries its own copy.** It shows as a picture, which can't use the page's fonts, so `withFont` puts JetBrains Mono's Latin letters inside it.
 
 ## Small windows
 
