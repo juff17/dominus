@@ -64,7 +64,7 @@ function unauthorized(): Reply {
 
 const STOP_ROUTE = 'POST /v1/stop'
 const WHILE_FINISHING: ReadonlySet<string> = new Set([STOP_ROUTE, UNWATCHED_ROUTE])
-const CHANGES_NOTHING: ReadonlySet<string> = new Set([UNWATCHED_ROUTE, STOP_ROUTE, 'POST /v1/dictation/sessions/{dictationId}/audio'])
+const CHANGES_NOTHING: ReadonlySet<string> = new Set([UNWATCHED_ROUTE, STOP_ROUTE, 'POST /v1/load/turns', 'POST /v1/dictation/sessions/{dictationId}/audio'])
 
 export function handler(ctx: Pick<Hub, 'agents' | 'subscribe' | 'streams'>, table: readonly Route[], touch: () => void, tok: Tokens, once: Once = idempotency(), requests: Requests = openRequests(), changed: () => void = () => {}) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
@@ -293,7 +293,10 @@ async function main(): Promise<void> {
     })
     tok = tokens()
     mcp = httpMcp({ port: port('mcp'), callerOf: sessions.pidOf, apiFor: pid => mcpApi(pid, sock, file('mcpToken'), async () => true), touch })
-    connected = connect({ log, tokens: tok, mcp: { sessions, port: mcp.port }, bgJobs: () => bgJobs, lastSaid: a => agentd?.lastSaid(a) ?? null, data, stop: by => void life?.finish(by), isEnding: () => life?.isEnding() ?? false })
+    connected = connect({ log, tokens: tok, mcp: { sessions, port: mcp.port }, bgJobs: () => bgJobs, lastSaid: a => agentd?.lastSaid(a) ?? null, data, stop: by => {
+      connected.letLoadGo()
+      void life?.finish(by)
+    }, isEnding: () => life?.isEnding() ?? false })
     const { publish } = connected.hub
     heldStarts.onChange(publish)
     refresh = refresher({ publish, wake: () => runner?.wake(Wake.Changed) })
@@ -350,6 +353,7 @@ async function main(): Promise<void> {
     server: { close: socket.close, closeIdleConnections: () => server.closeIdleConnections(), closeAllConnections: () => server.closeAllConnections() },
     watching,
     stopLooking: () => {
+      connected.letLoadGo()
       refresh.stop()
       claudeSessions.stop()
     },

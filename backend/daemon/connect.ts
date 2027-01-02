@@ -19,6 +19,7 @@ import { type TicketsModule, openTicketsModule } from '../services/tickets/modul
 import { type ApprovalsModule, openApprovalsModule } from '../services/approvals/module.ts'
 import { type MonitorsModule, openMonitorsModule } from '../services/monitors/module.ts'
 import { type AgentsModule, openAgentsModule } from '../services/agents/module.ts'
+import { openLoadModule } from '../services/load/module.ts'
 import { openChatModule } from '../services/chat/module.ts'
 import { openSearchModule } from '../services/search/module.ts'
 import { openWorkspaceModule } from '../services/workspace/module.ts'
@@ -49,6 +50,7 @@ export type Connected = {
   isInstalling: () => boolean
   syncDiagrams: () => void
   sweepImages: () => void
+  letLoadGo: () => void
 }
 
 export function connect({ log, tokens, mcp, bgJobs, lastSaid, data, stop, isEnding }: Outside): Connected {
@@ -97,6 +99,7 @@ export function connect({ log, tokens, mcp, bgJobs, lastSaid, data, stop, isEndi
     closeWriter: a => agents.control.close(a, ''),
   })
   const chat = openChatModule(hub)
+  const loads = openLoadModule(hub)
   const search = openSearchModule(hub, agents.past)
   const logs = openLogsModule(hub, { agents: agents.control, isCut: agents.carryOn.isWaiting })
   const workspace = openWorkspaceModule(hub, { past: agents.past, noteDismissed: logs.noteDismissed })
@@ -105,8 +108,8 @@ export function connect({ log, tokens, mcp, bgJobs, lastSaid, data, stop, isEndi
 
   const saved = openDataModule(hub, data, (title, message) => void writeNote(title, message, { session: '', pane: '', pid: process.pid }, { isKept: true }))
 
-  const modules: readonly Module[] = [joined(ownRoutes(hub, { tokens, mcp, stop })), saved, agents, chat, search, approvals, monitors, tickets, logs, workspace, settings, automations]
+  const modules: readonly Module[] = [joined(ownRoutes(hub, { tokens, mcp, stop })), saved, agents, loads, chat, search, approvals, monitors, tickets, logs, workspace, settings, automations]
   approvals.engine.settleCutOff()
   const all = joined(...modules)
-  return { hub, module: { ...all, routes: [...all.routes, ...oldRoutes(hub, all.routes)] }, engine: approvals.engine, carryOn: agents.carryOn, past: agents.past, isResuming: logs.isResuming, isInstalling: workspace.isInstalling, syncDiagrams: workspace.syncDiagrams, sweepImages: workspace.sweepImages }
+  return { hub, module: { ...all, routes: [...all.routes, ...oldRoutes(hub, all.routes)] }, engine: approvals.engine, carryOn: agents.carryOn, past: agents.past, isResuming: logs.isResuming, isInstalling: workspace.isInstalling, syncDiagrams: workspace.syncDiagrams, sweepImages: workspace.sweepImages, letLoadGo: loads.letGo }
 }

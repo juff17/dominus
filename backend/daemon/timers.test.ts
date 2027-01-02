@@ -17,6 +17,8 @@ const link = (jobId: string) => ({ name: jobId, at: 1, jobId })
 const FILED = { ...DRAFT, id: 'dfiled1', state: 'filed', notes: [], writer: link('job-done'), closing: [link('job-done')], filed: { key: 'ENG-5', url: '', at: 1, attached: 0 } }
 const NOTED = { ...DRAFT, id: 'dnoted1', state: 'ready', notes: [{ id: 'n1', at: 2, text: 'Say which exports' }], writer: link('job-gone'), closing: [] }
 const PERIODS = {
+  'balance load': 500,
+  'limit agents': 3000,
   'read agents': 1000,
   publish: 1000,
   'follow sessions at work': 1000,

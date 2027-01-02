@@ -11,7 +11,7 @@
         "backend/services/workspace/dictation/engine.ts",
         "backend/bin/lib/todo-cli.ts",
         "backend/bin/lib/env-cli.ts",
-        "backend/bin/lib/{logs-context,logs-gate,logs-wait,mcp-headers,session-hook}.ts",
+        "backend/bin/lib/{logs-context,logs-gate,logs-wait,mcp-headers,session-hook,turn}.ts",
         "install/walkthrough/main.ts",
         "theme/build.mjs",
         "plugins/dominus/hooks/*.ts",

@@ -107,6 +107,7 @@
         "where": "The agents you start, as the desktop app shows them",
         "heads": {
           "lanes": "Lanes",
+          "load": "Load",
           "stopping": "Stopping",
           "stopped": "Stopped agents",
           "diagrams": "Diagrams",
@@ -447,6 +448,10 @@
       "agents.skill": {
         "label": "Work skill",
         "sub": "How new agents, todos and ticket workers plan, build and check their work. Pick one of yours to use it in place of Dominus’s. New agent can pick another for one agent."
+      },
+      "hub.limitLoad": {
+        "label": "Limit agents’ load (experimental)",
+        "sub": "Many agents running tests or builds at once can slow your computer down. This needs Linux with systemd 252 or later\n**On**: agents together use at most 85% of your processor and 80% of your memory. Dominus learns which commands are heavy, in any language, and they take turns. Quick commands start at once\n**Off**: agents use as much as they ask for"
       },
       "hub.restartStopped": {
         "label": "Carry on after an interruption",
@@ -827,6 +832,16 @@
         "env": { "one": "{n} environment variable", "other": "{n} environment variables" },
         "allows": { "one": "{n} allowed action", "other": "{n} allowed actions" }
       }
+    }
+  },
+  "load": {
+    "notLimited": {
+      "title": "Agents’ load isn’t limited",
+      "message": "Limit agents’ load is on, but Dominus couldn’t set the limits. It needs Linux with systemd 252 or later running for your login. Dominus keeps trying."
+    },
+    "notFreed": {
+      "title": "Agents’ load is still limited",
+      "message": "Limit agents’ load is off, but Dominus couldn’t take the limits away. It tries again every minute."
     }
   },
   "hub": {
