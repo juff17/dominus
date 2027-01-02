@@ -35,6 +35,21 @@ const boardCase = (name, part, says, gaps) => ({
   },
 })
 
+/** @param {import('./cases.mjs').Harness} h @param {string} list */
+async function keepsPipelines(h, list) {
+  const api = await h.start()
+  await api.post('/v1/prs/refresh?wait=true')
+  const shown = async () => (await api.get('/v1/pipelines')).body.pipelines.filter(p => p.project === 'platform/api' && !p.pr).map(p => [p.number, p.state, p.stages.length])
+  const had = await shown()
+  assert.ok(had.length)
+  for (const [more, answer] of [['', '{}'], ['.err', 'glab: 500 Internal Server Error\n']]) {
+    h.w.forgeSays(`glab/projects_platform%2Fapi_${list}.json${more}`, answer)
+    await api.post('/v1/prs/refresh?wait=true')
+    assert.deepEqual(await shown(), had, 'the pipelines read before are gone')
+    assert.ok((await api.get('/v1/pipelines')).body.hosts.find(x => x.host === GITLAB_HOST).missed?.includes('platform/api'), 'nobody is told')
+  }
+}
+
 /** @type {Case[]} */
 export const UNREAD = [
   boardCase('sprints-unread', '/sprint?state=', 'a failed read of the sprints keeps the board, and offers no backlog in its place', [
@@ -93,26 +108,15 @@ export const UNREAD = [
   },
   {
     name: 'pipelines-unread',
-    says: 'a list of pipelines or jobs that fails or is no list keeps the pipelines read before, and names the project',
-    gaps: [
-      { file: '/clients/forge/pipe-sources.ts', from: "list(listOf(answer, 'pipelines'))", to: 'list(answer)', says: /the pipelines read before are gone/ },
-      { file: '/clients/forge/pipelines.ts', from: "page => listOf(page, 'jobs')", to: 'page => list(page)', says: /the pipelines read before are gone/ },
-    ],
-    run: async h => {
-      const api = await h.start()
-      await api.post('/v1/prs/refresh?wait=true')
-      const shown = async () => (await api.get('/v1/pipelines')).body.pipelines.filter(p => p.project === 'platform/api' && !p.pr).map(p => [p.number, p.state, p.stages.length])
-      const had = await shown()
-      assert.ok(had.length)
-      const BROKEN = 'glab: 500 Internal Server Error\n'
-      for (const list of ['pipelines_4510_jobs', 'pipelines'])
-        for (const [more, answer] of [['', '{}'], ['.err', BROKEN]]) {
-          h.w.forgeSays(`glab/projects_platform%2Fapi_${list}.json${more}`, answer)
-          await api.post('/v1/prs/refresh?wait=true')
-          assert.deepEqual(await shown(), had, 'the pipelines read before are gone')
-          assert.ok((await api.get('/v1/pipelines')).body.hosts.find(x => x.host === GITLAB_HOST).missed?.includes('platform/api'), 'nobody is told')
-        }
-    },
+    says: 'a list of pipelines that fails or is no list keeps the pipelines read before, and names the project',
+    gaps: [{ file: '/clients/forge/pipe-sources.ts', from: "list(listOf(answer, 'pipelines'))", to: 'list(answer)', says: /the pipelines read before are gone/ }],
+    run: h => keepsPipelines(h, 'pipelines'),
+  },
+  {
+    name: 'jobs-unread',
+    says: 'a list of a pipeline’s jobs that fails or is no list keeps the pipelines read before, and names the project',
+    gaps: [{ file: '/clients/forge/pipelines.ts', from: "page => listOf(page, 'jobs')", to: 'page => list(page)', says: /the pipelines read before are gone/ }],
+    run: h => keepsPipelines(h, 'pipelines_4510_jobs'),
   },
   {
     name: 'github-runs-unread',
