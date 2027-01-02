@@ -1,6 +1,6 @@
 import { closeSync, constants, existsSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, rmdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type Logger, errCode, warnOnce } from '../../core/log.ts'
+import { type Logger, errCode, errorMessage, warnOnce } from '../../core/log.ts'
 import type { Runner } from '../../core/proc.ts'
 import { argvOf, isGone, ofProcess, parentPid, processes, readStat, statFields } from '../../core/procfs.ts'
 import { CPU_SHARE, MEMORY_SHARE } from './balance.ts'
@@ -217,7 +217,7 @@ export function cgroups({ run, log, cores, memory, uid = process.getuid?.() ?? 0
         return { path, pid: s.pid, startedAt: at }
       } catch (err) {
         unlessGone(() => rmdirSync(path))
-        throw err
+        throw new Error(`a command’s group was not set up: ${errCode(err) ?? errorMessage(err)}`, { cause: err })
       }
     },
     use: group => unlessGone(() => ({

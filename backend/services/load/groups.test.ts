@@ -104,7 +104,7 @@ test('Dominus and the server its agents run in are never taken, moved or paused 
 test('a group that can’t be set up is not left behind', t => {
   const b = box(t)
   const agent = join(b.slice, SCOPE)
-  assert.throws(() => b.groups.take(agent, { pid: 60, pids: [60], argv: [], cwd: '' }, 5))
+  assert.throws(() => b.groups.take(agent, { pid: 60, pids: [60], argv: [], cwd: '' }, 5), { message: 'a command’s group was not set up: ENOENT' }, 'the same words each time, so the log tells it once')
   assert.equal(existsSync(join(agent, 'cmd-5-60')), false)
 })
 
