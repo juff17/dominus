@@ -1,5 +1,6 @@
 import { list, text as str } from '../../core/coerce.ts'
 import { num, rec } from '../../core/json.ts'
+import { steadyClock } from '../../core/steady.ts'
 import { adfMarkdown } from './adf-markdown.ts'
 import { shownFields } from './shown-fields.ts'
 import { type Result, type TicketComment, type TicketLink, type TicketText, type Tracker, Why } from './tracker.ts'
@@ -42,7 +43,8 @@ export function parseText(issue: unknown, comments: unknown, browse: (key: strin
   }
 }
 
-export function ticketTexts(tracker: () => Pick<Tracker, 'text'>, now: () => number = Date.now): (key: string, updated: string) => Promise<Result<TicketText>> {
+export function ticketTexts(tracker: () => Pick<Tracker, 'text'>, now?: () => number): (key: string, updated: string) => Promise<Result<TicketText>> {
+  const passed = steadyClock(now)
   const kept = new Map<string, { updated: string; until: number; read: Promise<Result<TicketText>> }>()
   let from: unknown = null
   return (key, updated) => {
@@ -52,8 +54,8 @@ export function ticketTexts(tracker: () => Pick<Tracker, 'text'>, now: () => num
       from = tr
     }
     const was = kept.get(key)
-    if (was && was.updated === updated && now() < was.until) return was.read
-    const entry = { updated, until: now() + KEPT_MS, read: tr.text(key) }
+    if (was && was.updated === updated && passed() < was.until) return was.read
+    const entry = { updated, until: passed() + KEPT_MS, read: tr.text(key) }
     kept.delete(key)
     kept.set(key, entry)
     const [oldest] = kept.keys()
@@ -63,7 +65,7 @@ export function ticketTexts(tracker: () => Pick<Tracker, 'text'>, now: () => num
     }
     entry.read.then(r => {
       if (r.ok) return
-      if (r.why === Why.Limited) entry.until = now() + (r.retryAfter ?? 30) * 1000
+      if (r.why === Why.Limited) entry.until = passed() + (r.retryAfter ?? 30) * 1000
       else drop()
     }, drop)
     return entry.read

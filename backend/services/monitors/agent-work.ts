@@ -1,5 +1,6 @@
 import { isWatcher } from '../../agents/board.ts'
 import type { Agent } from '../../agents/classify.ts'
+import { idsOf } from '../../agents/owner.ts'
 import type { Proposal } from '../../agents/proposals.ts'
 import { type AgentPr, type PrsOf, checkoutRemotes, prsOfAgent, withOpened } from '../../clients/forge/agent-prs.ts'
 import type { HostResult } from '../../clients/forge/prs.ts'
@@ -19,18 +20,19 @@ export type AgentPrs = {
   listedPrsOf: PrsOf
   workPrsOf: (a: Agent) => AgentPr[]
   prOf: (url: string) => AgentPr | null
-  isOpeningPr: (a: Pick<Agent, 'id'>) => boolean
+  isOpeningPr: (a: Pick<Agent, 'id' | 'formerIds'>) => boolean
 }
 
 export function agentPrs({ hosts, openedBy, reviewedBy, proposals }: AgentPrsWorld): AgentPrs {
   const remotes = checkoutRemotes()
-  const urlsOf = (id: string): string[] => openedBy(id).map(o => o.url)
+  const openedOf = (a: Pick<Agent, 'id' | 'formerIds'>): Opened[] => idsOf(a).flatMap(openedBy)
+  const urlsOf = (a: Pick<Agent, 'id' | 'formerIds'>): string[] => openedOf(a).map(o => o.url)
   const prsOf: PrsOf = a => prsOfAgent(a, hosts(), remotes)
   return {
     prsOf,
-    listedPrsOf: a => withOpened(prsOf(a), urlsOf(a.id), hosts()),
-    workPrsOf: a => withOpened(prsOfAgent(a, hosts(), remotes, p => p.mine && !isWatcher(a)), [...urlsOf(a.id), reviewUrl(a), ...reviewedBy(a)].filter(Boolean), hosts()),
+    listedPrsOf: a => withOpened(prsOf(a), urlsOf(a), hosts()),
+    workPrsOf: a => withOpened(prsOfAgent(a, hosts(), remotes, p => p.mine && !isWatcher(a)), [...urlsOf(a), reviewUrl(a), ...reviewedBy(a)].filter(Boolean), hosts()),
     prOf: url => withOpened([], [url], hosts())[0] ?? null,
-    isOpeningPr: a => isOpeningPr(a.id, proposals(), openedBy(a.id), hosts()),
+    isOpeningPr: a => isOpeningPr(a, proposals(), openedOf(a), hosts()),
   }
 }

@@ -64,12 +64,12 @@ export function putAside(at: Places, word: string, now = Date.now()): string {
 }
 
 async function openWhenFree(path: string, waitMs: number): Promise<Database> {
-  const until = Date.now() + waitMs
+  const until = performance.now() + waitMs
   for (;;) {
     try {
       return openDatabase(path)
     } catch (err) {
-      if (!isBusy(err) || Date.now() > until) throw err
+      if (!isBusy(err) || performance.now() > until) throw err
     }
     await sleep(BUSY_EVERY_MS)
   }

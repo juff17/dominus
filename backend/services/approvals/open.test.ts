@@ -158,13 +158,13 @@ test('what it refuses to propose: bad fields, uncommitted work, the default bran
 
 test('a remote branch it only moves forward is the lease; one with commits the worktree lacks is refused', async t => {
   const b = box(t)
-  git(b.wt, 'push', '-q', 'origin', 'HEAD~1:refs/heads/' + BRANCH)
+  git(b.wt, 'push', '-q', 'origin', `HEAD~1:refs/heads/${BRANCH}`)
   const p = await b.propose({})
   assert.equal(p.lease, git(b.wt, 'rev-parse', 'HEAD~1'))
   await b.approve(p)
   assert.equal(git(b.remote, 'rev-parse', BRANCH), git(b.wt, 'rev-parse', 'HEAD'))
   const c = box(t)
-  git(c.wt, 'push', '-q', 'origin', 'origin/main:refs/heads/' + BRANCH)
+  git(c.wt, 'push', '-q', 'origin', `origin/main:refs/heads/${BRANCH}`)
   git(c.wt, 'commit', '-q', '--allow-empty', '-m', 'local only')
   const other = join(c.root, 'other')
   git(c.root, 'clone', '-q', '-b', BRANCH, c.remote, other)
@@ -187,7 +187,7 @@ test('a push the remote rejects fails the proposal with its reason and opens not
 test('someone pushing to the branch after the proposal stops it before anything is sent', async t => {
   const b = box(t)
   const p = await b.propose({})
-  git(b.wt, 'push', '-q', 'origin', 'origin/main:refs/heads/' + BRANCH)
+  git(b.wt, 'push', '-q', 'origin', `origin/main:refs/heads/${BRANCH}`)
   await assert.rejects(b.approve(p), /Someone pushed to .* nothing was pushed/)
   assert.deepEqual(b.forge.posts(), [])
 })

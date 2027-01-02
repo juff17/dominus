@@ -26,7 +26,7 @@ export type AgentsModule = Module & {
   control: AgentServices
   past: History
   carryOn: CarryOn
-  linksOf: (id: string) => SessionLinks
+  linksOf: (a: Pick<Agent, 'id' | 'formerIds'>) => SessionLinks
   reopenRefused: (p: Past) => ReopenRefusal | null
   reopen: (p: Past) => Promise<Result<{ jobId: string }>>
 }
@@ -36,7 +36,7 @@ export function openAgentsModule(ctx: Context, needs: AgentNeeds): AgentsModule 
   const past = openHistory(ctx)
   const { carryOn, ...carrying } = openCarryOn(ctx, needs.bgJobs)
   const links = openSessionLinks(ctx, needs)
-  const reopening = { ...reopenWorld(ctx), onReopen: links.carry }
+  const reopening = { ...reopenWorld(ctx, past), onReopen: links.carry }
   return {
     ...joined(agentRoutes(ctx, control, past, needs.lastSaid), carrying, links, recordUsage(ctx), { jobs: [removalJob(ctx)] }, historyRoutes(ctx, past, { of: links.of, version: links.version, ticketUrl: needs.ticketUrl }, reopening)),
     control,

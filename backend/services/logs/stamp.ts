@@ -18,7 +18,7 @@ export function readStamp(stamp: string): Stamp | null {
   return { ms: whole + Math.floor(nanos / 1e6), nanos, order: BigInt(whole) * 1_000_000n + BigInt(nanos) }
 }
 
-const WINDOW_MS = 120_000
+export const WINDOW_MS = 120_000
 const MOST_KEPT = 60_000
 const LONG_KEY = 60
 const LOOSE_NS = 1_000_000_000n
@@ -30,16 +30,18 @@ export class Cursor {
   private newest = 0n
   private replayTo: bigint | null = null
   private replayed = new Map<string, number>()
+  private isAhead = false
 
-  rewind(): void {
+  rewind(now: number): void {
     this.replayTo = this.newest
+    this.isAhead = Number(this.newest / 1_000_000n) > now + WINDOW_MS
     this.replayed = new Map()
   }
 
   take(s: Stamp, text: string): number | null {
     const key = `${s.order} ${text.length > LONG_KEY ? createHash('sha1').update(text).digest('base64') : text}`
     if (this.replayTo !== null) {
-      if (s.ms < Number(this.newest / 1_000_000n) - WINDOW_MS) return null
+      if (!this.isAhead && s.ms < Number(this.newest / 1_000_000n) - WINDOW_MS) return null
       if (s.order > this.replayTo + LOOSE_NS) this.replayTo = null
       else {
         const n = (this.replayed.get(key) ?? 0) + 1

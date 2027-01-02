@@ -1,7 +1,8 @@
 import { useRef, useState } from 'preact/hooks'
 import type { Ask } from '../../../../../backend/services/chat/api.ts'
 import type { Question } from '../../../../../backend/services/chat/items.ts'
-import { type Agent, messageOf, say, useOnce } from '../../api.ts'
+import { type Agent, messageOf, say } from '../../api.ts'
+import { useOnlyOne } from '../../onlyone.ts'
 import { Button } from '../../button.tsx'
 import { PromptBox, SubmitOn } from '../../dictation/promptbox.tsx'
 import { useSync } from '../../effects.ts'
@@ -10,6 +11,7 @@ import { Glyph, ICON } from '../../icons.tsx'
 import { GlyphBox, Ink } from '../../parts.tsx'
 import { everySeen } from '../../sight.ts'
 import { STATE, Tone } from '../../states.ts'
+import { answersFor, dropAnswers, keepAnswers } from './keptanswers.ts'
 import { type Limit, NOTHING_PICKED, type Picked, givenOf, isPicked, toggled, withOther } from './model.ts'
 
 const LOOK_MS = 4000
@@ -71,7 +73,7 @@ export function LimitBox({ limit, continuing, toTerminal }: { limit: Limit; cont
 type Settle = () => void
 
 function Permission({ a, ask, settled }: { a: Agent; ask: Extract<Ask, { kind: 'permission' }>; settled: Settle }) {
-  const [busy, once] = useOnce()
+  const [busy, once] = useOnlyOne(`answer ${a.id} ${ask.id}`)
   const choose = (n: number) =>
     once(async () => {
       const r = messageOf(await send('POST /v1/agents/{agentId}/chat/choose', { agentId: a.id }, { id: ask.id, n }))
@@ -126,21 +128,32 @@ function OneQuestion({ q, picked, onPick, onSubmit }: { q: Question; picked: Pic
 
 function Questions({ a, ask, settled, skip, toTerminal }: { a: Agent; ask: Extract<Ask, { kind: 'question' }>; settled: Settle; skip: () => Promise<unknown>; toTerminal: () => void }) {
   const { questions } = ask
-  const [at, setAt] = useState(0)
-  const [given, setGiven] = useState<readonly Picked[]>(() => questions.map(() => NOTHING_PICKED))
-  const [busy, once] = useOnce()
+  const [{ at, given }, setNow] = useState(() => answersFor(a.id, ask.id) ?? { at: 0, given: questions.map((): Picked => NOTHING_PICKED) })
+  const change = (to: { at?: number; given?: readonly Picked[] }) => {
+    const now = { at, given, ...to }
+    keepAnswers(a.id, ask.id, now)
+    setNow(now)
+  }
+  const [busy, once] = useOnlyOne(`answer ${a.id} ${ask.id}`)
   const form = useRef<HTMLFormElement>(null)
   const isLast = at === questions.length - 1
   const answer = () =>
     once(async () => {
       const r = messageOf(await send('POST /v1/agents/{agentId}/chat/answers', { agentId: a.id }, { id: ask.id, answers: given.map(givenOf) }))
-      if (!r.isOk) say(r)
+      if (r.isOk) dropAnswers(a.id, ask.id)
+      else say(r)
+      settled()
+    })
+  const pass = () =>
+    once(async () => {
+      await skip()
+      dropAnswers(a.id, ask.id)
       settled()
     })
   const next = () => {
     if (!isPicked(given[at])) return
     if (isLast) void answer()
-    else setAt(at + 1)
+    else change({ at: at + 1 })
   }
   return (
     <form
@@ -163,17 +176,17 @@ function Questions({ a, ask, settled, skip, toTerminal }: { a: Agent; ask: Extra
           </span>
         )}
       </header>
-      <OneQuestion key={at} q={questions[at]} picked={given[at]} onPick={p => setGiven(g => g.map((x, i) => (i === at ? p : x)))} onSubmit={next} />
+      <OneQuestion key={at} q={questions[at]} picked={given[at]} onPick={p => change({ given: given.map((x, i) => (i === at ? p : x)) })} onSubmit={next} />
       <footer>
         <Button isSubmit kind="main" disabled={busy || !isPicked(given[at])}>
           {isLast ? (busy ? 'Sending…' : questions.length > 1 ? 'Send answers' : 'Send answer') : 'Next'}
         </Button>
         {at > 0 && (
-          <Button disabled={busy} onClick={() => setAt(at - 1)}>
+          <Button disabled={busy} onClick={() => change({ at: at - 1 })}>
             Back
           </Button>
         )}
-        <Button disabled={busy} title="Leave it unanswered, as Esc does in the terminal" onClick={() => void once(async () => skip().then(settled))}>
+        <Button disabled={busy} title="Leave it unanswered, as Esc does in the terminal" onClick={() => void pass()}>
           Skip
         </Button>
         <button type="button" class="text-link chat-aside" onClick={toTerminal}>

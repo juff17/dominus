@@ -125,7 +125,7 @@ export function transcriptReader(projects: string, chunk = 1 << 20, now: () => n
   const missed = new Map<string, number>()
   const buf = Buffer.alloc(chunk)
   const find = (s: SessionRef): string | null => {
-    if (now() - (missed.get(s.sessionId) ?? Number.NEGATIVE_INFINITY) < MISS_MS) return null
+    if (Math.abs(now() - (missed.get(s.sessionId) ?? Number.NEGATIVE_INFINITY)) < MISS_MS) return null
     const path = findTranscript(projects, s)
     if (path) missed.delete(s.sessionId)
     else missed.set(s.sessionId, now())

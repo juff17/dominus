@@ -98,6 +98,18 @@ test('a PR the forge couldn’t tell about is asked about again later', async ()
   assert.deepEqual([asked.length, states(store.of('s'))], [2, ['merged']])
 })
 
+test('with the clock set back an hour, a PR still open is asked about again', async () => {
+  const { store, asked, wait } = open(() => ({ state: 'open' }))
+  store.add(added({ prs: keptPr(url(4), '', 'author', 'open') }))
+  await store.settle(host([]), new Set(['s']))
+  store.add(added({ prs: keptPr(url(4), '', 'author', 'open') }))
+  wait(-3_600_000)
+  await store.settle(host([]), new Set(['s']))
+  wait(ASK_AGAIN_MS + 1)
+  await store.settle(host([]), new Set(['s']))
+  assert.equal(asked.length, 2)
+})
+
 test('only the newest monitors and sessions are kept', () => {
   const many = Array.from({ length: MOST_MONITORS + 2 }, (_, i) => monitor(`m${i}`, i))
   assert.deepEqual(mergedLinks(NO_LINKS, { monitors: many }).monitors.map(m => m.description), many.slice(2).map(m => m.description))

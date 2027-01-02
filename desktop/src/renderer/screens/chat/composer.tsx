@@ -6,11 +6,11 @@ import { useAdjust, useDom, useSync, useWhileShown } from '../../effects.ts'
 import { useGot } from '../../endpoints.ts'
 import { ICON, Icon } from '../../icons.tsx'
 import { Tag } from '../../parts.tsx'
-import { ImageFor, type Pasted, forget, usePasted } from '../../ui.tsx'
+import { type Pasted, forget } from '../../ui.tsx'
 import { isTyping } from '../terminal.tsx'
 import { type Found, findCommands, hintFor, piecesOf, slashIn } from './commands.ts'
 import { type SwitchMode, type Unsent, SWITCH_MODES, modeName, pickedUp } from './model.ts'
-import { Said, addToDraft, useDraft } from './talk.ts'
+import { Said, addToDraft, useDraft, useDraftPictures } from './talk.ts'
 
 const MOST_SHOWN = 60
 
@@ -68,7 +68,7 @@ type ComposerProps = { a: Agent; isShown: boolean; isBusy: boolean; mode: string
 
 export function Composer({ a, isShown, isBusy, mode, placeholder, onSend, onStop, onMode }: ComposerProps) {
   const [text, setText] = useDraft(a.id)
-  const pictures = usePasted(ImageFor.Agent)
+  const pictures = useDraftPictures(a.id)
   const { data, reload } = useGot('GET /v1/agents/{agentId}/commands', { agentId: a.id })
   const [at, setAt] = useState(0)
   const [isShut, setShut] = useState(false)

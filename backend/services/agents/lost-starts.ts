@@ -1,4 +1,4 @@
-import type { HeldStart, Holds } from '../../agents/holds.ts'
+import type { DismissedStart, HeldStart, Holds } from '../../agents/holds.ts'
 import { rec, records, str } from '../../core/json.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
 import { tilde } from '../../core/paths.ts'
@@ -8,26 +8,28 @@ import { t } from '../../core/text.ts'
 const HELD_AGAIN_MS = 3 * 60_000
 
 type LostWorld = {
-  holds: Pick<Holds, 'starts' | 'restore' | 'giveUp' | 'onChange'>
+  holds: Pick<Holds, 'starts' | 'dismissed' | 'restore' | 'giveUp' | 'onChange'>
   file: string
   note: (title: string, message: string) => void
   later: (run: () => void, ms: number) => void
   log: Pick<Logger, 'info' | 'warn' | 'error'>
 }
 
-const startsOf = (v: unknown): HeldStart[] =>
-  records(rec(v).starts).flatMap(s => (str(s.key) && str(s.title) ? [{ key: str(s.key), title: str(s.title), folder: str(s.folder) }] : []))
+const savedOf = (v: unknown): { starts: HeldStart[]; dismissed: DismissedStart[] } => ({
+  starts: records(rec(v).starts).flatMap(s => (str(s.key) && str(s.title) ? [{ key: str(s.key), title: str(s.title), folder: str(s.folder) }] : [])),
+  dismissed: records(rec(v).dismissed).flatMap(s => (str(s.key) && str(s.folder) ? [{ key: str(s.key), folder: str(s.folder) }] : [])),
+})
 
 export function noteLostStarts({ holds, file, note, later, log }: LostWorld): void {
   const save = (): void => {
     try {
-      writeStateFile(file, { starts: holds.starts() })
+      writeStateFile(file, { starts: holds.starts(), dismissed: holds.dismissed() })
     } catch (err) {
       log.error('held starts not written', { path: file, err: errorMessage(err) })
     }
   }
-  const before = readStateFile({ file, parse: startsOf, log, unreadable: 'held starts unreadable' })
-  holds.restore(before)
+  const { starts: before, dismissed } = readStateFile({ file, parse: savedOf, log, unreadable: 'held starts unreadable' })
+  holds.restore(before, dismissed)
   holds.onChange(save)
   if (!before.length) return
   later(() => {

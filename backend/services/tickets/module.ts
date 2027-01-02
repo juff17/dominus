@@ -14,6 +14,7 @@ export type TicketsModule = Module & {
   ofAgents: () => Record<string, string[]>
   reviewedBy: (a: Agent) => readonly string[]
   url: (key: string) => string
+  site: () => string
 }
 
 export function openTicketsModule(ctx: Context, needs: TicketNeeds): TicketsModule {
@@ -27,5 +28,6 @@ export function openTicketsModule(ctx: Context, needs: TicketNeeds): TicketsModu
     ofAgents,
     reviewedBy,
     url,
+    site: tickets.svc.site,
   }
 }

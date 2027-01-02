@@ -59,6 +59,17 @@ test('who babysits a PR: a live babysit session, armed or not, until its watch s
   assert.deepEqual(babysitting([a({ stopped: true }), a({ failed: true }), a({ prompt: 'fix the tests' })]), [])
 })
 
+test('a PR watch that ended stays ended once its row is gone from the list, and the gap before a re-arm still counts', () => {
+  const url = pullUrl(78)
+  const a = (tag: string, reason: string, o: Partial<Agent> = {}) =>
+    ({ prompt: `/dominus:pr-babysit ${url}`, monitors: [], lastWatch: { kind: 'pr-babysit', command: `dominus-watch-pr ${url}`, event: { line: '', tag, at: 1 }, endedAt: 2, reason }, ...o }) as unknown as Agent
+  for (const tag of ['auth', 'setup', 'unwatched', 'merged']) assert.deepEqual(babysitting([a(tag, 'stream ended')]), [], tag)
+  assert.deepEqual(babysitting([a('pipeline', 'stopped')]), [], 'its agent stopped it')
+  assert.deepEqual(babysitting([a('pipeline', 'expired')]), [url], 'about to be armed again')
+  const live = { state: 'watching', startedAt: 3, event: null } as unknown as Agent['monitors'][number]
+  assert.deepEqual(babysitting([a('auth', 'stream ended', { monitors: [live] })]), [url], 'armed again')
+})
+
 test('Running: Needs you, then Watching with stale last, then Ended, the latest first; named from the PR list when it has the PR', () => {
   const rows = runRows(agents, hosts)
   assert.deepEqual(
@@ -165,4 +176,12 @@ test('a PR link whose project leads elsewhere is no PR', () => {
 
 test('a PR link whose number is too big to hold exactly is no PR', () => {
   for (const n of ['9007199254740993', '9'.repeat(400)]) for (const url of [`https://github.com/jd/gizmo/pull/${n}`, `https://gitlab.example.com/platform/api/-/merge_requests/${n}`]) assert.equal(parsePrUrl(url), null, url)
+})
+
+test('who watches a pipeline: a session by its link until its watch ends, or by a branch until it has picked one', () => {
+  const link = 'https://gitlab.com/acme/api/-/pipelines/5'
+  const a = (target: string, tag?: string) => ({ prompt: `/dominus:pr-babysit ${target}`, monitors: [], ...(tag === undefined ? {} : { lastWatch: { kind: 'pr-babysit', command: '', event: { line: '', tag, at: 1 }, endedAt: 1 } }) }) as unknown as Agent
+  assert.deepEqual(babysitting([a(link), a('gitlab.com/acme/api@main')]), [link, 'gitlab.com/acme/api@main'])
+  assert.deepEqual(babysitting([a(link, 'stage')]), [link])
+  assert.deepEqual(babysitting([a(link, 'pipeline'), a('gitlab.com/acme/api@main', 'watch')]), [])
 })

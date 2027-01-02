@@ -8,6 +8,7 @@ import { load as settings } from '../settings/settings.ts'
 import { type Agent, AgentState, type Alive, type Last, type Named, type Paired, type ReviewChecker, type ToReview, classify, lastSaid, pairParked, repoOf } from './classify.ts'
 import { goneMarks, pruneStopRequests, review, reviews, stoppedTasks } from './marks.ts'
 import { aliveIn, scanProcs as scanAllProcs } from '../core/procfs.ts'
+import { steadyClock } from '../core/steady.ts'
 import { type Session, hookedSessions, isHeadless, launchPrompt, sessions } from './sessions.ts'
 import { SessionStatus } from './coders/coder.ts'
 import { isHooked } from './coders/hooked.ts'
@@ -18,6 +19,8 @@ import { promptTitle } from './text.ts'
 import type { Transcript } from './transcript.ts'
 import { type Dismiss, orphanSweeper } from './orphans.ts'
 import { watches } from './board.ts'
+import { type Sighting, formerSessions } from './former.ts'
+import { readUptime, startTimes } from './start-times.ts'
 import { type Job, allJobs, headOf, isFinished, jobPlacer, shown, stoppedAgent, stoppedJobs } from './stopped.ts'
 import { type AgainResult, holdRestart } from './holds.ts'
 import { claimRestart, respawnIn, respawnOnce } from './respawn.ts'
@@ -69,6 +72,7 @@ const restartWith =
 export type AgentdOptions = {
   runner?: Runner
   now?: () => number
+  uptime?: () => string
   claudeDir?: string
   jobsDir?: string
   jobsSocket?: string
@@ -101,7 +105,7 @@ const isResting = (a: Agent): boolean => a.state === AgentState.Done || a.state 
 
 export function toReview(agents: readonly Agent[]): ToReview[] {
   const moving = new Set(agents.filter(a => !isResting(a)).map(a => a.cwd))
-  return agents.filter(a => isResting(a) && a.cwd && !watches(a)).map(a => ({ id: a.id, cwd: a.cwd, since: a.since, isMoving: moving.has(a.cwd) }))
+  return agents.filter(a => isResting(a) && a.cwd && !watches(a)).map(a => ({ id: a.id, ...(a.formerIds ? { formerIds: a.formerIds } : {}), cwd: a.cwd, since: a.since, isMoving: moving.has(a.cwd) }))
 }
 
 export type Agentd = {
@@ -117,6 +121,7 @@ export type Agentd = {
 export function createAgentd({
   runner = runBig,
   now = Date.now,
+  uptime = readUptime,
   claudeDir = CLAUDE_DIR,
   jobsDir = JOBS_DIR,
   jobsSocket = JOBS_SOCKET,
@@ -145,6 +150,8 @@ export function createAgentd({
   const STOP_REQUESTS = join(state, contract.files.stopRequests.path)
   const RESTARTED = inRun('restarted')
   const orphans = orphanSweeper({ dir: approvals, sessionsDir: SESSIONS, dismiss })
+  const formerOf = formerSessions(join(state, 'former-sessions.json'), log)
+  const rightStarts = startTimes({ file: inRun('sessionStarts'), now, uptime, log, readOnly })
   const transcripts = transcriptReader(join(claudeDir, 'projects'), undefined, now)
   const quiet = quietReader()
   const place = jobPlacer(claudeDir)
@@ -165,6 +172,7 @@ export function createAgentd({
   let tabServer = ''
   let procs: string[] | null = null
   let procsAt = 0
+  let scannedAt = Number.NEGATIVE_INFINITY
   let prunedAt = Number.NEGATIVE_INFINITY
   const pruneGone = goneMarks()
   const alive: Alive = (cmd, since) => (since > procsAt ? null : aliveIn(procs, cmd))
@@ -175,10 +183,11 @@ export function createAgentd({
   let lookedAt = Number.NEGATIVE_INFINITY
   let listing: Promise<void> | null = null
   let jobsKnown = false
-  const startedAt = now()
+  const passed = steadyClock(now)
+  const startedAt = passed()
   let stopping = false
   let marking: Promise<void> = Promise.resolve()
-  const unseenSince = new Map<string, number>()
+  const unseenSince = new Map<string, { at: number; from: number }>()
 
   const listPanes = () => out(servers.tabs, ['list-panes', '-a', '-F', PANE_FORMAT])
 
@@ -191,11 +200,11 @@ export function createAgentd({
     }
   }
 
-  function reviewed(live: Set<string>, at: number): Map<string, number> {
+  function reviewed(live: Set<string>, former: readonly string[], at: number): Map<string, number> {
     const seen = reviews(REVIEWED, live)
-    if (!readOnly && live.size && waitedForJobs() && at - prunedAt >= PRUNE_MS) {
-      prunedAt = at
-      const kept = new Set([...live, ...stopped.map(a => a.id)])
+    if (!readOnly && live.size && waitedForJobs() && passed() - prunedAt >= PRUNE_MS) {
+      prunedAt = passed()
+      const kept = new Set([...live, ...stopped.map(a => a.id), ...former])
       for (const [path, removed] of [
         [REVIEWED, pruneGone(REVIEWED, name => name, kept, at)],
         [VIEWED, pruneGone(VIEWED, name => name.split('.')[0] ?? '', kept, at)],
@@ -242,7 +251,7 @@ export function createAgentd({
     lookedAt = at
     listing = lookAtJobs(list, live, at)
       .catch(err => {
-        changes.failed(now())
+        changes.failed(passed())
         warnOnce(log, 'agent list unreadable', err, { cmd: [CLAUDE, ...LIST_JOBS] })
       })
       .finally(() => {
@@ -260,11 +269,11 @@ export function createAgentd({
   }
 
   let legacy: Job[] | null = null
-  const waitedForJobs = (): boolean => jobsKnown || now() - startedAt >= JOBS_WAIT_MS
+  const waitedForJobs = (): boolean => jobsKnown || passed() - startedAt >= JOBS_WAIT_MS
 
   function takeList(look: JobLook, text: string | null): void {
     if (text === null) {
-      changes.failed(now())
+      changes.failed(passed())
       return
     }
     try {
@@ -273,7 +282,7 @@ export function createAgentd({
       changes.listed(look, all)
       legacy = place(all)
     } catch (err) {
-      changes.failed(now())
+      changes.failed(passed())
       warnOnce(log, 'agent list unreadable', err, { cmd: [CLAUDE, ...LIST_JOBS] })
     }
   }
@@ -339,9 +348,10 @@ export function createAgentd({
   function refreshProcs(agents: Agent[], at: number): void {
     const wanted = agents.some(a => a.monitors.some(m => !m.ended))
     if (!wanted) procs = null
-    else if (at - procsAt > PROC_SCAN_MS) {
+    else if (passed() - scannedAt > PROC_SCAN_MS) {
       procs = scanProcs()
       procsAt = at
+      scannedAt = passed()
     }
   }
 
@@ -357,9 +367,9 @@ export function createAgentd({
   }
 
   function starting(job: HostJob, pid: number, at: number): Session {
-    const since = unseenSince.get(job.id) ?? at
+    const since = unseenSince.get(job.id) ?? { at, from: passed() }
     unseenSince.set(job.id, since)
-    const isAsking = !isHooked(job.coder) && at - since >= STARTS_IN_MS
+    const isAsking = !isHooked(job.coder) && passed() - since.from >= STARTS_IN_MS
     return {
       sessionId: job.sessionId,
       pid,
@@ -371,7 +381,7 @@ export function createAgentd({
       status: isAsking ? SessionStatus.Waiting : SessionStatus.Busy,
       ...(isAsking ? { waitingFor: t('agents.cmd.startQuestion') } : {}),
       startedAt: job.startedAt,
-      statusUpdatedAt: isAsking ? since + STARTS_IN_MS : job.startedAt,
+      statusUpdatedAt: isAsking ? since.at + STARTS_IN_MS : job.startedAt,
       name: (job.nameSource && job.name) || promptTitle(job.prompt) || job.name,
       nameSource: 'user',
     }
@@ -399,36 +409,46 @@ export function createAgentd({
     return { list: [...list, ...added], hosted }
   }
 
+  const keyOf = (s: Session, hostIds: ReadonlyMap<string, string>): string => s.jobId ?? hostIds.get(s.sessionId) ?? `${s.pid}:${s.procStart ?? ''}`
+  const withFormer = (a: Agent, former: readonly string[] = []): Agent => (former.length ? { ...a, formerIds: former } : a)
+
+  const sightings = (list: readonly Session[], hostIds: ReadonlyMap<string, string>): Sighting[] => [
+    ...list.filter(s => !isHeadless(s)).map(s => ({ key: keyOf(s, hostIds), id: s.sessionId })),
+    ...stopped.flatMap(a => (a.jobId ? [{ key: a.jobId, id: a.id }] : [])),
+  ]
+
   async function tick() {
     const at = now()
     const own = sessions(SESSIONS)
-    const { list, hosted } = await withHosted([...own, ...hookedSessions(HOOKED, own)], at)
+    const { list, hosted } = await withHosted(rightStarts([...own, ...hookedSessions(HOOKED, own)]), at)
+    const hostIds = new Map(hosted.map(j => [j.sessionId, j.id]))
+    const former = readOnly ? new Map<string, readonly string[]>() : formerOf(sightings(list, hostIds), passed(), jobsKnown)
+    const formerIds = [...former.values()].flat()
     if (!readOnly && waitedForJobs()) {
-      if (!jobsKnown) warnOnce(log, 'orphan sweep without the job list', new Error('no list of background jobs yet'), { ms: at - startedAt })
-      orphans.sweep(new Set([...list.map(s => s.sessionId), ...stopped.map(a => a.id)]), at, jobsKnown).catch(err => log.error('orphan sweep failed', { err }))
+      if (!jobsKnown) warnOnce(log, 'orphan sweep without the job list', new Error('no list of background jobs yet'), { ms: passed() - startedAt })
+      orphans.sweep(new Set([...list.map(s => s.sessionId), ...stopped.map(a => a.id), ...formerIds]), at, jobsKnown).catch(err => log.error('orphan sweep failed', { err }))
     }
     const listed = await panes()
     marks = listed.marks
     if (listed.server) tabServer = listed.server
     const pairs = pairParked(list)
     const live = new Set(pairs.map(p => p.session.sessionId))
-    const seen = reviewed(live, at)
+    const seen = reviewed(live, formerIds, at)
     const stoppedMonitors = stoppedTasks(STOPPED)
     const byFiles = Boolean(checker) && settings()['hub.doneUntil'] === 'reviewed'
-    const hostIds = new Map(hosted.map(j => [j.sessionId, j.id]))
     const hostPrompts = new Map(hosted.map(j => [j.id, j.prompt || j.name || '']))
     const agents = pairs.flatMap(p => {
       if (isHeadless(p.session)) return []
       try {
-        return [agentOf(p, listed.panes, seen, stoppedMonitors, hostIds, hostPrompts, at, byFiles)]
+        return [withFormer(agentOf(p, listed.panes, seen, stoppedMonitors, hostIds, hostPrompts, at, byFiles), former.get(keyOf(p.session, hostIds)))]
       } catch (err) {
         warnOnce(log, 'session not read', err, { id: p.session.sessionId })
         return []
       }
     })
     checker?.refresh(byFiles ? toReview(agents) : [], at)
-    refreshStopped(list, live, at)
-    agents.push(...stopped.filter(a => !live.has(a.id)))
+    refreshStopped(list, live, passed())
+    agents.push(...stopped.filter(a => !live.has(a.id)).map(a => withFormer(a, former.get(a.jobId ?? ''))))
     transcripts.keep(live)
     quiet.keep(live)
     for (const id of resumedNames.keys()) if (!live.has(id)) resumedNames.delete(id)
@@ -467,10 +487,11 @@ export function createAgentd({
     scanNow: () => {
       procs = scanProcs()
       procsAt = now()
+      scannedAt = passed()
     },
     jobsListed: async () => {
       await listing
     },
-    lastSaid: a => lastSaid(transcripts.read({ sessionId: a.id, cwd: a.cwd, coder: a.coder })),
+    lastSaid: a => lastSaid(transcripts.read({ sessionId: a.id, cwd: a.cwd, coder: a.coder }), now()),
   }
 }

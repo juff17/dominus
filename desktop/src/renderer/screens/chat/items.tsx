@@ -7,7 +7,7 @@ import { Ink, Light, LineCount } from '../../parts.tsx'
 import { STATE, Tone, counted } from '../../states.ts'
 import { Prose } from '../draft-markdown.tsx'
 import { AgentRows, type OpenAgent } from './agents.tsx'
-import { type Block, type ToolItem, summary } from './model.ts'
+import { type Block, type ToolItem, type Undelivered, summary } from './model.ts'
 
 const TOOL_ICON: Record<string, string> = { Bash: ICON.terminal, Edit: ICON.code, NotebookEdit: ICON.code, Grep: ICON.search, Glob: ICON.search, WebSearch: ICON.search, WebFetch: ICON.external, Agent: ICON.session, Task: ICON.session, Monitor: ICON.eye }
 const PATCHED = new Set(['Edit', 'Write', 'NotebookEdit'])
@@ -116,9 +116,34 @@ function Answered({ x }: { x: ToolItem }) {
   )
 }
 
-type BlockProps = { b: Block; isLatest: boolean; onOpen: OpenAgent }
+function NotDelivered({ sent, onBack }: { sent: Undelivered; onBack?: PutBack }) {
+  const [isBack, setBack] = useState(false)
+  return (
+    <>
+      <You text={sent.text} images={sent.images.length} isWaiting />
+      <span class="chat-under sub small">
+        Not delivered: the agent stopped before it read this.{' '}
+        {onBack && !isBack && (
+          <button
+            type="button"
+            class="text-link"
+            onClick={() => {
+              setBack(true)
+              onBack(sent)
+            }}
+          >
+            Put it in the message box
+          </button>
+        )}
+      </span>
+    </>
+  )
+}
 
-function OneBlock({ b, isLatest, onOpen }: BlockProps) {
+type PutBack = (sent: Undelivered) => void
+type BlockProps = { b: Block; isLatest: boolean; onOpen: OpenAgent; onBack?: PutBack }
+
+function OneBlock({ b, isLatest, onOpen, onBack }: BlockProps) {
   if (b.kind === 'agents')
     return (
       <div class="chat-tools">
@@ -126,6 +151,7 @@ function OneBlock({ b, isLatest, onOpen }: BlockProps) {
       </div>
     )
   if (b.kind === 'tools') return <Tools tools={b.tools} isLatest={isLatest} />
+  if (b.kind === 'undelivered') return <NotDelivered sent={b.sent} onBack={onBack} />
   if (b.kind === 'asked') return <Answered x={b.tool} />
   const { item } = b
   if (item.kind === 'you') return <You text={item.text} command={item.command} images={item.images} />
@@ -148,14 +174,14 @@ const isSame = (was: BlockProps, now: BlockProps): boolean => {
 
 const ChatBlock = memo(OneBlock, isSame)
 
-type BlocksProps = { blocks: readonly Block[]; latest: number; from: number | null; onOpen: OpenAgent }
+type BlocksProps = { blocks: readonly Block[]; latest: number; from: number | null; onOpen: OpenAgent; onBack?: PutBack }
 
-export const Blocks = ({ blocks, latest, from, onOpen }: BlocksProps) => (
+export const Blocks = ({ blocks, latest, from, onOpen, onBack }: BlocksProps) => (
   <>
     {blocks.map(b => (
       <Fragment key={b.n}>
         {b.n === from && <i hidden data-kept-from />}
-        <ChatBlock b={b} isLatest={b.n === latest} onOpen={onOpen} />
+        <ChatBlock b={b} isLatest={b.n === latest} onOpen={onOpen} onBack={onBack} />
       </Fragment>
     ))}
   </>

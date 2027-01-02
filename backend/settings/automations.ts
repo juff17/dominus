@@ -28,6 +28,7 @@ export type Rule = {
   readonly gate?: Gate
   readonly isOn: boolean
   readonly board?: string
+  readonly site?: string
 }
 export type Person = { readonly app: ForgeApp; readonly name: string; readonly isBot: boolean }
 
@@ -182,6 +183,7 @@ export function ruleFor(e: Event, seed: Seed): Rule {
     ...(gates.length ? { gate: seed.gate ?? gates[0] } : {}),
     isOn: seed.isOn ?? true,
     ...(seed.board ? { board: seed.board } : {}),
+    ...(seed.site ? { site: seed.site } : {}),
   }
 }
 
@@ -193,6 +195,7 @@ export const USER = /^[a-z0-9_][\w.-]{0,254}(\[bot\])?$/i
 const REPO = /^[a-z0-9.-]+(:\d{1,5})?(\/[\w.-]+){2,}$/i
 const COLUMN = /^[\w-]{1,100}$/
 const BOARD = /^\d{1,12}$/
+const SITE = /^[^\s/]{1,260}$/
 const MOST_RULES = 300
 const MOST_PEOPLE = 500
 
@@ -207,7 +210,7 @@ function isWhich(e: Event, which: string, board: unknown): boolean {
 
 export function ruleOf(v: unknown): Rule | null {
   if (!isRecord(v)) return null
-  const { id, which, act, opt, scope, env, gate, isOn, board } = v
+  const { id, which, act, opt, scope, env, gate, isOn, board, site } = v
   const e = eventOf(v.app, v.event)
   if (!e || typeof id !== 'string' || !ID.test(id) || typeof isOn !== 'boolean' || typeof act !== 'string' || typeof which !== 'string') return null
   if (!isWhich(e, which, board) || !e.acts.includes(act) || (e.pairs && e.pairs[which] !== act) || (e.isFirst && !isOn)) return null
@@ -217,11 +220,12 @@ export function ruleOf(v: unknown): Rule | null {
   if (scope !== undefined && (!isScope(scope) || !e.scopeFor?.includes(act))) return null
   if (env !== undefined && (typeof env !== 'string' || !ENV.test(env) || !e.envFor?.includes(act))) return null
   if (gates.length ? !gates.includes(gate as Gate) : gate !== undefined) return null
-  return ruleFor(e, { id, which, act, isOn, opt: opt as string | undefined, scope: scope as Scope | undefined, env: env as string | undefined, gate: gate as Gate | undefined, board: board as string | undefined })
+  if (site !== undefined && (typeof site !== 'string' || !SITE.test(site) || e.pick !== Picks.Columns)) return null
+  return ruleFor(e, { id, which, act, isOn, opt: opt as string | undefined, scope: scope as Scope | undefined, env: env as string | undefined, gate: gate as Gate | undefined, board: board as string | undefined, site: site as string | undefined })
 }
 
 const sameWhich = (e: Event, a: string, b: string): boolean => (e.pick === Picks.Repos ? a === b || sameRepo(a, b) : a.toLowerCase() === b.toLowerCase())
-const sameRule = (e: Event, a: Rule, b: Rule): boolean => sameWhich(e, a.which, b.which) && a.board === b.board && (!!e.isFirst || a.act === b.act)
+const sameRule = (e: Event, a: Rule, b: Rule): boolean => sameWhich(e, a.which, b.which) && a.board === b.board && a.site === b.site && (!!e.isFirst || a.act === b.act)
 
 function tidy(rules: readonly Rule[]): Rule[] {
   return EVENTS.flatMap(e => {
@@ -241,8 +245,8 @@ export const rulesOf = (v: unknown): readonly Rule[] => (Array.isArray(v) ? tidy
 
 export const isRules = (v: unknown): v is readonly Rule[] => Array.isArray(v) && v.length <= MOST_RULES && JSON.stringify(rulesOf(v)) === JSON.stringify(v)
 
-export function putEvent(rules: readonly Rule[], e: Event, mine: readonly Rule[], board?: string): Rule[] {
-  const isHere = (r: Rule): boolean => r.app === e.app && r.event === e.id && (board === undefined || r.board === board)
+export function putEvent(rules: readonly Rule[], e: Event, mine: readonly Rule[], board?: string, isKept: (r: Rule) => boolean = () => false): Rule[] {
+  const isHere = (r: Rule): boolean => r.app === e.app && r.event === e.id && (board === undefined || r.board === board) && !isKept(r)
   return tidy([...rules.filter(r => !isHere(r)), ...mine])
 }
 

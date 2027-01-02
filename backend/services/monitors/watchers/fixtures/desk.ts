@@ -10,6 +10,7 @@ export const proposals = (): Stored[] => fileStore().every()
 
 export const localDesk = (): Desk => ({
   outcomes: async (pr, session) => watched().outcomes(pr, session),
+  isRetryScheduled: async pr => watched().isRetryScheduled(pr),
   told: async (id, seen) => void watched().told(id, seen),
   withdraw: async w => watched().withdraw(w),
   statusOf: async id => fileStore().load(id)?.status ?? null,

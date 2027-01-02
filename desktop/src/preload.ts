@@ -67,7 +67,14 @@ const dominus = {
     show: (id: number) => ipcRenderer.send('win:show', id),
     closePopout: (id: number) => ipcRenderer.send('win:closePopout', id),
     showMain: (route?: MainRoute) => ipcRenderer.send('win:showMain', route),
-    at: (tab: PopTab) => ipcRenderer.send('win:at', tab),
+    at: (tab: PopTab, agentId: string) => ipcRenderer.send('win:at', tab, agentId),
+    hasUnsavedBeside: (): Promise<boolean> => ipcRenderer.invoke('win:hasUnsavedBeside'),
+    unsaved: (isUnsaved: boolean) => ipcRenderer.send('win:unsaved', isUnsaved),
+    onLeave: (cb: () => void): (() => void) => {
+      const fn = () => cb()
+      ipcRenderer.on('win:leave', fn)
+      return () => ipcRenderer.off('win:leave', fn)
+    },
     onGo: (cb: (route: MainRoute) => void): (() => void) => {
       const fn = (_: unknown, route: MainRoute) => cb(route)
       ipcRenderer.on('win:go', fn)

@@ -14,6 +14,7 @@ import type { Agent } from '../../agents/classify.ts'
 import { VIEWED } from '../../core/paths.ts'
 import { headSigs, markAllViewed, viewedOf } from './diffs/viewed.ts'
 import { ownsProposal } from '../../server/caller.ts'
+import { idsOf } from '../../agents/owner.ts'
 import { reviewFlag } from './diffs/flag-routes.ts'
 import { type Context, actionBody as body } from '../../server/context.ts'
 import { Problem, conflict, invalid, none, notFound } from '../../server/http.ts'
@@ -27,6 +28,7 @@ import { git, isLive, markerOf, pushDiff, pushReview, wholeDiff } from './propos
 import { isFlagsOn, uncheckedOf } from './diffs/flag-review.ts'
 import type { Approvals } from './open-engine.ts'
 import { proposalLists } from './summary.ts'
+import { watched } from './watched.ts'
 
 const JSON_END = '.json'
 const serve = serving(APPROVAL_API)
@@ -51,7 +53,7 @@ const SCHEDULE_TICK_MS = 30_000
 
 const asProblem = (err: unknown): unknown => (err instanceof ProposeError ? new Problem(err.status, err.type, err.message, '', err.field ? [{ field: err.field, message: err.message }] : []) : err)
 
-const whoOf = (a: Agent): Who => ({ session: a.id, pane: a.pane?.pane ?? '', tmux: '' })
+const whoOf = (a: Agent): Who => ({ session: a.id, ids: idsOf(a), pane: a.pane?.pane ?? '', tmux: '' })
 
 export function proposalRoutes(ctx: Context, { engine: eng, history }: Approvals, prsOf: PrsOf): Part {
   const svc = openProposals(eng)
@@ -96,7 +98,8 @@ export function proposalRoutes(ctx: Context, { engine: eng, history }: Approvals
       if (!f) throw new Problem(422, 'not-changed', t('desktop.api.notInPush', { path }))
       return f
     })
-    const id = markerOf(p, ctx)
+    const marker = markerOf(p, ctx)
+    const { id } = marker
     if (!id) throw notFound(t('tray.act.approvalGone'))
     let sigs = new Map<string, string | null>(paths.map(path => [path, null]))
     if (isOn) {
@@ -106,7 +109,7 @@ export function proposalRoutes(ctx: Context, { engine: eng, history }: Approvals
       const moved = paths.find(path => !sigs.has(path))
       if (moved !== undefined) throw conflict('changed-since', t('desktop.api.changedSince', { path: moved }))
     }
-    markAllViewed(VIEWED, id, sigs)
+    markAllViewed(VIEWED, marker, sigs)
     ctx.changed('marks', id)
     ctx.log.info('file viewed', { id, proposal: p.id, paths, viewed: isOn })
   }
@@ -128,6 +131,7 @@ export function proposalRoutes(ctx: Context, { engine: eng, history }: Approvals
     serve('GET /v1/proposals/{proposalId}', async ({ params, caller, answer }) => {
       const p = anyOf(params.proposalId)
       if (caller && !ownsProposal(caller, p, ctx.agents())) throw notFound(t('tray.act.approvalGone'))
+      if (caller && p.status === ProposalStatus.Handed) watched().heard(p.id)
       const full = fullProposal(p, ctx, prsOf)
       if (!isLive(p) || !full.push) return answer(200, full)
       try {
@@ -145,14 +149,14 @@ export function proposalRoutes(ctx: Context, { engine: eng, history }: Approvals
       if (sha) return answer(200, await pushDiff(p, `${sha}^`, sha, path, full))
       const d = await wholeDiff(p, path, full)
       if (path) return answer(200, d)
-      const id = markerOf(p, ctx)
-      const marks = id ? viewedOf(VIEWED, id) : {}
+      const marker = markerOf(p, ctx)
+      const marks = marker.id ? viewedOf(VIEWED, marker) : {}
       const sigs = await headSigs(gitAsync, String(p.worktree ?? ''), p.head ?? '', d.files).catch((err: unknown) => {
         ctx.log.warn('viewed marks unread', { id: p.id, err: errorMessage(err) })
         return new Map<string, string>()
       })
       const files = d.files.map(f => ({ ...f, viewed: sigs.has(f.path) && marks[f.path] === sigs.get(f.path) }))
-      return answer(200, { ...d, ...(await pushReview(p, id, files, sigs)) })
+      return answer(200, { ...d, ...(await pushReview(p, marker, files, sigs)) })
     }),
 
     serve('GET /v1/proposals/{proposalId}/images/{n}', ({ params: { proposalId, n } }) => {
@@ -179,9 +183,9 @@ export function proposalRoutes(ctx: Context, { engine: eng, history }: Approvals
       if (viewed) await view(pushOf(proposalId), [...new Set(viewed.paths)], viewed.isOn)
       if (reviewed) {
         const p = readProposals().find(x => x.id === proposalId)
-        const id = p && markerOf(p, ctx)
-        if (!id) throw notFound(t('tray.act.approvalGone'))
-        reviewFlag(ctx, id, reviewed, { proposal: p.id })
+        const marker = p && markerOf(p, ctx)
+        if (!p || !marker?.id) throw notFound(t('tray.act.approvalGone'))
+        reviewFlag(ctx, marker, reviewed, { proposal: p.id })
       }
       return none()
     }),
@@ -197,7 +201,7 @@ export function proposalRoutes(ctx: Context, { engine: eng, history }: Approvals
 
     serve('POST /v1/proposals', async ({ caller: a, body: o, answer }) => {
       if ((o.kind === 'open' || o.kind === 'push') && isFlagsOn() && o.worktree) {
-        const left = await uncheckedOf(gitAsync, a.id, o.worktree).catch((err: unknown) => {
+        const left = await uncheckedOf(gitAsync, a, o.worktree).catch((err: unknown) => {
           if (err instanceof Problem) return []
           throw err
         })

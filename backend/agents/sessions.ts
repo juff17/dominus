@@ -17,6 +17,7 @@ export type Session = {
   status?: string
   statusUpdatedAt?: number
   startedAt?: number
+  processStartedAt?: number
   procStart?: string | number
   waitingFor?: string
   name?: string
@@ -79,7 +80,7 @@ export function sessions(dir: string, stat: (pid: number) => string = readStat, 
     const path = join(dir, name)
     const v = readJsonFile(path, onceLogger(log), 'session file skipped')
     const had = lastGood.get(path)
-    const held = v === undefined && had && now - had.at < HALF_WRITTEN_MS && existsSync(path) ? had.s : undefined
+    const held = v === undefined && had && Math.abs(now - had.at) < HALF_WRITTEN_MS && existsSync(path) ? had.s : undefined
     if (v === undefined && !held) continue
     try {
       const s = held ?? toSession(v)

@@ -4,6 +4,7 @@ import { CoderId, SESSION_WATCH } from './coders/coder.ts'
 import * as text from '../core/text.ts'
 import { load as settings } from '../settings/settings.ts'
 import type { Proc } from '../core/procfs.ts'
+import { isAfter } from '../core/steady.ts'
 import type { Session } from './sessions.ts'
 import type { Pane } from './panes.ts'
 import type { Subagent } from './tail.ts'
@@ -40,17 +41,18 @@ export type Monitor = {
 type MonitorRun = { task: string; startedAt: number; ended: Ended | null; events: MonitorEvent[] }
 
 export type Review = { left: number; at: number }
-export type ToReview = { id: string; cwd: string; since: number; isMoving?: boolean }
+export type ToReview = { id: string; formerIds?: readonly string[]; cwd: string; since: number; isMoving?: boolean }
 export type ReviewChecker = {
   get(id: string): Review | null
   refresh(agents: readonly ToReview[], at: number): void
   settled(): Promise<void>
 }
 
-type LastWatch = { kind: string; command: string; event: MonitorEvent | null; endedAt: number }
+type LastWatch = { kind: string; command: string; event: MonitorEvent | null; endedAt: number; reason?: string }
 
 export type Agent = {
   id: string
+  formerIds?: readonly string[]
   pid: number
   kind: AgentKind
   title: string
@@ -229,18 +231,19 @@ function working(session: Session, t: Transcript, subs: Subagent[], since: numbe
   return { state: AgentState.Working, need: null, via: '', cmd: describeTool(tool, session.cwd), since: tool.at }
 }
 
-function resting(t: Transcript, reviewedAt: number, since: number, review: Review | null): Activity {
-  const finished = t.turnEndAt !== 0 && t.turnEndAt >= (t.prompt?.at ?? 0)
+function resting(t: Transcript, reviewedAt: number, since: number, review: Review | null, now: number): Activity {
+  const isNewer = (than: number): boolean => isAfter(t.turnEndAt, than, now)
+  const finished = t.turnEndAt !== 0 && !isAfter(t.prompt?.at ?? 0, t.turnEndAt, now)
   const cmd = plain(t.reply?.text) || (t.prompt ? `> ${promptLine(t.prompt.text)}` : text.t('agents.cmd.newSession'))
-  const done = finished && (review ? review.left > 0 || t.turnEndAt > Math.max(reviewedAt, review.at) : t.turnEndAt > reviewedAt)
+  const done = finished && (review ? review.left > 0 || (isNewer(reviewedAt) && isNewer(review.at)) : isNewer(reviewedAt))
   return { state: done ? AgentState.Done : AgentState.Idle, need: null, via: '', cmd, since: finished ? t.turnEndAt : since }
 }
 
 type Shown = { m: TranscriptMonitor; ended: Ended | null }
 
-function latestMonitors(monitors: Shown[]): Shown[] {
+function latestMonitors(monitors: Shown[], now: number): Shown[] {
   const latest = new Map<string, Shown>()
-  const better = (a: Shown, b: Shown): boolean => (!a.ended && Boolean(b.ended)) || (!a.ended === !b.ended && a.m.at > b.m.at)
+  const better = (a: Shown, b: Shown): boolean => (!a.ended && Boolean(b.ended)) || (!a.ended === !b.ended && isAfter(a.m.at, b.m.at, now))
   for (const s of monitors) {
     const prev = latest.get(s.m.description)
     if (!prev || better(s, prev)) latest.set(s.m.description, s)
@@ -253,7 +256,7 @@ type MonitorContext = { session: Session; status: Status; state: AgentState; rev
 function monitorState(m: TranscriptMonitor, event: MonitorEvent | null, ended: Ended | null, context: MonitorContext): MonitorState {
   if (ended) return MonitorState.Ended
   if (context.state === AgentState.Needs) return MonitorState.Action
-  if (context.status === Status.Idle && event && NEEDS_YOU.has(event.tag) && event.at > context.reviewedAt) return MonitorState.Action
+  if (context.status === Status.Idle && event && NEEDS_YOU.has(event.tag) && isAfter(event.at, context.reviewedAt, context.now)) return MonitorState.Action
   return context.alive(m.command, m.runningAt) === false ? MonitorState.Stale : MonitorState.Watching
 }
 
@@ -268,7 +271,7 @@ function sessionMonitors(t: Transcript, context: MonitorContext): Monitor[] {
     return [{ m, ended }]
   })
   const out: Monitor[] = []
-  for (const { m, ended } of latestMonitors(shown)) {
+  for (const { m, ended } of latestMonitors(shown, context.now)) {
     const event = m.events.at(-1) ?? null
     out.push({
       key: `${context.session.sessionId}:${m.task}`,
@@ -287,9 +290,9 @@ function sessionMonitors(t: Transcript, context: MonitorContext): Monitor[] {
   return out
 }
 
-function lastWatchOf(t: Transcript): LastWatch | null {
-  const last = Object.values(t.monitors).reduce<TranscriptMonitor | null>((m, x) => (!m || x.at >= m.at ? x : m), null)
-  return last && { kind: monitorKind(last.command), command: last.command, event: last.events.at(-1) ?? null, endedAt: last.ended?.at ?? last.at }
+function lastWatchOf(t: Transcript, now: number): LastWatch | null {
+  const last = Object.values(t.monitors).reduce<TranscriptMonitor | null>((m, x) => (!m || !isAfter(m.at, x.at, now) ? x : m), null)
+  return last && { kind: monitorKind(last.command), command: last.command, event: last.events.at(-1) ?? null, endedAt: last.ended?.at ?? last.at, ...(last.ended ? { reason: last.ended.reason } : {}) }
 }
 
 function historyOf(runs: TranscriptMonitor[], endedOf: (m: TranscriptMonitor) => Ended | null): MonitorRun[] {
@@ -304,7 +307,7 @@ function historyOf(runs: TranscriptMonitor[], endedOf: (m: TranscriptMonitor) =>
   return out
 }
 
-export const wasCut = (t: Pick<Transcript, 'turn'>, startedAt: number): boolean => t.turn.is === Turn.Lost || (t.turn.is === Turn.Open && t.turn.at < startedAt)
+export const wasCut = (t: Pick<Transcript, 'turn'>, startedAt: number, now: number): boolean => t.turn.is === Turn.Lost || (t.turn.is === Turn.Open && isAfter(startedAt, t.turn.at, now))
 
 export type ClassifyInput = {
   session: Session
@@ -327,7 +330,7 @@ export function classify({ session, t, launched = '', resumed = null, recorded =
   const statusSince = session.statusUpdatedAt ?? session.startedAt ?? 0
   const stateSince = status === Status.Busy ? Math.max(statusSince, t.own.at) : statusSince
   const act =
-    status === Status.Waiting ? waiting(session, t, subs, stateSince) : status === Status.Busy ? working(session, t, subs, stateSince) : resting(t, reviewedAt, stateSince, review)
+    status === Status.Waiting ? waiting(session, t, subs, stateSince) : status === Status.Busy ? working(session, t, subs, stateSince) : resting(t, reviewedAt, stateSince, review, now)
   const monitors = sessionMonitors(t, { session, status, state: act.state, reviewedAt, alive, stopped, now })
   const bg = session.kind === 'bg' || session.kind === 'background'
   const start = t.startPrompt?.text ?? launched
@@ -351,7 +354,7 @@ export function classify({ session, t, launched = '', resumed = null, recorded =
     })
   }
   const role = roleOf(recorded, start)
-  const lastWatch = watcher ? lastWatchOf(t) : null
+  const lastWatch = watcher ? lastWatchOf(t, now) : null
   return {
     id: session.sessionId,
     pid: session.pid,
@@ -382,20 +385,20 @@ export function classify({ session, t, launched = '', resumed = null, recorded =
     ...(act.isFree ? { isFree: true } : {}),
     monitors,
     ...(lastWatch ? { lastWatch } : {}),
-    ...(status === Status.Idle && wasCut(t, session.startedAt ?? 0) ? { cut: true } : {}),
+    ...(status === Status.Idle && wasCut(t, session.processStartedAt ?? session.startedAt ?? 0, now) ? { cut: true } : {}),
     ...(act.state === AgentState.Done && review?.left ? { toReview: review.left } : {}),
-    ...lastOf(t),
+    ...lastOf(t, now),
   }
 }
 
-export function lastSaid({ prompt, reply }: Transcript): Last | null {
-  if (reply && (!prompt || reply.at >= prompt.at)) return { who: 'agent', text: reply.text }
+export function lastSaid({ prompt, reply }: Transcript, now = Date.now()): Last | null {
+  if (reply && (!prompt || !isAfter(prompt.at, reply.at, now))) return { who: 'agent', text: reply.text }
   return prompt && { who: 'you', text: typedPart(prompt.text).trim() || prompt.text }
 }
 
-function lastOf(t: Transcript): { last?: Last; recap?: string } {
+function lastOf(t: Transcript, now: number): { last?: Last; recap?: string } {
   const { prompt, reply, recap } = t
-  const said = lastSaid(t)
+  const said = lastSaid(t, now)
   const text = gist(said?.text)
   const fresh = recap && recap.at >= Math.max(prompt?.at ?? 0, reply?.at ?? 0) ? gist(recap.text) : ''
   return { ...(said && text ? { last: { who: said.who, text } } : {}), ...(fresh ? { recap: fresh } : {}) }

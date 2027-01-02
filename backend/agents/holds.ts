@@ -10,6 +10,7 @@ export type Again = () => Promise<AgainResult>
 export type Refused = { key: string; title: string; cwd: string; isAuto: boolean; again: Again }
 export type UntrustedRepo = { id: string; folder: string; brings: Brings[]; starts: { title: string; isAuto: boolean; at: number }[] }
 export type HeldStart = { key: string; title: string; folder: string }
+export type DismissedStart = { key: string; folder: string }
 
 type Held = Refused & { root: string; at: number; isDismissed: boolean }
 
@@ -30,16 +31,20 @@ export type Holds = {
   startRest: (dir: string) => Promise<AgainResult | null>
   dismiss: (id: string) => boolean
   starts: () => HeldStart[]
-  restore: (starts: readonly HeldStart[]) => void
+  dismissed: () => DismissedStart[]
+  restore: (starts: readonly HeldStart[], dismissed?: readonly DismissedStart[]) => void
   giveUp: () => HeldStart[]
   onChange: (f: () => void) => void
 }
+
+const MOST_DISMISSED = 200
 
 const idOf = (root: string): string => createHash('sha1').update(root).digest('hex').slice(0, 12)
 
 export function createHolds(w: HoldsWorld): Holds {
   const held = new Map<string, Held>()
   const lost = new Map<string, HeldStart>()
+  const dismissed = new Map<string, string>()
   const brings = new Map<string, Brings[]>()
   const watchers: (() => void)[] = []
   const changed = (): void => {
@@ -48,11 +53,20 @@ export function createHolds(w: HoldsWorld): Holds {
   const shown = (): Held[] => [...held.values()].filter(h => !h.isDismissed)
   const said = (h: Pick<Held, 'root' | 'title'>): string => t('agents.trust.held', { folder: tilde(h.root), title: h.title })
 
+  function keepDismissed(key: string, folder: string): void {
+    dismissed.delete(key)
+    dismissed.set(key, folder)
+    const [oldest] = dismissed.keys()
+    if (dismissed.size > MOST_DISMISSED && oldest !== undefined) dismissed.delete(oldest)
+  }
+
   function forget(root: string): Held[] {
     const gone = [...held.values()].filter(h => h.root === root)
     for (const h of gone) held.delete(h.key)
+    const quiet = [...dismissed].filter(([, folder]) => folder === root)
+    for (const [key] of quiet) dismissed.delete(key)
     brings.delete(root)
-    if (gone.length) changed()
+    if (gone.length || quiet.length) changed()
     return gone.filter(h => !h.isDismissed)
   }
 
@@ -73,7 +87,8 @@ export function createHolds(w: HoldsWorld): Holds {
     hold: r => {
       const had = held.get(r.key)
       const root = trustRoot(r.cwd)
-      held.set(r.key, { ...r, root, at: had?.at ?? w.now(), isDismissed: r.isAuto && (had?.isDismissed ?? false) })
+      if (!r.isAuto) dismissed.delete(r.key)
+      held.set(r.key, { ...r, root, at: had?.at ?? w.now(), isDismissed: dismissed.has(r.key) })
       brings.set(root, bringsOf(root))
       lost.delete(r.key)
       changed()
@@ -84,8 +99,8 @@ export function createHolds(w: HoldsWorld): Holds {
       return h && !w.isTrusted(h.cwd) ? said(h) : null
     },
     drop: key => {
-      const wasLost = lost.delete(key)
-      if (held.delete(key) || wasLost) changed()
+      const wasKept = [lost.delete(key), dismissed.delete(key), held.delete(key)]
+      if (wasKept.includes(true)) changed()
     },
     list: () => {
       const byRoot = Map.groupBy(
@@ -105,15 +120,19 @@ export function createHolds(w: HoldsWorld): Holds {
     dismiss: id => {
       const mine = shown().filter(h => idOf(h.root) === id)
       for (const h of mine) {
-        if (h.isAuto) h.isDismissed = true
-        else held.delete(h.key)
+        if (h.isAuto) {
+          h.isDismissed = true
+          keepDismissed(h.key, h.root)
+        } else held.delete(h.key)
       }
       if (mine.length) changed()
       return mine.length > 0
     },
     starts: () => [...lost.values(), ...shown().map(h => ({ key: h.key, title: h.title, folder: h.root }))],
-    restore: starts => {
+    dismissed: () => [...dismissed].map(([key, folder]) => ({ key, folder })),
+    restore: (starts, quiet = []) => {
       for (const s of starts) if (!held.has(s.key)) lost.set(s.key, s)
+      for (const d of quiet) if (!w.isTrusted(d.folder)) keepDismissed(d.key, d.folder)
     },
     giveUp: () => {
       const gone = [...lost.values()]

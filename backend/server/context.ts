@@ -13,6 +13,7 @@ export type Context = {
   state: () => AgentdState | null
   agents: () => Agent[]
   agent: (id: string) => Agent | undefined
+  isEnding: () => boolean
   publish: () => void
   hold: (s: Stream) => () => void
   act: (asked: { isWaiting: boolean }, name: string, fields: Record<string, unknown>, work: () => Promise<ActionResult>) => Promise<Reply>

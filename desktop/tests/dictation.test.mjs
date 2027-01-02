@@ -33,7 +33,9 @@ const openNewAgent = async () => {
   await page.keyboard.press('Control+n')
   const dialog = page.getByRole('dialog', { name: 'New agent' })
   await dialog.waitFor()
-  return { dialog, task: dialog.getByRole('textbox', { name: 'Task' }) }
+  const task = dialog.getByRole('textbox', { name: 'Task' })
+  await task.fill('')
+  return { dialog, task }
 }
 
 before(async () => {

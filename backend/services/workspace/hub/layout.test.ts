@@ -159,6 +159,17 @@ test('a time span is one the widget offers, leaves the file at its default, and 
   assert.equal(normalize(bad)?.widgets[0]?.span, undefined)
 })
 
+test('a time span picked back to its default leaves the layout one that can be saved, and so does one already held with an empty span', () => {
+  const layout = setSpan(addWidget({ version: 1, widgets: [] }, 'log-tail', 't'), 't', '15m')
+  const back = setSpan(layout, 't', '')
+  assert.deepEqual(check(back).problems, [])
+  assert.equal(back.widgets[0] && 'span' in back.widgets[0], false)
+  const held = { version: 1, widgets: [{ ...layout.widgets[0], span: '' }] }
+  const saved = check(held)
+  assert.deepEqual(saved.problems, [])
+  assert.equal(saved.layout?.widgets[0] && 'span' in saved.layout.widgets[0], false)
+})
+
 test('a widget saved a huge way down moves up at once, on both grids', () => {
   const far = Number.MAX_SAFE_INTEGER
   const place = (y: number) => ({ x: 0, y, w: 5, h: 5 })

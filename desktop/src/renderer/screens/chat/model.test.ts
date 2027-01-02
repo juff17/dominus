@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { ChatItem, Subagent, Task } from '../../../../../backend/services/chat/items.ts'
-import { NOTHING_PICKED, NO_TALK, type Page, type ToolItem, blocksOf, givenOf, halted, isArrived, isPicked, keptFrom, latestOf, limitOf, merged, openGroup, pickedUp, summary, tasksShown, toggled, withOlder, withOther, withoutFar, workingFirst } from './model.ts'
+import { NOTHING_PICKED, NO_TALK, type Page, type ToolItem, blocksOf, givenOf, halted, isArrived, isPicked, keptFrom, latestOf, limitOf, merged, openGroup, pickedUp, summary, tasksShown, toggled, withOlder, withOther, withUndelivered, withoutFar, workingFirst } from './model.ts'
 
 const you = (n: number, text: string, command = ''): ChatItem => ({ kind: 'you', n, at: 0, text, command, images: 0 })
 const agent = (n: number, text: string): ChatItem => ({ kind: 'agent', n, at: 0, text })
 const tool = (n: number, name: string, what = '', more: Partial<ToolItem> = {}): ToolItem => ({ kind: 'tool', n, at: 0, id: `t${n}`, name, what, input: '', about: '', state: 'done', note: '', out: '', add: 0, del: 0, questions: [], answers: [], agent: null, ...more })
-const page = (items: ChatItem[], more: Partial<Page> = {}): Page => ({ version: 'v', isWhole: false, items, hasOlder: false, running: [], queued: [], tasks: [], agents: [], commands: [], mode: '', problem: '', isWatched: true, ...more })
+const page = (items: ChatItem[], more: Partial<Page> = {}): Page => ({ version: 'v', isWhole: false, items, hasOlder: false, running: [], queued: [], undelivered: [], tasks: [], agents: [], commands: [], mode: '', problem: '', isWatched: true, ...more })
 
 test('a change lands in its place, a new item at the end, and an old one you haven’t scrolled to is left out', () => {
   const was = { ...NO_TALK, items: [tool(5, 'Bash', 'ls', { state: 'running' })], hasOlder: true }
@@ -54,6 +54,15 @@ test('a message has arrived once it is queued or in the talk after it was sent',
   assert.equal(isArrived(sent, { ...NO_TALK, items: [you(1, 'ENG-1', '/check')] }), false, 'the same words from before don’t count')
   assert.equal(isArrived(sent, { ...NO_TALK, items: [you(3, 'ENG-1', '/check')] }), true)
   assert.equal(isArrived(sent, { ...NO_TALK, queued: [{ text: '/check ENG-1', images: 0 }] }), true)
+})
+
+test('a message that was not delivered sits where it was sent, and waits for its page when that is older', () => {
+  const lost = (n: number) => ({ n, text: 'Also the docs', images: [] })
+  const blocks = blocksOf([you(1, 'Go'), tool(2, 'Read'), tool(5, 'Bash'), agent(8, 'Done')])
+  const at = (n: number, hasOlder = false) => withUndelivered(blocks, [lost(n)], hasOlder).map(b => b.n)
+  assert.deepEqual([at(3), at(7), at(9)], [[1, 2, 3, 8], [1, 2, 7, 8], [1, 2, 8, 9]])
+  assert.deepEqual([at(0), at(0, true)], [[0, 1, 2, 8], [1, 2, 8]])
+  assert.deepEqual(withUndelivered([], [lost(4)], false).map(b => b.n), [4])
 })
 
 test('images sent with no text arrive like words do', () => {

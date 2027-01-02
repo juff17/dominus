@@ -19,6 +19,7 @@ type HubWorld = {
   modules: () => readonly Module[]
   snapshot: (shown: Shown) => Snapshot
   sendsChanges: () => boolean
+  isEnding?: () => boolean
 }
 
 type WholeState = Snapshot & Stamp & { revs: Record<string, string> }
@@ -43,7 +44,7 @@ type Shot = Stamp & { state: Snapshot; parts: Cut }
 
 const EMPTY = cut({})
 
-export function createHub({ log, apis, modules, snapshot: build, sendsChanges }: HubWorld): Hub {
+export function createHub({ log, apis, modules, snapshot: build, sendsChanges, isEnding = () => false }: HubWorld): Hub {
   let state: AgentdState | null = null
   let steppedAt = Date.now()
   let last: Shot | null = null
@@ -153,6 +154,7 @@ export function createHub({ log, apis, modules, snapshot: build, sendsChanges }:
     publish,
     changed: stale.touch,
     sendsChanges,
+    isEnding,
     outdated: (topic, id) => {
       const reads = stale.readsOf(topic, id)
       if (!last || !reads.length || !sendsChanges()) return

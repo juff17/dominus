@@ -1,31 +1,52 @@
 import { useRef, useState } from 'preact/hooks'
-import { type Agent, messageOf, say, useLive, useReadAgain } from '../../api.ts'
-import { changes, useRetry, useSync, useWhileShown } from '../../effects.ts'
+import { type Agent, followAgents, messageOf, say, useLive, useReadAgain } from '../../api.ts'
+import { useRetry, useSync, useWhileShown } from '../../effects.ts'
 import { send, urlOf } from '../../endpoints.ts'
+import { sendProblem } from '../../notsent.ts'
 import { onceSeen } from '../../sight.ts'
-import type { Pasted } from '../../ui.tsx'
+import { countWhileSending, joinUnsent } from '../../unsent.ts'
+import { ImageFor, type Pasted, type Pictures, forget, usePastedOn } from '../../ui.tsx'
 import type { SwitchMode } from './model.ts'
 import type { Typer } from '../terminal.tsx'
+import { type Draft, draftStore } from './drafts.ts'
 import { NO_TALK, type Sending, type Talk, type Unsent, isArrived, merged, withOlder, withoutFar } from './model.ts'
 
 const POLL_MS = 1000
 const CALM_MS = 5000
 const SHOWN_MS = 5000
 
-const drafts = new Map<string, string>()
-const draftChanges = changes()
+const drafts = draftStore(forget)
+let listed: readonly string[] = []
+followAgents(agents => {
+  listed = agents.map(a => a.id)
+})
+const hasMessage = (id: string): boolean => {
+  const { text, images } = drafts.of(id)
+  return text.trim() !== '' || images.length > 0
+}
+const LOSS = 'sending your message'
+const draftChanges = joinUnsent(LOSS, () => listed.some(hasMessage))
+const whileSending = countWhileSending(LOSS)
+followAgents(agents => {
+  if (drafts.follow(agents)) draftChanges.tell()
+})
+function change(agentId: string, to: (was: Draft) => Draft): void {
+  drafts.change(agentId, to)
+  draftChanges.tell()
+}
 export function useDraft(agentId: string): [string, (text: string) => void] {
   draftChanges.useChanges()
-  return [drafts.get(agentId) ?? '', text => setDraft(agentId, text)]
+  return [drafts.of(agentId).text, text => change(agentId, was => ({ ...was, text }))]
 }
-export const addToDraft = (agentId: string, text: string, isFirst = false): void => {
-  const was = drafts.get(agentId)
-  setDraft(agentId, (isFirst ? [text, was] : [was, text]).filter(Boolean).join('\n'))
-}
-function setDraft(agentId: string, text: string): void {
-  if (text) drafts.set(agentId, text)
-  else drafts.delete(agentId)
-  draftChanges.tell()
+export const addToDraft = (agentId: string, text: string, isFirst = false): void => change(agentId, was => ({ ...was, text: (isFirst ? [text, was.text] : [was.text, text]).filter(Boolean).join('\n') }))
+
+export function useDraftPictures(agentId: string): Pictures {
+  draftChanges.useChanges()
+  return usePastedOn(ImageFor.Agent, {
+    images: drafts.of(agentId).images,
+    now: () => drafts.of(agentId).images,
+    change: to => change(agentId, was => ({ ...was, images: to(was.images) })),
+  })
 }
 
 export const chatTyper =
@@ -35,8 +56,9 @@ export const chatTyper =
       addToDraft(agentId, text)
       return
     }
-    const r = messageOf(await send('POST /v1/agents/{agentId}/chat', { agentId }, { text }))
-    if (!r.isOk) throw new Error(r.message)
+    const r = await send('POST /v1/agents/{agentId}/chat', { agentId }, { text })
+    const { isOk, message } = messageOf(r)
+    if (!isOk) throw sendProblem(r.status, r.status === 200 && r.body.isTyped, message)
   }
 
 export const Said = { Sent: 'sent', Typed: 'typed', Refused: 'refused' } as const
@@ -162,7 +184,7 @@ export function useTalk(a: Agent, isShown: boolean, subagent?: string): Talking 
       const one: Sending = { id: ++lastId.current, text, images: images.length, after: live.current.items.at(-1)?.n ?? -1 }
       setSending(list => [...list, one])
       settle('', '')
-      const r = await send('POST /v1/agents/{agentId}/chat', { agentId: a.id }, { text, images: images.map(({ n, path }) => ({ n, path })), ...(denies ? { denies } : {}) })
+      const r = await whileSending(() => send('POST /v1/agents/{agentId}/chat', { agentId: a.id }, { text, images: images.map(({ n, path }) => ({ n, path })), ...(denies ? { denies } : {}) }))
       const { isOk, message } = messageOf(r)
       settle(isOk ? '' : message, isOk && r.body.isMenu ? text.split(/\s/)[0] : '')
       if (!isOk) {

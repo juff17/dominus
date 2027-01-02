@@ -4,6 +4,7 @@ import { num, rec, records, str } from '../../core/json.ts'
 import { prRef, sameUrl } from '../../core/pr-label.ts'
 import { pool } from '../../core/proc.ts'
 import { readStateFile, withFileLock, writeStateFile } from '../../core/state-file.ts'
+import { steadyClock } from '../../core/steady.ts'
 import type { HostResult } from '../../clients/forge/prs.ts'
 import { PrState, stateOf, statePath } from '../../clients/forge/pr-state.ts'
 import { parsePrUrl } from '../../core/pr-url.ts'
@@ -112,6 +113,7 @@ export function sessionLinkStore(w: MergesWorld): SessionLinkStore {
   const read = () => readStateFile({ file: w.file, parse, log: w.log, unreadable: 'session links unreadable' })
   const sessions = read()
   const asked = new Map<string, number>()
+  const passed = steadyClock(w.now)
   let version = 0
 
   function save(): void {
@@ -166,7 +168,7 @@ export function sessionLinkStore(w: MergesWorld): SessionLinkStore {
   }
 
   async function settle(hosts: readonly HostResult[], live: ReadonlySet<string>): Promise<boolean> {
-    const now = w.now()
+    const now = passed()
     for (const [url, at] of asked) if (now - at > ASK_AGAIN_MS) asked.delete(url)
     const gone = [...unsettled(hosts, live)]
     if (!gone.length) return false

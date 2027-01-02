@@ -4,6 +4,7 @@ import { App, find } from '../../settings/automations.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { Closable } from '../../agents/control.ts'
 import type { Result } from '../../core/result.ts'
+import { isJustNow } from '../../core/steady.ts'
 import { type Link, isLinked } from './board.ts'
 import { STARTING_MS } from './draft-service.ts'
 import type { Draft, DraftStore } from './drafts.ts'
@@ -37,7 +38,7 @@ export async function closeFiledWriters(w: FiledWorld): Promise<void> {
 
 async function isSettled(d: Draft, link: Link, agents: readonly Agent[], w: FiledWorld): Promise<boolean> {
   const a = agents.find(x => isLinked(x, link))
-  if (!a) return w.now() - link.at >= STARTING_MS
+  if (!a) return !isJustNow(link.at, STARTING_MS, w.now())
   if (a.stopped) return true
   const can = w.closable(a)
   if (can === Closable.Busy) return false

@@ -1,6 +1,7 @@
 import type { ComponentChildren, RefObject } from 'preact'
 import { createPortal } from 'preact/compat'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import type { KeptForm } from './keptform.ts'
 import { hitsIn } from '../../../backend/core/find.ts'
 import { type Question, messageOf, say } from './api.ts'
 import { upload } from './endpoints.ts'
@@ -190,17 +191,16 @@ async function savedImages(files: readonly { f: File; type: string }[], forWhat:
   return out
 }
 
-export function usePasted(forWhat: ImageFor): Pictures {
-  const [images, setImages] = useState<Pasted[]>([])
+type Shelf = { images: readonly Pasted[]; now: () => readonly Pasted[]; change: (to: (was: readonly Pasted[]) => readonly Pasted[]) => void }
+
+export function usePastedOn(forWhat: ImageFor, { images, now, change }: Shelf): Pictures {
   const [adding, setAdding] = useState(0)
   const last = useRef(0)
-  const live = useRef(images)
-  live.current = images
-  useEffect(() => () => forget(live.current), [])
   const keep = (got: readonly { path: string; url: string }[]): Pasted[] => {
-    const added = got.map((g, k) => ({ ...g, n: last.current + k + 1 }))
-    last.current += got.length
-    if (added.length) setImages(i => [...i, ...added])
+    const from = Math.max(last.current, ...now().map(i => i.n))
+    const added = got.map((g, k) => ({ ...g, n: from + k + 1 }))
+    last.current = from + got.length
+    if (added.length) change(i => [...i, ...added])
     return added
   }
   const whileAdding = async (work: Promise<{ path: string; url: string }[]>): Promise<Pasted[]> => {
@@ -214,17 +214,23 @@ export function usePasted(forWhat: ImageFor): Pictures {
   const paste = (e: ClipboardEvent) => whileAdding(pastedImages(e, forWhat))
   const add = (files: readonly File[]) => whileAdding(savedImages(files.map(f => ({ f, type: f.type })), forWhat))
   const remove = (n: number) => {
-    const gone = live.current.find(i => i.n === n)
+    const gone = now().find(i => i.n === n)
     if (gone) URL.revokeObjectURL(gone.url)
-    setImages(i => i.filter(x => x.n !== n))
+    change(i => i.filter(x => x.n !== n))
   }
   const take = () => {
-    setImages([])
-    return live.current
+    const taken = now()
+    change(() => [])
+    return taken
   }
   const clear = () => forget(take())
-  const putBack = (taken: readonly Pasted[]) => setImages(i => [...taken, ...i])
+  const putBack = (taken: readonly Pasted[]) => change(i => [...taken, ...i])
   return { images, isAdding: adding > 0, paste, add, remove, clear, take, putBack }
+}
+
+export function useKeptForm(form: Omit<KeptForm, 'id' | 'pick' | 'picks'>, forWhat: ImageFor): { text: string; pictures: Pictures } {
+  form.useChanges()
+  return { text: form.text(), pictures: usePastedOn(forWhat, { images: form.images(), now: form.images, change: form.change }) }
 }
 
 export function Thumbs({ images, remove }: { images: readonly Pasted[]; remove: (n: number) => void }) {

@@ -72,11 +72,16 @@ export const notAsked = async () => ({ ok: false, why: 'failed', err: 'not asked
 export function fakeWorld(dir: string) {
   const spawned: Spawned[] = []
   const timers: number[] = []
+  const moved = new Map<string, string>()
   const tracker: JiraTracker = {
     id: 'jira',
     base: async () => SITE_URL,
     me: async () => ({ ok: true, value: { id: 'me-1', name: 'Me' } }),
-    board: async () => ({ ok: true, value: structuredClone(BOARD) }),
+    board: async () => {
+      const value = structuredClone(BOARD)
+      for (const x of [...value.unassigned, ...value.mine]) x.column = value.columns.find(c => c.statusIds.includes(moved.get(x.key) ?? ''))?.id ?? x.column
+      return { ok: true, value }
+    },
     boards: async () => ({ ok: true, value: [] }),
     details: async () => ({ ok: true, value: { description: 'Retry payouts that failed; see services/payouts.', components: ['payouts'], labels: [] } }),
     text: async () => ({ ok: true, value: { description: 'Retry payouts that failed.', components: [], labels: [], reporter: '', fields: [], links: [], comments: [], commentCount: 0 } }),
@@ -86,7 +91,7 @@ export function fakeWorld(dir: string) {
       const found = [...r.value.unassigned, ...r.value.mine].find(x => x.key === key)
       return { ok: true, value: { statusId: r.value.columns.find(c => c.id === found?.column)?.statusIds[0] ?? '', assignee: found?.assignee } }
     },
-    move: async () => ({ ok: true, value: { status: 'In Progress' } }),
+    move: async (key, statusIds) => (moved.set(key, statusIds[0] ?? ''), { ok: true, value: { status: 'In Progress' } }),
     assign: async () => ({ ok: true, value: null }),
   }
   const spawn: BgSpawn = (cmd, args, opts) => {

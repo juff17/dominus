@@ -3,7 +3,7 @@ import { By, type Stored } from './types.ts'
 import { openEngine, openHistory } from './kinds.ts'
 import type { Engine } from './engine.ts'
 import type { Context } from '../../server/context.ts'
-import { openedPr, settledHandoff } from './told.ts'
+import { openedPr, retriedJob, settledHandoff } from './told.ts'
 import type { ApprovalHistory } from './history.ts'
 import { settledOf } from './tries.ts'
 import type { PrsOf } from '../../clients/forge/agent-prs.ts'
@@ -20,7 +20,7 @@ export function openApprovals(ctx: Context, { prsOf, refresh, usersOf }: Approva
   const history = openHistory(p => tryOf(p, approverOf(p)))
   const engine = openEngine({ postedOn: history.postedOn, treeUsers: usersOf, refresh, tryOf })
   engine.onSettled(p => {
-    ctx.tell('approval settled', { id: p.id, kind: p.kind, handoff: settledHandoff(p) })
+    ctx.tell('approval settled', { id: p.id, kind: p.kind, handoff: settledHandoff(p), retriedJob: retriedJob(p) })
     const opened = openedPr(p)
     if (opened) ctx.tell('pr opened', opened)
   })

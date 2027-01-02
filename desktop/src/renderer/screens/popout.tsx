@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { PAGES } from '../../../../backend/settings/pages.ts'
 import { type PopAddress, PopKind, PopTab, popHash } from '../../main/popaddress.ts'
 import type { OpenWindow } from '../../main/windows.ts'
-import { type Agent, D, Screen, State, popped, useLive, useLiveNow, useNav } from '../api.ts'
-import { useAdjust } from '../effects.ts'
+import { type Agent, D, Screen, State, pin, popped, useLive, useLiveNow, useNav } from '../api.ts'
+import { useAdjust, useSync } from '../effects.ts'
+import { type View, agentAt, viewOf } from '../agentids.ts'
 import { STATE } from '../states.ts'
 import { Ink } from '../parts.tsx'
 import { Glyph, ICON, Icon } from '../icons.tsx'
 import { Empty, useEscape } from '../ui.tsx'
+import { closeWindow } from '../leavewindow.ts'
 import { claimTab, popOut, takeTerminal, useDesk } from '../windows.ts'
 import { Agentview } from './session.tsx'
 import { tabAt, useAgentView } from '../agentpane.ts'
@@ -31,10 +33,7 @@ export function PopPageButton({ page }: { page: PopPage }) {
   return <PopButton name={pageName(page)} onClick={() => popOut({ kind: PopKind.Page, page })} />
 }
 
-const goBack = (route: Parameters<ReturnType<typeof D>['win']['showMain']>[0]) => {
-  D().win.showMain(route)
-  D().win.close()
-}
+const goBack = (route: Parameters<ReturnType<typeof D>['win']['showMain']>[0]) => closeWindow(() => D().win.showMain(route))
 
 function useTitle(title: string): void {
   useEffect(() => {
@@ -61,24 +60,38 @@ function PopBar({ glyph, title, back }: { glyph: preact.ComponentChildren; title
   )
 }
 
-export function PopSession({ id, first }: { id: string; first?: PopTab }) {
+export function PopSession({ id: firstId, first }: { id: string; first?: PopTab }) {
   const { snapshot } = useLive()
+  const [id, setId] = useState(firstId)
   const [picked, setTab] = useState(first)
   const tab = tabAt(picked, useAgentView())
   const last = useRef<Agent | null>(null)
-  const live = snapshot?.agents.find(x => x.id === id)
+  const live = agentAt(snapshot?.agents ?? [], id)
   if (live) last.current = live
   const shown = live ?? (tab === PopTab.Shell ? last.current : null)
+  const view = useRef<View | null>(null)
+  if (shown) view.current = viewOf(view.current, shown)
   const known = live ?? last.current
-  const title = useLiveNow(now => now.snapshot?.agents.find(x => x.id === id)?.title) ?? last.current?.title ?? 'Session'
+  const title = useLiveNow(now => agentAt(now.snapshot?.agents ?? [], id)?.title) ?? last.current?.title ?? 'Session'
   const look = live ? lookOf(live) : known ? STATE.ended : null
   useTitle(`${title} · ${TAB_NAME[tab]}`)
+  const moveTo = (agentId: string, next: PopTab) => {
+    history.replaceState(null, '', `#${popHash({ kind: PopKind.Agent, id: agentId, tab: next })}`)
+    D().win.at(next, agentId)
+  }
   const onTab = (next: PopTab) => {
     claimTab(id, next)
     setTab(next)
-    history.replaceState(null, '', `#${popHash({ kind: PopKind.Agent, id, tab: next })}`)
-    D().win.at(next)
+    moveTo(id, next)
   }
+  const idNow = useLiveNow(now => agentAt(now.snapshot?.agents ?? [], id)?.id)
+  useSync(() => {
+    if (!live || live.id === id) return null
+    setId(live.id)
+    pin({ agentId: live.id })
+    moveTo(live.id, tab)
+    return null
+  }, [idNow])
   return (
     <>
       <PopBar
@@ -92,12 +105,12 @@ export function PopSession({ id, first }: { id: string; first?: PopTab }) {
       />
       <PopBody>
         {shown ? (
-          <Agentview a={shown} tab={picked} ended={!live} onTab={onTab} />
+          <Agentview key={view.current?.key} a={shown} tab={picked} ended={!live} onTab={onTab} />
         ) : snapshot ? (
           <Empty>
             <span class="pop-msg">
               This agent has ended.
-              <Button onClick={() => D().win.close()}>
+              <Button onClick={() => closeWindow()}>
                 Close window
               </Button>
             </span>
@@ -115,7 +128,7 @@ export function PopPage({ page, children }: { page: PopPage; children: preact.Co
   useTitle(pageName(page))
   return (
     <>
-      <PopBar glyph={<Icon d={ICON[page]} size={15} color="var(--dim)" />} title={pageName(page)} back={() => goBack({ screen: route.screen, agentId: route.agentId, tab: route.tab, id: route.id })} />
+      <PopBar glyph={<Icon d={ICON[page]} size={15} color="var(--dim)" />} title={pageName(page)} back={() => goBack({ screen: route.screen, agentId: route.agentId, tab: route.tab, id: route.id, isPast: route.isPast })} />
       <ToolSlot />
       <PopBody>{children}</PopBody>
     </>
@@ -169,7 +182,7 @@ export function WindowsMenu() {
   }
   const rowOf = ({ id, address }: OpenWindow) => {
     if (!address) return null
-    const a = address.kind === PopKind.Agent ? snapshot?.agents.find(x => x.id === address.id) : undefined
+    const a = address.kind === PopKind.Agent ? agentAt(snapshot?.agents ?? [], address.id) : undefined
     const look = a ? lookOf(a) : STATE.ended
     const needs = a?.state === State.Needs && !a.isStopped ? ' · needs you' : ''
     const sub = address.kind === PopKind.Page ? 'Whole page' : a ? `${TAB_NAME[address.tab ?? PopTab.Chat]}${needs}` : 'Ended'

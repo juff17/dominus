@@ -14,7 +14,7 @@ import type { Job } from '../../../core/jobs.ts'
 const SWEEP_MS = 2000
 const serve = serving(DICTATION_API)
 
-export function dictationRoutes(ctx: Context): Part {
+export function dictationRoutes(ctx: Context): Part & { isInstalling: () => boolean } {
   const model = speechModel({ log: ctx.log, onChange: ctx.publish })
   const engine = engineProcess({ modelDir: model.dir, log: ctx.log })
   const isOn = () => load()['dictation.on']
@@ -80,5 +80,5 @@ export function dictationRoutes(ctx: Context): Part {
       return none()
     }),
   ]
-  return { routes, resources, jobs }
+  return { routes, resources, jobs, isInstalling: model.isInstalling }
 }

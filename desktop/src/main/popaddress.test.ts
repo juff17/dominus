@@ -49,6 +49,8 @@ test('an address survives the trip through a window’s hash', () => {
 test('a route for the main window keeps only known text fields', () => {
   assert.deepEqual(mainRoute({ screen: 'session', agentId: 's-1', tab: 'changes', id: 7, isReturn: true }), { screen: 'session', agentId: 's-1', tab: 'changes' })
   assert.deepEqual(mainRoute({ screen: 'settings', id: 'x'.repeat(1001) }), { screen: 'settings' })
+  assert.deepEqual(mainRoute({ screen: 'session', agentId: 's-1', isPast: true }), { screen: 'session', agentId: 's-1', isPast: true })
+  assert.deepEqual(mainRoute({ screen: 'session', agentId: 's-1', isPast: 'yes' }), { screen: 'session', agentId: 's-1' })
   for (const raw of [null, 'board', {}, { screen: 'nope' }, { screen: '__proto__' }]) assert.equal(mainRoute(raw), null)
   const route = { screen: 'approvals', id: 'p/1 %é' } as const
   assert.deepEqual(routeOfHash(`#${routeHash(route)}`), route)

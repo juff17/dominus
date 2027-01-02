@@ -20,6 +20,15 @@ test('a pick is kept for its own session across a restart, and the last one wins
   for (const p of [picks, closePicks({ file, log, now: () => 2 })]) assert.deepEqual([p.of('a'), p.of('b'), p.of('c')], [false, true, undefined])
 })
 
+test('a pick of Close when merged stays through a /clear, until it is picked anew', () => {
+  const picks = closePicks({ file: join(root, 'cleared.json'), log, now: () => 1 })
+  picks.pick('s-1', true)
+  picks.pick('s-2', false)
+  assert.deepEqual([picks.of('s-3', ['s-1']), picks.of('s-3', ['s-1', 's-2']), picks.of('s-3', ['s-0'])], [true, false, undefined])
+  picks.pick('s-3', true)
+  assert.equal(picks.of('s-3', ['s-1', 's-2']), true)
+})
+
 test('the oldest picks are dropped once there are too many', () => {
   let now = 0
   const picks = closePicks({ file: join(root, 'many.json'), log, now: () => ++now })

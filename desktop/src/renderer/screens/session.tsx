@@ -24,6 +24,8 @@ import type { Diagram } from '../../../../backend/services/workspace/diagrams/ap
 import { SessionDiagrams } from './diagrams.tsx'
 import { PastView, usePast, usePastAgent } from './past.tsx'
 import { settled } from '../lastsession.ts'
+import { type View, agentAt, viewOf } from '../agentids.ts'
+import { offerTyper } from './offertyper.ts'
 import { OpenIn, WorkTree } from './family.tsx'
 import { Inspector, SessionFacts, SessionHead } from './sessionhead.tsx'
 import { Button } from '../button.tsx'
@@ -38,12 +40,19 @@ export function Session() {
   const { agents, q } = useAgentList()
   const past = usePast(q)
   const stop = useStop()
-  const a = usePinned(agents, 'agentId')
+  const pinned = usePinned(agents, 'agentId')
+  const a = pinned ?? (route.isPast ? undefined : agentAt(snapshot?.agents ?? [], route.agentId))
   const last = useRef<Agent | null>(null)
   if (a) last.current = a
+  useSync(() => {
+    if (a && route.agentId && (a.id !== route.agentId || route.isPast)) pin({ agentId: a.id, isPast: undefined })
+    return null
+  }, [a?.id, route.agentId, route.isPast])
   const [shellOf, setShellOf] = useState<string | null>(null)
   const held = !a && shellOf !== null && shellOf === route.agentId && last.current?.id === shellOf ? last.current : null
   const shown = a ?? held
+  const view = useRef<View | null>(null)
+  if (shown) view.current = viewOf(view.current, shown)
   const ended = usePastAgent(snapshot && !shown ? route.agentId : undefined, past.page?.agents ?? [])
   const found = shown || ended.past ? 'yes' : !snapshot || ended.isLoading ? 'loading' : 'no'
   useEffect(() => {
@@ -58,7 +67,7 @@ export function Session() {
     <div class="page">
       {popped && <Queue />}
       {shown ? (
-        <Agentview key={shown.id} a={shown} tab={route.tab} visit={route.visit} stop={stop} ended={!a} onShell={open => setShellOf(open ? shown.id : null)} />
+        <Agentview key={view.current?.key} a={shown} tab={route.tab} visit={route.visit} stop={stop} ended={!a} onShell={open => setShellOf(open ? shown.id : null)} />
       ) : pastShown ? (
         <PastView key={pastShown.id} p={pastShown} confirmed={ended.confirmed} />
       ) : (
@@ -126,7 +135,7 @@ export function Agentview({ a, tab: first, visit, stop, ended = false, onShell, 
   useEffect(() => {
     onShell?.(tab === 'shell')
     return () => onShell?.(false)
-  }, [tab])
+  }, [tab, a.id])
   const [details, setDetails] = useState(false)
   useEscape(() => setDetails(false))
   useAdjust(() => setDetails(false), [tab])
@@ -183,18 +192,21 @@ type AgentPaneProps = AgentTerminalProps & { ended?: boolean }
 
 export function AgentPane({ ended, ...props }: AgentPaneProps) {
   const view = useAgentView()
+  const [isTerminal, setTerminal] = useState(false)
+  useAdjust(() => setTerminal(false), [props.a.isStopped || ended])
   if (!view) return <div class="term" hidden={props.isShown === false} />
-  return view === AgentView.Chat ? <ChatPane key={props.a.id} a={props.a} isShown={props.isShown} ended={ended} onTyper={props.onTyper} /> : <AgentTerminal {...props} />
+  return view === AgentView.Chat ? <ChatPane key={props.a.id} isTerminal={isTerminal} setTerminal={setTerminal} a={props.a} isShown={props.isShown} ended={ended} onTyper={props.onTyper} /> : <AgentTerminal key={props.a.id} {...props} />
 }
 
-function ChatPane({ a, isShown = true, ended = false, onTyper }: Omit<AgentPaneProps, 'onLeft'>) {
-  const [isTerminal, setTerminal] = useState(false)
+const CHAT_AGAIN_MS = 5000
+
+type ChatPaneProps = Omit<AgentPaneProps, 'onLeft'> & { isTerminal: boolean; setTerminal: (is: boolean) => void }
+
+function ChatPane({ a, isShown = true, ended = false, onTyper, isTerminal, setTerminal }: ChatPaneProps) {
   const isOver = a.isStopped || ended
-  useAdjust(() => setTerminal(false), [isOver])
   useSync(() => {
-    if (isOver) return null
-    onTyper?.(chatTyper(a.id))
-    return () => onTyper?.(null)
+    if (isOver || !onTyper) return null
+    return offerTyper(onTyper, chatTyper(a.id), CHAT_AGAIN_MS)
   }, [a.id, isOver])
   const openTerminal = () => {
     claimTab(a.id, PopTab.Terminal)
@@ -220,23 +232,11 @@ const OFFER_AGAIN_MS = 1000
 
 function AgentTerminal(props: AgentTerminalProps) {
   const { a, isShown = true, onTyper } = props
-  const { isMine, elsewhere } = useHold(a.id, isShown)
+  const { isMine, elsewhere } = useHold(a.id, isShown, a.formerIds)
   const isElsewhere = elsewhere !== null
   useEffect(() => {
-    if (!isElsewhere) return
-    let again: ReturnType<typeof setTimeout> | undefined
-    const offer = () =>
-      onTyper?.((text, o) =>
-        typerElsewhere(a.id)(text, o).catch((err: unknown) => {
-          again = setTimeout(offer, OFFER_AGAIN_MS)
-          throw err
-        }),
-      )
-    offer()
-    return () => {
-      clearTimeout(again)
-      onTyper?.(null)
-    }
+    if (!isElsewhere || !onTyper) return
+    return offerTyper(onTyper, typerElsewhere(a.id), OFFER_AGAIN_MS)
   }, [a.id, isElsewhere])
   if (elsewhere) return <Elsewhere agentId={a.id} at={elsewhere} isShown={isShown} />
   if (!isMine) return <div class="term" hidden={!isShown} />
@@ -294,16 +294,17 @@ function OwnTerminal({ a, isShown = true, onTyper, onLeft }: AgentTerminalProps)
       } />
 }
 
-function ShellTerminal(props: { a: Agent; onExit: () => void }) {
-  const key = shellOf(props.a.id)
+function ShellTerminal({ a, onExit }: { a: Agent; onExit: () => void }) {
+  const [id] = useState(a.id)
+  const key = shellOf(id)
   const { isMine, elsewhere } = useHold(key, true)
   if (elsewhere) return <Elsewhere agentId={key} at={elsewhere} isShown />
   if (!isMine) return <div class="term" />
-  return <OwnShell {...props} />
+  return <OwnShell id={id} onExit={onExit} />
 }
 
-function OwnShell({ a, onExit }: { a: Agent; onExit: () => void }) {
-  const { argv, why } = useArgv(a.id, 'shell')
+function OwnShell({ id, onExit }: { id: string; onExit: () => void }) {
+  const { argv, why } = useArgv(id, 'shell')
   if (why)
     return (
       <div class="term term-says">

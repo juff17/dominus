@@ -134,7 +134,14 @@ test('update refuses in dev mode, and says why when it cannot reach GitHub', () 
   assert.equal(r.status, 1)
   assert.match(r.stderr, /dev mode\): git pull there instead/)
 
+  r = dominus(env, 'use', 'release')
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /no release is installed: download \S+\.tar\.gz from https:\/\/\S+\/releases and run dominus install <file>/)
+  assert.doesNotMatch(r.stderr, /dominus update/, 'update refuses in dev mode')
+
   rmSync(join(root, 'current'))
+  r = dominus(env, 'use', 'release')
+  assert.match(r.stderr, /no release is installed: run dominus update/)
   r = dominus(env, 'install', release('2.1.0'))
   assert.equal(r.status, 0, r.stderr)
   r = dominus(env, 'update')
@@ -170,6 +177,18 @@ test('restart in dev mode installs packages whose lockfile changed, once, and re
   assert.equal(first.status, 0, first.stderr)
   assert.match(first.stdout, /installing the npm packages of desktop\/: its lockfile changed[\s\S]*built with new/)
   assert.doesNotMatch(dominus(env, 'restart').stdout, /installing/)
+})
+
+test('restart --daemon installs only the packages the backend needs, because the open app runs from desktop’s', () => {
+  const { desktop, env } = staleCheckout()
+  const checkout = dirname(desktop)
+  writeFileSync(join(checkout, 'package.json'), JSON.stringify({ dependencies: { zod: '4.6.7' } }))
+  writeFileSync(join(checkout, 'package-lock.json'), '{}')
+  const r = dominus(env, 'restart', '--daemon')
+  assert.equal(r.status, 0, r.stderr)
+  assert.ok(existsSync(join(checkout, 'node_modules', 'new')))
+  assert.ok(!existsSync(join(desktop, 'node_modules', 'new')), 'desktop/node_modules was switched under the open app')
+  assert.match(dominus(env, 'restart').stdout, /installing the npm packages of desktop\//)
 })
 
 test('the app runs until the new packages are ready, and they are switched only once it stopped', async () => {

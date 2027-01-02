@@ -178,3 +178,34 @@ test('a reviewed flag can be unmarked, and two alike are marked apart', async ()
   await mark(a, { flagId: second, isOn: false })
   assert.deepEqual((await shown()).map(f => f.isReviewed), [false, false])
 })
+
+test('after a /clear an agent’s files stay Viewed and its flags reviewed, and what changes then is its own, not that of the session it came from', async () => {
+  setFlags(true)
+  const dir = repo()
+  const send = async (a: Agent, body: unknown) => {
+    const r = changeRoutes(ctxOf(a), () => {}).routes.find(x => x.path === '/v1/agents/{agentId}/marks')
+    assert.ok(r)
+    return ((await r.handler({ caller: null, params: { agentId: a.id }, query: new URLSearchParams(), body: async () => body } as unknown as Request)) as { status: number }).status
+  }
+  const shown = async (a: Agent) => {
+    const f = (await changes(a)).files.find(x => x.path === 'can.ts') as unknown as { viewed: boolean; review: { isChecked: boolean; flags: { id: string; isReviewed: boolean }[] } }
+    return { id: f.review.flags[0]?.id, seen: [f.viewed, f.review.isChecked, f.review.flags[0]?.isReviewed] }
+  }
+  const before = agentIn(dir, 's-clear-1')
+  await call(before, { flags: [{ path: 'can.ts', start: 2, kind: 'auth', why: 'Admins refund' }] })
+  const { id: flagId } = await shown(before)
+  assert.equal(await send(before, { viewed: { paths: ['can.ts', 'package-lock.json'], isOn: true } }), 204)
+  assert.equal(await send(before, { reviewed: { flagId, isOn: true } }), 204)
+  const cleared = { ...agentIn(dir, 's-clear-3'), formerIds: ['s-clear-1', 's-clear-2'] }
+  assert.deepEqual((await shown(cleared)).seen, [true, true, true])
+  assert.deepEqual(await uncheckedOf(gitAsync, cleared, dir), [])
+
+  assert.equal(await send(cleared, { viewed: { paths: ['can.ts'], isOn: false } }), 204)
+  assert.equal(await send(cleared, { reviewed: { flagId, isOn: false } }), 204)
+  assert.deepEqual((await shown(cleared)).seen, [false, true, false])
+  assert.equal((await changes(cleared)).files.every(f => f.path === 'can.ts' || (f as { viewed?: boolean }).viewed), true, 'the other file stays Viewed')
+  assert.deepEqual((await shown(before)).seen, [true, true, true])
+  const again = { ...agentIn(dir, 's-clear-4'), formerIds: ['s-clear-1', 's-clear-3'] }
+  assert.deepEqual((await shown(again)).seen, [false, true, false], 'the newest of them counts')
+  assert.deepEqual((await shown(agentIn(dir, 's-other'))).seen, [false, false, undefined])
+})

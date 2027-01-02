@@ -95,7 +95,8 @@ export function openMonitors(ctx: Context, deps: CleanupDeps): Partial<Module> &
     ],
     on: [
       {
-        'approval settled': ({ id, kind, handoff }) => {
+        'approval settled': ({ id, kind, handoff, retriedJob }) => {
+          if (retriedJob) void m.jobRetried(retriedJob).then(ctx.publish).catch(err => log.warn('pipeline not read after an action', { id, err: errorMessage(err) }))
           if (!handoff) return
           recordHandoff(handoff.url, handoff.handoff, Date.now(), handoffsFile(), log)
           log.info('handoff saved', { id, kind, chars: handoff.handoff.text.length })

@@ -82,3 +82,8 @@ test('Settings › Monitors’ Watch by default and Until are the drawer’s tog
   assert.equal(untilOf('8h'), '8h')
   assert.equal(untilOf('soon'), 'merged')
 })
+
+test('a PR whose monitor was started just before the clock was set back is not arming for good', () => {
+  const at = 10_000_000
+  assert.equal(isArming(pullUrl(1), { [pullUrl(1)]: { ...OPTIONS, at } }, [], at - 3_600_000), false)
+})

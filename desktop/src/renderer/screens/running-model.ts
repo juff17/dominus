@@ -1,4 +1,5 @@
 import { sameUrl } from '../../../../backend/core/pr-label.ts'
+import { type Known, agentAt } from '../agentids.ts'
 import type { Agent, PrFamily, RunGroup } from '../api.ts'
 import type { RunningMonitor } from '../../../../backend/services/monitors/api.ts'
 import { STATE } from '../states.ts'
@@ -15,6 +16,10 @@ export type RunWork = { id: string; group: RunGroup; family: PrFamily | null; ki
 const AGENT = 'agent:'
 export const agentKey = (id: string): string => `${AGENT}${id}`
 export const agentOfKey = (key: string | undefined): string | null => (key?.startsWith(AGENT) ? key.slice(AGENT.length) : null)
+export function keyNow(key: string | undefined, agents: readonly Known[]): string | undefined {
+  const a = agentAt(agents, agentOfKey(key) ?? undefined)
+  return a ? agentKey(a.id) : key
+}
 
 export const runningOf = (list: readonly Running[]): Running[] =>
   list.flatMap((r): Running[] => (r.group !== 'ended' ? [r] : r.waits.length ? [{ ...r, group: 'needs' }] : []))

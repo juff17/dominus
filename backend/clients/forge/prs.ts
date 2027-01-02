@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 
-import { ApiError, CLI, CallFailed, ForgeId, Why, failure, jsonCall, keepsData, listOf } from '../../core/forge.ts'
+import { ApiError, CLI, CallFailed, ForgeId, MERGE_REF, Why, failure, jsonCall, keepsData, listOf } from '../../core/forge.ts'
+import { PrFlag, merge, withLost, withWatched } from './pr-lists.ts'
 import { list, time } from '../../core/coerce.ts'
 import { type JsonRecord, isRecord, maybeNum, num, rec, str } from '../../core/json.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
@@ -39,6 +40,7 @@ export type Pr = {
   gitlab?: { stamp: string; at: number; pipeline: string }
   mark?: string
   sha?: string
+  headPipeline?: number
 }
 
 export type HostResult = { forge: ForgeId; host: string; me: string; at: number; ms: number; prs: Pr[]; isPartial?: true } & ({ ok: true } | { ok: false; why: Why; err: string; until?: number })
@@ -104,35 +106,6 @@ function githubPr(n: JsonRecord, host: string): Pr | null {
   }
 }
 
-const PrFlag = { Mine: 'mine', Review: 'review', Asked: 'asked' } as const
-type PrFlag = (typeof PrFlag)[keyof typeof PrFlag]
-function merge(into: Map<string, Pr>, prs: (Pr | null)[], ...flags: PrFlag[]): void {
-  for (const pr of prs) {
-    if (!pr) continue
-    const had = into.get(pr.url) ?? pr
-    for (const flag of flags) had[flag] = true
-    into.set(pr.url, had)
-  }
-}
-
-function withWatched(prs: readonly Pr[], found: readonly (Pr | null)[]): Pr[] {
-  const out = new Map(prs.map(p => [p.url, p]))
-  for (const pr of found) if (pr && !out.has(pr.url)) out.set(pr.url, { ...pr, watched: true })
-  return [...out.values()]
-}
-
-type Lost = { mine?: boolean; asked?: boolean; review?: boolean }
-
-function withLost(prs: readonly Pr[], before: HostResult | undefined, lost: Lost): Pr[] {
-  const had = new Map((before?.prs ?? []).filter(p => !p.watched).map(p => [p.url, p]))
-  const listed = new Set(prs.map(p => p.url))
-  const isLost = (p: Pr): boolean => (lost.mine && p.mine) || (lost.asked && p.asked) || (lost.review && p.review && !p.asked) || false
-  return [
-    ...prs.map(p => (lost.asked && had.get(p.url)?.asked ? { ...p, asked: true, review: true } : p)),
-    ...[...had.values()].filter(p => !listed.has(p.url) && isLost(p)).map(p => ({ ...p, mark: '', sha: '' })),
-  ]
-}
-
 const githubWatched = (data: unknown, host: string): (Pr | null)[] => listOf(rec(rec(data).search).nodes, 'a search').filter(isRecord).map(n => githubPr(n, host))
 
 export function parseGithub(json: unknown, host: string): { me: string; prs: Pr[] } | null {
@@ -147,6 +120,13 @@ export function parseGithub(json: unknown, host: string): { me: string; prs: Pr[
 }
 
 type GitlabDetail = { mr: unknown; approvals: unknown; discussions: unknown; jobs: unknown }
+
+function gitlabHead(mr: JsonRecord, detail: JsonRecord): Pick<Pr, 'sha' | 'headPipeline'> {
+  const sha = str(detail.sha) || str(mr.sha)
+  const pipeline = rec(detail.head_pipeline)
+  const id = num(pipeline.id)
+  return { sha, ...(id && sha && (pipeline.sha === sha || MERGE_REF.test(str(pipeline.ref))) ? { headPipeline: id } : {}) }
+}
 
 const unresolved = (discussions: unknown): number =>
   list(discussions).filter(d => list(rec(d).notes).some(n => isRecord(n) && n.resolvable === true && n.resolved === false)).length
@@ -196,6 +176,7 @@ export function gitlabPr(item: unknown, more: GitlabDetail, host: string): Pr | 
     mine: false,
     review: false,
     asked: false,
+    ...gitlabHead(mr, detail),
   }
 }
 
@@ -496,13 +477,13 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
         at: reuse?.gitlab?.at ?? now(),
         pipeline: jobsRead ? pipelineKey : '',
       }
-      if (mr === null) return { ...pr, ...(had ? { pipeline: had.pipeline, branch: had.branch } : {}), reviews, mine, review, asked, ...seen, gitlab, mark: '' }
+      if (mr === null) return { ...pr, ...(had ? { pipeline: had.pipeline, branch: had.branch, ...(had.sha === pr.sha ? { headPipeline: had.headPipeline } : {}) } : {}), reviews, mine, review, asked, ...seen, gitlab, mark: '' }
       const shown = sameJobs && !green && had ? had.pipeline : pr.pipeline
       const detail = rec(mr)
       const mark = markOf([stamp, detail.detailed_merge_status, detail.has_conflicts, detail.diverged_commits_count, pipelineKey, shown, [...approvedBy].sort(), threads])
       return { ...pr, pipeline: shown, reviews, mine, review, asked, ...seen, gitlab, mark }
     })
-    const kept = (before?.prs ?? []).filter(p => p.watched && unread.some(u => u.project.toLowerCase() === p.repo.toLowerCase() && (!u.author || sameLogin(u.author, p.author)))).map(p => ({ ...p, mark: '' }))
+    const kept = (before?.prs ?? []).filter(p => p.watched && unread.some(u => u.project.toLowerCase() === p.repo.toLowerCase() && (!u.author || sameLogin(u.author, p.author)))).map(p => ({ ...p, mark: '', sha: '' }))
     const listed = withLost(prs.filter((p): p is Pr => p !== null), before, { review: isAssignedLost })
     return { me, prs: withWatched(listed, kept), ...(isWhole && !unread.length ? {} : { isPartial: true as const }) }
   }

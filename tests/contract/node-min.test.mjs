@@ -89,6 +89,21 @@ test('the minimum runs @inquirer/prompts, which the walkthrough needs before any
   )
 })
 
+test('a node that could not be run is checked again, because it may fit once the computer recovers', () => {
+  const box = sandbox('node-min')
+  try {
+    const node = join(box.root, 'node')
+    writeFileSync(node, `#!/bin/sh\n[ -e '${box.root}/recovered' ] || exit 1\necho 'ts 24.20.0'\n`)
+    chmodSync(node, 0o755)
+    const fits = () => spawnSync('bash', ['-c', 'source "$1"; node_runs_ts "$2"', 'bash', join(BIN, 'dominus-lib.sh'), node], { env: box.env, encoding: 'utf8' }).status === 0
+    assert.equal(fits(), false)
+    writeFileSync(join(box.root, 'recovered'), '')
+    assert.equal(fits(), true, 'node_runs_ts remembered a check that never ran. Write its memo only when the node answered.')
+  } finally {
+    box.cleanup()
+  }
+})
+
 test('a node’s fit is remembered, and checked again once the minimum changes', () => {
   const box = sandbox('node-min')
   try {

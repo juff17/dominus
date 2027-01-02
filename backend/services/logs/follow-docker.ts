@@ -1,8 +1,9 @@
 import { errorMessage } from '../../core/log.ts'
+import { isAhead, steadyClock } from '../../core/steady.ts'
 import type { Streaming } from './watch/logs-stream.ts'
 import { type Container, type Inspected, containers, dockerLogs, dockerStatus, found, inPlace, inspect, originOf } from './docker.ts'
 import type { Place } from '../../core/log-place.ts'
-import { splitStamp } from './stamp.ts'
+import { readStamp, splitStamp } from './stamp.ts'
 import type { Sink, Status } from './types.ts'
 import { type LogWorld, finished, pause } from './world.ts'
 
@@ -36,6 +37,7 @@ export async function followDocker(place: Place, sink: Sink, w: LogWorld, signal
   let lookedAt = 0
   let rest = w.timing.retry
   let openAt = 0
+  const passed = steadyClock(w.now)
   let refused: string | null = null
 
   const drop = (id: string) => {
@@ -54,9 +56,13 @@ export async function followDocker(place: Place, sink: Sink, w: LogWorld, signal
     const from = originOf(c, all)
     const last = heard.get(c.id)
     if (last) onRestart([c.id])
-    const missed = new Date(Math.min(lookedAt, Date.parse(state.startedAt) || lookedAt) - BACK_MS).toISOString()
-    const range = last ? { since: last } : isFirst || seenFirst.has(c.id) ? { tail: tailOf(n) } : { since: missed }
-    const read = { error: '', lines: 0, at: w.now(), isDropped: false }
+    const now = w.now()
+    const startedAt = Date.parse(state.startedAt) || lookedAt
+    const missed = new Date(Math.min(lookedAt, startedAt) - BACK_MS).toISOString()
+    const isNewRun = openedRun.get(c.id) !== state.startedAt
+    const again = Math.min(isAhead(lookedAt, now) ? now - w.timing.retryMost : lookedAt, isNewRun && !isAhead(startedAt, now) ? startedAt : now) - BACK_MS
+    const range = last ? { since: isAhead(readStamp(last)?.ms ?? 0, now) ? new Date(again).toISOString() : last } : isFirst || seenFirst.has(c.id) ? { tail: tailOf(n) } : { since: missed }
+    const read = { error: '', lines: 0, at: passed(), isDropped: false }
     const proc = w.start(
       dockerLogs(c.id, { follow: true, ...range }),
       line => {
@@ -82,8 +88,8 @@ export async function followDocker(place: Place, sink: Sink, w: LogWorld, signal
     void finished(entry.proc, signal).then(code => {
       if (live.get(c.id) !== entry) return
       live.delete(c.id)
-      rest = w.now() - entry.at >= w.timing.poll && (entry.lines > 0 || !code) ? w.timing.retry : Math.min(rest * 2, w.timing.retryMost)
-      openAt = w.now() + rest
+      rest = passed() - entry.at >= w.timing.poll && (entry.lines > 0 || !code) ? w.timing.retry : Math.min(rest * 2, w.timing.retryMost)
+      openAt = passed() + rest
       if (!code) return
       w.log.warn('log stream ended', { path: from.place, exit: code, err: entry.error, lines: entry.lines })
       if (entry.lines || /no such container/i.test(entry.error)) return
@@ -124,11 +130,11 @@ export async function followDocker(place: Place, sink: Sink, w: LogWorld, signal
         const state = now.get(c.id)
         if (!state || live.has(c.id)) continue
         const isNewRun = openedRun.get(c.id) !== state.startedAt && Date.parse(state.startedAt) > 0
-        if (isFirst || isNewRun || (state.status === 'running' && w.now() >= openAt)) open(c, all, follow.length, state)
+        if (isFirst || isNewRun || (state.status === 'running' && passed() >= openAt)) open(c, all, follow.length, state)
       }
       const status = dockerStatus(place, here, all, w.now(), restarted)
       sink.status(here.length > MOST ? { ...status, following: { n: MOST, of: here.length } } : status)
-      if (!live.size ? !here.some(c => c.state === 'running') : [...live.values()].every(l => !l.error && w.now() - l.at > w.timing.steady)) refused = null
+      if (!live.size ? !here.some(c => c.state === 'running') : [...live.values()].every(l => !l.error && passed() - l.at > w.timing.steady)) refused = null
       sink.problem(refused)
       lookedAt = askedAt
       isFirst = false

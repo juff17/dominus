@@ -41,8 +41,8 @@ function hearHolders(holders: Holder[]): void {
 const TYPER_MS = 5000
 async function typerOf(agentId: string): Promise<Typer> {
   catchUp()
-  const end = Date.now() + TYPER_MS
-  while (Date.now() < end) {
+  const end = performance.now() + TYPER_MS
+  while (performance.now() < end) {
     const type = typers.get(agentId)
     if (type) return type
     await new Promise(r => setTimeout(r, 100))
@@ -83,13 +83,14 @@ export function useDesk(): Desk {
 }
 
 export type Hold = { isMine: boolean; elsewhere: OpenWindow | null }
-export function useHold(agentId: string, isShown: boolean): Hold {
+export function useHold(agentId: string, isShown: boolean, formerIds: readonly string[] = []): Hold {
   const { me, holders, open } = useDesk()
+  const [isHeldOn] = useState(() => holders.some(h => h.win === me && formerIds.includes(h.agentId)))
   const [key] = useState(() => Symbol('terminal'))
   useEffect(() => {
     const m = mounts.get(agentId) ?? new Map<symbol, boolean>()
     mounts.set(agentId, m.set(key, isShown))
-    sync(agentId, claims === agentId)
+    sync(agentId, isHeldOn || claims === agentId)
     if (claims === agentId) claims = null
     return () => {
       m.delete(key)

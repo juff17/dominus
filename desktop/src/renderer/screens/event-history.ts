@@ -67,7 +67,14 @@ export function foldChecks(rows: readonly EventRow[]): EventItem[] {
       i++
     }
     if (group.length === 1) out.push(r)
-    else out.push({ kind: 'checks', key: `checks:${r.key}`, at: r.at, sha, checks: progressOf(r.text), events: group })
+    else out.push({ kind: 'checks', key: '', at: r.at, sha, checks: progressOf(r.text), events: group })
+  }
+  const seen = new Map<string, number>()
+  for (const g of out.toReversed()) {
+    if (g.kind !== 'checks') continue
+    const n = (seen.get(g.sha) ?? 0) + 1
+    seen.set(g.sha, n)
+    g.key = `checks:${g.sha}:${n}`
   }
   return out
 }

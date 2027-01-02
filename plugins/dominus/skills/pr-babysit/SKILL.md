@@ -333,7 +333,8 @@ this watch: the same command, the same re-arms, and no second session.
 - Propose a retry, a manual job or a deployment with `pipelineUrl`, never
   `prUrl`. On GitHub it's the part of the job's link up to
   `/actions/runs/<id>`. On GitLab it's on the `[after] its pipeline <link>`
-  line.
+  line. Its `[approval]` line comes as for a PR's. While a retry is
+  scheduled, the watch goes on past the run's end.
 - `[done]` says why it ended. Re-arm until it comes.
 
 ## 5. Notify the user
@@ -448,7 +449,9 @@ something changes.
   merge), `[unwatched]`, or the user says stop.
 - After a re-arm the watcher is silent until something happens. A `[watch]
   resumed` line comes only when the branch, the base, the remote or the
-  interval changed.
+  interval changed. When the PR moves to another base while you watch, a
+  `[watch] the PR goes into <base> now` line says so, and the saved base is
+  already the new one: rebase onto it from then on.
 - The saved facts that `--recall` prints are the truth: use them, not what
   you remember, since a long babysit's conversation is summarized now and
   then. If `[saved]` lacks a value, check the worktree

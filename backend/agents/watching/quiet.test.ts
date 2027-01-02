@@ -54,3 +54,11 @@ test('only the newest lines are kept, as many as a monitor shows', () => {
   const kept = state.quiet as { line: string }[]
   assert.deepEqual([kept.length, kept[0].line, kept.at(-1)?.line], [50, '[stage] 10', '[stage] 59'])
 })
+
+test('what a watcher kept to itself after the clock was set back joins the run that says it', () => {
+  const command = `/b/dominus-watch-pr '${pullUrl(92)}' -C /p`
+  const now = 10_000_000
+  write(prBase({ host: 'github.com', project: PROJECT }, 92), 's1', [now - 5000, '[stage] lint passed'])
+  const t = transcript(run('a', now + 3_600_000, command))
+  assert.deepEqual(linesOf(quietReader().withQuiet(t, 's1', now), 'a'), ['[stage] lint passed'])
+})

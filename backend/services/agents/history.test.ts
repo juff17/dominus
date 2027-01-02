@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import type { Past } from '../../agents/history.ts'
+import { saveHostJob } from '../../agents/coders/jobs.ts'
 import type { CoderId } from '../../agents/coders/coder.ts'
-import type { BgChild, LaunchPlan } from '../../agents/launch.ts'
+import { type Past, history as openedHistory } from '../../agents/history.ts'
+import { type BgChild, type LaunchPlan, type LaunchSpec, launch } from '../../agents/launch.ts'
+import { jobReadOnly, jobRoles } from '../../agents/roles.ts'
 import { type Start, starter } from '../../agents/start.ts'
 import { set } from '../../settings/settings.ts'
 import { run } from '../../core/proc.ts'
+import { pullUrl } from '../../../tests/fixtures/names.ts'
 import { reopen, reopenRefusal, reopenSpec } from './history.ts'
 
 const log = { info: () => {}, warn: () => {}, error: () => {} }
@@ -79,6 +82,15 @@ test('a reopened agent runs in the coding agent it ran in while Settings names t
   assert.deepEqual([agy.coder, agy.argv[0], agy.argv[agy.argv.indexOf('--conversation') + 1]], ['antigravity', 'agy', 'sess-1'])
 })
 
+test('a ticket draft writer that ran on Antigravity reopens there and still only writes its draft, while a reviewer is refused as at its first start', () => {
+  const plan = (role: Past['role']) => launch(reopenSpec(past({ coder: 'antigravity', role }), '/r/payments', VALUES, null, true))
+  const writer = plan('writer')
+  assert.equal(writer.refused, undefined)
+  assert.equal(writer.coder, 'antigravity')
+  assert.match(writer.argv[writer.argv.indexOf('--append-system-prompt') + 1] ?? '', /You write a ticket draft and never touch the repo/)
+  assert.match(plan('reviewer').refused ?? '', /can’t run read-only/)
+})
+
 test('Reopen runs claude --bg --resume with the session id in its own folder', async () => {
   const s = spawner()
   const r = await reopen({ run, start: starter({ spawn: s.spawn, claude: '/bin/claude', log }), claudeDir: '/c', log, values: () => VALUES }, past({}), 'same')
@@ -122,6 +134,56 @@ test('a reopened session keeps the role it was started with', async t => {
   await reopen({ run, start: starter({ spawn: s.spawn, claude: '/bin/claude', log }), claudeDir: root, log, values: () => VALUES }, past({ role: 'todo' }), 'same')
   const args = s.calls[0]?.args ?? []
   assert.equal(JSON.parse(args[args.indexOf('--settings') + 1]).env.DOMINUS_ROLE, 'todo')
+})
+
+test('a session that could only read is still denied every write once reopened, and a draft writer keeps its own rule', async t => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'reopen-read-only-')))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const jobs = join(root, 'hosted')
+  const projects = join(root, 'projects')
+  const dir = join(projects, slug('/r/payments'))
+  for (const d of [jobs, dir]) mkdirSync(d, { recursive: true })
+  const file = join(root, 'history.json')
+  const opened = () => openedHistory({ file, projects, log, roles: jobRoles(root, jobs), readOnly: jobReadOnly(root, jobs) })
+  const ended = (id: string, settings: string) => {
+    writeFileSync(join(dir, `${id}.jsonl`), `${JSON.stringify({ type: 'user', message: { role: 'user', content: 'go' } })}\n`)
+    saveHostJob(jobs, { id: `job-${id}`, coder: 'claude', sessionId: id, cwd: '/r/payments', name: '', program: 'claude', args: [], startedAt: 1, settings })
+    return { id: `job-${id}`, sessionId: id, name: '', nameSource: '', cwd: '/r/payments', branch: '', startedAt: 1, live: false, state: 'done' }
+  }
+  const settingsOf = (spec: LaunchSpec): string => {
+    const { argv } = launch(spec)
+    return argv[argv.indexOf('--settings') + 1] ?? ''
+  }
+  opened().record([
+    ended('reviewer', settingsOf({ kind: 'ticket', cwd: '/r/payments', coder: 'claude', url: pullUrl(7), lines: [], role: 'review', readOnly: true })),
+    ended('writer', settingsOf({ kind: 'draft', cwd: '/r/payments', coder: 'claude', id: 'dabc1234', lines: [] })),
+    ended('worker', settingsOf({ kind: 'task', coder: 'claude', cwd: '/r/payments', prompt: 'go' })),
+  ])
+  const reopened = async (id: string) => {
+    const s = spawner()
+    const from = opened()
+    const p = from.find(id, new Set())
+    assert.ok(p)
+    await reopen({ run, start: starter({ spawn: s.spawn, claude: '/bin/claude', log }), claudeDir: root, log, values: () => VALUES, isReadOnly: x => from.isReadOnly(x.id) }, { ...p, hasFolder: true }, 'same')
+    const args = s.calls[0]?.args ?? []
+    const settings = JSON.parse(args[args.indexOf('--settings') + 1])
+    return { isDenied: ['Edit', 'Write', 'Bash(git commit*)', 'Bash(git push*)'].every(r => settings.permissions.deny.includes(r)), env: settings.env.DOMINUS_READ_ONLY, rules: args[args.indexOf('--append-system-prompt') + 1] }
+  }
+  const check = async (when: string) => {
+    const [reviewer, writer, worker] = [await reopened('reviewer'), await reopened('writer'), await reopened('worker')]
+    assert.deepEqual([reviewer.isDenied, reviewer.env, writer.isDenied, writer.env, worker.isDenied, worker.env], [true, '1', true, '1', false, undefined], when)
+    assert.match(reviewer.rules, /You are read-only/)
+    assert.match(writer.rules, /You write a ticket draft and never touch the repo/)
+  }
+  await check('recorded')
+  const saved = JSON.parse(readFileSync(file, 'utf8'))
+  for (const k of Object.values<Record<string, unknown>>(saved.agents)) delete k.isReadOnly
+  const whole = readFileSync(file, 'utf8')
+  writeFileSync(file, JSON.stringify(saved))
+  await check('an entry from before the field asks the job’s record')
+  writeFileSync(file, whole)
+  rmSync(jobs, { recursive: true })
+  await check('its job record is gone')
 })
 
 test('Reopen with its folder gone starts nothing and says why', async () => {

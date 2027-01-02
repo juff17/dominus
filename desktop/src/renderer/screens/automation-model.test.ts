@@ -62,6 +62,14 @@ test('another board’s rules stay out; a column that left this board stays list
   assert.deepEqual(withoutRow(v, 'jira', work, rows[2]), [])
 })
 
+test('a rule still saved by its column’s place says to pick the column again', () => {
+  const work = topic('jira', 'column-work')
+  const rule = (id: string, which: string): Saved => ({ id, app: 'jira', event: 'column', which, act: 'work', isOn: true, board: '42' })
+  const names = rowsOf(view([rule('old', '7'), rule('gone', 's77')]), 'jira', work).filter(r => r.isAdded).map(r => r.name)
+  assert.match(names[0] ?? '', /pick its column again/)
+  assert.doesNotMatch(names[1] ?? '', /pick its column again/)
+})
+
 test('new PRs: me, then people, then everyone else, each with an age of their own', () => {
   const review = topic('github', 'opened-review')
   assert.deepEqual(shown(view(), 'github', review), ['Me off review 7 ', 'Everyone else off review 7 '])

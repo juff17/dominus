@@ -1,5 +1,6 @@
 import { useRef, useState } from 'preact/hooks'
 import { Screen, go, openAgent, useLive, useNav, useSetting } from '../api.ts'
+import { agentAt } from '../agentids.ts'
 import { useWhileShown } from '../effects.ts'
 import { type Got, send, urlOf, useGotIf, useGotLast } from '../endpoints.ts'
 import { PAGE } from '../fold.ts'
@@ -135,7 +136,7 @@ function WorkTimeline({ t, isSearch }: { t: Timeline; isSearch: boolean }) {
   const [flipped, setFlipped] = useState<ReadonlySet<string>>(new Set())
   const flip = (key: string) => setFlipped(s => (s.has(key) ? new Set([...s].filter(x => x !== key)) : new Set([...s, key])))
   const ids = t.events.map(e => e.agentId)
-  const agent = snapshot?.agents.find(a => ids.includes(a.id))
+  const [agent] = ids.flatMap(id => agentAt(snapshot?.agents ?? [], id ?? undefined) ?? [])
   const sessions = [...new Set(ids.filter(id => id !== null))].slice(0, MOST_SESSIONS)
   const ended = useGotIf(!agent && sessions.length, 'GET /v1/history', { limit: 1, ids: sessions.join(',') }).data?.agents[0]
   const ticketOf = useTicketOf()

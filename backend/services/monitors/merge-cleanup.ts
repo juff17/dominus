@@ -6,8 +6,10 @@ import { errorMessage, logger, warnOnce } from '../../core/log.ts'
 import { realOf } from '../../core/paths.ts'
 import { isDir } from '../../core/repos.ts'
 import { prRef, sameUrl } from '../../core/pr-label.ts'
+import { parsePrUrl } from '../../core/pr-url.ts'
 import type { RunResult } from '../../core/proc.ts'
 import { readStateFile, writeStateFile } from '../../core/state-file.ts'
+import { steadyClock } from '../../core/steady.ts'
 import { t } from '../../core/text.ts'
 import { type Rule, appOf, find } from '../../settings/automations.ts'
 import type { Settings } from '../../settings/catalog.ts'
@@ -168,10 +170,12 @@ export type MergeCleanup = {
   isWanted: () => boolean
 }
 
-type Saved = { matched: Record<string, string[]>; merged: Record<string, number>; unruled: Record<string, number> }
+type Saved = { matched: Record<string, string[]>; merged: Record<string, number>; unruled: Record<string, number>; shut: string[] }
 
 const KEEP_MERGED_MS = 7 * 24 * 3600_000
 export const FORGET_SESSION_MS = 2 * 60_000
+const CLOSE_AGAIN_MS = 10 * 60_000
+const MOST_WAIT_MS = 24 * 3600_000
 
 const SAVED_AS = 2
 
@@ -183,6 +187,7 @@ const parseSaved = (v: unknown): Saved => {
     matched: Object.fromEntries(Object.entries(o.v === SAVED_AS ? obj(o.matched) : {}).flatMap(([k, urls]) => (Array.isArray(urls) ? [[k, urls.filter((u): u is string => typeof u === 'string')]] : []))),
     merged: times(obj(o.merged)),
     unruled: times(obj(o.unruled)),
+    shut: Array.isArray(o.shut) ? o.shut.filter((u): u is string => typeof u === 'string') : [],
   }
 }
 
@@ -191,7 +196,10 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
   const matched = new Map(Object.entries(saved.matched).map(([id, urls]) => [id, new Set(urls)]))
   const merged = new Map(Object.entries(saved.merged))
   const unruled = new Map(Object.entries(saved.unruled))
-  const done = new Set<string>()
+  const shut = new Set(saved.shut)
+  const done = new Map<string, ReadonlySet<string>>()
+  const passed = steadyClock(w.now)
+  const failed = new Map<string, { tries: number; at: number }>()
   const missing = new Map<string, number>()
   let closing: Promise<void> | null = null
   let said = ''
@@ -200,7 +208,8 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
     const now = w.now()
     const held = new Set([...matched.values()].flatMap(urls => [...urls]))
     for (const ended of [merged, unruled]) for (const [url, at] of ended) if (now - at > KEEP_MERGED_MS && !held.has(url)) ended.delete(url)
-    const next = JSON.stringify({ v: SAVED_AS, matched: Object.fromEntries([...matched].map(([id, urls]) => [id, [...urls].sort()])), merged: Object.fromEntries(merged), unruled: Object.fromEntries(unruled) })
+    for (const url of shut) if (!merged.has(url)) shut.delete(url)
+    const next = JSON.stringify({ v: SAVED_AS, matched: Object.fromEntries([...matched].map(([id, urls]) => [id, [...urls].sort()])), merged: Object.fromEntries(merged), unruled: Object.fromEntries(unruled), ...(shut.size ? { shut: [...shut].sort() } : {}) })
     if (next === said) return
     try {
       writeStateFile(w.file, JSON.parse(next))
@@ -212,7 +221,14 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
 
   function track(agents: readonly Agent[], mayClose: (id: string) => boolean): void {
     const here = new Set(agents.map(a => a.id))
-    const now = w.now()
+    const now = passed()
+    for (const a of agents)
+      for (const id of a.formerIds ?? []) {
+        const urls = matched.get(id)
+        if (!urls) continue
+        matched.set(a.id, new Set([...urls, ...(matched.get(a.id) ?? [])]))
+        matched.delete(id)
+      }
     for (const id of missing.keys()) if (here.has(id)) missing.delete(id)
     for (const id of matched.keys()) {
       if (here.has(id)) continue
@@ -222,15 +238,24 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
       matched.delete(id)
       missing.delete(id)
     }
-    for (const id of done) if (!here.has(id)) done.delete(id)
+    for (const seen of [done, failed]) for (const id of seen.keys()) if (!here.has(id)) seen.delete(id)
     for (const a of agents) {
-      if (done.has(a.id) || !mayClose(a.id)) continue
-      const prs = w.prsOf(a)
-      if (!prs.length) continue
-      const had = matched.get(a.id) ?? new Set<string>()
-      for (const p of prs) had.add(sameUrl(p.url))
-      matched.set(a.id, had)
+      if (!mayClose(a.id)) continue
+      const urls = w.prsOf(a).map(p => sameUrl(p.url)).filter(url => !done.get(a.id)?.has(url))
+      if (!urls.length) continue
+      matched.set(a.id, new Set([...(matched.get(a.id) ?? []), ...urls]))
     }
+  }
+
+  const isWaiting = (id: string): boolean => {
+    const last = failed.get(id)
+    return last !== undefined && passed() - last.at < Math.min(CLOSE_AGAIN_MS * 2 ** (last.tries - 1), MOST_WAIT_MS)
+  }
+
+  function counts(url: string, isPicked = false): boolean {
+    const forge = merged.has(url) ? parsePrUrl(url)?.forge : undefined
+    if (forge && closesOn(w.settings().automations, forge, shut.has(url) ? PrState.Closed : PrState.Merged)) return true
+    return isPicked && (unruled.has(url) || (merged.has(url) && !shut.has(url)))
   }
 
   const isPicked = (): boolean => w.agents().some(a => w.pickOf(a.id))
@@ -244,13 +269,13 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
     for (const { id } of agents) {
       const urls = matched.get(id)
       const pick = w.pickOf(id)
-      if (pick === false || !urls?.size || ![...urls].every(u => merged.has(u) || (pick && unruled.has(u)))) continue
+      if (pick === false || !urls?.size || ![...urls].every(u => counts(u, pick))) continue
       const a = w.agents().find(x => x.id === id)
-      if (!a) continue
+      if (!a || isWaiting(id)) continue
       const can = w.closable(a)
       if (can === Closable.Busy || w.isOpeningPr(a) || w.hasProposal(a) || [...urls].some(url => w.babysitLive({ url }, a.id))) continue
       matched.delete(a.id)
-      done.add(a.id)
+      done.set(a.id, new Set([...(done.get(a.id) ?? []), ...urls]))
       const prs = [...urls].sort()
       if (can === Closable.Never) {
         w.log.info('merged session not closed', { id: a.id, prs, why: 'nothing to close' })
@@ -258,11 +283,17 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
       }
       try {
         const r = await w.close(a)
-        if (r.isOk) w.log.info('merged session closed', { id: a.id, title: a.title, prs })
-        else w.log.warn('merged session not closed', { id: a.id, prs, err: r.message })
+        if (r.isOk) {
+          failed.delete(a.id)
+          w.log.info('merged session closed', { id: a.id, title: a.title, prs })
+          continue
+        }
+        w.log.warn('merged session not closed', { id: a.id, prs, err: r.message })
       } catch (err) {
         w.log.error('merged session not closed', { id: a.id, prs, err: errorMessage(err) })
       }
+      matched.set(a.id, urls)
+      failed.set(a.id, { tries: (failed.get(a.id)?.tries ?? 0) + 1, at: passed() })
     }
     save()
   }
@@ -293,6 +324,8 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
       if (isRuled || state === PrState.Merged) {
         const ended = isRuled ? merged : unruled
         ended.set(sameUrl(pr.url), w.now())
+        if (state === PrState.Closed) shut.add(sameUrl(pr.url))
+        else shut.delete(sameUrl(pr.url))
         save()
         await tick()
       }

@@ -68,7 +68,7 @@ export function useTally(place: string, s: Stream, span: LogSpan): Tallied {
 
   useEffect(() => {
     const now = Date.now()
-    if (!isReady || !isBegun.current || isReading.current || now < retryAt.current || !t.needs(now - ms)) return
+    if (!isReady || !isBegun.current || isReading.current || performance.now() < retryAt.current || !t.needs(now - ms)) return
     isReading.current = true
     const from = now - ms
     void send('GET /v1/logs/search', { place: [place], levels: 'error,warn', from: String(from), limit: ASKED }).then(r => {
@@ -76,7 +76,7 @@ export function useTally(place: string, s: Stream, span: LogSpan): Tallied {
       const isOk = r.status === 200
       if (isOk) t.read(from, now, r.body.lines, r.body.isCut ? (r.body.why ?? 'Not every line could be read') : r.body.total > r.body.lines.length ? `Only the newest ${ASKED.toLocaleString('en-US')} lines are counted` : null)
       if (isGone.current) return
-      retryAt.current = isOk ? 0 : Date.now() + RETRY_MS
+      retryAt.current = isOk ? 0 : performance.now() + RETRY_MS
       setFailed(isOk ? '' : messageOf(r).message)
       tick(x => x + 1)
     })

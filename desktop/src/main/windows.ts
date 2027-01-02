@@ -3,38 +3,86 @@ import type { Logger } from '../../../backend/core/log.ts'
 import { type MainRoute, type PopAddress, PopKind, mainRoute, popAddress, popHash, routeHash } from './popaddress.ts'
 
 export const MOST_POPOUTS = 12
+export const CRASHED_AGAIN_MS = 60_000
+export const ANSWER_MS = 3000
 const FOCUS_MS = 400
 const CHECK_MS = 25
 
 export type OpenWindow = { id: number; address: PopAddress | null }
-type Entry = { win: BrowserWindow; address: PopAddress | null; hash: string }
+type Entry = { win: BrowserWindow; address: PopAddress | null; hash: string; isUnsaved: boolean }
 type Deps = {
   create: (o: { hash?: string; isPopout: boolean }) => BrowserWindow
   onChange: (open: OpenWindow[]) => void
   onGone: (owner: number, id: number) => void
   onMainOpened: () => void
-  log: Pick<Logger, 'info' | 'warn'>
+  log: Pick<Logger, 'info' | 'warn' | 'error'>
 }
 
 export function windowList({ create, onChange, onGone, onMainOpened, log }: Deps) {
   const entries = new Map<number, Entry>()
   const raising = new Map<number, Promise<void>>()
+  const asked = new Map<number, ReturnType<typeof setTimeout>>()
+  let isQuitting = false
 
   const live = () => [...entries.values()].filter(e => !e.win.isDestroyed())
   const main = () => live().find(e => !e.address)
   const list = (): OpenWindow[] => live().map(({ win, address }) => ({ id: win.id, address }))
+
+  function markUnsaved(id: number, isUnsaved: boolean): void {
+    clearTimeout(asked.get(id))
+    asked.delete(id)
+    const open = entries.get(id)
+    if (open) open.isUnsaved = isUnsaved
+  }
+
+  function askToClose(e: Entry): void {
+    const { id } = e.win
+    clearTimeout(asked.get(id))
+    asked.set(
+      id,
+      setTimeout(() => {
+        asked.delete(id)
+        if (e.win.isDestroyed()) return
+        log.warn('window closed without an answer', { id, address: e.hash })
+        e.win.destroy()
+      }, ANSWER_MS),
+    )
+    tell(e.win, 'win:leave')
+    void raise(e)
+  }
 
   function add(address: PopAddress | null, route?: MainRoute): void {
     const hash = address ? popHash(address) : ''
     const win = create({ isPopout: address !== null, hash: address ? hash : route && routeHash(route) })
     const { id } = win
     const owner = win.webContents.id
-    entries.set(id, { win, address, hash })
-    const gone = () => onGone(owner, id)
+    entries.set(id, { win, address, hash, isUnsaved: false })
+    const gone = () => {
+      markUnsaved(id, false)
+      onGone(owner, id)
+    }
+    let crashedAt = Number.NEGATIVE_INFINITY
     win.webContents.on('did-start-navigation', e => {
       if (e.isMainFrame && !e.isSameDocument) gone()
     })
-    win.webContents.on('render-process-gone', gone)
+    win.webContents.on('render-process-gone', (_e, { reason, exitCode }) => {
+      gone()
+      if (reason === 'clean-exit') return
+      const isAgain = Math.abs(Date.now() - crashedAt) < CRASHED_AGAIN_MS
+      crashedAt = Date.now()
+      setImmediate(() => {
+        if (win.isDestroyed()) return
+        log.error('window crashed', { id, address: entries.get(id)?.hash ?? hash, err: reason, exit: exitCode, isClosed: isAgain })
+        if (isAgain) win.destroy()
+        else win.webContents.reload()
+      })
+    })
+    win.on('close', e => {
+      const open = entries.get(id)
+      if (isQuitting || !open?.isUnsaved) return
+      e.preventDefault()
+      askToClose(open)
+    })
     win.on('maximize', () => tell(win, 'win:maximized', true))
     win.on('unmaximize', () => tell(win, 'win:maximized', false))
     win.on('closed', () => {
@@ -53,10 +101,10 @@ export function windowList({ create, onChange, onGone, onMainOpened, log }: Deps
   }
 
   async function isSettled(win: BrowserWindow): Promise<boolean> {
-    const end = Date.now() + FOCUS_MS
+    const end = performance.now() + FOCUS_MS
     while (!win.isDestroyed()) {
       if (win.isFocused()) return true
-      if (Date.now() >= end) return false
+      if (performance.now() >= end) return false
       await new Promise(r => setTimeout(r, CHECK_MS))
     }
     return true
@@ -84,6 +132,15 @@ export function windowList({ create, onChange, onGone, onMainOpened, log }: Deps
 
   return {
     list,
+    markUnsaved,
+    hasUnsavedBeside: (id: number): boolean => live().some(e => e.win.id !== id && e.isUnsaved),
+    quit(): void {
+      isQuitting = true
+    },
+    leave(id: number): void {
+      markUnsaved(id, false)
+      live().find(e => e.win.id === id)?.win.close()
+    },
     send(channel: string, ...args: unknown[]): void {
       for (const { win } of live()) tell(win, channel, ...args)
     },
@@ -114,10 +171,10 @@ export function windowList({ create, onChange, onGone, onMainOpened, log }: Deps
       const open = live().find(e => e.win.id === id)
       if (open?.address) open.win.close()
     },
-    moveTo(id: number, tab: unknown): void {
+    moveTo(id: number, tab: unknown, agentId?: unknown): void {
       const open = entries.get(id)
       if (open?.address?.kind !== PopKind.Agent) return
-      const address = popAddress({ kind: PopKind.Agent, id: open.address.id, tab })
+      const address = popAddress({ kind: PopKind.Agent, id: agentId ?? open.address.id, tab })
       if (!address) return
       open.address = address
       open.hash = popHash(address)

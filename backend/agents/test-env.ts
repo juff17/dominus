@@ -65,6 +65,10 @@ function pointAt(slot: string, dir: string): void {
   renameSync(next, join(slot, SECRETS))
 }
 
+function dropEarlier(jobId: string, newest: string, at: Place): void {
+  for (const root of [at.runs, at.slots]) for (const id of idsIn(root)) if (id !== newest && claimOf(join(root, id)) === jobId) rmSync(join(root, id), { recursive: true, force: true })
+}
+
 export function openTestRun(testEnv: TestEnv | null, at = here()): TestRun {
   const id = freshId()
   const dir = join(at.runs, id)
@@ -87,6 +91,7 @@ export function openTestRun(testEnv: TestEnv | null, at = here()): TestRun {
     claim: jobId => {
       claimIn(slot, jobId)
       if (testEnv) claimIn(dir, jobId)
+      dropEarlier(jobId, id, at)
     },
     drop,
   }

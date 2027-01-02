@@ -90,7 +90,7 @@ function pageFrom(found: readonly Row[], before: string): readonly Row[] {
 
 type HistoryWorld = { dir: string; old: string; log: Logger; now?: () => number; tryOf?: (p: Stored) => SettledApproval | null }
 type Held = { all: Row[]; opened: Map<string, Opened[]>; openers: Map<string, Opener[]>; linked: Map<string, LinkedPr[]> }
-type Asked = { q?: string; limit?: number; isWhole?: boolean; agentId?: string; before?: string }
+type Asked = { q?: string; limit?: number; isWhole?: boolean; agentId?: string | readonly string[]; before?: string }
 
 export type ApprovalHistory = {
   list: (asked?: Asked) => { approvals: SettledApproval[]; total: number }
@@ -271,7 +271,7 @@ export function approvalHistory({ dir, old, log, now = Date.now, tryOf = () => n
   return {
     list: ({ q = '', limit = MOST_LISTED, isWhole = false, agentId, before } = {}) => {
       const needle = q.trim().toLowerCase()
-      const mine = current().all.filter(e => agentId === undefined || e.agentId === agentId)
+      const mine = current().all.filter(e => agentId === undefined || [agentId].flat().includes(e.agentId ?? ''))
       const found = needle ? mine.filter(e => matchesRow(e, needle) || matchesText(e, needle)) : mine
       const page = before === undefined ? found : pageFrom(found, before)
       return { approvals: wholeOf(isWhole ? wholeWork(page, limit) : page.slice(0, limit)), total: found.length }

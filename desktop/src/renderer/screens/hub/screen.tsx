@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { COLS, type Cell, type Change, Drag, GAP_PX, type Grid, type Layout, MAX_UNDO, MAX_WIDGETS, Pick, START, WIDGETS, WidgetGroup, type WidgetType, addWidget, cellsOf, defaultOption, defaultSpan, editLayout, gridOf, isArrow, kindOf, nudge, pitchPx, placeAll, removeWidget, sameLayout, setOption, setSpan, sizeFor } from '../../../../../backend/services/workspace/hub/layout.ts'
 import { State, go, messageOf, say, useLive } from '../../api.ts'
 import { type Got, send as sendHub, useGotCurrent } from '../../endpoints.ts'
+import { agentAt } from '../../agentids.ts'
 import { useAdjust } from '../../effects.ts'
 import { countOf } from '../../fold.ts'
 import { Badge, Banner } from '../../parts.tsx'
@@ -231,10 +232,10 @@ export function Hub() {
     if (!sameLayout(next, layout)) save(next, layout)
   }
   const agents = (snapshot?.agents ?? []).filter(a => a.lane !== null && a.lane !== State.Idle)
-  const choicesOf = (type: WidgetType): MenuChoice[] => {
+  const choicesOf = (type: WidgetType, option = ''): MenuChoice[] => {
     const k = WIDGETS[type]
     if (!k.option) return []
-    if (k.option.pick === Pick.Session) return [...k.option.choices, ...agents.map(a => ({ id: a.id, name: a.title }))]
+    if (k.option.pick === Pick.Session) return [...k.option.choices, ...agents.map(a => ({ id: a === agentAt(agents, option) ? option : a.id, name: a.title }))]
     return [...k.option.choices]
   }
   const chromeOf = (cell: Cell): Chrome | null => {
@@ -254,7 +255,7 @@ export function Hub() {
       isSmallest: cell.w === s.minW || cell.h === s.minH,
       open: () => void go({ screen: opens.screen, tab: opens.tab }),
       openName: cell.type === 'terminal' ? 'Go to session' : `Open ${opens.name}`,
-      choices: choicesOf(cell.type),
+      choices: choicesOf(cell.type, w.option),
       setOption: id => save(setOption(layout, cell.id, id === defaultOption(k) ? '' : id), editing ? layout : undefined),
       setSpan: id => save(setSpan(layout, cell.id, id === defaultSpan(k) ? '' : id), editing ? layout : undefined),
       drop: () => drop(cell.id),

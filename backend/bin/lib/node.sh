@@ -20,7 +20,7 @@ node_version_fits() {
 
 node_fits() {
   local ts version
-  read -r ts version < <(node_probe "$1") || return 1
+  read -r ts version < <(node_probe "$1") || return 2
   [[ $ts == ts ]] && node_version_fits "$version"
 }
 

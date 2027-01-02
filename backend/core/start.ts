@@ -122,7 +122,8 @@ async function startApi(by: StartedBy, { socketPath, waitMs, slowestMs, dominusd
     return false
   }
   const isComing = startDominusd(dominusd, by)
-  const took = (): number => Date.now() - since
+  const started = performance.now()
+  const took = (): number => Math.round(performance.now() - started)
   while (took() < waitMs || (isComing() && took() < slowestMs)) {
     if (await answers(socketPath)) return true
     await sleep(ASK_EVERY_MS)

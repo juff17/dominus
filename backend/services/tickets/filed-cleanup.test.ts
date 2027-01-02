@@ -100,3 +100,9 @@ test('a writer that got busy is tried again; one that failed to close, stopped o
   await closeFiledWriters(gone.w)
   assert.deepEqual(gone.left(), [])
 })
+
+test('a writer that is gone is no longer waited for after the clock was set back', async () => {
+  const { w, left } = world()
+  await closeFiledWriters({ ...w, now: () => NOW - 3_600_000 })
+  assert.deepEqual(left(), [])
+})

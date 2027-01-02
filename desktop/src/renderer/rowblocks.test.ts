@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { type Line, LineKind, RowKind, inlineRows, parseHunks, splitRows } from './diffrows.ts'
-import { blockText, blocksOf, guessHeight } from './rowblocks.ts'
+import { blockText, blocksOf, guessHeight, nextStart, startsOf } from './rowblocks.ts'
 
 const line = (text: string): Line => ({ kind: LineKind.Add, o: null, n: 1, text })
 const rowOf = (text: string) => ({ kind: RowKind.Line, line: line(text) })
@@ -54,4 +54,40 @@ test('the text of a block that isn’t drawn is what copying it drawn would give
   const split = splitRows(diff)
   assert.equal(blockText(inline, { from: 1, to: inline.length }), 'a\nb\nB\nc')
   assert.equal(blockText(split, { from: 1, to: split.length }), 'a\na\nb\nB\nc\nc')
+})
+
+const CUT = parseHunks('@@ -18,7 +18,7 @@\n c18\n c19\n c20\n-o21\n+n21\n c22\n c23\n c24\n@@ -58,7 +58,8 @@\n c58\n c59\n c60\n+n61\n c61\n-o62\n+n63\n c63\n c64')
+const WHOLE = parseHunks(
+  `@@ -1,70 +1,71 @@\n${Array.from({ length: 70 }, (_, i) => {
+    const n = i + 1
+    return n === 21 ? '-o21\n+n21' : n === 61 ? '+n61\n c61' : n === 62 ? '-o62\n+n63' : ` c${n}`
+  }).join('\n')}`,
+)
+const said = (rows: ReturnType<typeof inlineRows> | ReturnType<typeof splitRows>, row: number) => blockText(rows, { from: row, to: row + 1 }).split('\n')[0]
+
+test('the current change is the same one after the whole file opens, and in the other layout, and the keys go on from it', () => {
+  const views = [inlineRows(CUT), splitRows(CUT), inlineRows(WHOLE, true, new Set([1])), splitRows(WHOLE, true, new Set([1]))]
+  assert.equal(new Set(views.map(rows => startsOf(rows)[1].row)).size, 4, 'the row number is another one in each')
+  for (const was of views) {
+    const at = startsOf(was)[1].place
+    assert.equal(said(was, startsOf(was)[1].row), 'n61')
+    for (const rows of views) {
+      const now = startsOf(rows)
+      const shown = now.find(s => s.place === at)
+      assert.equal(shown && said(rows, shown.row), 'n61')
+      const [next, before] = [nextStart(now, at, 1), nextStart(now, at, -1)]
+      assert.deepEqual([next && said(rows, next.row), before && said(rows, before.row)], ['o62', 'o21'])
+    }
+  }
+})
+
+test('when the current change is gone, the keys go to the one after it and the one before', () => {
+  const gone = startsOf(inlineRows(CUT))[1].place
+  const left = inlineRows(parseHunks('@@ -18,7 +18,7 @@\n c18\n c19\n c20\n-o21\n+n21\n c22\n c23\n c24\n@@ -59,6 +59,6 @@\n c59\n c60\n c61\n-o62\n+n62\n c63\n c64'))
+  const starts = startsOf(left)
+  assert.equal(starts.some(s => s.place === gone), false)
+  const [next, before] = [nextStart(starts, gone, 1), nextStart(starts, gone, -1)]
+  assert.deepEqual([next && said(left, next.row), before && said(left, before.row)], ['o62', 'o21'])
+  assert.equal(next && nextStart(starts, next.place, 1), undefined, 'the last change has none after it')
+  assert.deepEqual([nextStart(starts, null, 1), nextStart(starts, null, -1)], [starts[0], starts[1]])
 })

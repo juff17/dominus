@@ -134,7 +134,7 @@ test('write a ticket: nothing is sent while an image uploads', async () => {
   const box = ask.getByRole('textbox', { name: 'Describe the ticket' })
   const write = ask.getByRole('button', { name: 'Write draft' })
   await box.fill('Show the broken page')
-  assert.equal(await write.isEnabled(), true)
+  assert.equal(await until('the button to work', () => write.isEnabled()), true)
   const release = await t.holdUploads()
   await ask.getByLabel('Images to attach').setInputFiles({ name: 'broken.png', mimeType: 'image/png', buffer: Buffer.from(PNG, 'base64') })
   await until('the button to wait', () => write.isDisabled())

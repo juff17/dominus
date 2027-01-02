@@ -9,10 +9,13 @@ export type Resource = { topic: Topic; version: () => unknown }
 
 export type SavedHandoff = Handoff & { session: string }
 
+export type RetriedJob = { id: string; runId: string }
+
 export type Events = {
-  'approval settled': { id: string; kind: string; handoff: { url: string; handoff: SavedHandoff } | null }
+  'approval settled': { id: string; kind: string; handoff: { url: string; handoff: SavedHandoff } | null; retriedJob: RetriedJob | null }
   'pr opened': PrRef & { id: string; url: string; openedBy: string }
   'agent closed': Agent
+  'agent reopened': { id: string; from: string; jobId: string }
 }
 export type Tell = <E extends keyof Events>(event: E, what: Events[E]) => void
 export type Listeners = { readonly [E in keyof Events]?: (what: Events[E]) => void }

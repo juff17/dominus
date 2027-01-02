@@ -23,7 +23,7 @@ const { load, set } = await import('../../settings/settings.ts')
 const { row } = await import('../../settings/catalog.ts')
 type View = ReturnType<typeof automationsView>
 
-const BOARD = { id: '42', name: 'Payments', sprint: null, others: 0, mine: [], unassigned: [], columns: [{ id: '2', name: 'In Review', phase: 'doing' }] } as unknown as Board
+const BOARD = { id: '42', name: 'Payments', sprint: null, others: 0, mine: [], unassigned: [], columns: [{ id: '2', name: 'In Review', phase: 'doing', statusIds: ['2', '7'] }] } as unknown as Board
 const HOSTS = [{ forge: 'gh', host: 'github.com', me: 'jo', at: 1, ms: 1, ok: true, prs: [{ repo: 'acme/web', author: 'amy', createdAt: 1, reviews: { approvedBy: [], reviewers: [] } }] }] as unknown as HostResult[]
 
 let board: Board | null = BOARD
@@ -33,6 +33,7 @@ const src = {
   hosts: () => HOSTS,
   clones: () => new Map([['github.com/acme/docs', '/c/docs'], ['gitlab.com/acme/api', '/c/api']]),
   board: () => board,
+  site: () => 'acme.atlassian.net',
   environments: () => [{ id: 'a1b2c3d4e5f6', name: 'QA' }],
   call: async (_f: string, _h: string, path: string) => {
     asked.push(path)
@@ -138,11 +139,24 @@ test('Jira: only columns on the picked board, and a rule whose column left the b
   await put('jira', 'column', [review])
   await assert.rejects(put('jira', 'column', [aRule('jira', 'column', '9', 'work', { board: '42' })]), refused(422, /isn’t on the board/))
   await assert.rejects(put('jira', 'column', [aRule('jira', 'column', '2', 'work', { board: '7' })]), refused(422, /isn’t on the board/))
-  board = { ...BOARD, columns: [{ id: '3', name: 'Testing', phase: 'doing' }] } as unknown as Board
+  board = { ...BOARD, columns: [{ id: '3', name: 'Testing', phase: 'doing', statusIds: ['3'] }] } as unknown as Board
   await put('jira', 'column', [{ ...review, isOn: false }])
   assert.equal(load().automations.find(r => r.id === review.id)?.isOn, false)
   board = null
   await assert.rejects(put('jira', 'column', []), refused(409, /Pick a Jira board/))
+})
+
+test('Jira: a rule shows on its column under the id the column has now, once, and a save keeps what other sites have', async () => {
+  const on = (which: string, more = {}) => ({ ...aRule('jira', 'column', which, 'review', { board: '42' }), ...more })
+  const elsewhere = on('2', { id: 'there', site: 'other.atlassian.net' })
+  set('automations', [on('s7', { isOn: false }), on('s2'), elsewhere, ...load().automations])
+  const columns = (rules: readonly { event: string; which: string; isOn: boolean }[]) => rules.filter(r => r.event === 'column').map(r => [r.which, r.isOn])
+  const { json } = await call('GET', '/v1/automations')
+  assert.deepEqual(columns(json.rules), [['2', true]])
+  const saved = await put('jira', 'column', json.rules.filter(r => r.event === 'column'))
+  assert.deepEqual(columns(saved.json.rules), [['2', true]])
+  assert.doesNotMatch(JSON.stringify(saved.json.rules), /other\.atlassian/)
+  assert.deepEqual(load().automations.filter(r => r.event === 'column').map(r => [r.which, r.site]).sort(), [['2', undefined], ['2', 'other.atlassian.net']].sort())
 })
 
 test('another board’s rules are kept when this board’s change', async () => {

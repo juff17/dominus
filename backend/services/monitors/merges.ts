@@ -4,6 +4,7 @@ import { isRecord, rec } from '../../core/json.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
 import { pool } from '../../core/proc.ts'
 import { readStateFile, writeStateFile } from '../../core/state-file.ts'
+import { steadyClock } from '../../core/steady.ts'
 import type { HostResult, Pr } from '../../clients/forge/prs.ts'
 import { sameUrl } from '../../core/pr-label.ts'
 import { type GonePr, type MergedPr, PrState, stateOf, statePath } from '../../clients/forge/pr-state.ts'
@@ -47,6 +48,7 @@ export function mergeWatch(w: MergesWorld): Merges {
   const open = new Map(saved.map(h => [hostKey(h), { forge: h.forge, host: h.host, prs: new Map<string, SeenPr>(h.prs.map(p => [sameUrl(p.url), p])) }]))
   let said = ''
   const away = new Map<string, Away>()
+  const passed = steadyClock(w.now)
 
   async function confirm(pr: MergedPr): Promise<PrState | null> {
     try {
@@ -66,6 +68,7 @@ export function mergeWatch(w: MergesWorld): Merges {
   return {
     seen: async hosts => {
       const at = w.now()
+      const turn = passed()
       const read = new Set<string>()
       for (const h of hosts) {
         if (!h.ok) continue
@@ -76,15 +79,15 @@ export function mergeWatch(w: MergesWorld): Merges {
         open.set(key, { forge: h.forge, host: h.host, prs: now })
         for (const url of now.keys()) away.delete(url)
         if (!had) continue
-        for (const [url, pr] of had) if (!now.has(url) && !away.has(url)) away.set(url, { pr, since: pr.awaySince ?? at, tries: 0, askAt: at })
+        for (const [url, pr] of had) if (!now.has(url) && !away.has(url)) away.set(url, { pr, since: pr.awaySince ?? at, tries: 0, askAt: turn })
       }
-      const due = [...away].filter(([, a]) => read.has(hostKey(a.pr)) && at >= a.askAt)
+      const due = [...away].filter(([, a]) => read.has(hostKey(a.pr)) && turn >= a.askAt)
       const states = await pool(due, 4, ([, a]) => confirm(a.pr))
       const ended: GonePr[] = []
       due.forEach(([url, a], i) => {
         const state = states[i]
         if (state === PrState.Open) {
-          away.set(url, { ...a, tries: 0, askAt: at + ASK_OPEN_MS })
+          away.set(url, { ...a, tries: 0, askAt: turn + ASK_OPEN_MS })
           w.log.debug('pr left the list', { id: a.pr.url, state })
           return
         }

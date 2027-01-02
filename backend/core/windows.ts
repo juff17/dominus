@@ -249,8 +249,8 @@ export async function openOrFocus(target: Target, open: () => Promise<string>, d
   const why = await open()
   if (why) return why
   const was = new Map(before.map(w => [w.id, w.title]))
-  const end = Date.now() + (d.waitMs ?? 10_000)
-  while (Date.now() < end) {
+  const end = performance.now() + (d.waitMs ?? 10_000)
+  while (performance.now() < end) {
     await sleep(250)
     try {
       const [now, failure] = await Promise.all([backend.list(target.terms), d.failed?.()])

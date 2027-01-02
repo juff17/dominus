@@ -13,8 +13,14 @@ test('with nothing open before, Sessions names no session, so the first is picke
 })
 
 test('opening a named session, or another screen, ignores the one left open', () => {
-  assert.deepEqual(backTo({ screen: 'session', agentId: 'c' }, 'b'), { screen: 'session', agentId: 'c' })
-  assert.deepEqual(backTo({ screen: 'monitors' }, 'b'), { screen: 'monitors' })
+  assert.deepEqual(backTo({ screen: 'session', agentId: 'c' }, { agentId: 'b' }), { screen: 'session', agentId: 'c' })
+  assert.deepEqual(backTo({ screen: 'monitors' }, { agentId: 'b' }), { screen: 'monitors' })
+})
+
+test('a past session you opened is still the past one when you come back to it', () => {
+  const left = sessionLeft({ screen: 'todo' }, sessionLeft({ screen: 'session', agentId: 'a', isPast: true }, { agentId: 'b' }))
+  assert.deepEqual(backTo({ screen: 'session' }, left), { screen: 'session', agentId: 'a', isPast: true, isReturn: true })
+  assert.deepEqual(backTo({ screen: 'session' }, sessionLeft({ screen: 'session', agentId: 'b' }, left)), { screen: 'session', agentId: 'b', isReturn: true })
 })
 
 test('a session that is gone on return gives way to the first, once the lookup is done', () => {

@@ -178,6 +178,60 @@ test('a queued skill leaves the queue in its turn, though its row reads otherwis
   assert.deepEqual((await c.page()).queued, [])
 })
 
+const clockAt = (s: number): string => new Date(Date.parse(at) + s * 1000).toISOString()
+const queue = (s: number, operation: string, content?: string) => ({ type: 'queue-operation', operation, timestamp: clockAt(s), ...(content === undefined ? {} : { content }) })
+
+function restarting(t: TestContext, ...first: object[]) {
+  const c = talk(t, ...first)
+  const feeds = openFeeds({ claudeDir: c.dir })
+  const look = async (feed: typeof feeds, more: object, since?: string) => {
+    const { version, queued, undelivered } = await feed.page({ ...c.a, ...more }, { since })
+    return { version, says: [queued.map(q => q.text), undelivered.map(u => u.text)] }
+  }
+  return { ...c, kept: (more: object, since?: string) => look(feeds, more, since), fresh: (more: object) => look(openFeeds({ claudeDir: c.dir }), more) }
+}
+
+test('a message that waited when the agent’s process ended is not delivered, and no longer waits', async t => {
+  const c = restarting(t, user('Go'), queue(10, 'enqueue', `Also the docs\n\n${imagesPrompt('[Image #1] is /tmp/a.png')}`), agent(text('On it.')))
+  const before = await c.kept({ startedAt: Date.parse(clockAt(0)) })
+  assert.deepEqual(before.says, [['Also the docs'], []])
+  const stopped = await c.kept({ stopped: true }, before.version)
+  assert.deepEqual(stopped.says, [[], ['Also the docs']])
+  assert.notEqual(stopped.version, before.version, 'an app that has the page takes the change, with nothing new in the file')
+  const again = { startedAt: Date.parse(clockAt(60)) }
+  assert.deepEqual([(await c.kept(again)).says, (await c.fresh(again)).says], [[[], ['Also the docs']], [[], ['Also the docs']]])
+  const { items, undelivered: [lost] } = await openFeeds({ claudeDir: c.dir }).page({ ...c.a, ...again }, {})
+  assert.deepEqual(lost.images, ['/tmp/a.png'])
+  assert.ok(lost.n > items[0].n && lost.n < items[1].n, 'its place is where it was sent')
+})
+
+test('a message sent again after it was not delivered shows once, however it goes out', async t => {
+  const again = { startedAt: Date.parse(clockAt(60)) }
+  const skill = '<command-message>dominus:check</command-message>\n<command-name>/dominus:check</command-name>\n<command-args>ENG-1</command-args>'
+  const ways: [string, string, object[]][] = [
+    ['typed', 'Also the docs', [user('Also the docs')]],
+    ['typed with a picture', 'Also the docs', [user([text('Also the docs'), { type: 'image' }])]],
+    ['queued and removed', 'Also the docs', [queue(70, 'enqueue', 'Also the docs'), queue(71, 'remove', 'Also the docs'), { type: 'attachment', timestamp: clockAt(71), attachment: { type: 'queued_command', prompt: 'Also the docs' } }]],
+    ['queued and taken', 'Also the docs', [queue(70, 'enqueue', 'Also the docs'), queue(71, 'dequeue'), user('Also the docs')]],
+    ['a skill', '/dominus:check ENG-1', [user(skill)]],
+    ['taken after all', 'Also the docs', [queue(70, 'dequeue'), user('Also the docs')]],
+  ]
+  await Promise.all(ways.map(async ([way, sent, rows]) => {
+    const c = restarting(t, user('Go'), queue(10, 'enqueue', sent))
+    assert.deepEqual((await c.kept(again)).says, [[], [sent]], way)
+    c.add(...rows)
+    assert.deepEqual([(await c.kept(again)).says, (await c.fresh(again)).says], [[[], []], [[], []]], way)
+  }))
+})
+
+test('other messages that wait and go leave one that was not delivered where it is', async t => {
+  const again = { startedAt: Date.parse(clockAt(60)) }
+  const c = restarting(t, user('Go'), queue(10, 'enqueue', 'Also the docs'), queue(70, 'enqueue', 'And the tests'))
+  assert.deepEqual((await c.kept(again)).says, [['And the tests'], ['Also the docs']])
+  c.add(queue(71, 'dequeue'), user('And the tests'), queue(72, 'enqueue', 'One more'), queue(73, 'popAll'))
+  assert.deepEqual([(await c.kept(again)).says, (await c.fresh(again)).says], [[[], ['Also the docs']], [[], ['Also the docs']]])
+})
+
 test('a call that began runs before its row is written, and shows once', async t => {
   const c = talk(t, user('Go'), { type: 'call-started', timestamp: at, toolUseId: 'b1', name: 'Bash', input: { command: 'sleep 60' } })
   assert.deepEqual([brief((await c.page()).running), (await c.running()).map(x => x.id)], [[['tool', 'Bash', 'sleep 60', 'running', '']], ['b1']])

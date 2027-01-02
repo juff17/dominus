@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { aboutOf, actionLine, drafts, forgetTyped, lookOfApproval, maySkipShots, nameOfApproval, pictures, shotsLabel, takesPaste, typedInto, withPasted, withoutPasted } from './approval-look.ts'
+import { aboutOf, actionLine, drafts, forgetTyped, handedGroups, lookOfApproval, maySkipShots, nameOfApproval, pictures, shotsLabel, takesPaste, typedInto, withPasted, withoutPasted } from './approval-look.ts'
 import { STATE, Tone } from '../states.ts'
 
 test('an approval that failed looks failed, and one that waits shows its kind and that it needs you', () => {
@@ -15,6 +15,16 @@ test('an approval being sent turns the grey working ring, also when it is tried 
   const sending = lookOfApproval({ kind: 'push', status: 'pending', isRunning: true })
   assert.deepEqual([sending.glyph, sending.tone], ['✻', Tone.Quiet])
   assert.deepEqual(lookOfApproval({ kind: 'push', status: 'failed', isRunning: true }), sending)
+})
+
+test('a hand-back whose session wasn’t told is listed apart, first, and never as one its session does now', () => {
+  const told: { id: string; isUntold?: true } = { id: 'a' }
+  const untold = { id: 'b', isUntold: true as const }
+  assert.deepEqual(handedGroups([told, untold]), [
+    { name: 'its session wasn’t told', items: [untold] },
+    { name: 'its session does it now', items: [told] },
+  ])
+  assert.deepEqual(handedGroups([]), [])
 })
 
 test('an approval is titled by its PR or ticket, with what it does under it', () => {

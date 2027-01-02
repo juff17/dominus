@@ -9,7 +9,7 @@ const MOST_PICKS = 1000
 
 type Picked = { isOn: boolean; at: number }
 export type ClosePicks = {
-  of: (session: string) => boolean | undefined
+  of: (session: string, former?: readonly string[]) => boolean | undefined
   pick: (session: string, isOn: boolean) => void
 }
 
@@ -25,7 +25,7 @@ export function closePicks(w: { file: string; log: Pick<Logger, 'warn'>; now: ()
   const file = { file: w.file, parse: (v: unknown) => rec(v), log: w.log, unreadable: 'close picks unreadable' }
   let picks = parse(readStateFile(file))
   return {
-    of: session => picks.get(session)?.isOn,
+    of: (session, former = []) => picks.get([session, ...former.toReversed()].find(id => picks.has(id)) ?? '')?.isOn,
     pick: (session, isOn) => {
       const next = updateStateFile(file, onDisk => {
         const all = parse(onDisk).set(session, { isOn, at: w.now() })

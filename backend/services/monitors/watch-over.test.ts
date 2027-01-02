@@ -20,7 +20,7 @@ const T0 = Date.parse('2026-12-29T10:00:00Z')
 
 type Told = { prompts?: string[]; lines?: string[]; isRunning?: boolean; readAt?: number; now?: number }
 
-function agent({ prompts = [WATCH_PR], lines = [], isRunning = false, readAt = 0, now = T0 + 60_000 }: Told = {}): Agent {
+function agent({ prompts = [WATCH_PR], lines = [], isRunning = false, readAt = 0, now = Math.max(readAt, T0 + 60_000) }: Told = {}): Agent {
   const t = emptyTranscript()
   const at = new Date(T0).toISOString()
   const say = (content: string) => addEntry(t, { type: 'queue-operation', operation: 'enqueue', timestamp: at, content: `<task-notification>\n<task-id>t1</task-id>\n${content}\n</task-notification>` })
@@ -168,6 +168,10 @@ test('a closed monitor the user reopens stays open, also after a restart of domi
   c.at.now += 10 * IDLE_MS
   await again()
   assert.deepEqual(c.closed, ['a'])
+  const cleared = { ...merged(), id: 'cleared', formerIds: ['a'] }
+  c.at.agent = cleared
+  await again()
+  assert.deepEqual(c.closed, ['a'], 'also after a /clear')
   c.at.agent = agent({ isRunning: true, lines: ['[watch] on'] })
   await again()
   c.at.agent = merged()
@@ -262,4 +266,26 @@ test('a failure found after the user last looked waits five minutes, in time for
   c.at.now += 1
   await c.step()
   assert.deepEqual(c.closed, ['a'])
+})
+
+test('with the clock set back an hour, a failed watch still closes five minutes after it was opened, and a close is still tried again', async () => {
+  const LATER = T0 + 24 * 3600_000
+  const c = closer(agent({ prompts: [WATCH_RUN], lines: ['[pipeline] failed "ci" on main'], readAt: LATER }))
+  c.at.now = LATER
+  await c.step()
+  c.at.now -= 3_600_000
+  await c.step()
+  c.at.now += IDLE_MS
+  await c.step()
+  assert.deepEqual(c.closed, ['a'])
+  const answers: Result[] = [bad('no server'), ok('closed')]
+  let tries = 0
+  const f = closer(merged(), { close: async () => answers[tries++] ?? ok('closed') })
+  f.at.now = LATER
+  await f.step()
+  f.at.now -= 3_600_000
+  await f.step()
+  f.at.now += 2 * IDLE_MS
+  await f.step()
+  assert.equal(tries, 2)
 })

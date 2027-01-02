@@ -11,7 +11,7 @@ export type CallOptions = { raw?: { bytes: Uint8Array; type: string }; timeoutMs
 
 const FRESH_MS = 3000
 const heard = new Map<string, number>()
-export const heardLately = (socketPath: string): boolean => Date.now() - (heard.get(socketPath) ?? 0) < FRESH_MS
+export const heardLately = (socketPath: string): boolean => Math.abs(Date.now() - (heard.get(socketPath) ?? 0)) < FRESH_MS
 export const forgetHeard = (socketPath: string): void => void heard.delete(socketPath)
 export const cantConnect = (err: unknown): boolean => ['ENOENT', 'ECONNREFUSED'].includes((err as NodeJS.ErrnoException)?.code ?? '')
 

@@ -500,6 +500,25 @@ test('agentd keeps the last list of jobs when claude can’t give a new one, and
   assert.deepEqual(seen.map(list => list.map(j => j.id)), [['stop1', 'job1'], ['stop1', 'job1']], 'the history is told the same jobs again')
 })
 
+test('a clock set back an hour stops neither the look at the jobs nor the wait for a hosted agent to come up', async t => {
+  setRestart(false)
+  const { d, jobs, tick } = agentd({ jobs: JOBS })
+  await listedTick(d)
+  tick(-3_600_000)
+  await d.tick()
+  tick(31_000)
+  jobs.list = [...JOBS, { id: 'late1', sessionId: 'late-session', kind: 'background', name: 'late fix', cwd: '/p', startedAt: BASE - 7_200_000, state: 'blocked' }]
+  const agents = await listedTick(d)
+  assert.ok(agents.some(a => a.id === 'late-session' && a.stopped), 'the jobs were not listed again')
+  const w = hostedWorld(t)
+  w.job()
+  await w.shown()
+  w.tick(-3_600_000)
+  await w.shown()
+  w.tick(20_000)
+  assert.deepEqual((await w.shown()).map(a => a[3]), ['needs'])
+})
+
 test('until the job list has been read once, a stopped agent’s approvals stay and no empty list reaches the history', async () => {
   setRestart(false)
   const dismissed: string[] = []

@@ -1,0 +1,16 @@
+### Fixed
+- **A ticket keeps its agent when you reopen the session from Past.** It showed no worker while one was at work, so Start could put a second one on the same branch.
+- **A card you move gets its rule's agent, also around an update.** Dominus waits for that start before it stops, and right after it opens, rules wait until it knows every agent.
+- **A rule's old error goes away.** "A rule couldn't start it" no longer comes back after you reopen the agent.
+- **Your pick of a ticket draft's type, sprint or other field stays.** The writer could put its own back when it saved. Now it has to read your change first.
+- **Leaving a ticket draft asks first when your edit, note or reply isn't sent.** Create ticket keeps what you typed and the pictures you attached when you close it.
+- **A draft you fixed no longer says Jira refused it.** If Jira named several fields, it says so until you change each one.
+- **A draft you're looking at isn't new.** It no longer counts as new when its writer answers your last note without changing the text.
+- **Draft writers start only for notes still waiting.** One could start for a note that was just answered, or a draft just submitted.
+- **A new Jira login shows its own board.** That holds also when you save it while the old one's board is being read.
+- **Clearing one Jira field keeps the others.** What you typed in them in Settings stays.
+- **Column rules stay with their column.** A column added, removed or moved in Jira no longer makes a rule start agents on tickets in another one. A rule Dominus can't match asks you to pick its column again.
+- **A card you take back stays back.** When you move it out of the column, or turn the rule off, before the rule's agent has started, none starts and the card isn't moved again.
+- **Another Jira site asks for its board.** Dominus no longer shows the board that has the same number there. A draft is submitted only to the site it was made for, and column rules stay with their site.
+- **A failed move shows where the ticket is.** Dominus reads it again when Jira refuses the move or doesn't answer.
+- **Details you type for an agent aren't dropped.** Start now says so when a rule is already starting that agent, and keeps your text.

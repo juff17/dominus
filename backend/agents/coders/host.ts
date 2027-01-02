@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import type { Logger } from '../../core/log.ts'
 import { CLAUDE_DIR } from '../../core/paths.ts'
 import type { RunResult } from '../../core/proc.ts'
+import { isJustNow } from '../../core/steady.ts'
 import { type Tmux, noServer } from '../../core/tmux.ts'
 import { type Job, isFinished } from '../stopped.ts'
 import { findTranscript } from '../tail.ts'
@@ -189,7 +190,7 @@ export function createHost({ dir, tmux, log, now = Date.now, projects = join(CLA
         }
       }
       if (p && !p.dead && r.endedAt !== undefined) current = updateHostJob(dir, r.id, { endedAt: undefined, exitCode: undefined }, log) ?? r
-      if (!p && r.endedAt === undefined && now() - r.startedAt >= STARTING_MS) current = updateHostJob(dir, r.id, { endedAt: now() }, log) ?? r
+      if (!p && r.endedAt === undefined && !isJustNow(r.startedAt, STARTING_MS, now())) current = updateHostJob(dir, r.id, { endedAt: now() }, log) ?? r
       const { state, live: isLive } = jobStateOf(current, p)
       if (!isLive && current.endedAt !== undefined && now() - current.endedAt > ENDED_KEEP_MS) {
         const gone = await remove(current.id)
@@ -281,7 +282,7 @@ export function createHost({ dir, tmux, log, now = Date.now, projects = join(CLA
       await leaveScroll(jobId)
       return tmux('send-keys', '-t', `${jobId}:`, key)
     },
-    capture: jobId => tmux('capture-pane', '-p', '-t', `${jobId}:`),
+    capture: jobId => tmux('capture-pane', '-e', '-p', '-t', `${jobId}:`),
     panes,
   }
 }

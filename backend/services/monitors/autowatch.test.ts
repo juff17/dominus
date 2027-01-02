@@ -231,3 +231,20 @@ test('switched off, or with no forge on, it looks at nothing; without your login
     fresh.done()
   }
 })
+
+test('a pipeline you watch by its branch has its monitor, and a newer one on that branch has none yet', () => {
+  const c = { running: [] as RunRow[], prs: [], started: new Set<string>(), now: NOW }
+  const onBranch = (...lines: string[]) => ({ ...pipeRow('gitlab.com/acme/api@main'), m: { event: null, history: [{ events: lines.map(line => ({ line, tag: 'watch', at: 1 })) }] } }) as unknown as RunRow
+  const attached = onBranch('[watch] attached https://gitlab.com/acme/api/-/pipelines/1 "pipeline 1" on main at c0ffee00, running')
+  const ids = (running: RunRow[]) => toWatch([gl(), gl({ id: 2 }), gl({ id: 3, ref: 'release' })], { ...c, running }).map(m => m.id)
+  assert.deepEqual(ids([attached]), [2, 3])
+  assert.deepEqual(ids([onBranch()]), [3], 'until it says which one it took, neither gets a second monitor')
+})
+
+test('a pipeline monitor still starting owns its pipeline, by link or by branch', () => {
+  const c = { running: [] as RunRow[], prs: [], started: new Set<string>(), now: NOW }
+  const ids = (babysitting: string[]) => toWatch([gl(), gl({ id: 2, ref: 'release' })], { ...c, babysitting }).map(m => m.id)
+  assert.deepEqual(ids(['https://gitlab.com/acme/api/-/pipelines/1']), [2])
+  assert.deepEqual(ids(['gitlab.com/acme/api@main']), [2])
+  assert.deepEqual(ids(['gitlab.com/acme/web@main']), [1, 2])
+})

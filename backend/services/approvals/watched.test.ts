@@ -195,3 +195,10 @@ test('a watcher’s own proposals are told by their script, or by their kind whe
   assert.equal(babysits({ script: '/x/review/scripts/post.ts', kind: 'push' }), false)
   assert.deepEqual(['reply', 'push', 'retry', 'manual', 'deploy', 'move', 'follow', 'open', 'jira', 1].map(kind => babysits({ kind })), [true, true, true, true, true, true, true, false, false, false])
 })
+
+test('a watcher is told what became of a proposal its agent made before a /clear, and not another agent’s', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'watched-cleared-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  for (const session of ['s-1', 's-2', 's-9']) writeFileSync(join(dir, `${session}.json`), JSON.stringify({ id: session, kind: 'reply', title: 'T', session, pr: { key: 'h/o/r#4' }, status: 'rejected' }))
+  assert.deepEqual(watched(fileStore(dir)).outcomes('h/o/r#4', ['s-1', 's-2']).map(o => o.id).sort(), ['s-1', 's-2'])
+})

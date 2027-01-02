@@ -6,7 +6,8 @@ import { ICON } from '../icons.tsx'
 import { aboutOf, actionLine } from './approval-look.ts'
 import { IconBox, RowText } from './approval-parts.tsx'
 
-export function UnderWay({ box, title, message, action, onClick }: { box: ComponentChildren; title: string; message: string; action: string; onClick: () => void }) {
+type UnderWayProps = { box: ComponentChildren; title: string; message: string; action: string; onClick: () => void; dismiss?: () => void }
+export function UnderWay({ box, title, message, action, onClick, dismiss }: UnderWayProps) {
   return (
     <div class="ap-row ap-still">
       {box}
@@ -14,6 +15,11 @@ export function UnderWay({ box, title, message, action, onClick }: { box: Compon
       <button type="button" class="link quiet-link" onClick={onClick}>
         {action}
       </button>
+      {dismiss && (
+        <button type="button" class="link quiet-link" onClick={dismiss}>
+          Dismiss
+        </button>
+      )}
     </div>
   )
 }

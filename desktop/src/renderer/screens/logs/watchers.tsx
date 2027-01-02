@@ -336,7 +336,7 @@ export function One({ w, agent, reports }: { w: Watcher; agent: Agent | undefine
   const shown = list.find(r => r.id === isOn)
   useEffect(() => {
     if (shown) seen(shown)
-  }, [isOn, shown?.updates.length])
+  }, [isOn, shown && changedAt(shown)])
   const setFold = (f: Fold) => {
     localStorage.setItem(CHAT_KEY, f === Fold.Bottom ? 'shut' : 'open')
     setFoldState(f)

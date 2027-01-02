@@ -6,6 +6,7 @@ import { type Board, type BoardChoice, type Column, type Failure, type Person, P
 import type { Settings } from '../../settings/catalog.ts'
 import { TokenKind } from '../../settings/env.ts'
 import { adfText } from './adf-text.ts'
+import { columnId } from './columns.ts'
 import { iconPath } from './icons.ts'
 import { pickSprint } from './sprints.ts'
 import { COMMENTS_SHOWN, TEXT_QUERY, parseText } from './ticket-text.ts'
@@ -177,7 +178,7 @@ export function parseMeta(config: unknown, statuses: unknown): BoardMeta {
       i,
       cols.length,
     )
-    return { id: String(i), name: str(rec(c).name) || '?', phase, statusIds, started }
+    return { id: columnId(statusIds, i), name: str(rec(c).name) || '?', phase, statusIds, started }
   })
   return { name: str(rec(config).name), columns, pointsField: str(rec(rec(rec(config).estimation).field).fieldId) }
 }
@@ -266,7 +267,7 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
   }
 
   async function boardMeta(fresh: boolean) {
-    if (!fresh && meta && now() - meta.at < metaMs) return meta.value
+    if (!fresh && meta && Math.abs(now() - meta.at) < metaMs) return meta.value
     const b = await base()
     const id = encodeURIComponent(config.boardId)
     const [conf, statuses, sprints] = await Promise.all([

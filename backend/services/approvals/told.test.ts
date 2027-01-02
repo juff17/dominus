@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { GROUP_PROJECT, mrUrl, PROJECT, pullUrl, REPO_NAME } from '../../../tests/fixtures/names.ts'
 import type { SavedHandoff } from '../../server/module.ts'
-import { openedPr, settledHandoff } from './told.ts'
+import { openedPr, retriedJob, settledHandoff } from './told.ts'
 import type { Stored } from './types.ts'
 
 const PR = pullUrl(7)
@@ -41,4 +41,10 @@ test('an opened PR is named by the link its result holds and the session that pr
 
 test('anything but an opened PR is none: a push, a failed open, or one with no link', () => {
   for (const more of [{ kind: 'push' }, { status: 'failed' }, { result: { ok: true } }]) assert.equal(openedPr(settled(more)), null)
+})
+
+test('a retry that ran names its job, and one that waits, failed or is of another kind names none', () => {
+  const retry = (more: Record<string, unknown>) => retriedJob(settled({ kind: 'retry', job: { id: '91' }, ...more }))
+  assert.deepEqual([retry({}), retry({ status: 'scheduled' }), retry({ status: 'failed' }), retry({ kind: 'manual' })], [{ id: '91', runId: '' }, null, null, null])
+  assert.deepEqual(retry({ job: { id: '91', run_id: 5 } }), { id: '91', runId: '5' })
 })

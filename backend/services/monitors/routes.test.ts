@@ -8,10 +8,10 @@ import { PROJECT, pullUrl } from '../../../tests/fixtures/names.ts'
 import type { Agent, Monitor } from '../../agents/classify.ts'
 import type { Proposal } from '../../agents/proposals.ts'
 import type { Pr } from '../../clients/forge/prs.ts'
-import { writeAtomic } from '../../core/json.ts'
+import { rec, records, writeAtomic } from '../../core/json.ts'
 import type { Context } from '../../server/context.ts'
 import { Problem } from '../../server/http.ts'
-import { type Pipe, type PipeHost, pipeKey } from '../../clients/forge/pipelines.ts'
+import { type Pipe, type PipeHost, gateKey, pipeKey } from '../../clients/forge/pipelines.ts'
 import type { Monitors } from './model.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'monitor-routes-'))
@@ -20,6 +20,7 @@ process.env.XDG_STATE_HOME = dir
 const { attachedFile } = await import('./attach.ts')
 const { monitorRoutes } = await import('./routes.ts')
 const { runRows } = await import('./rows.ts')
+const { file } = await import('../../core/contract.ts')
 
 type MonitorsData = Monitors['data']
 const PIPE = { forge: 'gl', host: 'gitlab.example.com', project: PROJECT, id: 1, ref: 'main', prRef: '', gates: [], from: [] } as unknown as Pipe
@@ -31,7 +32,9 @@ function open() {
   const ctx = { agents: () => seen.agents, publish: () => {}, act: async (_asked: unknown, _name: string, _fields: unknown, work: () => Promise<unknown>) => ({ status: 200, json: await work() }) } as unknown as Context
   const data: MonitorsData = { hosts: [forge(1)], refreshing: false, pipes: { hosts: [{ forge: 'gl', host: PIPE.host, at: 1, ms: 1, ok: true, pipes: [PIPE] } as PipeHost], sources: [], skipped: {}, dismissed: new Set(), refreshing: false, rev: 0 }, attached: {}, checkouts: new Map(), autoWaits: new Map() }
   const cancelled: unknown[] = []
-  const m = { data, running: () => runRows(seen.agents, data.hosts, '', seen.proposals), reviewStates: () => seen.reviews, arePipesBehind: () => seen.isBehind, jobsOf: async () => ({ jobs: [{ id: '9', name: 'build', state: 'running' }], isLive: true }), cancelJob: async (_pipe: Pipe, job?: { id: string }) => (cancelled.push(job?.id ?? 'all'), { isOk: true, message: '' }) } as unknown as Monitors
+  const acted: number[] = []
+  let read = () => {}
+  const m = { data, running: () => runRows(seen.agents, data.hosts, '', seen.proposals), reviewStates: () => seen.reviews, arePipesBehind: () => seen.isBehind, runGate: async (pipe: Pipe) => (acted.push(pipe.id), { isOk: true, message: '' }), jobsOf: async () => (read(), { jobs: [{ id: '9', name: 'build', state: 'running' }], isLive: true }), cancelJob: async (_pipe: Pipe, job?: { id: string }) => (cancelled.push(job?.id ?? 'all'), { isOk: true, message: '' }) } as unknown as Monitors
   const { routes, resources = [] } = monitorRoutes(ctx, m, { retrying: {} as never, closeSession: async () => ({ isOk: true, message: '', tone: 'ok' }) as never })
   const versionOf = (topic: string) => JSON.stringify(resources.find(r => r.topic === topic)?.version())
   const quiet = (topic: string, changes: Record<string, () => void>) =>
@@ -40,7 +43,7 @@ function open() {
       change()
       return versionOf(topic) === was ? [what] : []
     })
-  return { ask: (name: string, asked: AskedOf) => askRoute(routes, name, asked), data, seen, quiet, versionOf, cancelled }
+  return { ask: (name: string, asked: AskedOf) => askRoute(routes, name, asked), data, seen, quiet, versionOf, cancelled, acted, onRead: (f: () => void) => void (read = f) }
 }
 
 const URL = pullUrl(7)
@@ -127,4 +130,57 @@ test('a cancel hits the one job it names, or the whole pipeline only when it nam
   await cancel({ jobId: '9' })
   await cancel({})
   assert.deepEqual(cancelled, ['9', 'all'])
+})
+
+test('a Run or a retry sent from a PR’s row is refused when the pipeline is an older commit’s, and sent from anywhere else it goes', async () => {
+  const { ask, data, acted } = open()
+  const pr = { forge: 'gl', host: PIPE.host, repo: PROJECT, number: 7, url: URL, sha: 'bbb', headPipeline: 3 } as unknown as Pr
+  data.hosts = [{ ...forge(1), prs: [pr] }]
+  const gate = { id: '5', kind: 'job', name: 'deploy', stage: 'deploy', env: '', sha: 'aaa', url: '' } as const
+  const send = (pipe: Partial<Pipe>, body: object) => {
+    const at = { ...PIPE, pr: URL, gates: [gate], ...pipe } as Pipe
+    data.pipes.hosts = [{ ...data.pipes.hosts[0], pipes: [at] }]
+    return ask('POST /v1/pipelines/{pipelineKey}/actions', { params: { pipelineKey: pipeKey(at) }, body })
+  }
+  const key = (id: number) => gateKey({ ...PIPE, id }, gate)
+  const isOutdated = (err: unknown) => err instanceof Problem && err.status === 409 && err.type === 'outdated'
+  const old = { id: 2, sha: 'aaa' }
+  await assert.rejects(async () => send(old, { action: 'run', gateKey: key(2), prUrl: URL }), isOutdated)
+  await assert.rejects(async () => send(old, { action: 'retry', jobId: '9', prUrl: URL }), isOutdated)
+  await assert.rejects(async () => send(old, { action: 'retry', prUrl: URL }), isOutdated)
+  await assert.rejects(async () => send({ id: 3, sha: 'ccc' }, { action: 'run', gateKey: key(3), prUrl: pullUrl(8) }), isOutdated, 'a PR that left the list')
+  assert.deepEqual(acted, [])
+  await send({ id: 3, sha: 'ccc' }, { action: 'run', gateKey: key(3), prUrl: URL })
+  await send({ id: 4, sha: 'bbb' }, { action: 'run', gateKey: key(4), prUrl: URL })
+  await send(old, { action: 'run', gateKey: key(2) })
+  assert.deepEqual(acted, [3, 4, 2])
+})
+
+test('a push that lands while the jobs are read stops a retry sent from the PR’s row', async () => {
+  const { ask, data, acted, onRead } = open()
+  const pr = { url: URL, sha: 'aaa' } as unknown as Pr
+  data.hosts = [{ ...forge(1), prs: [pr] }]
+  data.pipes.hosts = [{ ...data.pipes.hosts[0], pipes: [{ ...PIPE, sha: 'aaa' }] }]
+  onRead(() => void (data.hosts = [{ ...forge(2), prs: [{ ...pr, sha: 'bbb' }] }]))
+  await assert.rejects(async () => ask('POST /v1/pipelines/{pipelineKey}/actions', { params: { pipelineKey: pipeKey(PIPE) }, body: { action: 'retry', jobId: '9', prUrl: URL } }), (err: unknown) => err instanceof Problem && err.type === 'outdated')
+  assert.deepEqual(acted, [])
+})
+
+test('a retry that waits shows on its job, also once a newer attempt of the run gave that job another id', async () => {
+  const { ask, data } = open()
+  const run = { ...PIPE, forge: 'gh', host: 'github.com', id: 5, state: 'failed', from: ['mine'], broken: [{ id: '9', name: 'build', stage: '' }] } as unknown as Pipe
+  const shown = async (job: object, broken = run.broken) => {
+    writeAtomic(join(file('approvals'), 'p1.json'), JSON.stringify({ id: 'p1', kind: 'retry', status: 'scheduled', title: 'Retry build', job }))
+    data.pipes.hosts = [{ ...data.pipes.hosts[0], forge: 'gh', host: 'github.com', pipes: [{ ...run, broken }] }]
+    const [listed, jobs] = await Promise.all([ask('GET /v1/pipelines', {}), ask('GET /v1/pipelines/{pipelineKey}/jobs', { params: { pipelineKey: pipeKey(run) } })])
+    const scheduled = (json: unknown, of: string) => records(rec(json)[of]).map(j => j.scheduled)
+    return [scheduled(records(rec(rec(listed).json).pipelines)[0], 'broken'), scheduled(rec(jobs).json, 'jobs')]
+  }
+  assert.deepEqual(await shown({ id: '9', run_id: 5, name: 'build' }), [['p1'], ['p1']])
+  assert.deepEqual(await shown({ id: '2', run_id: 5, name: 'build' }), [['p1'], ['p1']])
+  assert.deepEqual(await shown({ id: '2', run_id: 6, name: 'build' }), [[null], [null]], 'another run')
+  assert.deepEqual(await shown({ id: '2', run_id: 5, name: 'lint' }), [[null], [null]], 'another job')
+  const twins = [{ id: '9', name: 'build', stage: '' }, { id: '10', name: 'build', stage: '' }]
+  assert.deepEqual((await shown({ id: '9', run_id: 5, name: 'build' }, twins))[0], ['p1', null])
+  assert.deepEqual((await shown({ id: '2', run_id: 5, name: 'build' }, twins))[0], [null, null], 'either could be it')
 })

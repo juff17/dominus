@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { type Job, jobPlacer, jobTitle, readHead } from './stopped.ts'
+import { type Job, jobPlacer, jobTitle, readHead, stoppedJobs } from './stopped.ts'
 
 type Cleanup = { after: (fn: () => void) => void }
 
@@ -74,4 +74,10 @@ test('a job is placed in the worktree its job file names, and read again only on
   writeFileSync(file, '{not json')
   utimesSync(file, 3, 3)
   assert.deepEqual(where(), [['/p', ''], ['/p', '']])
+})
+
+test('an agent that started just before the clock was set back is listed once it stops, and one that just started is not', () => {
+  const at = 10_000_000
+  const job: Job = { id: 'j1', sessionId: 's1', name: '', nameSource: '', cwd: '/p', branch: '', startedAt: at, live: false, state: 'failed' }
+  assert.deepEqual([at + 1000, at + 30_000, at - 3_600_000].map(now => stoppedJobs([job], new Set(), now).length), [0, 1, 1])
 })

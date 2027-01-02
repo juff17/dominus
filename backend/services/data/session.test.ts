@@ -76,6 +76,29 @@ test('what two versions changed is told once, also after a restart, and again wh
   assert.equal(again.told.length, 1)
 })
 
+test('a record that leaves the list of what two versions changed is no news, and a new one still is', async t => {
+  const b = box(t)
+  const notes = () => stateFolder(b.path('dominus/notes'))
+  const [first, second, third] = ['old.json', '1764851200123456789-1.json', '1764851200123456789-2.json']
+  b.write(`dominus/notes/${third}`, { title: 'A third', message: 'm' })
+  const { data, told } = await started(t, b)
+  const both = (name: string) => {
+    const was = b.read(`dominus/notes/${name}`) as object
+    notes().write(name, { ...was, title: 'Mine' })
+    b.write(`dominus/notes/${name}`, { ...was, title: 'Theirs' })
+  }
+  both(first)
+  both(second)
+  data.check()
+  notes().remove(first)
+  data.check()
+  assert.deepEqual(data.facts().differences.map(d => d.id), [second])
+  assert.equal(told.length, 1, 'told again though nothing new was found')
+  both(third)
+  data.check()
+  assert.equal(told.length, 2)
+})
+
 test('while an older watcher runs, each approval that changes is written to its file; after it ends, no more', async t => {
   const b = box(t)
   let pids = [123]

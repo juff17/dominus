@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, test } from 'node:test'
 
@@ -186,14 +186,17 @@ describe('--once against a fake gh and glab', () => {
 
 class Stop extends Error {}
 
-async function watch(target: string, polls: Record<string, unknown>[], argv: string[] = []): Promise<[number | 'killed', string[]]> {
+type Poll = Record<string, unknown> | (() => Record<string, unknown>)
+const routesOf = (p: Poll): Record<string, unknown> => (typeof p === 'function' ? p() : p)
+
+async function watch(target: string, polls: readonly Poll[], argv: string[] = []): Promise<[number | 'killed', string[]]> {
   const left = [...polls]
-  b.routes(left.shift() ?? {})
+  b.routes(routesOf(left.shift() ?? {}))
   const c = capture()
   const sleep = async () => {
     const next = left.shift()
     if (!next) throw new Stop()
-    b.routes(next)
+    b.routes(routesOf(next))
   }
   try {
     return [await main([target, '--session', 's1', ...argv], { write: c.write, sleep, desk: localDesk() }), c.lines]
@@ -312,12 +315,102 @@ describe('a watch over several polls', () => {
     assert.deepEqual([code, tags(lines)], [0, ['[watch]', '[failed]', '[stopped]']])
   })
 
+  const gh = (status: string, conclusion: string | null, ...jobs: unknown[]) => ghRoutes(status, conclusion, jobs)
+  const KEY = 'github.com/o/app/pipelines/7001'
+  const approvals = () => join(b.root, 'state', 'dominus', 'approvals')
+  const retry = (id: string, status: string, more: Record<string, unknown> = {}) => {
+    mkdirSync(approvals(), { recursive: true })
+    writeFileSync(join(approvals(), `${id}.json`), JSON.stringify({ id, kind: 'retry', status, session: 's1', title: 'Retry job: unit', pr: { key: KEY, isPipeline: true }, job: { id: '2', name: 'unit' }, ...more }))
+  }
+  const unitBad = ghJob(2, 'unit', 'completed', 'failure', '2026-11-09T10:00:00Z', '2026-11-09T10:06:00Z')
+  const unitAgain = (status: string, conclusion: string | null = null) => ghJob(22, 'unit', status, conclusion, '2026-11-09T10:10:00Z', conclusion && '2026-11-09T10:12:00Z')
+  const tagsOf = (lines: string[]) => lines.map(l => l.split(' ')[0])
+
+  test('a run that ends while its retry is scheduled is watched on, and the retry’s result is the one told', async () => {
+    retry('r1', 'scheduled', { reported: true })
+    const [code, lines] = await watch(GH_URL, [
+      gh('in_progress', null, unitBad, ghJob(3, 'e2e', 'in_progress')),
+      gh('completed', 'failure', unitBad),
+      () => {
+        retry('r1', 'done', { result: { message: 'Retried unit' } })
+        return gh('in_progress', null, unitAgain('in_progress'))
+      },
+      gh('completed', 'success', unitAgain('completed', 'success')),
+    ])
+    assert.deepEqual([code, tagsOf(lines)], [0, ['[watch]', '[failed]', '[approval]', '[pipeline]']])
+    assert.match(lines.at(-1) ?? '', /^\[pipeline\] passed /)
+    assert.deepEqual(notes().map(n => n.message), ['Pipeline passed'])
+  })
+
+  for (const [how, settle, told] of [
+    ['failed', () => retry('r2', 'failed', { result: { message: 'HTTP 502' } }), ['[approval] retry r2 (Retry job: unit) failed: HTTP 502. Work out why, fix what you can, and propose it again']],
+    ['was canceled', () => retry('r2', 'rejected'), ['[approval] retry r2 (Retry job: unit) rejected by the user; keep it for the briefing']],
+    ['is gone', () => rmSync(join(approvals(), 'r2.json')), []],
+  ] as const)
+    test(`the watch ends on the failed run once its scheduled retry ${how}`, async () => {
+      const ended = gh('completed', 'failure', unitBad)
+      retry('r2', 'scheduled', { reported: true })
+      const [code, lines] = await watch(GH_URL, [
+        ended,
+        ended,
+        () => {
+          settle()
+          return ended
+        },
+      ])
+      assert.deepEqual([code, tagsOf(lines).filter(x => x !== '[approval]')], [0, ['[watch]', '[failed]', '[pipeline]']])
+      assert.match(lines.at(-1) ?? '', /^\[pipeline\] failed /)
+      assert.deepEqual(lines.filter(l => l.startsWith('[approval]')), told)
+    })
+
+  test('what became of a proposal about the pipeline is told once, and another session’s or another pipeline’s is not', async () => {
+    const live = gh('in_progress', null, ghJob(3, 'e2e', 'in_progress'))
+    retry('r3', 'rejected')
+    retry('r4', 'rejected', { session: 's9' })
+    retry('r5', 'rejected', { pr: { key: `${KEY}1`, isPipeline: true } })
+    const [, lines] = await watch(GH_URL, [live, live, live])
+    assert.deepEqual(lines.slice(1), ['[approval] retry r3 (Retry job: unit) rejected by the user; keep it for the briefing'])
+  })
+
   test('a ref watch keeps its pipeline when a newer one starts', async () => {
     assert.equal((await watch('gitlab.com/grp/app@main', [glRoutes()]))[0], 'killed')
     const [code, lines] = await watch('gitlab.com/grp/app@main', [glRoutes('running', undefined, 901)])
     assert.equal(code, 'killed')
     assert.ok(lines[0].includes(`resumed ${GL_URL}`))
     assert.ok(!b.paths().some(p => p[2] === `${GL}/pipelines/901`))
+  })
+
+  describe('a ref watched again after its pipeline ended', () => {
+    const REF = 'gitlab.com/grp/app@main'
+    const unit = (id: number, status: string) => glJob(id, 'unit', 'test', status, '2026-11-09T10:00:00Z', status === 'running' ? null : '2026-11-09T10:05:00Z')
+    const both = (latest: number, old: string, oldJob: number, jobStatus = old) => ({
+      ...glRoutes(old, [unit(oldJob, jobStatus)], latest),
+      [`${GL}/pipelines/901`]: { id: 901, status: 'success', ref: 'main', sha: SHA, web_url: GL_URL.replace('900', '901') },
+      [`${GL}/pipelines/901/jobs`]: [unit(21, 'success')],
+      [`${GL}/pipelines/901/bridges`]: [],
+    })
+    const said = (lines: string[]) => lines.map(l => l.split(' ').slice(0, 2).join(' '))
+
+    test('takes the newest pipeline, and tells how it ends', async () => {
+      assert.equal((await watch(REF, [both(900, 'success', 12)]))[0], 0)
+      const [code, lines] = await watch(REF, [both(901, 'success', 12)])
+      assert.deepEqual([code, said(lines)], [0, ['[watch] attached', '[pipeline] passed']])
+      assert.ok(lines.every(l => l.includes('/pipelines/901')))
+    })
+
+    test('until it fails, leaves the one that failed for the newest', async () => {
+      assert.equal((await watch(REF, [both(900, 'running', 12, 'failed')], ['--until', 'fails']))[0], 0)
+      const [, lines] = await watch(REF, [both(901, 'running', 12, 'failed')], ['--until', 'fails'])
+      assert.ok(lines.at(-1)?.startsWith('[pipeline] passed "pipeline 901"'))
+    })
+
+    test('stays with the same pipeline while nothing newer ran, and when that one runs again', async () => {
+      assert.equal((await watch(REF, [both(900, 'failed', 12)]))[0], 0)
+      assert.deepEqual(said((await watch(REF, [both(900, 'failed', 12)]))[1]), ['[watch] resumed'])
+      const [code, lines] = await watch(REF, [both(901, 'running', 13), both(901, 'success', 13)])
+      assert.deepEqual([code, said(lines)], [0, ['[watch] resumed', '[pipeline] passed']])
+      assert.ok(lines.every(l => l.includes('/pipelines/900')))
+    })
   })
 
   test('a newer push to the PR ends the watch of its old pipeline and withdraws only that pipeline’s waiting approvals', async () => {

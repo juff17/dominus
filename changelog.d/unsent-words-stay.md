@@ -1,0 +1,15 @@
+### Fixed
+- **Forms you haven't sent keep your words.** Escape or a look at another page threw them away in New agent, Todo, Create ticket, Add a monitor, Add a watcher, a note to a line and the Jira login. Pictures and picks stay too.
+- **Leaving a half-written comment on log lines asks first.** So does starting another one while a filter hides it, and closing Edit todo with a change in it.
+- **Starting agents in a row no longer closes New agent.** When the last one started, it opened over the dialog and what you were typing was gone.
+- **A window asks before it closes over unsent work.** That goes for messages, edited replies, picked answers and forms, in the main window too, and for Alt+F4 and the taskbar.
+- **Ctrl+W and Ctrl+R no longer close or reload a window.** One of them in a message box threw the message away.
+- **Restart Dominus and Update ask first when something isn't sent.** They closed every window over it.
+- **Your answers to an agent's questions stay.** A look at Changes, the shell or another agent started them over.
+- **Instructions that couldn't be saved stay in Settings.** The old ones took their place, or you had left the page. Now you can save again.
+- **What you type while the last one is sent stays.** In Todo and in Add a monitor, the answer to the first one cleared it.
+- **A question that Enter brings up waits for your answer.** Going to another page from Ctrl+K over an unsaved edit answered it with Leave at once.
+- **A form opened again while it is still being sent can’t be sent twice.** New agent could start the same task a second time.
+- **Starting a second note or reply asks first.** In Changes and in a ticket draft, + on another line or Reply on another note threw away the one you were writing.
+- **What you write on while a reply or comment is being sent stays.** The answer to the one before it closed the box, in ticket drafts and on log lines.
+- **Removing an environment leaves the one you opened meanwhile alone.** What you had typed in it was gone.

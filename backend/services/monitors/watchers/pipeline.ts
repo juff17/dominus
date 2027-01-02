@@ -7,7 +7,8 @@ import { type Forge, GitHub, GitLab, type Job, duration, progress, short, stages
 import { filled, items, need, opt, show, textIn } from '../../../agents/watching/reply.ts'
 import { blockingOf, runsOf } from './pr-checks.ts'
 import { type Emit, FIRST_CALL_WAITS, type Sleep, type State, type Write, cacheBase, emitter, firstCall, flat, isRetryable, isShape, isSystemError, loadState, lockHeld, once, pollFailed, saveState, sessionState as clearOthers, settings, sleepS, stateFiles, stoppedByUser, takeLock } from '../../../agents/watching/shared.ts'
-import { type Desk, apiDesk, leaveNote, withdrawn } from './desk.ts'
+import { pipelineKey } from './babysit.ts'
+import { type Desk, apiDesk, leaveNote, retryScheduled, tellOutcomes, withdrawn } from './desk.ts'
 import type { NoteMore } from '../../workspace/public.ts'
 
 export const LOG = logger('watch_pipeline')
@@ -136,7 +137,14 @@ const titleOf = (forge: Pick<Forge, 'project'>, snap: PipeSnap): string => `${fo
 
 type Note = (title: string, message: string, more?: NoteMore) => void
 
-function report(forge: GitHub | GitLab, snap: PipeSnap, state: State, until: string, note: Note, emit: Emit): string | null {
+const resultKey = (snap: PipeSnap): string => `pipeline:${snap.result}:${runsOf(blockingOf(snap.jobs))}`
+
+function isTold(snap: PipeSnap, { events }: State): boolean {
+  const failed = blockingOf(snap.jobs).find(j => j.status === 'failed')
+  return events.has('superseded') || (failed !== undefined && events.has(`stopped:${show(failed.id)}`)) || (snap.result !== null && events.has(resultKey(snap)))
+}
+
+function report(forge: GitHub | GitLab, snap: PipeSnap, state: State, until: string, isHeld: boolean, note: Note, emit: Emit): string | null {
   const groups = stages(snap.jobs)
   const tail = groups.length ? ` | ${progress(groups)}` : ''
   const first = !state.seen
@@ -174,9 +182,9 @@ function report(forge: GitHub | GitLab, snap: PipeSnap, state: State, until: str
     }
   }
 
-  if (finished) {
+  if (finished && !isHeld) {
     const counted = blockingOf(snap.jobs)
-    if (once(state, `pipeline:${snap.result}:${runsOf(counted)}`)) {
+    if (once(state, resultKey(snap))) {
       const failed = counted.filter(j => j.status === 'failed').map(j => j.name)
       const detail = failed.length ? `, ${failed.length} of ${counted.length} jobs failed: ${failed.join(', ')}` : ''
       const summary = `${snap.result} "${flat(snap.name, 120)}" on ${snap.ref} at ${short(snap.sha)}${duration(snap.jobs)}${detail}`
@@ -220,11 +228,12 @@ class Poller {
   readonly log: typeof LOG
   failures = 0
   unreported = 0
+  isHeld = false
   readonly errorAfter: number
   readonly emit: Emit
   readonly noteTo: Note
   readonly desk: Desk
-  private readonly prLooks = new PrLooks()
+  private prLooks = new PrLooks()
 
   constructor(args: PipeArgs, forge: GitHub | GitLab, path: string | null, emit: Emit, noteTo: Note, desk: Desk) {
     this.args = args
@@ -240,7 +249,15 @@ class Poller {
 
   async firstPoll(pid: number | null, ref: string | null): Promise<PipeSnap> {
     if (!filled(this.state.pipeline)) this.state.pipeline = pid || (await resolveRef(this.forge, ref ?? ''))
-    return snapshot(this.forge, this.state.pipeline, this.prLooks)
+    const snap = await snapshot(this.forge, this.state.pipeline, this.prLooks)
+    if (!ref || !isTold(snap, this.state)) return snap
+    const newest = await resolveRef(this.forge, ref)
+    if (show(newest) === show(this.state.pipeline)) return snap
+    this.state.events.clear()
+    delete this.state.seen
+    this.state.pipeline = newest
+    this.prLooks = new PrLooks()
+    return snapshot(this.forge, newest, this.prLooks)
   }
 
   attached(snap: PipeSnap, resumed: boolean): void {
@@ -252,8 +269,19 @@ class Poller {
     this.log.info('watch started', { pipeline: this.state.pipeline, until: this.args.until, interval: this.args.interval, once: this.args.once })
   }
 
+  key(): string {
+    return pipelineKey(this.forge, show(this.state.pipeline))
+  }
+
+  async hear(): Promise<void> {
+    if (this.args.once) return
+    const session = this.args.session ?? ''
+    this.isHeld = await retryScheduled(this.desk, this.key(), session, this.isHeld)
+    await tellOutcomes(this.desk, this.key(), session, one => this.emit('approval', one.text))
+  }
+
   async withdraw(): Promise<void> {
-    const gone = await withdrawn(this.desk, { what: 'everything', pr: `${this.forge.host}/${this.forge.project}/pipelines/${show(this.state.pipeline)}` }, this.log)
+    const gone = await withdrawn(this.desk, { what: 'everything', pr: this.key() }, this.log)
     if (gone.length) this.log.info('proposals superseded', { pipeline: this.state.pipeline, gone: gone.length })
   }
 
@@ -263,7 +291,7 @@ class Poller {
 
   tell(snap: PipeSnap): string | null {
     try {
-      const over = report(this.forge, snap, this.state, this.args.until, (t, m, more) => this.note(t, m, more), this.emit)
+      const over = report(this.forge, snap, this.state, this.args.until, this.isHeld, (t, m, more) => this.note(t, m, more), this.emit)
       if (this.path) saveState(this.path, this.state)
       this.unreported = 0
       return over
@@ -360,7 +388,7 @@ export async function main(argv: readonly string[], deps: PipeDeps): Promise<num
 
   const watch = async (path: string | null): Promise<number> => {
     const poller = new Poller(args, forge, path, emit, noteTo, desk)
-    const resumed = filled(poller.state.pipeline)
+    const saved = poller.state.pipeline
     let snap: PipeSnap | null
     try {
       snap = await firstCall(() => poller.firstPoll(pid, ref), poller.log, args.once ? [] : FIRST_CALL_WAITS, sleep)
@@ -373,7 +401,8 @@ export async function main(argv: readonly string[], deps: PipeDeps): Promise<num
       }
       throw err
     }
-    poller.attached(snap, resumed)
+    poller.attached(snap, filled(saved) && show(saved) === show(poller.state.pipeline))
+    await poller.hear()
     for (;;) {
       const over = snap !== null ? poller.tell(snap) : null
       if (over) {
@@ -383,6 +412,7 @@ export async function main(argv: readonly string[], deps: PipeDeps): Promise<num
       }
       if (args.once) return 0
       await sleep(args.interval)
+      await poller.hear()
       try {
         snap = await poller.poll()
       } catch (err) {

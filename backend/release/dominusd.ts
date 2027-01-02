@@ -51,10 +51,10 @@ export async function stopFrom(pidFile: string, isIt: (cmdline: string) => boole
   }
   const isAsked = (await busy?.ask?.(pid)) ?? false
   if (!isAsked && !signaled(pid, 'SIGTERM')) return 'stopped'
-  const started = Date.now()
+  const started = performance.now()
   let limit = waitMs
   while (alivePid(pid)) {
-    if (Date.now() - started >= limit) {
+    if (performance.now() - started >= limit) {
       if (!busy || limit >= busy.waitMs || !(isAsked || busy.is(pid))) {
         if (!signaled(pid, 'SIGKILL')) break
         log.warn('process killed', { id: name, pid, ms: limit })
@@ -66,7 +66,7 @@ export async function stopFrom(pidFile: string, isIt: (cmdline: string) => boole
     }
     await sleep(100)
   }
-  log.info('process stopped', { id: name, pid, isAsked, ms: Date.now() - started })
+  log.info('process stopped', { id: name, pid, isAsked, ms: Math.round(performance.now() - started) })
   return 'stopped'
 }
 

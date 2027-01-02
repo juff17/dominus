@@ -11,7 +11,7 @@ const REVIEW_EVERY_MS = 60_000
 const LIST_AGAIN_MS = 5 * 60_000
 const RETRY_MS = 10_000
 
-type Entry = { review: Review | null; nextAt: number; marksAt: number; since: number }
+type Entry = { review: Review | null; checkedAt: number; wait: number; marksAt: number; since: number }
 type Listed = Pick<ReviewFiles, 'root' | 'paths'> & { stamps: string; at: number }
 
 export function reviewChecker({ dir, git = gitAsync, every = REVIEW_EVERY_MS, now = Date.now }: { dir: string; git?: Git; every?: number; now?: () => number }): ReviewChecker {
@@ -31,7 +31,7 @@ export function reviewChecker({ dir, git = gitAsync, every = REVIEW_EVERY_MS, no
   async function listOf(cwd: string, mayHaveChanged: boolean, isMoving: boolean): Promise<Listed> {
     const stamps = gitStamps(cwd)
     const had = lists.get(cwd)
-    if (had && !mayHaveChanged && had.stamps === stamps && now() - had.at < LIST_AGAIN_MS) return had
+    if (had && !mayHaveChanged && had.stamps === stamps && Math.abs(now() - had.at) < LIST_AGAIN_MS) return had
     lists.delete(cwd)
     const at = now()
     const { root, paths } = await filesIn(cwd)
@@ -51,14 +51,14 @@ export function reviewChecker({ dir, git = gitAsync, every = REVIEW_EVERY_MS, no
   async function pass(due: readonly ToReview[]): Promise<void> {
     const byCwd = new Map<string, Promise<Map<string, string>>>()
     for (const a of due) {
-      const marksAt = viewedAt(dir, a.id)
+      const marksAt = viewedAt(dir, a)
       let review: Review | null = known.get(a.id)?.review ?? null
       let wait = every
       try {
         let files = byCwd.get(a.cwd)
         if (!files) byCwd.set(a.cwd, (files = current(a.cwd, due.filter(x => x.cwd === a.cwd))))
         const sigs = await files
-        const marks = viewedOf(dir, a.id)
+        const marks = viewedOf(dir, a)
         let left = 0
         for (const [path, sig] of sigs) if (marks[path] !== sig) left++
         review = { left, at: marksAt }
@@ -67,7 +67,7 @@ export function reviewChecker({ dir, git = gitAsync, every = REVIEW_EVERY_MS, no
         lists.delete(a.cwd)
         wait = RETRY_MS
       }
-      known.set(a.id, { review, nextAt: now() + wait, marksAt, since: a.since })
+      known.set(a.id, { review, checkedAt: now(), wait, marksAt, since: a.since })
     }
   }
 
@@ -81,7 +81,7 @@ export function reviewChecker({ dir, git = gitAsync, every = REVIEW_EVERY_MS, no
       if (running) return
       const due = agents.filter(a => {
         const e = known.get(a.id)
-        return !e || e.since !== a.since || at >= e.nextAt || viewedAt(dir, a.id) !== e.marksAt
+        return !e || e.since !== a.since || Math.abs(at - e.checkedAt) >= e.wait || viewedAt(dir, a) !== e.marksAt
       })
       if (!due.length) return
       const started = now()

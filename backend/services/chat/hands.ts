@@ -26,7 +26,8 @@ const CLIENT = ['-x', '160', '-y', '50']
 const CONTROLS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g
 
 type Reached = Pick<Agent, 'id' | 'jobId' | 'pane' | 'cwd' | 'coder'>
-type HandsWorld = { tabs: Tmux; hosted: Tmux; hidden: Tmux; host: Pick<Host, 'has'>; claude: () => string; takeMs?: number; menuMs?: number }
+type Waits = { takeMs?: number; menuMs?: number; openMs?: number }
+type HandsWorld = Waits & { tabs: Tmux; hosted: Tmux; hidden: Tmux; host: Pick<Host, 'has'>; claude: () => string }
 export type Done = { ok: true; isMenu?: boolean; isUnsent?: boolean } | { ok: false; why: string; isTyped?: boolean; isUnsent?: boolean }
 
 const done: Done = { ok: true }
@@ -94,8 +95,7 @@ async function through<T>(w: HandsWorld, a: Reached, use: (h: Hands) => Promise<
   worked(await w.hidden('-f', '/dev/null', 'new-session', '-d', '-s', name, ...CLIENT, ...(a.cwd ? ['-c', a.cwd] : []), '--', 'timeout', '--foreground', TEMP_SECONDS, w.claude(), 'attach', a.jobId))
   try {
     const hands = handsOn(w.hidden, `=${name}:`)
-    await seen(hands, OPEN_MS, s => promptBox(s) !== null || choicesOn(s).length > 0 || limitOn(s) !== null)
-    if (!plainScreen(await hands.look()).trim()) throw new HandsError(t('chat.noTerminal'))
+    await opened(hands, w.openMs)
     return await use(hands)
   } finally {
     await w.hidden('kill-session', '-t', `=${name}`)
@@ -108,6 +108,15 @@ async function seen(h: Hands, ms: number, isSo: (screen: string) => boolean, unt
   // ast-grep-ignore: fixed-wait
   await sleep(LOOK_MS)
   return seen(h, ms, isSo, until)
+}
+
+const isBlank = (screen: string): boolean => !plainScreen(screen).trim()
+
+async function opened(h: Hands, openMs = OPEN_MS): Promise<string> {
+  await seen(h, openMs, s => promptBox(s) !== null || choicesOn(s).length > 0 || limitOn(s) !== null)
+  const now = await h.look()
+  if (isBlank(now)) throw new HandsError(t('chat.noTerminal'))
+  return now
 }
 
 async function step(h: Hands, ms: number, act: () => Promise<void>): Promise<void> {
@@ -148,11 +157,11 @@ async function closeMenu(h: Hands, takeMs: number, isOpen: (screen: string) => b
   return closeMenu(h, takeMs, isOpen, left - 1)
 }
 
-async function sendText(h: Hands, takeMs: number, menuMs: number, menus: Map<string, string>, id: string, text: string, denies: string): Promise<Done> {
+async function sendText(h: Hands, { takeMs = TAKE_MS, menuMs = MENU_MS, openMs }: Waits, menus: Map<string, string>, id: string, text: string, denies: string): Promise<Done> {
   const opener = menus.get(id)
   if (!denies) await closeMenu(h, takeMs, s => isPanel(s) || (!!opener && promptId(s) === opener))
   menus.delete(id)
-  const now = await h.look()
+  const now = await opened(h, openMs)
   if (!isReady(now)) {
     if (promptBox(now)) return refused(t('chat.halfTyped'))
     if (!choicesOn(now).length || !denies) return refused(t(denies ? 'desktop.api.promptChanged' : 'chat.menuOpen'))
@@ -171,9 +180,9 @@ async function sendText(h: Hands, takeMs: number, menuMs: number, menus: Map<str
     if (!(await seen(h, takeMs / 2, isSent))) return leftTyped()
   }
   if (!text.startsWith('/')) return done
-  const opened = (await seen(h, menuMs, isMenu)) && !(await seen(h, REDRAW_MS, s => !isMenu(s)))
-  if (opened && !wasWorking) menus.set(id, promptId(await h.look()))
-  return { ok: true, isMenu: opened }
+  const isOpened = (await seen(h, menuMs, isMenu)) && !(await seen(h, REDRAW_MS, s => !isMenu(s)))
+  if (isOpened && !wasWorking) menus.set(id, promptId(await h.look()))
+  return { ok: true, isMenu: isOpened }
 }
 
 const interruptions = (s: string): number => plainScreen(s).split(INTERRUPTED).length
@@ -190,8 +199,9 @@ async function emptied(h: Hands, until: number): Promise<boolean> {
   return performance.now() < until && emptied(h, until)
 }
 
-async function stopTurn(h: Hands, takeMs: number, unanswered: () => Promise<string | null>): Promise<Done> {
-  const was = await h.look()
+async function stopTurn(h: Hands, { takeMs = TAKE_MS, openMs }: Waits, unanswered: () => Promise<string | null>): Promise<Done> {
+  const shown = await h.look()
+  const was = isBlank(shown) ? await opened(h, openMs) : shown
   await h.key('Escape')
   const isStopped = (s: string): boolean => !choicesOn(s).length && (!INTERRUPTS.test(plainScreen(s)) || showsWords(s, INTERRUPTED))
   if (!(await seen(h, takeMs, isStopped))) return refused(t('chat.notStopped'))
@@ -305,8 +315,8 @@ export function chatHands(w: HandsWorld): Chat {
       throw err
     })
   return {
-    send: (a, text, denies = '') => safely(a, h => (a.coder ? sendBlind(h, w.takeMs ?? TAKE_MS, text) : sendText(h, w.takeMs ?? TAKE_MS, w.menuMs ?? MENU_MS, menus, a.id, text, denies))),
-    stop: (a, unanswered) => safely(a, h => stopTurn(h, w.takeMs ?? TAKE_MS, unanswered)),
+    send: (a, text, denies = '') => safely(a, h => (a.coder ? sendBlind(h, w.takeMs ?? TAKE_MS, text) : sendText(h, w, menus, a.id, text, denies))),
+    stop: (a, unanswered) => safely(a, h => stopTurn(h, w, unanswered)),
     screen: a => inTurn(a, h => h.look()),
     setMode: (a, mode) => safely(a, h => (a.coder ? Promise.resolve(refused(t('chat.noMode'))) : switchMode(h, w.takeMs ?? TAKE_MS, mode))),
     choose: (a, n, prompt) =>

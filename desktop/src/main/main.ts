@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { BrowserWindow, ClipboardItem, type IpcMainEvent, type IpcMainInvokeEvent, Menu, Tray, app, clipboard, ipcMain, nativeImage, session, shell } from 'electron'
+import { BrowserWindow, ClipboardItem, type IpcMainEvent, type IpcMainInvokeEvent, Menu, Tray, app, clipboard, ipcMain, nativeImage, powerMonitor, session, shell } from 'electron'
 import { file } from '../../../backend/core/contract.ts'
 import { rec, str } from '../../../backend/core/json.ts'
 import { API_NUMBER, buildVersion, codeBuild } from '../../../backend/core/build.ts'
@@ -17,13 +17,14 @@ import { iconPixels } from '../gear.ts'
 import { call, follow } from './api.ts'
 import * as pty from './pty.ts'
 import * as logs from './logs.ts'
+import { MENU } from './menu.ts'
 import { isMicAllowed } from './permissions.ts'
 import { loadReleaseNotes } from './releasenotes.ts'
 import { terminalHolds, typeRelay } from './holds.ts'
 import { hasTrayHost, trayHolder } from './tray.ts'
 import { waitingWatch } from './waiting.ts'
 import { windowList } from './windows.ts'
-import { SkewWhy, noticeBoard } from './notices.ts'
+import { type Skew, SkewWhy, allWell, noticeBoard, showMet } from './notices.ts'
 import { Meeting, meet } from './meeting.ts'
 import { watchConnection } from './connection.ts'
 import { installedPlugin, isDev, oneAtATime, repo, runCli, watchReleases } from './updates.ts'
@@ -73,7 +74,7 @@ function checkPlugin(): void {
     return
   }
   log.warn('plugin skew', { id: plugin, app: app.getVersion() })
-  notices.show({ kind: 'plugin', app: app.getVersion(), plugin })
+  showMet(notices, { kind: 'plugin', app: app.getVersion(), plugin }, connection.isSteady())
 }
 
 const startedOn = codeBuild(repo())
@@ -83,7 +84,8 @@ let isRestarting = false
 let recheck: NodeJS.Timeout | undefined
 let watchingCode: NodeJS.Timeout | undefined
 
-const warnOf = (why: SkewWhy, daemon = ''): void => notices.show({ kind: 'skew', why, app: app.getVersion(), daemon })
+const skew = (why: SkewWhy, daemon = ''): Skew => ({ kind: 'skew', why, app: app.getVersion(), daemon })
+const warnOf = (why: SkewWhy, daemon = ''): void => notices.show(skew(why, daemon))
 const isShown = (why: SkewWhy): boolean => {
   const { warning } = notices.now()
   return warning?.kind === 'skew' && warning.why === why
@@ -117,15 +119,6 @@ function checkAgain(): void {
   if (connection.isUp()) recheck = setTimeout(() => void checkVersions(), RECHECK_MS)
 }
 
-function allWell(): void {
-  if (process.env.DOMINUS_OLD_BUILD === '1') {
-    warnOf(SkewWhy.OldBuild)
-    return
-  }
-  if (connection.isSteady() || !isShown(SkewWhy.Down)) notices.settle('skew')
-  checkPlugin()
-}
-
 const checkVersions = oneAtATime(async () => {
   if (isRestarting) return
   try {
@@ -141,9 +134,9 @@ const checkVersions = oneAtATime(async () => {
       checkPlugin()
       return
     }
-    if (meeting === Meeting.Same) return allWell()
+    if (meeting === Meeting.Same) return allWell(notices, { isSteady: connection.isSteady(), oldBuild: process.env.DOMINUS_OLD_BUILD === '1' ? skew(SkewWhy.OldBuild) : null, checkPlugin })
     log.warn('version skew', { id: daemon, app: app.getVersion(), inUse, step: meeting })
-    if (meeting !== Meeting.Replace) return warnOf(meeting, meeting === Meeting.Newer && !isNewer(daemon, app.getVersion()) ? inUse : daemon)
+    if (meeting !== Meeting.Replace) return showMet(notices, skew(meeting, meeting === Meeting.Newer && !isNewer(daemon, app.getVersion()) ? inUse : daemon), connection.isSteady())
     hasReplaced = true
     const exit = await runRestart(['restart', '--daemon', '--by-app'], REPLACE_MS)
     if (exit !== 0) return warnOf(connection.isUp() ? SkewWhy.Differs : SkewWhy.Down, daemon)
@@ -247,15 +240,17 @@ ipcMain.on('win:maximize', e => {
   if (win.isMaximized()) win.unmaximize()
   else win.maximize()
 })
-ipcMain.on('win:close', e => asker(e)?.close())
+ipcMain.on('win:close', e => windows.leave(asker(e)?.id ?? 0))
 ipcMain.handle('win:isMaximized', e => asker(e)?.isMaximized() ?? false)
 ipcMain.handle('win:popOut', (_e, address: unknown) => windows.openPopout(address))
 ipcMain.handle('win:list', () => windows.list())
 ipcMain.handle('win:me', e => asker(e)?.id ?? 0)
 ipcMain.on('win:show', (_e, id: unknown) => void windows.show(id))
+ipcMain.on('win:unsaved', (e, isUnsaved: unknown) => windows.markUnsaved(asker(e)?.id ?? 0, isUnsaved === true))
+ipcMain.handle('win:hasUnsavedBeside', e => windows.hasUnsavedBeside(asker(e)?.id ?? 0))
 ipcMain.on('win:closePopout', (_e, id: unknown) => windows.closePopout(id))
 ipcMain.on('win:showMain', (_e, route: unknown) => void windows.openMain(route))
-ipcMain.on('win:at', (e, tab: unknown) => windows.moveTo(asker(e)?.id ?? 0, tab))
+ipcMain.on('win:at', (e, tab: unknown, agentId: unknown) => windows.moveTo(asker(e)?.id ?? 0, tab, agentId))
 
 ipcMain.handle('terminals:holders', () => holds.list())
 ipcMain.on('terminals:take', (e, agentId: unknown, isShown: unknown, isForced: unknown) => {
@@ -445,6 +440,7 @@ const tray = trayHolder({
   log,
 })
 
+Menu.setApplicationMenu(Menu.buildFromTemplate(MENU))
 app.commandLine.appendSwitch('enable-prefer-compositing-to-lcd-text')
 
 const first = app.requestSingleInstanceLock()
@@ -457,6 +453,7 @@ app.whenReady().then(() => {
   if (!first) return
   log.info('desktop started', { pid: process.pid, id: app.getVersion() })
   writePid()
+  powerMonitor.on('shutdown', () => windows.quit())
   stop = follow(ev => {
     if (ev.type === 'snapshot') isBackendOlder = isFromOlder(ev.data as object)
     windows.send('api:event', ev)
@@ -473,6 +470,7 @@ app.whenReady().then(() => {
 }).catch(err => log.error('desktop start failed', { err: errorMessage(err), stack: err instanceof Error ? err.stack : undefined }))
 
 process.on('SIGTERM', () => app.quit())
+app.on('before-quit', () => windows.quit())
 
 app.on('browser-window-focus', () => {
   checkCode()

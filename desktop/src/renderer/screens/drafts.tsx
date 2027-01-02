@@ -1,12 +1,14 @@
 import { useState } from 'preact/hooks'
-import { Screen, go, useOnce } from '../api.ts'
+import { Screen, go } from '../api.ts'
+import { useOnlyOne } from '../onlyone.ts'
 import { actOn, useGot, useGotCurrent, useGotLast } from '../endpoints.ts'
-import { useWhileShown } from '../effects.ts'
+import { useSync, useWhileShown } from '../effects.ts'
 import { countOf } from '../fold.ts'
 import { Ago, Ages, Dialog, Tag, Badge } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import type { Tone } from '../states.ts'
-import { Empty, ImageFor, Seg, usePasted } from '../ui.tsx'
+import { keptForms } from '../keptform.ts'
+import { Empty, ImageFor, Seg, forget, useKeptForm } from '../ui.tsx'
 import { type Draft, DraftState, STATE, titleOf } from './draft-model.ts'
 import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
 import { DraftCard } from './draft-card.tsx'
@@ -129,26 +131,30 @@ const StateOf = ({ d }: { d: Draft }) => (
 
 const toneOf = (d: Draft): Tone | undefined => (d.state === DraftState.Refused ? STATE.refused.tone : undefined)
 
-export function TicketForm({ typed = '', onTyped, onWritten, close }: { typed?: string; onTyped?: (text: string) => void; onWritten: () => void; close: () => void }) {
-  const [ask, setAskState] = useState(typed)
-  const setAsk = (next: string) => {
-    setAskState(next)
-    onTyped?.(next)
-  }
+const kept = keptForms<{ skill: string; repo: string }>(forget, 'writing the ticket you described').at('')
+
+export function TicketForm({ onWritten, close }: { onWritten: () => void; close: () => void }) {
+  const { text: ask, pictures } = useKeptForm(kept, ImageFor.Ticket)
   const settings = useGotCurrent('GET /v1/settings').data
   const row = settings?.sections.flatMap(s => s.rows).find(r => r.key === 'tickets.write.skill')
-  const [skill, setSkill] = useState('')
-  const [repo, setRepo] = useState('')
+  const { skill = '', repo = '' } = kept.picks()
+  useSync(() => kept.leave, [])
   const repos = useGot('GET /v1/repos').data?.repos ?? []
-  const pictures = usePasted(ImageFor.Ticket)
-  const [busy, once] = useOnce()
+  const [busy, once] = useOnlyOne(kept.id)
   const chosen = skill || String(row?.value ?? '')
   const submit = () =>
     void once(async () => {
       if (!ask.trim() || pictures.isAdding) return
       const r = await actOn('POST /v1/tickets/drafts', {}, { ask, skill: chosen, repo, images: pictures.images.map(i => i.path) })
-      if (r.isOk) onWritten()
+      if (!r.isOk) return
+      kept.sent(ask, pictures.images)
+      kept.leave()
+      onWritten()
     })
+  const cancel = () => {
+    kept.drop()
+    close()
+  }
   return (
     <>
       <div class="draft-form">
@@ -156,12 +162,12 @@ export function TicketForm({ typed = '', onTyped, onWritten, close }: { typed?: 
           <label class="lbl" for="ticket-ask">
             What should the ticket do?
           </label>
-          <PromptBox id="ticket-ask" label="Describe the ticket" rows={4} isFocused value={ask} onChange={setAsk} pictures={pictures} submitOn={SubmitOn.ModEnter} onSubmit={submit} />
+          <PromptBox id="ticket-ask" label="Describe the ticket" rows={4} isFocused value={ask} onChange={kept.type} pictures={pictures} submitOn={SubmitOn.ModEnter} onSubmit={submit} />
         </div>
         <div class="draft-picks">
           <label class="draft-ask">
             <span class="lbl">Written with</span>
-            <select class="field" aria-label="Skill" value={chosen} onChange={e => setSkill((e.target as HTMLSelectElement).value)}>
+            <select class="field" aria-label="Skill" value={chosen} onChange={e => kept.pick({ skill: (e.target as HTMLSelectElement).value })}>
               {(row?.choices ?? [{ value: chosen, label: chosen }]).map(c => (
                 <option key={c.value} value={c.value}>
                   {c.label}
@@ -172,8 +178,9 @@ export function TicketForm({ typed = '', onTyped, onWritten, close }: { typed?: 
           </label>
           <label class="draft-ask">
             <span class="lbl">Repo it reads</span>
-            <select class="field" aria-label="Repo" value={repo} onChange={e => setRepo((e.target as HTMLSelectElement).value)}>
+            <select class="field" aria-label="Repo" value={repo} onChange={e => kept.pick({ repo: (e.target as HTMLSelectElement).value })}>
               <option value="">Let the agent find it</option>
+              {repo && !repos.some(r => r.root === repo) && <option value={repo}>{repo.split('/').pop()}</option>}
               {repos.map(r => (
                 <option key={r.root} value={r.root}>
                   {r.repo}
@@ -186,7 +193,7 @@ export function TicketForm({ typed = '', onTyped, onWritten, close }: { typed?: 
       </div>
       <footer>
         <span class="said grow">It waits in Drafts. Nothing goes to Jira until you submit it.</span>
-        <Button size="big" onClick={close}>
+        <Button size="big" onClick={cancel}>
           Cancel
         </Button>
         <Button kind="main" size="big" disabled={busy || pictures.isAdding || !ask.trim()} onClick={submit}>

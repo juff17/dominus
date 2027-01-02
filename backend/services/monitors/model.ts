@@ -23,10 +23,14 @@ import type { MonitorsWorld } from './monitors-world.ts'
 import { MOST_STARTS, type ReviewState, reviewAgents } from './review-agents.ts'
 import { type Gate, GateKind, GateResultWhy, type Pipe, type PipeHost, keptDismissed, keptSkips, parsePipeTarget, pipeKey, targetLabel } from '../../clients/forge/pipelines.ts'
 import type { JobLog, PipeJob, PipeRead } from '../../clients/forge/pipe-jobs.ts'
+import type { RetriedJob } from '../../server/module.ts'
+import { isOfRun } from './retried.ts'
+import { serial } from './serial.ts'
 import { type AutoPr, type OpenedPr, unlisted } from './opened.ts'
 import { attachDefaults } from './options.ts'
 import { MonitorKind, RunGroup, type RunRow, babysitting, refLabel, runRows } from './rows.ts'
 import { configuredHosts, inUse, projectsOf } from '../../clients/forge/hosts.ts'
+import { isHeadPipe } from '../../clients/forge/head-pipe.ts'
 
 const log = logger('monitors')
 
@@ -62,6 +66,7 @@ export type Monitors = {
   jobLog: (pipe: Pipe, job: PipeJob) => Promise<JobLog>
   cancelJob: (pipe: Pipe, job?: PipeJob) => Promise<Result>
   retryAll: (pipe: Pipe) => Promise<Result>
+  jobRetried: (job: RetriedJob) => Promise<void>
   dismiss: (pipeKey: string, on: boolean) => void
   reviewStates: () => Map<string, ReviewState>
 }
@@ -71,29 +76,8 @@ const sameHost = (a: { forge: string; host: string }, b: { forge: string; host: 
 const FORGES: readonly ForgeId[] = [ForgeId.Gh, ForgeId.Gl]
 const MOST_RUNNING = 20
 const MOST_READS = 10
+const MOST_HEAD_READS = 3
 const POLL_KEY = { gh: 'monitors.githubPoll', gl: 'monitors.gitlabPoll' } as const
-
-function serial(work: () => Promise<void>): () => Promise<void> {
-  let now: Promise<void> | null = null
-  let next: Promise<void> | null = null
-  const go = (): Promise<void> => {
-    if (!now) {
-      now = work().finally(() => {
-        now = null
-      })
-      return now
-    }
-    next ??= now.then(
-      () => {},
-      () => {},
-    ).then(() => {
-      next = null
-      return go()
-    })
-    return next
-  }
-  return go
-}
 
 export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], proposals: () => readonly Proposal[], authorLineOf: (url: string, openedBy?: string) => Promise<string> = () => Promise.resolve('')): Monitors {
   const cached = readCache(w.cacheFile)
@@ -125,7 +109,14 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
   const isSignedIn = (): boolean => inUse(d.hosts, w.settings()).some(h => h.ok && h.me)
   const arePipesBehind = (): boolean => isSignedIn() && pipeFrom(w.settings()['monitors.pipelines.show']).some(f => !d.pipes.sources.includes(f))
 
+  const readMeanwhile = new Map<string, Pipe>()
+  const newerOf = (fetched: Pipe): Pipe => {
+    const read = readMeanwhile.get(pipeKey(fetched))
+    return read && (read.updated ?? '') >= (fetched.updated ?? '') ? { ...read, from: fetched.from, pr: fetched.pr, prRef: fetched.prRef } : fetched
+  }
+
   const fetchPipes = async (): Promise<void> => {
+    readMeanwhile.clear()
     const p = d.pipes
     const v = w.settings()
     if (isSignedIn()) p.sources = pipeFrom(v['monitors.pipelines.show'])
@@ -141,7 +132,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
           const why = h.ok ? 'failed' : h.why
           return { forge: h.forge, host: h.host, at: had?.at ?? 0, ms: 0, pipes: keepsData(why) ? (had?.pipes ?? []) : [], ok: false, why, err: h.ok ? '' : h.err } satisfies PipeHost
         })
-      const results = [...fetched, ...down]
+      const results = [...fetched, ...down].map(h => ({ ...h, pipes: h.pipes.map(newerOf) }))
       p.hosts = results
       p.skipped = keptSkips(results, p.skipped)
       p.dismissed = keptDismissed(results, p.dismissed)
@@ -354,14 +345,43 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     await autoStart().catch(err => log.error('monitors not auto-started', { err: errorMessage(err) }))
     void reviews.check(d.hosts, d.checkouts).catch(err => log.error('review agents not checked', { err: errorMessage(err) }))
   }
-  const refreshForge = (forge: ForgeId): Promise<void> => readAndStart([forge])
+
+  const headReads = new Map<string, { head: string; n: number }>()
+  const canAct = (pr: Pr): boolean =>
+    d.pipes.hosts.some(h => h.pipes.some(p => isHeadPipe({ sha: pr.sha, pipeline: pr.headPipeline }, p) && (pr.pipeline.state === 'failed' ? p.broken?.length : p.gates.length)))
+
+  function lacksHeadPipes(): boolean {
+    const v = w.settings()
+    const hosts = inUse(d.hosts, v).filter(h => h.ok)
+    const all = hosts.flatMap(h => h.prs)
+    const open = new Set(all.map(pr => pr.url))
+    for (const url of headReads.keys()) if (!open.has(url)) headReads.delete(url)
+    const stuck = all.filter(pr => pr.sha && (pr.pipeline.state === 'failed' || pr.pipeline.state === 'manual') && !canAct(pr))
+    if (!stuck.length) return false
+    const shown = new Set(pipeQueries(v, hosts, running(), d.checkouts.keys(), w.now()).flatMap(q => q.prs.map(p => sameUrl(p.url))))
+    const due = stuck.filter(pr => {
+      const head = [pr.sha, pr.headPipeline, pr.pipeline.state].join(' ')
+      const had = headReads.get(pr.url)
+      const n = had?.head === head ? had.n : 0
+      if (!shown.has(sameUrl(pr.url)) || n >= MOST_HEAD_READS) return false
+      headReads.set(pr.url, { head, n: n + 1 })
+      return true
+    })
+    if (due.length) log.debug('pipelines behind their PRs', { n: due.length })
+    return due.length > 0
+  }
+
+  async function refreshForge(forge: ForgeId): Promise<void> {
+    await readAndStart([forge])
+    if (lacksHeadPipes()) void refreshPipes().catch(err => log.warn('pipelines not refreshed', { err: errorMessage(err) }))
+  }
 
   const polling = new Set<ForgeId>()
   function poll(): void {
     const v = w.settings()
     const on = configuredHosts(v)
     for (const forge of FORGES) {
-      if (polling.has(forge) || !on.some(h => h.forge === forge) || w.now() - lastRead[forge] < v[POLL_KEY[forge]] * 1000) continue
+      if (polling.has(forge) || !on.some(h => h.forge === forge) || Math.abs(w.now() - lastRead[forge]) < v[POLL_KEY[forge]] * 1000) continue
       polling.add(forge)
       log.debug('prs polled', { forge })
       void refreshForge(forge)
@@ -411,6 +431,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     lastJobs.delete(key)
     lastJobs.set(key, read)
     for (const old of [...lastJobs.keys()].slice(0, -MOST_READS)) lastJobs.delete(old)
+    readMeanwhile.set(key, read.pipe)
     const p = d.pipes
     const had = p.hosts.find(h => sameHost(h, pipe))?.pipes.find(x => pipeKey(x) === key)
     if (had && JSON.stringify(had) !== JSON.stringify(read.pipe)) {
@@ -450,6 +471,11 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     return ok(said)
   }
 
+  async function jobRetried({ id, runId }: RetriedJob): Promise<void> {
+    const its = d.pipes.hosts.flatMap(h => h.pipes).filter(p => isOfRun(runId, p) || p.broken?.some(j => j.id === id))
+    await Promise.all(its.map(reread))
+  }
+
   const cancelJob = (pipe: Pipe, job?: PipeJob): Promise<Result> => {
     const what = job ? job.name : t('monitors.pipes.notes.wholePipe', { ref: refOf(pipe) })
     return acted(pipe, () => w.jobs.cancel(pipe, job), t('monitors.pipes.notes.canceled', { what }), t('monitors.pipes.notes.cancel', { what }))
@@ -470,7 +496,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
   return {
     data: d,
     running,
-    babysitting: () => [...starting, ...babysitting([...agents()])],
+    babysitting: () => [...[...starting].map(key => key.replace(/^pipe:/, '')), ...babysitting([...agents()])],
     monitorDue: pr => !d.autoWaits.has(sameUrl(pr.url)) && dueForMonitor([pr], w.settings()).length > 0,
     findClones,
     refresh: async () => {
@@ -491,6 +517,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     jobLog: (pipe, job) => w.jobs.log(pipe, job),
     cancelJob,
     retryAll,
+    jobRetried,
     dismiss: (key, on) => {
       if (on) d.pipes.dismissed.add(key)
       else d.pipes.dismissed.delete(key)

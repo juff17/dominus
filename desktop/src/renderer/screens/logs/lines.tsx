@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { messageOf, say, useOnce } from '../../api.ts'
+import { messageOf, say } from '../../api.ts'
+import { useOnlyOne } from '../../onlyone.ts'
 import type { LogComment } from '../../../../../backend/services/logs/api.ts'
 import { actOn, send as sendTo } from '../../endpoints.ts'
 import { PromptBox, SubmitOn } from '../../dictation/promptbox.tsx'
@@ -124,11 +125,9 @@ export const CommentState = { Waiting: 'waiting', Answered: 'answered', Resolved
 export type Comment = LogComment
 
 export function CommentDraft({ text, setText, onSend, onCancel }: { text: string; setText: (text: string) => void; onSend: (text: string) => Promise<boolean>; onCancel: () => void }) {
-  const [busy, setBusy] = useState(false)
+  const [busy, once] = useOnlyOne('log comment')
   const send = async () => {
-    if (!text.trim() || busy) return
-    setBusy(true)
-    if (!(await onSend(text.trim()))) setBusy(false)
+    if (text.trim()) await once(() => onSend(text.trim()))
   }
   return (
     <section class="card log-note draft" aria-label="Comment on these lines">
@@ -141,8 +140,8 @@ const SLOW_MS = 30_000
 
 export const ChatState = { None: 'none', Running: 'running', Stopped: 'stopped' } as const
 export type ChatState = (typeof ChatState)[keyof typeof ChatState]
-export function CommentCard({ c, reply, setReply, hasQuote, chatState, isQueued, onTyped, onRestart }: { c: Comment; reply: string | null; setReply: (text: string | null) => void; hasQuote: boolean; chatState: ChatState; isQueued: boolean; onTyped: (text: string) => void; onRestart: () => void }) {
-  const [busy, once] = useOnce()
+export function CommentCard({ c, reply, setReply, onSent, whileSending, hasQuote, chatState, isQueued, onTyped, onRestart }: { c: Comment; reply: string | null; setReply: (text: string | null) => void; onSent: (text: string) => void; whileSending: <T>(work: () => Promise<T>) => Promise<T>; hasQuote: boolean; chatState: ChatState; isQueued: boolean; onTyped: (text: string) => void; onRestart: () => void }) {
+  const [busy, once] = useOnlyOne(`log reply ${c.id}`)
   const [sentAt, setSentAt] = useState(0)
   const [, tick] = useState(0)
   const asked = Math.max(sentAt, c.thread.at(-1)?.at ?? c.at)
@@ -157,10 +156,12 @@ export function CommentCard({ c, reply, setReply, hasQuote, chatState, isQueued,
     once(async () => {
       const text = reply?.trim()
       if (!text) return
-      const r = await sendTo('PATCH /v1/logs/comments/{commentId}', { commentId: c.id }, { reply: text })
-      if (r.status !== 200) return say({ isOk: false, message: messageOf(r).message })
-      setReply(null)
-      if (r.body.typed) onTyped(r.body.typed)
+      await whileSending(async () => {
+        const r = await sendTo('PATCH /v1/logs/comments/{commentId}', { commentId: c.id }, { reply: text })
+        if (r.status !== 200) return say({ isOk: false, message: messageOf(r).message })
+        onSent(text)
+        if (r.body.typed) onTyped(r.body.typed)
+      })
     })
   return (
     <article class="card log-note" aria-label={`Comment ${c.id}`} data-comment={c.id}>

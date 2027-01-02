@@ -5,12 +5,12 @@ import type { Agent } from '../../agents/classify.ts'
 import { IN_BACKGROUND, IN_ONE_GO, lineAt, lineStart, linesFrom, withFile } from '../../agents/lines.ts'
 import { findTranscript } from '../../agents/tail.ts'
 import { typedText, withoutPasteTags } from '../../agents/transcript.ts'
-import { withoutImagesLine } from '../../core/images.ts'
+import { imagePaths, withoutImagesLine } from '../../core/images.ts'
 import { errorMessage, logger, warnOnce } from '../../core/log.ts'
 import { CLAUDE_DIR } from '../../core/paths.ts'
 import { t } from '../../core/text.ts'
 import { backgroundNow } from './background.ts'
-import { type Entry, type Feed, type Talker, type ToolItem, type Prompt, agentsNow, hearLines, newFeed, runningIn, setMode, unanswered, unsend } from './hear.ts'
+import { type Entry, type Feed, type Queued, type Talker, type ToolItem, type Prompt, agentsNow, hearLines, isLost, newFeed, runningIn, setMode, unanswered, unsend } from './hear.ts'
 import type { BackgroundCommand, ChatItem, Subagent, Task } from './items.ts'
 import { ItemKind, ToolState } from './kinds.ts'
 import { type Subagents, readSubagents, subagentOf } from './subagents.ts'
@@ -24,10 +24,11 @@ const KEEP_WHOLE = 240
 const PAGE = 80
 const AT_ONCE = 4
 
+type Undelivered = { n: number; text: string; images: string[] }
 type Asked = { since?: string; before?: number }
-type Page = { version: string; isWhole: boolean; items: ChatItem[]; hasOlder: boolean; running: ToolItem[]; queued: { text: string; images: number }[]; tasks: Task[]; agents: Subagent[]; commands: BackgroundCommand[]; mode: string; problem: string }
-type Speaker = Pick<Agent, 'id' | 'cwd' | 'coder' | 'startedAt'>
-type Talk = { id: string; since: number; subs: Subagents; talker: Talker; run: string; file: string; size: number; base: number; isAll: boolean; feed: Feed; slimTo: number; problem: string; turn: Promise<unknown>; rest: Promise<void> | null }
+type Page = { version: string; isWhole: boolean; items: ChatItem[]; hasOlder: boolean; running: ToolItem[]; queued: { text: string; images: number }[]; undelivered: Undelivered[]; tasks: Task[]; agents: Subagent[]; commands: BackgroundCommand[]; mode: string; problem: string }
+type Speaker = Pick<Agent, 'id' | 'cwd' | 'coder' | 'startedAt' | 'stopped'>
+type Talk = { id: string; isStopped: boolean; subs: Subagents; talker: Talker; run: string; file: string; size: number; base: number; isAll: boolean; feed: Feed; slimTo: number; problem: string; turn: Promise<unknown>; rest: Promise<void> | null }
 
 export type Feeds = {
   pathsOf: (a: Speaker) => string[]
@@ -39,7 +40,7 @@ export type Feeds = {
   setMode: (a: Speaker, mode: string) => Promise<void>
 }
 
-const NOTHING: Page = { version: '', isWhole: true, items: [], hasOlder: false, running: [], queued: [], tasks: [], agents: [], commands: [], mode: '', problem: '' }
+const NOTHING: Page = { version: '', isWhole: true, items: [], hasOlder: false, running: [], queued: [], undelivered: [], tasks: [], agents: [], commands: [], mode: '', problem: '' }
 
 async function hearTo(f: Feed, file: number, size: number): Promise<void> {
   for await (const { lines, end } of linesFrom(file, f.end, size)) {
@@ -87,14 +88,14 @@ async function itemsOf(talk: Talk, entries: readonly Entry[]): Promise<ChatItem[
 
 const subagentsDir = ({ path, isSub }: Talker): string => (isSub ? dirname(path) : join(path.replace(/\.jsonl$/, ''), 'subagents'))
 
-async function watchSubagents({ feed: f, talker, subs, since }: Talk): Promise<void> {
+async function watchSubagents({ feed: f, talker, subs }: Talk): Promise<void> {
   if (!f.agentCalls.size) return
   await readSubagents(subagentsDir(talker), subs, talker.cwd)
   for (const k of subs.values()) {
     const entry = f.entries[f.agentCalls.get(k.toolUseId) ?? -1]
     const item = entry?.item
     if (item?.kind !== ItemKind.Tool) continue
-    const agent = subagentOf(k, { at: item.at, isFailed: item.state === ToolState.Failed, end: f.agentEnds.get(k.toolUseId) }, since)
+    const agent = subagentOf(k, { at: item.at, isFailed: item.state === ToolState.Failed, end: f.agentEnds.get(k.toolUseId) }, talker.since ?? 0)
     if (JSON.stringify(agent) !== JSON.stringify(item.agent)) Object.assign(entry, { item: { ...item, agent }, rev: ++f.rev })
   }
 }
@@ -117,9 +118,14 @@ async function replace(talk: Talk, now: Feed): Promise<boolean> {
   return now.rev !== was.rev
 }
 
-function pageOf({ run, isAll, feed: f, problem, since }: Talk): Omit<Page, 'items' | 'isWhole'> {
-  const queued = f.queued.filter(q => typedText(q) !== null).map(q => withoutImagesLine(withoutPasteTags(q).trim()))
-  return { version: `${run}:${f.rev}`, hasOlder: !isAll, running: [...f.started.values()], queued, tasks: taskList(f.tasks), agents: agentsNow(f), commands: backgroundNow(f.background, since, Date.now()), mode: f.mode, problem }
+const isUndelivered = ({ feed, isStopped }: Talk, q: Queued): boolean => isStopped || isLost(feed, q)
+
+function pageOf(talk: Talk): Omit<Page, 'items' | 'isWhole'> {
+  const { run, isAll, feed: f, problem, talker } = talk
+  const mine = f.queued.filter(q => typedText(q.text) !== null).map(q => ({ q, text: withoutPasteTags(q.text).trim() }))
+  const queued = mine.filter(({ q }) => !isUndelivered(talk, q)).map(({ text }) => withoutImagesLine(text))
+  const undelivered = mine.filter(({ q }) => isUndelivered(talk, q)).map(({ q, text }) => ({ n: q.n, text: withoutImagesLine(text).text, images: imagePaths(text) }))
+  return { version: `${run}:${f.rev}`, hasOlder: !isAll, running: [...f.started.values()], queued, undelivered, tasks: taskList(f.tasks), agents: agentsNow(f), commands: backgroundNow(f.background, talker.since ?? 0, Date.now()), mode: f.mode, problem }
 }
 
 function latest(talk: Talk, since: string | undefined): Page {
@@ -144,8 +150,12 @@ export function openFeeds({ claudeDir = CLAUDE_DIR, settled = () => {} }: { clau
 
   function talkAt(path: string, a: Speaker, isSub = false): Talk {
     const talker: Talker = isSub ? { path, cwd: a.cwd, isSub } : { path, cwd: a.cwd, coder: a.coder }
-    const talk = talks.get(path) ?? { id: a.id, since: 0, subs: new Map(), talker, run: '', file: '', size: 0, base: 0, isAll: true, feed: newFeed(talker), slimTo: 0, problem: '', turn: Promise.resolve(), rest: null }
-    talk.since = a.startedAt ?? 0
+    const talk = talks.get(path) ?? { id: a.id, isStopped: false, subs: new Map(), talker, run: '', file: '', size: 0, base: 0, isAll: true, feed: newFeed(talker), slimTo: 0, problem: '', turn: Promise.resolve(), rest: null }
+    const undelivered = () => talk.feed.queued.filter(q => isUndelivered(talk, q)).length
+    const was = undelivered()
+    talk.talker.since = a.startedAt ?? 0
+    talk.isStopped = a.stopped === true
+    if (undelivered() !== was) talk.feed.rev++
     talks.delete(path)
     talks.set(path, talk)
     for (const old of [...talks.keys()].slice(0, Math.max(0, talks.size - MOST_KEPT))) talks.delete(old)

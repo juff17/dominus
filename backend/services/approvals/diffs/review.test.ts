@@ -66,6 +66,18 @@ test('a finished agent has every changed file to review until each is viewed as 
   assert.equal((await check(2))?.left, 2)
 })
 
+test('files viewed before a /clear are not left to review after it', async () => {
+  const cwd = repo()
+  const marks = temp('viewed-')
+  const checker = reviewChecker({ dir: marks })
+  markAllViewed(marks, 's1', new Map([['a.txt', await sigOf(cwd, 'a.txt')]]))
+  checker.refresh([{ id: 's2', formerIds: ['s1'], cwd, since: 1 }], 1000)
+  await checker.settled()
+  const review = checker.get('s2')
+  assert.equal(review?.left, 1)
+  assert.ok((review?.at ?? 0) > 0)
+})
+
 function counted(cwd: string) {
   const marks = temp('viewed-')
   let clock = 1000

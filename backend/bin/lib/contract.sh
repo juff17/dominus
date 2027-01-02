@@ -25,6 +25,7 @@ AH_TEST_ENV_SLOTS=${DOMINUS_TEST_ENV_SLOTS:-$AH_STATE/test-env-secrets}
 AH_DOMINUSD_PID=$AH_RUN/dominusd.pid
 AH_DESKTOP_PID=$AH_RUN/desktop.pid
 AH_LOGIN=$AH_RUN/login
+AH_SESSION_STARTS=$AH_RUN/session-starts.json
 AH_RESTARTED=$AH_RUN/restarted
 AH_MCP_SESSIONS=$AH_RUN/mcp-sessions.json
 AH_SENDING=$AH_RUN/dominusd.sending

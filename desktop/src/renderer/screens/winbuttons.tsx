@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks'
 import { D } from '../api.ts'
 import { useSync } from '../effects.ts'
+import { closeWindow } from '../leavewindow.ts'
 
 const MINIMIZE = 'M1 5.5h8'
 const MAXIMIZE = 'M1.5 1.5h7v7h-7z'
@@ -27,7 +28,7 @@ export function WinButtons() {
     <>
       <WinButton label="Minimize" d={MINIMIZE} onClick={() => D().win.minimize()} />
       <WinButton label={isMaximized ? 'Restore' : 'Maximize'} d={isMaximized ? RESTORE : MAXIMIZE} onClick={() => D().win.maximize()} />
-      <WinButton label="Close" d={CLOSE} onClick={() => D().win.close()} isClose />
+      <WinButton label="Close" d={CLOSE} onClick={() => closeWindow()} isClose />
     </>
   )
 }

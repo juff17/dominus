@@ -40,6 +40,7 @@ import { Tone } from './states.ts'
 import { AskDialog } from './ui.tsx'
 import { links } from './refs.ts'
 import { startWindows } from './windows.ts'
+import { startLeaving } from './leavewindow.ts'
 import { Marked } from './icons.tsx'
 
 const SCREENS = { hub: Hub, board: Board, session: Session, logs: Logs, monitors: Monitors, approvals: Approvals, tickets: Tickets, todo: TodoScreen, diagrams: Diagrams, automations: Automations, settings: Settings }
@@ -230,6 +231,7 @@ if (!popped)
 moveTogether()
 startLive()
 startWindows()
+startLeaving()
 if (!(await loadFonts())) say({ isOk: false, message: 'Couldn’t load the app’s fonts, so text may look different.' })
 render(
   <>

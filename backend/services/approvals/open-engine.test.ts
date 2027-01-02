@@ -35,7 +35,7 @@ test('the history holds what was settled before, by who approved it, and each la
   assert.deepEqual(filed(), before)
 
   assert.equal((await engine.reject('waits')).ok, true)
-  assert.deepEqual(told, [['approval settled', { id: 'waits', kind: 'retry', handoff: null }]])
+  assert.deepEqual(told, [['approval settled', { id: 'waits', kind: 'retry', handoff: null, retriedJob: null }]])
   assert.deepEqual(filed(), { ...before, waits: ['rejected', 'user', 'Fix retries'] })
   engine.settleCutOff()
   assert.equal(refreshed, 1)

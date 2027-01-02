@@ -575,6 +575,9 @@ everything else agents run.
 - **No surprise updates.** In dev mode the app doesn't check for updates, and `dominus update`
   refuses and says to `git pull`. `dominus use release` runs the newest installed release again,
   and `dominus use dev` comes back.
+- **To a release from a checkout.** With no release installed, download its
+  `dominus-x.y.z-linux-x64.tar.gz` from GitHub and run `dominus install <file>`. It first writes your
+  data back when that release keeps it in files. The one-line installer of 0.5.0 and older doesn't.
 - **The plugin** is a copy Claude Code makes when it installs it. After a pull that changes
   `plugins/dominus/` (a new skill or hook), run `./install.sh` again to update it, then restart
   Claude Code or run `/reload-plugins`. Install from the main checkout, not a worktree.

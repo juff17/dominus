@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { DraftRefused, addNote, current, currentLabel, draftOf, draftStore, editByUser, filedOk, filedRefused, isUnseen, labelsOf, newDraft, openNotes, saveByAgent, seen, startFiling, withWriter } from './drafts.ts'
+import { DraftRefused, addNote, current, currentLabel, draftOf, draftStore, editByUser, filedOk, filedRefused, isUnseen, labelsOf, newDraft, openNotes, readByWriter, saveByAgent, seen, startFiling, withWriter } from './drafts.ts'
 
 const NOW = 1_800_000_000_000
 const board = { id: '3', name: 'AB board', project: '' }
@@ -166,6 +166,13 @@ test('a ticket that may already be in Jira keeps its warning through notes, save
   assert.deepEqual(by(told.draft), ['revising', undefined], 'a plain refusal is over once the user acts on it')
 })
 
+test('a new type ends a refusal over fields of the old one, and not one that may have filed the ticket', () => {
+  const v1 = saveByAgent(fresh(), { title: 'T', body: 'b', version: 0, fields: { type: 'Story' } }, NOW)
+  const refusedBy = (by: 'tracker' | 'unsure') => editByUser(filedRefused(v1, by, 'Squad is required', NOW, ['customfield_1']), { version: 1, fields: { type: 'Bug' } }, NOW + 1)
+  assert.deepEqual([refusedBy('tracker').state, refusedBy('tracker').refused], ['ready', undefined])
+  assert.deepEqual([refusedBy('unsure').state, refusedBy('unsure').refused?.by], ['ready', 'unsure'])
+})
+
 test('a writer whose start ends after its draft is filed is marked to close', () => {
   const saved = saveByAgent(fresh(), { title: 'T', body: 'b', version: 0 }, NOW)
   const link = { name: 'draft-t', at: NOW, jobId: 'job2' }
@@ -205,4 +212,36 @@ test('custom fields merge by id, an empty one goes back to its default, and they
   assert.deepEqual(draftOf(JSON.parse(JSON.stringify(picked)))?.fields.custom, { customfield_1: 'a', customfield_2: 'none' })
   const back = editByUser(picked, { fields: { custom: { customfield_1: '', customfield_2: '' } }, version: 1 }, NOW)
   assert.equal(back.fields.custom, undefined)
+})
+
+test('a field the user changes stops the writer’s older one, whatever else it saves, until it reads or saves', () => {
+  const v1 = saveByAgent(fresh(), { title: 'T', body: 'b', version: 0, fields: { type: 'Story', priority: '3', custom: { customfield_1: 'a' } } }, NOW)
+  const save = (fields?: Parameters<typeof saveByAgent>[1]['fields']) => ({ title: 'T', body: 'b2', version: 1, ...(fields ? { fields } : {}) })
+  const typed = editByUser(v1, { fields: { type: 'Bug' }, version: 1 }, NOW + 1)
+  const custom = editByUser(typed, { fields: { custom: { customfield_1: 'b' } }, version: 1 }, NOW + 2)
+  refused(() => saveByAgent(custom, save({ type: 'Story' }), NOW + 3), 'stale')
+  refused(() => saveByAgent(custom, save({ custom: { customfield_1: 'a' } }), NOW + 3), 'stale')
+  const kept = draftOf(JSON.parse(JSON.stringify(custom)))
+  assert.ok(kept)
+  refused(() => saveByAgent(kept, save({ type: 'Story' }), NOW + 3), 'stale')
+  for (const fields of [undefined, { priority: '2' }, { type: 'Bug', custom: { customfield_1: 'b', customfield_2: 'x' } }]) assert.equal(saveByAgent(custom, save(fields), NOW + 3).fields.type, 'Bug')
+  const saved = saveByAgent(custom, save(), NOW + 3)
+  assert.equal(saveByAgent(saved, { ...save({ type: 'Story' }), version: 2 }, NOW + 4).fields.type, 'Story')
+  assert.equal(saveByAgent(readByWriter(custom), save({ type: 'Story' }), NOW + 3).fields.type, 'Story')
+  assert.equal(readByWriter(saved), saved)
+})
+
+test('a plain refusal is over once the user changes the text, or each field it named', () => {
+  const v1 = saveByAgent(fresh(), { title: 'T', body: 'b', version: 0 }, NOW)
+  const shown = (d: typeof v1) => [d.state, d.refused?.fields]
+  const no = filedRefused(v1, 'tracker', 'Component is required', NOW)
+  assert.deepEqual(shown(editByUser(no, { body: 'mine', version: 1 }, NOW)), ['ready', undefined])
+  assert.equal(editByUser(no, { body: 'mine', version: 1 }, NOW).refused, undefined)
+  assert.equal(editByUser(no, { fields: { components: ['10'] }, version: 1 }, NOW).refused, undefined)
+  const two = filedRefused(v1, 'tracker', 'Two fields', NOW, ['components', 'customfield_1'])
+  const one = editByUser(two, { fields: { components: ['10'] }, version: 1 }, NOW)
+  assert.deepEqual(shown(one), ['refused', ['customfield_1']], 'the other one still needs you')
+  assert.deepEqual(shown(editByUser(one, { fields: { custom: { customfield_1: 'x' } }, version: 1 }, NOW)), ['ready', undefined])
+  const maybe = editByUser(filedRefused(v1, 'unsure', 'timed out', NOW), { body: 'mine', version: 1 }, NOW)
+  assert.deepEqual([maybe.state, maybe.refused?.by], ['ready', 'unsure'])
 })

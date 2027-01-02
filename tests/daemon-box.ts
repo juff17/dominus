@@ -73,7 +73,7 @@ export async function daemonBox({ settings = {}, rules = {}, prepare = () => {} 
     data.close()
     await close()
   }
-  const { hub, module, past } = connect({ log: logger('dominusd'), tokens: noTokens, mcp: { sessions: mcpSessions(), port: () => null }, bgJobs: () => jobs, lastSaid: agentd.lastSaid, data, stop: () => {} })
+  const { hub, module, past } = connect({ log: logger('dominusd'), tokens: noTokens, mcp: { sessions: mcpSessions(), port: () => null }, bgJobs: () => jobs, lastSaid: agentd.lastSaid, data, stop: () => {}, isEnding: () => false })
 
   const ask: DaemonBox['ask'] = async (method, path, o = {}) => {
     const url = new URL(path, 'http://dominusd')

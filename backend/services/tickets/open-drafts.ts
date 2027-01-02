@@ -1,12 +1,12 @@
 import { join } from 'node:path'
 import { launch } from '../../agents/launch.ts'
-import { type Agent, AgentState } from '../../agents/classify.ts'
+import type { Agent } from '../../agents/classify.ts'
 import { findTranscript } from '../../agents/tail.ts'
 import { errorMessage } from '../../core/log.ts'
 import { CLAUDE_DIR, expandHome } from '../../core/paths.ts'
 import { installedSkills } from '../../core/skills.ts'
 import { closable } from '../../agents/control.ts'
-import { nudge } from '../../agents/nudge.ts'
+import { movedSince, nudge } from '../../agents/nudge.ts'
 import { BgWhatKind } from '../../agents/start.ts'
 import { closeFiledWriters } from './filed-cleanup.ts'
 import { type DraftsService, draftsService } from './draft-service.ts'
@@ -34,17 +34,11 @@ export function openDrafts(ctx: Context, k: Tickets, close: (a: Agent) => Promis
     agents: () => agentsOf(ctx),
     start: (spec, again, title) => clients.start(launch(spec), spec.cwd, { id: spec.id, kind: BgWhatKind.Agent, title, again, fields: { model: spec.model, effort: spec.effort } }),
     stop: jobId => (clients.host.has(jobId) ? clients.host.stop(jobId) : clients.run([clients.claude(), 'stop', jobId], { timeout: STOP_MS })),
-    tell: (a, prompt) => {
-      const at = Date.now()
-      const isMoving = (id: string): boolean => {
-        const now = ctx.agent(id)
-        return !!now && !now.stopped && (now.state === AgentState.Working || now.state === AgentState.Needs || now.since > at)
-      }
-      return nudge({ ...clients, isMoving }, a, prompt)
-    },
+    tell: (a, prompt) => nudge({ ...clients, isMoving: movedSince(ctx.agents, Date.now()) }, a, prompt),
     hasSession: (session, cwd) => findTranscript(join(CLAUDE_DIR, 'projects'), { sessionId: session, cwd }) !== null,
     writer: board => k.svc.writer(board),
     board: () => (k.m.board ? { id: k.m.board.id, name: k.m.board.name, sprint: k.m.board.sprint } : null),
+    site: k.svc.site,
     provider: 'jira',
     settings,
     folder: () => {
@@ -56,6 +50,7 @@ export function openDrafts(ctx: Context, k: Tickets, close: (a: Agent) => Promis
   const filed = { store, settings, agents: () => agentsOf(ctx), closable, close, now: Date.now, log: ctx.log }
   return {
     drafts,
+    on: [{ 'agent reopened': ({ from, jobId }) => drafts.reopened(from, jobId) }],
     jobs: [
       { name: 'close filed writers', everyMs: CLOSE_TICK_MS, run: () => closeFiledWriters(filed) },
       { name: 'wake draft writers', everyMs: NOTES_TICK_MS, run: drafts.wakeWriters },

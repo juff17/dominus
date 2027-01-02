@@ -2,6 +2,7 @@ import { realpathSync, unlinkSync } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
 import type { Agent } from '../../../agents/classify.ts'
 import type { History } from '../../../agents/history.ts'
+import { byId, idsOf, isIdOf } from '../../../agents/owner.ts'
 import { file } from '../../../core/contract.ts'
 import { folderFiles } from '../../../core/folder-files.ts'
 import { readPlainBytes, readTextFile, writeAtomic } from '../../../core/json.ts'
@@ -9,7 +10,7 @@ import { type Logger, errCode, errorMessage, warnOnce } from '../../../core/log.
 import { TABS_SOCKET } from '../../../core/paths.ts'
 import { t } from '../../../core/text.ts'
 import { fileVersion } from '../../../core/versions.ts'
-import { type DiagramStore, diagramStore } from './store.ts'
+import { type DiagramStore, diagramStore, drawnAt } from './store.ts'
 import { type Diagram, type DiagramSource, type PaneState, askClose, closesDir, closing, idOf, isEndedFile, jobFile, paneFile, paneState, panesDir, pictureId, sourceOf, takesCloses, withoutClosing, withoutDiagram } from './diagrams.ts'
 import { load as settings } from '../../../settings/settings.ts'
 import type { Context } from '../../../server/context.ts'
@@ -26,7 +27,7 @@ export type Diagrams = { store: DiagramStore; past: Pick<History, 'find' | 'vers
 type DiagramsOptions = { store?: DiagramStore; removesOnClose?: () => boolean; now?: () => number }
 
 type Pane = { file: string; state: PaneState }
-type Shown = { id: string; title: string; width: number; height: number; source: DiagramSource | undefined; path: string }
+type Shown = { id: string; title: string; width: number; height: number; source: DiagramSource | undefined; path: string; at: number }
 
 const filesOf = (a: Agent): string[] => [a.jobId ? jobFile(panesDir(), a.jobId) : '', a.pane ? paneFile(panesDir(), TABS_SOCKET, a.pane.pane) : ''].filter(Boolean)
 
@@ -47,7 +48,7 @@ const sessionOf = (s: PaneState): string => (typeof s.session === 'string' ? s.s
 function paneOf(a: Agent, log: Context['log']): Pane | undefined {
   for (const path of filesOf(a)) {
     const state = readPane(path, log)
-    if (state && (typeof state.session !== 'string' || state.session === a.id)) return { file: path, state }
+    if (state && (typeof state.session !== 'string' || isIdOf(a, state.session))) return { file: path, state }
   }
   return undefined
 }
@@ -91,7 +92,7 @@ export function openDiagrams(ctx: Pick<Context, 'log' | 'agent' | 'agents' | 'st
         const session = sessionOf(state) || ctx.agents().find(a => filesOf(a).includes(path))?.id
         if (!session) continue
         try {
-          store.add(session, ctx.agent(session)?.title ?? '', state.diagrams, readDrawn)
+          store.add(session, byId(ctx.agents(), session)?.title ?? '', state.diagrams, readDrawn)
         } catch (err) {
           warnOnce(ctx.log, 'session diagrams not kept', err, { claude_session: session })
           continue
@@ -117,7 +118,7 @@ export function openDiagrams(ctx: Pick<Context, 'log' | 'agent' | 'agents' | 'st
       return
     }
     for (const s of store.sessions()) {
-      if (ctx.agent(s.id)) {
+      if (byId(ctx.agents(), s.id)) {
         closedAt.delete(s.id)
         continue
       }
@@ -143,7 +144,7 @@ export function openDiagrams(ctx: Pick<Context, 'log' | 'agent' | 'agents' | 'st
       try {
         takeFiles()
         if (was !== ctx.state()) {
-          for (const a of ctx.agents()) store.rename(a.id, a.title)
+          for (const a of ctx.agents()) for (const id of idsOf(a)) store.rename(id, a.title)
           was = ctx.state()
         }
         dropClosed()
@@ -162,20 +163,20 @@ export function diagramRoutes(ctx: Context, d: Diagrams): Part {
     resource('diagrams', () => [versions(), onBoard()]),
   ]
   const keptIn = (session: string): Shown[] =>
-    (store.session(session)?.diagrams ?? []).map(k => ({ id: k.id, title: k.title, width: k.width, height: k.height, source: k.kind && k.source ? { kind: k.kind, source: k.source } : undefined, path: store.picture(session, k) ?? '' }))
+    (store.session(session)?.diagrams ?? []).map(k => ({ id: k.id, title: k.title, width: k.width, height: k.height, source: k.kind && k.source ? { kind: k.kind, source: k.source } : undefined, path: store.picture(session, k) ?? '', at: k.at }))
 
   const liveIn = (a: Agent): Shown[] =>
-    (paneOf(a, ctx.log)?.state.diagrams ?? []).map((x: Diagram) => ({ id: pictureId(x), title: x.title, width: x.width, height: x.height, source: sourceOf(x), path: isDrawn(x.file, ctx.log) ? x.file : '' })).filter(x => !store.isRemoved(x.id))
+    (paneOf(a, ctx.log)?.state.diagrams ?? []).map((x: Diagram) => ({ id: pictureId(x), title: x.title, width: x.width, height: x.height, source: sourceOf(x), path: isDrawn(x.file, ctx.log) ? x.file : '', at: drawnAt(pictureId(x), 0) })).filter(x => !store.isRemoved(x.id))
 
   const shownIn = (session: string): Shown[] => {
     const a = ctx.agent(session)
     if (!a) return removesOnClose() ? [] : keptIn(session)
-    const kept = keptIn(session)
+    const kept = idsOf(a).flatMap(keptIn)
     const ids = new Set(kept.map(x => x.id))
     return [...kept, ...liveIn(a).filter(x => !ids.has(x.id))]
   }
 
-  const listed = (x: Shown) => ({ id: x.id, title: x.title, width: x.width, height: x.height, kind: x.source?.kind, path: x.path })
+  const listed = (x: Shown) => ({ id: x.id, title: x.title, width: x.width, height: x.height, kind: x.source?.kind, path: x.path, at: x.at })
 
   const need = ({ agentId, diagramId }: { agentId: string; diagramId: string }): Shown => {
     const shown = shownIn(agentId)
@@ -191,7 +192,7 @@ export function diagramRoutes(ctx: Context, d: Diagrams): Part {
       const open = [...new Set(onBoard())].filter(isAsked).map(id => ({ id, title: ctx.agent(id)?.title ?? '', isOpen: true, isInHistory: false, diagrams: shownIn(id) }))
       const board = new Set(onBoard())
       const closed = (removesOnClose() ? [] : store.sessions())
-        .filter(s => !board.has(s.id) && isAsked(s.id))
+        .filter(s => !byId(ctx.agents(), s.id) && isAsked(s.id))
         .sort((a, b) => Math.max(...b.diagrams.map(x => x.at)) - Math.max(...a.diagrams.map(x => x.at)))
         .map(s => {
           const p = past.find(s.id, board)
@@ -225,8 +226,9 @@ export function diagramRoutes(ctx: Context, d: Diagrams): Part {
     serve('DELETE /v1/agents/{agentId}/diagrams/{diagramId}', ({ params }) => {
       const { id } = need(params)
       const session = params.agentId
-      store.remove(session, [id])
       const a = ctx.agent(session)
+      const from = a && idsOf(a).find(s => store.session(s)?.diagrams.some(k => k.id === id))
+      store.remove(from ?? session, [id])
       const pane = a && paneOf(a, ctx.log)
       const drawn = pane?.state.diagrams.find(x => pictureId(x) === id)
       if (pane && drawn) tellMod(pane, drawn)

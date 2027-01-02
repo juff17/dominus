@@ -106,3 +106,15 @@ test('a failed look-up logs a warning and is tried again after a while', async (
   await f.step()
   assert.equal(s.calls.length, 2)
 })
+
+test('with the clock set back an hour, a PR still open is asked about again', async () => {
+  const { s, f } = setup(async () => ({ state: 'open' }))
+  await f.step()
+  s.hosts = [host([])]
+  await f.step()
+  s.now -= 3_600_000
+  await f.step()
+  s.now += ASK_AGAIN_MS + 1
+  await f.step()
+  assert.equal(s.calls.length, 2)
+})

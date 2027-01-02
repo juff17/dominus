@@ -2,6 +2,7 @@ import { closeSync, fstatSync, openSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { isRecord, readJsonFile, str } from '../core/json.ts'
 import { logger, onceLogger, warnOnce } from '../core/log.ts'
+import { isJustNow } from '../core/steady.ts'
 import { t } from '../core/text.ts'
 import { type Agent, AgentKind, AgentState, namedBy, repoOf, titleOf } from './classify.ts'
 import type { HookedId } from './coders/coder.ts'
@@ -78,7 +79,7 @@ export function jobPlacer(claudeDir: string): (jobs: readonly Job[]) => Job[] {
 }
 
 export const stoppedJobs = (jobs: readonly Job[], live: ReadonlySet<string>, now: number): Job[] =>
-  jobs.filter(j => !j.live && !live.has(j.sessionId) && now - j.startedAt >= STARTING_MS)
+  jobs.filter(j => !j.live && !live.has(j.sessionId) && !isJustNow(j.startedAt, STARTING_MS, now))
 
 export const shown = (j: Job, since: number, now: number): boolean => j.state !== 'failed' || now - Math.max(since, j.endedAt ?? 0) < FAILED_KEEP_MS
 

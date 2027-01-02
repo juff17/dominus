@@ -7,6 +7,7 @@ import type { LogLine } from '../../core/logline.ts'
 import { type PaneFacts, type Picked, type View, contextBlock, viewText } from './context.ts'
 import type { LogHub } from './hub.ts'
 import { parsePlace } from '../../core/log-place.ts'
+import { isAfter, isJustNow } from '../../core/steady.ts'
 import { cut, pickedLabel } from './say.ts'
 import { type Collection, DAY, centerDir, collection, linesOf } from './store.ts'
 
@@ -87,8 +88,8 @@ export function chatService(w: ChatWorld) {
   function view(id: string): Chat {
     const saved = chats.get(id)
     const a = agentOf(saved)
-    const isNew = !a && saved && (w.now() - saved.startedAt < 60_000 || isFinding())
-    const isRestarting = a?.stopped === true && w.now() - (saved?.restartedAt ?? 0) < RESTARTED_MS
+    const isNew = !a && saved && (isJustNow(saved.startedAt, 60_000, w.now()) || isFinding())
+    const isRestarting = a?.stopped === true && isJustNow(saved?.restartedAt ?? 0, RESTARTED_MS, w.now())
     return { id, agentId: a?.id ?? null, jobId: saved?.jobId ?? '', state: a ? (a.stopped && !isRestarting ? ChatState.Stopped : ChatState.Running) : isNew ? ChatState.Running : ChatState.None }
   }
 
@@ -234,7 +235,7 @@ export function chatService(w: ChatWorld) {
       const a = agentOf(chats.get(c.chatId))
       if (!a || a.stopped || a.state === AgentState.Working || a.state === AgentState.Needs) continue
       const asked = c.thread.at(-1)?.at ?? c.at
-      const said = lastWords(c, (await w.turnsOf(a)).filter(t => t.at >= asked - 2000))
+      const said = lastWords(c, (await w.turnsOf(a)).filter(t => !isAfter(asked - 2000, t.at, w.now())))
       if (!said || comments.get(c.id)?.state !== CommentState.Waiting) continue
       w.log.info('comment answered from the chat', { id: c.id })
       answer(askedAs(c), cut(said, FALLBACK_MOST), SaidVia.Chat)

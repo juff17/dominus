@@ -83,6 +83,7 @@ export function VirtualList<T extends { key: string }>({ rows, estimate, childre
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
+    if (!target) shownTarget.current = null
     let isChanged = false
     for (const child of inner.current?.children ?? []) {
       const key = (child as HTMLElement).dataset.key

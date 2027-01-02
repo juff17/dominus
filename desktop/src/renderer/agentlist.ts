@@ -1,6 +1,6 @@
 import { useRef } from 'preact/hooks'
 import { holds } from '../../../backend/core/find.ts'
-import { type Agent, Screen, type State, currentNav, openAgent, useLive, useNav, useSetting } from './api.ts'
+import { type Agent, Screen, type State, asking, currentNav, openAgent, useLive, useNav, useSetting } from './api.ts'
 import { changes, useSteady } from './effects.ts'
 import { inListOrder, nextAfter } from './lastsession.ts'
 import { stopAgent } from './stopagent.ts'
@@ -40,6 +40,6 @@ export function useStop(): (a: Agent) => Promise<void> {
     if (at.screen !== Screen.Session || at.agentId !== x.id) return
     const now = listed.current.agents
     const next = nextAfter(before.matching, x.id, now) ?? nextAfter(before.agents, x.id, now)
-    if (next) void openAgent(next)
+    if (next && !asking()) void openAgent(next)
   })
 }

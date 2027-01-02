@@ -54,6 +54,7 @@ export const ProposalSummary = z.object({
   isOnApprovals: z.boolean().describe('Waits in Approvals, and is counted in `counts.proposals`; false for a kind only Monitors shows'),
   canAlways: z.boolean().describe('Approve always is offered'),
   result: z.object({ isOk: z.boolean(), message: z.string(), at: z.number() }).nullable(),
+  isUntold: z.literal(true).describe("Handed back, but its session is gone, stopped or couldn't be reached, so it doesn't know; left out otherwise").optional(),
   work: Work,
 }).meta({ id: 'ProposalSummary' })
 export type ProposalSummary = z.output<typeof ProposalSummary>

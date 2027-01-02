@@ -10,6 +10,7 @@ import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 import { fakeKind, manual, pr, who, world } from './engine-fixture.test.ts'
 
 const { engine, fileStore, realClock, DEADLINE_S, SEND_S } = await import('./engine.ts')
+const { watched } = await import('./watched.ts')
 const { MAX_S } = await import('./forge.ts')
 const { WAIT_MS } = await import('../../core/api.ts')
 const { SEND_MS } = await import('../../release/dominusd.ts')
@@ -35,6 +36,26 @@ test('propose stores it pending with who proposed it, replacing an older one by 
     const second = await e.propose({ kind: 'reply', body: 'two' }, who)
     assert.equal(second.replaced, first.p.id)
     assert.deepEqual(w.store.every().map(p => p.id).sort(), [other.p.id, second.p.id].sort())
+  } finally {
+    done()
+  }
+})
+
+test('after a /clear an agent’s new proposal replaces the one it made before, a Jira comment too, and never another agent’s', async () => {
+  const { w, done } = world(fakeKind({ build: async (req, by) => ({ kind: 'reply', title: 'x', key: req.thing === 'jira' ? `jira:${by.session}` : 'reply:1', pr }) }))
+  try {
+    const e = engine(w)
+    const cleared = { ...who, session: 's-2', ids: ['s-1', 's-2'] }
+    const check = async (thing: string) => {
+      const theirs = await e.propose({ kind: 'reply', thing }, { ...who, session: 's-9' })
+      const before = await e.propose({ kind: 'reply', thing }, who)
+      const after = await e.propose({ kind: 'reply', thing }, cleared)
+      assert.equal(after.replaced, before.p.id, thing)
+      assert.ok(w.store.load(theirs.p.id), thing)
+    }
+    await check('line')
+    await check('jira')
+    assert.equal(w.store.every().length, 4)
   } finally {
     done()
   }
@@ -838,6 +859,29 @@ test('what is refused says it did not go through, and sends nothing', async () =
     w.store.save({ ...p, status: 'failed' })
     assert.deepEqual(await e.reject(p.id), no('Already failed'))
     assert.equal(kind.ran.length, 0)
+  } finally {
+    done()
+  }
+})
+
+test('a new proposal replaces the hand-back its agent has heard of, and leaves one it hasn’t or another agent’s', async () => {
+  const { w, done } = world(fakeKind())
+  try {
+    const e = engine(w)
+    const handed = async (by: typeof who, isHeard: boolean) => {
+      const { p } = await e.propose({ kind: 'move' }, by)
+      await e.approve(p.id)
+      if (isHeard) watched(w.store).heard(p.id)
+      return p.id
+    }
+    const theirs = await handed({ ...who, session: 's-9' }, true)
+    const untold = await handed(who, false)
+    const next = await e.propose({ kind: 'move' }, who)
+    assert.deepEqual([next.replaced, w.store.load(untold)?.status], [null, 'handed'], 'what you left out is still to be told')
+    watched(w.store).heard(untold)
+    const last = await e.propose({ kind: 'move' }, { ...who, session: 's-2', ids: ['s-1', 's-2'] })
+    assert.ok(last.replaced)
+    assert.deepEqual(w.store.every().map(p => p.id).sort(), [theirs, last.p.id].sort())
   } finally {
     done()
   }

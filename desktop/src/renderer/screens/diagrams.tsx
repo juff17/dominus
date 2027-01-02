@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, D, Screen, ask, go, messageOf, openAgent, opened, say, useLive, useNav, useOnce } from '../api.ts'
+import { agentAt } from '../agentids.ts'
 import type { Diagram, DiagramSession } from '../../../../backend/services/workspace/diagrams/api.ts'
 import { actOn, send, useGotCurrent } from '../endpoints.ts'
 import { drawSource, pngOf } from '../drawing.ts'
@@ -37,9 +38,10 @@ export function Diagrams() {
   })
   const flat = all.flatMap(group => group.diagrams.map((d): Item => ({ group, d })))
   const drawn = all.filter(g => g.diagrams.length)
-  const start = route.agentId ?? (drawn.find(g => g.isOpen) ?? drawn[0])?.id
+  const here = agentAt(snapshot?.agents ?? [], route.agentId)?.id ?? route.agentId
+  const start = here ?? (drawn.find(g => g.isOpen) ?? drawn[0])?.id
   const inSession = flat.filter(x => x.group.id === start)
-  const cur = flat.find(x => x.d.id === route.id && (!route.agentId || x.group.id === route.agentId)) ?? inSession[inSession.length - 1] ?? flat[0]
+  const cur = flat.find(x => x.d.id === route.id && (!here || x.group.id === here)) ?? inSession[inSession.length - 1] ?? flat[0]
   const i = cur ? flat.indexOf(cur) : -1
   return (
     <div class="page">

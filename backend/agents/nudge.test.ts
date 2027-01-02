@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 
 import type { Agent } from './classify.ts'
+import { createHost } from './coders/host.ts'
 import { Nudged, isPromptEmpty, nudge, runCommand } from './nudge.ts'
+import { plainScreen } from './screen.ts'
 
 const rule = '─'.repeat(60)
 const screen = (typed: string) => `● ready\n\n${rule} my-agent ─\n❯\u00a0${typed}\n${rule}\n  ⏵⏵ auto mode on\n`
@@ -25,7 +30,55 @@ test('only an empty prompt box counts as empty', () => {
   assert.equal(isPromptEmpty('❯ 1. Yes\n  2. No'), false)
   assert.equal(isPromptEmpty('~/projects ❯ '), false)
   assert.equal(isPromptEmpty(''), false)
+  assert.equal(isPromptEmpty(`${screen('')}\n  ❯ 1. Yes\n    2. No`), false, 'a menu under the box takes the keys')
 })
+
+const SUGGESTED = '\u001b[2mTry "fix the tests"\u001b[0m'
+const MINE = { plain: 'half a thought', 'before a suggestion': `half ${SUGGESTED}`, 'in gray that is not dim': '\u001b[38;5;246mhalf a thought\u001b[39m', 'on a second line': `${SUGGESTED}\n  half a thought` }
+
+async function looking(typed: string) {
+  const dir = mkdtempSync(join(tmpdir(), 'nudge-'))
+  const calls: string[][] = []
+  let box = typed
+  let said = ''
+  const tmux = async (...args: string[]) => {
+    calls.push(args)
+    if (args[0] === 'send-keys' && args.includes('-l')) box = args.at(-1) ?? ''
+    if (args[0] === 'send-keys' && args.at(-1) === 'Enter') [box, said] = ['', 'Done']
+    const shown = `${said}\n${screen(box)}`
+    return { ok: true, out: args[0] !== 'capture-pane' ? '' : args.includes('-e') ? shown : plainScreen(shown), err: '', exit: 0 }
+  }
+  const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
+  const host = createHost({ dir, tmux, log: quiet })
+  const started = await host.start({ cwd: dir, coder: 'claude', program: 'claude', argv: ['claude', '--bg', 'hello'], name: 'hi' })
+  assert.ok(started.ok)
+  const w = { tabs: tmux, hidden: tmux, host, claude: () => '/bin/claude', isMoving: () => true, sentMs: 1, readyMs: 1 }
+  const typedTexts = () => calls.filter(c => c[0] === 'send-keys' && c.includes('-l')).map(c => c.at(-1))
+  return { w, typedTexts, hosted: agent({ jobId: started.job.id }), end: () => rmSync(dir, { recursive: true, force: true }) }
+}
+
+const REACHED = { 'a tab': () => tab, 'a hosted agent': (b: { hosted: Agent }) => b.hosted }
+for (const [where, of] of Object.entries(REACHED)) {
+  test(`${where} whose prompt box shows only Claude Code’s own suggestion gets the message and the command`, async t => {
+    const [told, ran] = await Promise.all([looking(SUGGESTED), looking(SUGGESTED)])
+    t.after(told.end)
+    t.after(ran.end)
+    assert.equal((await nudge(told.w, of(told), 'go on')).how, Nudged.Sent)
+    assert.deepEqual(told.typedTexts(), ['go on'])
+    assert.equal((await runCommand(ran.w, of(ran), '/mcp', isDone)).how, Nudged.Sent)
+    assert.deepEqual(ran.typedTexts(), ['/mcp'])
+  })
+
+  test(`${where} is left alone when the user typed anything, also beside a suggestion or in a color that isn’t sure to be one`, async t => {
+    await Promise.all(Object.entries(MINE).map(async ([how, typed]) => {
+      const b = await looking(typed)
+      t.after(b.end)
+      assert.equal((await nudge(b.w, of(b), 'go on')).how, Nudged.Busy, how)
+      assert.equal((await runCommand(b.w, of(b), '/mcp', isDone)).how, Nudged.Busy, how)
+      assert.deepEqual(b.typedTexts(), [], how)
+    }))
+  })
+}
 
 test('a background agent gets the message through a hidden Claude Code client, which is closed after', async () => {
   const { w, calls } = world()

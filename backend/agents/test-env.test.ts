@@ -119,3 +119,16 @@ test('a slot outlives its agent, which may be reopened, until Claude Code has dr
   assert.deepEqual([sweep([]), sweep([]), sweep([])], [0, 0, 1])
   assert.deepEqual(readdirSync(at.slots), [])
 })
+
+test('an agent reopened under its old job gets its environment in the place its newest start was given, not an earlier one', () => {
+  const at = place()
+  for (let i = 0; i < 8; i++) {
+    const run = openTestRun(null, at)
+    run.claim('job-1')
+    const { id, hasSlot } = setTestEnv(agent('job-1'), QA, at)
+    assert.deepEqual([hasSlot, testEnvDir(id, at)], [true, run.env.DOMINUS_TEST_ENV])
+    assert.equal(readFileSync(run.env.PLAYWRIGHT_MCP_SECRETS_FILE, 'utf8'), 'PASSWORD=`it\'s #1`\n')
+  }
+  openTestRun(null, at).claim('job-2')
+  assert.deepEqual([readdirSync(at.slots).length, readdirSync(at.runs).length], [2, 1], 'what the earlier starts left is gone, and another agent keeps its own')
+})

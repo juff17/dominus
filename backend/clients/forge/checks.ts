@@ -1,5 +1,5 @@
 import { list } from '../../core/coerce.ts'
-import { type JsonRecord, isRecord, rec, str } from '../../core/json.ts'
+import { type JsonRecord, isRecord, num, rec, str } from '../../core/json.ts'
 import { JobState, githubJobState, gitlabJobState } from './pipelines.ts'
 import { type Tally, tallyOf } from './tally.ts'
 
@@ -11,12 +11,13 @@ const nodes = (v: unknown): JsonRecord[] => list(rec(v).nodes).filter(isRecord)
 
 const NO_PIPELINE: Pipeline = { state: PipelineState.None, job: '', done: 0, total: 0 }
 
-type Check = { name: string; state: JobState; done: boolean; bad: boolean; waiting: boolean; canceled: boolean }
+type Check = { id: number; name: string; state: JobState; done: boolean; bad: boolean; waiting: boolean; canceled: boolean }
 
 function githubCheck(n: JsonRecord): Check {
   if (n.__typename === 'StatusContext' || 'context' in n) {
     const state = str(n.state)
     return {
+      id: 0,
       name: str(n.context),
       state: state === 'SUCCESS' ? JobState.Success : state === 'PENDING' || state === 'EXPECTED' ? JobState.Pending : JobState.Failed,
       done: state !== 'PENDING' && state !== 'EXPECTED',
@@ -28,6 +29,7 @@ function githubCheck(n: JsonRecord): Check {
   const status = str(n.status)
   const conclusion = str(n.conclusion)
   return {
+    id: num(n.databaseId),
     name: str(n.name),
     state: githubJobState(status.toLowerCase(), conclusion.toLowerCase()),
     done: status === 'COMPLETED',
@@ -37,9 +39,11 @@ function githubCheck(n: JsonRecord): Check {
   }
 }
 
+export const withoutReplaced = <C extends { id: unknown; name: string }>(all: readonly C[], isCanceled: (c: C) => boolean): C[] => all.filter(c => !isCanceled(c) || !all.some(o => o.name === c.name && num(o.id) > num(c.id)))
+
 export function githubPipeline(rollup: unknown): Pipeline {
   if (!isRecord(rollup)) return NO_PIPELINE
-  const checks = nodes(rollup.contexts).map(githubCheck)
+  const checks = withoutReplaced(nodes(rollup.contexts).map(githubCheck), c => c.canceled)
   const read = githubRollup(rollup, checks)
   return checks.length ? { ...read, tally: tallyOf(checks) } : read
 }
@@ -52,7 +56,7 @@ function githubRollup(rollup: JsonRecord, checks: readonly Check[]): Pipeline {
   const waiting = checks.find(c => c.waiting)
   if (waiting) return { state: PipelineState.Manual, job: waiting.name, done, total }
   if (done < total) return { state: PipelineState.Running, job: '', done, total }
-  if (total && checks.every(c => c.canceled || !c.done)) return { state: PipelineState.Canceled, job: '', done, total }
+  if (checks.some(c => c.canceled)) return { state: PipelineState.Canceled, job: '', done, total }
   if (total) return { state: PipelineState.Passed, job: '', done, total }
   return str(rollup.state) === 'PENDING' ? { state: PipelineState.Pending, job: '', done, total } : NO_PIPELINE
 }

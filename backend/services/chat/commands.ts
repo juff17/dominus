@@ -109,7 +109,7 @@ export function commandLists({ ask, skills = installedSkills, now = Date.now }: 
   }
   return cwd => {
     const was = kept.get(cwd)
-    const k = !was || (!was.isBusy && now() - was.at > FRESH_MS) ? read(cwd, was) : was
+    const k = !was || (!was.isBusy && Math.abs(now() - was.at) > FRESH_MS) ? read(cwd, was) : was
     return k.list
   }
 }

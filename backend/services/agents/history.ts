@@ -2,6 +2,8 @@ import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Past } from '../../agents/history.ts'
 import { CoderId } from '../../agents/coders/coder.ts'
+import { AgentRole } from '../../agents/roles.ts'
+import { DRAFT_WRITER } from '../../core/prompts/shared.ts'
 import { type TaskSpec, type LaunchPlan, type TicketSession, launch, ticketSessionOf } from '../../agents/launch.ts'
 import { headOf } from '../../agents/stopped.ts'
 import { findTranscript } from '../../agents/tail.ts'
@@ -25,6 +27,7 @@ export type ReopenWorld = {
   fetchFirst?: () => boolean
   onReopen?: (p: Past) => Promise<void>
   values?: () => Readonly<Record<string, unknown>>
+  isReadOnly?: (p: Past) => boolean
 }
 
 const ReopenRefusalCode = { FolderGone: 'folder-gone', NoWorktree: 'no-worktree', RepoGone: 'repo-gone' } as const
@@ -39,7 +42,7 @@ export function reopenRefusal(p: Pick<Past, 'cwd' | 'hasFolder' | 'title' | 'bra
   return null
 }
 
-export function reopenSpec(p: Pick<Past, 'id' | 'title' | 'role' | 'coder'>, cwd: string, v: Readonly<Record<string, unknown>> = settings(), ticket: TicketSession | null = null): TaskSpec {
+export function reopenSpec(p: Pick<Past, 'id' | 'title' | 'role' | 'coder'>, cwd: string, v: Readonly<Record<string, unknown>> = settings(), ticket: TicketSession | null = null, isReadOnly = false): TaskSpec {
   return {
     kind: 'task',
     cwd,
@@ -51,6 +54,7 @@ export function reopenSpec(p: Pick<Past, 'id' | 'title' | 'role' | 'coder'>, cwd
     effort: String(v['newAgent.task.effort'] ?? ''),
     ...ticket,
     label: p.role,
+    ...(p.coder && p.role === AgentRole.Writer ? { hub: [DRAFT_WRITER] } : isReadOnly ? { readOnly: true } : {}),
   }
 }
 
@@ -90,7 +94,7 @@ export async function reopen(w: ReopenWorld, p: Past, where: Where): Promise<Res
     cwd = made.path
   }
   await w.onReopen?.(p)
-  const spec = reopenSpec(p, cwd, values, ticketOf(w, p))
+  const spec = reopenSpec(p, cwd, values, ticketOf(w, p), w.isReadOnly?.(p))
   return startReopened(w, p, where, launch(spec), cwd)
 }
 

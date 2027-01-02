@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { mkdirSync, mkdtempSync, realpathSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { MADE_WORKTREE, OWN_WORKTREE } from '../../../core/prompts/shared.ts'
@@ -13,7 +13,7 @@ const scratch = mkdtempSync(join(tmpdir(), 'todo-work-test-'))
 process.env.TODO_FILE = join(scratch, 'todos.json')
 process.env.AGENT_HUB_SETTINGS = join(scratch, 'settings.json')
 const { todoServices } = await import('./work.ts')
-const { add, change } = await import('./store.ts')
+const { FilingState, add, change, filingState, load } = await import('./store.ts')
 const { heldStarts } = await import('../../../agents/holds.ts')
 const { starter } = await import('../../../agents/start.ts')
 const { logger } = await import('../../../core/log.ts')
@@ -112,4 +112,80 @@ test('a hand-off loads the Work skill, and is refused when that skill is gone', 
   const gone = world(true, { 'agents.skill': 'my-work' })
   assert.match((await gone.w.handOffOne(item, here, { worktree: true, model: 'opus' })).error ?? '', /my-work isn’t installed/)
   assert.equal(gone.spawned.length, 0)
+})
+
+function filers() {
+  const children: (EventEmitter & { args: readonly string[] })[] = []
+  const w = todoServices({
+    spawn: (_cmd, args) => {
+      const child = Object.assign(new EventEmitter(), { args, unref: () => {} })
+      children.push(child)
+      return child as never
+    },
+    kill: () => assert.fail('nothing is killed'),
+    isFiler: () => false,
+    settings: () => ({ 'todo.filing.limit': 3 }) as Settings,
+    start: () => assert.fail('no agent starts'),
+    node: 'node',
+    todoCli: 'dominus-todo',
+  })
+  const saved = (title: string) => load().filter(i => i.title === title)
+  return { w, children, saved }
+}
+
+test('a message sent to Claude is on the list at once, and stays there as failed when its filer quits before it starts', async () => {
+  const { w, children, saved } = filers()
+  const words = 'the gizmo export drops its last row'
+  assert.equal((await w.file(scratch, words)).tone, 'warn')
+  const [sent] = saved(words)
+  assert.ok(sent, 'the words are not on the list')
+  assert.equal(filingState(sent), FilingState.Filing)
+  assert.ok(!children[0].args.some(a => a.includes('gizmo')), 'the words are in the command, which is logged')
+  children[0].emit('exit', 1, null)
+  const [failed] = saved(words)
+  assert.equal(filingState(failed), FilingState.Failed)
+  assert.match(failed.filing?.error ?? '', /stopped before/)
+  assert.equal(w.retry(failed).tone, 'warn')
+  assert.deepEqual(children[1].args.slice(1), ['file', '--retry', failed.id])
+})
+
+test('a filer that took the message over settles it itself, and its end changes nothing', async () => {
+  const { w, children, saved } = filers()
+  const words = 'the widget list is slow'
+  await w.file(scratch, words)
+  const filing = { started: Date.now(), pid: process.pid }
+  change(saved(words)[0].id, { filing })
+  children[0].emit('exit', 1, null)
+  assert.deepEqual(saved(words)[0].filing, filing)
+})
+
+test('a message whose filer can’t start at all is not left on the list, as the screen keeps its words', async () => {
+  const w = todoServices({ spawn: () => { throw new Error('EAGAIN') }, kill: () => {}, isFiler: () => false, settings: () => ({}) as Settings, start: () => assert.fail('no agent starts'), node: 'node', todoCli: 'dominus-todo' })
+  const r = await w.file(scratch, 'never sent')
+  assert.deepEqual([r.isOk, /EAGAIN/.test(r.message)], [false, true])
+  assert.equal(load().some(i => i.title === 'never sent'), false)
+})
+
+test('a message typed from a folder that is gone is filed from the default one', async () => {
+  const { w, children, saved } = filers()
+  const words = 'the worktree was deleted'
+  await w.file(join(scratch, 'gone'), words)
+  assert.equal(saved(words)[0].cwd, homedir())
+  assert.equal(children.length, 1)
+})
+
+test('a picture that is gone is said before anything is sent', async () => {
+  const { w, children, saved } = filers()
+  const words = 'see [Image #1]'
+  assert.equal((await w.file(scratch, words, [{ n: 1, path: join(scratch, 'gone.png') }])).isOk, false)
+  assert.deepEqual([children.length, saved(words).length], [0, 0])
+})
+
+test('a todo finds its agent again once that is reopened under a new job', async () => {
+  const { todoRoutes } = await import('./routes.ts')
+  const handed = (jobId: string) => add({ title: `Handed to ${jobId}`, cat: 'task', root: checkout, repo: 'dominus', handoff: { name: 'tidy', where: 'bg', pane: '', at: 1, jobId } })?.id ?? ''
+  const [mine, other] = [handed('job-old'), handed('job-else')]
+  const jobOf = (id: string) => load().find(i => i.id === id)?.handoff?.jobId
+  for (const on of todoRoutes({ log: logger('todo'), agents: () => [], state: () => null } as never, svc).on ?? []) on['agent reopened']?.({ id: 's-1', from: 'job-old', jobId: 'job-new' })
+  assert.deepEqual([jobOf(mine), jobOf(other)], ['job-new', 'job-else'])
 })

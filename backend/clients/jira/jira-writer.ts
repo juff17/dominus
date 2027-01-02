@@ -186,7 +186,7 @@ export function jiraWriter(o: JiraWriterOptions): TicketWriter {
   }
 
   async function fields(fresh = false): Promise<Result<TicketFields>> {
-    if (!fresh && meta && meta.board === config.boardId && now() - meta.at < metaMs) return { ok: true, value: meta.value }
+    if (!fresh && meta && meta.board === config.boardId && Math.abs(now() - meta.at) < metaMs) return { ok: true, value: meta.value }
     const started = now()
     try {
       const value = await readFields()

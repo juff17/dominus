@@ -1,4 +1,5 @@
 import { Role } from '../../agents/launch.ts'
+import { idsOf } from '../../agents/owner.ts'
 import { load as settings } from '../../settings/settings.ts'
 import { agentsOf, missing, ticketsOfAgents } from './board.ts'
 import { type TrailWorld, endedOf, prView } from './trail.ts'
@@ -7,11 +8,12 @@ import type { PrMonitor } from '../monitors/public.ts'
 
 type SessionTicket = { key: string; url: string | null }
 
-export function openedTickets(k: Pick<Tickets, 'm' | 'svc'>, agents: readonly { id: string }[], openedBy: OpenedBy): Record<string, SessionTicket[]> {
+export function openedTickets(k: Pick<Tickets, 'm' | 'svc'>, agents: readonly { id: string; formerIds?: readonly string[] }[], openedBy: OpenedBy): Record<string, SessionTicket[]> {
   const linked = ticketsOfAgents(k.m)
   return Object.fromEntries(
-    agents.flatMap(({ id }) => {
-      const keys = new Set(openedBy(id).map(o => o.ticket).filter(key => key && key !== linked[id]?.key))
+    agents.flatMap(a => {
+      const { id } = a
+      const keys = new Set(idsOf(a).flatMap(openedBy).map(o => o.ticket).filter(key => key && key !== linked[id]?.key))
       return keys.size ? [[id, [...keys].sort().map(key => ({ key, url: k.svc.url(key) || null }))]] : []
     }),
   )

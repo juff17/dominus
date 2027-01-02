@@ -7,6 +7,7 @@ import { rearm } from '../../core/prompts/monitor.ts'
 import { isRecord, rec, str } from '../../core/json.ts'
 import { type Logger, errorMessage, warnOnce } from '../../core/log.ts'
 import { readStateFile, writeStateFile } from '../../core/state-file.ts'
+import { isAfter, steadyClock } from '../../core/steady.ts'
 import { t } from '../../core/text.ts'
 
 export const GONE_MS = 2 * 60_000
@@ -60,6 +61,7 @@ type ResumeWorld = {
 export function monitorResumer(w: ResumeWorld): { step: () => Promise<void>; closed: (id: string) => void } {
   const saved = readStateFile({ file: w.file, parse: parseSaved, log: w.log, unreadable: 'running monitors unreadable' })
   const sessions = new Map(Object.entries(saved.sessions))
+  const passed = steadyClock(w.now)
   const goneSince = new Map<string, number>()
   const resumedAt = new Map<string, number>()
   const failed = new Map<string, { tries: number; at: number }>()
@@ -99,12 +101,12 @@ export function monitorResumer(w: ResumeWorld): { step: () => Promise<void>; clo
     const live = new Map(agents.filter(a => a.jobId && !a.stopped).map(a => [a.id, a]))
     for (const [id, at] of closedAt) {
       const a = live.get(id)
-      if (!a || a.monitors.some(m => m.startedAt > at)) closedAt.delete(id)
+      if (!a || a.monitors.some(m => isAfter(m.startedAt, at, now))) closedAt.delete(id)
     }
     for (const [id, a] of live) {
       if (closedAt.has(id)) continue
       const since = resumedAt.get(id)
-      if (since !== undefined && a.monitors.some(m => m.startedAt >= since)) {
+      if (since !== undefined && a.monitors.some(m => !isAfter(since, m.startedAt, now))) {
         resumedAt.delete(id)
         w.log.info('monitor resumed', { id, job: a.jobId, ms: now - since })
       }
@@ -117,10 +119,10 @@ export function monitorResumer(w: ResumeWorld): { step: () => Promise<void>; clo
       const a = live.get(id)
       if (a?.monitors.some(m => m.state !== MonitorState.Ended)) continue
       if (s.isWaiting && !a) continue
-      const since = goneSince.get(id) ?? now
+      const since = goneSince.get(id) ?? passed()
       goneSince.set(id, since)
       const isResumed = resumedAt.has(id)
-      if (now - since < (isResumed ? REARM_MS : GONE_MS)) continue
+      if (passed() - since < (isResumed ? REARM_MS : GONE_MS)) continue
       forget(id)
       if (!isResumed && !s.isWaiting) continue
       w.log.warn('monitor not armed again', { id, job: s.jobId })
@@ -153,7 +155,7 @@ export function monitorResumer(w: ResumeWorld): { step: () => Promise<void>; clo
       return
     }
     const tries = (failed.get(id)?.tries ?? 0) + 1
-    failed.set(id, { tries, at: w.now() })
+    failed.set(id, { tries, at: passed() })
     if (tries < MOST_TRIES) {
       w.log.warn('monitor not resumed', { id, job: s.jobId, tries, err })
       return
@@ -173,7 +175,7 @@ export function monitorResumer(w: ResumeWorld): { step: () => Promise<void>; clo
       for (const id of [...sessions.keys()]) {
         const s = sessions.get(id)
         const last = failed.get(id)
-        if (!s?.isWaiting || isLive(id) || (last && w.now() - last.at < RETRY_MS)) continue
+        if (!s?.isWaiting || isLive(id) || (last && passed() - last.at < RETRY_MS)) continue
         await resumeOne(id, s)
         save()
       }

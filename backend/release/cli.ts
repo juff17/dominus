@@ -49,6 +49,7 @@ const fail = (s: string): number => {
 const CHECK_MS = 30_000
 const DOWNLOAD_MS = 10 * 60_000
 const UNPACK_MS = 5 * 60_000
+const RELEASES = 'https://github.com/juff17/dominus/releases'
 
 const root = installRoot()
 const inUseNow = (): string | null => currentDir(root)
@@ -178,13 +179,14 @@ type Restart = { daemonOnly?: boolean; by?: StartedBy; wasRunning?: boolean; onc
 
 export async function restart({ daemonOnly = false, by = StartedBy.Command, wasRunning: ran = false, once: stoppedAll = () => {} }: Restart = {}): Promise<number> {
   const dir = currentDir(root)
-  const staged = dir && isCheckout(dir) && (!daemonOnly || packagesMissing(dir).length) ? stagePackages(dir, say) : []
+  const staged = dir && isCheckout(dir) && (!daemonOnly || packagesMissing(dir).length) ? stagePackages(dir, say, { onlyNeeded: daemonOnly }) : []
   outliveTerminal()
   const daemon = await stopDominusd(say, by)
   const wasRunning = ran || daemon !== StopResult.None
   if (!ran) say(`  dominusd: ${wasRunning ? daemon : 'not running'}`)
   if (daemonOnly) {
     swapPackages(staged, say)
+    if (staged.length) await stopDominusd(say, by)
     return !wasRunning || (await startDaemon(inUseNow, say, by)) ? 0 : 1
   }
   const app = await stopFrom(file('desktopPid'), isApp, 'desktop')
@@ -357,7 +359,8 @@ async function use(want: string | undefined): Promise<number> {
   if (!want) return fail('use what? dominus use release, dominus use dev, or dominus use <version>')
   const releases = installedReleases(root)
   const name = resolveUse(want, releases)
-  if (!name) return fail(want === 'release' ? 'no release is installed: run dominus update' : `${want} isn’t installed (installed: ${releases.join(', ') || 'none'})`)
+  if (!name && want === 'release') return fail(`no release is installed: ${currentName(root) === DEV ? `download dominus-x.y.z-linux-x64.tar.gz from ${RELEASES} and run dominus install <file>` : 'run dominus update'}`)
+  if (!name) return fail(`${want} isn’t installed (installed: ${releases.join(', ') || 'none'})`)
   if (name === DEV && !existsSync(versionDir(root, DEV))) return fail('no checkout is linked: run ./install.sh in your checkout')
   if (currentName(root) === name) {
     say(`Already on ${name}.`)

@@ -6,6 +6,7 @@ import { attachDefaults, effortChoices } from './options.ts'
 import { MODEL_IDS } from '../../settings/models.ts'
 import { type Pipe, gateKey, gateSig, keepMsOf, pipeKey, shownGates, shownPipe } from '../../clients/forge/pipelines.ts'
 import { repoKey } from '../../clients/forge/checkout.ts'
+import { type Named, isRetryOf } from './retried.ts'
 import { roleCounts } from './rows.ts'
 import { type PipeRead, canOf, canRetryAll, isProduction } from '../../clients/forge/pipe-jobs.ts'
 import { pipeFrom } from '../../settings/pipe-from.ts'
@@ -47,16 +48,16 @@ export function prsView(m: Monitors) {
     isRefreshing: d.refreshing,
     attach: { ...attachDefaults(v), models: [...MODEL_IDS], efforts: effortChoices() },
     prs: hosts.flatMap(h =>
-      h.prs.map(({ gitlab: _, mark: _mark, sha: _sha, ...pr }) => {
+      h.prs.map(({ gitlab: _, mark: _mark, sha: headSha, headPipeline: headPipelineId, ...pr }) => {
         const monitorKey = watched.get(sameUrl(pr.url)) ?? null
-        return { ...pr, asked: pr.asked === true, monitorKey, clone: d.checkouts.get(repoKey(pr.host, pr.repo)) ?? null, autoStartWaits: waits(pr.url, monitorKey), reviewAgent: reviews.get(pr.url) ?? null }
+        return { ...pr, ...(headSha ? { headSha } : {}), ...(headPipelineId ? { headPipelineId } : {}), asked: pr.asked === true, monitorKey, clone: d.checkouts.get(repoKey(pr.host, pr.repo)) ?? null, autoStartWaits: waits(pr.url, monitorKey), reviewAgent: reviews.get(pr.url) ?? null }
       }),
     ),
   }
 }
 
 const scheduledRetries = () => readProposals().filter(p => p.status === ProposalStatus.Scheduled && p.kind === 'retry')
-const retryOf = (retries: ReturnType<typeof scheduledRetries>, jobId: string): string | null => retries.find(p => String(p.job?.id ?? '') === jobId)?.id ?? null
+const retryOf = (retries: ReturnType<typeof scheduledRetries>, pipe: Pipe, jobs: readonly Named[], job: Named): string | null => retries.find(p => isRetryOf(p.job, pipe, jobs, job))?.id ?? null
 
 export function pipesView(m: Monitors, now = Date.now()) {
   const p = m.data.pipes
@@ -71,7 +72,7 @@ export function pipesView(m: Monitors, now = Date.now()) {
       .map(pipe => ({
         ...pipe,
         key: pipeKey(pipe),
-        broken: (pipe.broken ?? []).map(j => ({ ...j, isProduction: isProduction(j.name, j.stage), scheduled: retryOf(retries, j.id) })),
+        broken: (pipe.broken ?? []).map((j, _, all) => ({ ...j, isProduction: isProduction(j.name, j.stage), scheduled: retryOf(retries, pipe, all, j) })),
         ...(shownPipe(pipe, { skipped: p.skipped, keepMs, now }) ? {} : { isAged: true }),
         gates: pipe.gates.map(g => ({ ...g, key: gateKey(pipe, g), isProduction: isProduction(g.name, g.stage, g.env), ...(p.skipped[gateKey(pipe, g)] === gateSig(g) ? { isSkipped: true } : {}) })),
       })),
@@ -115,7 +116,7 @@ export function jobsView(pipe: Pipe, { jobs, isLive }: PipeRead) {
     canCancel: isLive,
     canRetryAll: canRetryAll(pipe.forge, jobs, isLive),
     jobs: jobs.map(j => {
-      const scheduled = retryOf(retries, j.id)
+      const scheduled = retryOf(retries, pipe, jobs, j)
       return { ...j, can: scheduled ? null : canOf(pipe.forge, j, isLive), scheduled }
     }),
   }

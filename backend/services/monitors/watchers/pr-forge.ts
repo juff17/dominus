@@ -1,7 +1,9 @@
 import { ForgeKind, parsePrUrl, quote } from '../../../core/forge.ts'
 import { logger } from '../../../core/log.ts'
+import { pipelineKey } from './babysit.ts'
 import { type Forge, type Job, type Make, GitHub, GitLab, JobState, ageMinutes, forgeFor } from './forge.ts'
 import type { MergeRun } from './pr-after.ts'
+import { withoutReplaced } from '../../../clients/forge/checks.ts'
 import { ShapeError, filled, items, need, opt, parseJson, show, textIn } from '../../../agents/watching/reply.ts'
 
 export const LOG = logger('watch_pr')
@@ -35,6 +37,7 @@ const branchPath = (ref: unknown): string => quote(textIn(ref, 'the base branch'
 
 export class PrGitHub extends GitHub {
   runsOpen = false
+  runIds: string[] = []
 
   async snapshot(n: number): Promise<Snap> {
     const pr = await this.api(`${this.repo()}/pulls/${n}`)
@@ -71,7 +74,8 @@ export class PrGitHub extends GitHub {
   }
 
   async checks(sha: unknown): Promise<Job[]> {
-    const checks = (await this.pages(`${this.repo()}/commits/${show(sha)}/check-runs`, 'check_runs')).map(c => this.check(c))
+    const every = (await this.pages(`${this.repo()}/commits/${show(sha)}/check-runs`, 'check_runs')).map(c => this.check(c))
+    const checks = withoutReplaced(every, c => c.status === JobState.Canceled)
     const path = `${this.repo()}/commits/${show(sha)}/status`
     const combined = await this.api(path)
     let statuses = items(opt(combined, 'statuses', []), 'statuses')
@@ -98,6 +102,7 @@ export class PrGitHub extends GitHub {
       })
     }
     const runs = items(opt(await this.api(`${this.repo()}/actions/runs?head_sha=${show(sha)}&per_page=100`), 'workflow_runs', []), 'workflow_runs')
+    this.runIds = runs.map(r => show(need(r, 'id')))
     this.runsOpen = runs.some(r => !['completed', 'action_required'].includes(opt(r, 'status') as string))
     for (const r of runs) {
       if (opt(r, 'conclusion') === 'action_required' || need(r, 'status') === 'action_required') {
@@ -109,7 +114,7 @@ export class PrGitHub extends GitHub {
 
   async mergeRun(sha: string): Promise<MergeRun> {
     const checks = await this.checks(sha)
-    return { checks, runs_open: this.runsOpen, url: '' }
+    return { checks, runs_open: this.runsOpen, url: '', pipelines: this.runIds.map(id => pipelineKey(this, id)) }
   }
 
   async threadComments(n: number): Promise<Comment[]> {
@@ -267,7 +272,8 @@ export class PrGitLab extends GitLab {
   async mergeRun(sha: string, base: string): Promise<MergeRun> {
     const [latest] = items((await this.api(`${this.proj()}/pipelines?sha=${quote(sha)}&ref=${quote(base)}&order_by=id&sort=desc&per_page=1`)) ?? [], 'pipelines')
     if (!latest) return { checks: [], runs_open: false, url: '' }
-    return { checks: await this.pipelineJobs(need(latest, 'id')), runs_open: false, url: show(need(latest, 'web_url')) }
+    const id = need(latest, 'id')
+    return { checks: await this.pipelineJobs(id), runs_open: false, url: show(need(latest, 'web_url')), pipelines: [pipelineKey(this, id)] }
   }
 }
 

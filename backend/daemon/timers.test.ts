@@ -31,6 +31,7 @@ const PERIODS = {
   'close ended monitors': 5000,
   'follow ticket prs': 5000,
   'keep session links': 5000,
+  'tell hand-backs': 5000,
   'check if idle': 5000,
   'run scheduled approvals': 30_000,
   'sweep test environments': 60_000,

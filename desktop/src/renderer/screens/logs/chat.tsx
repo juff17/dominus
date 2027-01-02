@@ -2,30 +2,22 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, State, messageOf, say, useLive, useSetting } from '../../api.ts'
 import type { LogChat } from '../../../../../backend/services/logs/api.ts'
 import { actOn, sendWaiting, useGotCurrent } from '../../endpoints.ts'
-import { changes, useAdjust } from '../../effects.ts'
+import { type View, agentAt, viewOf } from '../../agentids.ts'
+import { useAdjust } from '../../effects.ts'
+import { MaybeSent } from '../../notsent.ts'
 import { STATE, type Tone } from '../../states.ts'
 import { Dot, Shimmer } from '../../parts.tsx'
 import { ICON, Icon } from '../../icons.tsx'
 import { stopAgent } from '../../stopagent.ts'
 import { AgentPane } from '../session.tsx'
 import type { Typer } from '../terminal.tsx'
+import { type Waiting, queueChanges, queueOf, sendFirst, sendTo } from './queue.ts'
 import { Button, IconButton } from '../../button.tsx'
 
 const ChatState = { None: 'none', Running: 'running', Stopped: 'stopped' } as const
-type Waiting = { text: string; isSent: boolean }
 export type ChatHandle = { name: string; state: LogChat['state']; agent: Agent | undefined; isStarting: boolean; queued: ReadonlySet<string>; open: () => Promise<boolean>; type: (text: string, isSent: boolean) => void; onTyper: (t: Typer | null) => void }
 
 const LIST_MS = 60_000
-
-const queues = new Map<string, readonly Waiting[]>()
-const queueChanges = changes()
-const queueOf = (env: string): readonly Waiting[] => queues.get(env) ?? []
-function setQueue(env: string, change: (q: readonly Waiting[]) => readonly Waiting[]): void {
-  queues.set(env, change(queueOf(env)))
-  queueChanges.tell()
-}
-
-export const sendTo = (env: string, text: string, isSent: boolean): void => setQueue(env, q => (q.some(x => x.text === text) ? q : [...q, { text, isSent }]))
 
 export function useChat(env: string): ChatHandle {
   const { data } = useGotCurrent('GET /v1/logs/chats')
@@ -33,10 +25,9 @@ export function useChat(env: string): ChatHandle {
   const [startingEnv, setStarting] = useState('')
   const typer = useRef<{ env: string; type: Typer } | null>(null)
   const [ready, setReady] = useState(0)
-  const busy = useRef(false)
   const told = useRef<Waiting | null>(null)
   const chat = data?.chats.find(c => c.id === env)
-  const agent = snapshot?.agents.find(a => a.id === chat?.agentId || (chat?.jobId && a.jobId === chat.jobId))
+  const agent = agentAt(snapshot?.agents ?? [], chat?.agentId ?? undefined) ?? snapshot?.agents.find(a => chat?.jobId && a.jobId === chat.jobId)
   const state = agent ? (agent.isStopped ? 'stopped' : 'running') : (chat?.state ?? ChatState.None)
   const isStarting = startingEnv === env
   const queue = queueOf(env)
@@ -62,23 +53,16 @@ export function useChat(env: string): ChatHandle {
   }
 
   useEffect(() => {
-    const next = queue[0]
     const at = typer.current
-    if (!next || at?.env !== env || busy.current) return
-    busy.current = true
-    void at
-      .type(next.text, { isSent: next.isSent })
-      .then(() => setQueue(env, q => q.filter(x => x !== next)))
-      .catch((err: unknown) => {
-        if (typer.current === at) typer.current = null
-        if (told.current === next) return
-        told.current = next
-        say({ isOk: false, message: `Couldn’t send that to ${env} logs yet, so it waits: ${err instanceof Error ? err.message : String(err)}` })
-      })
-      .finally(() => {
-        busy.current = false
-        setReady(n => n + 1)
-      })
+    if (at?.env !== env) return
+    void sendFirst(env, at.type, (next, err) => {
+      const why = err instanceof Error ? err.message : String(err)
+      if (err instanceof MaybeSent) return say({ isOk: false, message: `Look in the ${env} logs chat before you send that again: ${why}` })
+      if (typer.current === at) typer.current = null
+      if (told.current === next) return
+      told.current = next
+      say({ isOk: false, message: `Couldn’t send that to ${env} logs yet, so it waits: ${why}` })
+    })
   }, [queue, ready, env])
 
   return {
@@ -169,12 +153,19 @@ function Drawer({ name, isOpen, onToggle, says, isWorking, children, id, dot, ac
 const dotOf = (a: Agent | undefined): Tone => (a ? (a.isStopped ? STATE.stopped : STATE[a.state]) : STATE.ended).tone
 const isWorking = (a: Agent | undefined): boolean => !!a && !a.isStopped && a.state === State.Working
 
+function useViewKey(a: Agent | undefined): string {
+  const view = useRef<View | null>(null)
+  if (a) view.current = viewOf(view.current, a)
+  return view.current?.key ?? ''
+}
+
 export function LogsChat({ chat, isOpen, onToggle }: { chat: ChatHandle; isOpen: boolean; onToggle: () => void }) {
   const { agent, state, isStarting } = chat
   const askFirst = useSetting('hub.askStopAgent') !== false
   const [keptFor, setKeptFor] = useState('')
   const [leftFor, setLeftFor] = useState('')
-  const live = agent && !agent.isStopped ? agent.id : ''
+  const viewKey = useViewKey(agent)
+  const live = agent && !agent.isStopped ? viewKey : ''
   useAdjust(() => {
     if (!chat.queued.size || !live) return
     setKeptFor(live)
@@ -190,7 +181,7 @@ export function LogsChat({ chat, isOpen, onToggle }: { chat: ChatHandle; isOpen:
   )
   return (
     <Drawer id="chat" name={chat.name} isOpen={isOpen} onToggle={onToggle} says={agent && !agent.isStopped ? agent.cmd : 'Ask about these logs'} isWorking={isWorking(agent)} dot={dotOf(agent)} actions={end}>
-      {agent && live && !isLeft && (isOpen || chat.queued.size > 0 || isKept) && <AgentPane key={agent.id} a={agent} isShown={isOpen} onTyper={chat.onTyper} onLeft={() => setLeftFor(agent.id)} />}
+      {agent && live && !isLeft && (isOpen || chat.queued.size > 0 || isKept) && <AgentPane key={live} a={agent} isShown={isOpen} onTyper={chat.onTyper} onLeft={() => setLeftFor(live)} />}
       {live && isOpen && !isLeft ? null : (
         <div class="log-chat-empty">
           {isLeft ? (
@@ -217,6 +208,7 @@ export function LogsChat({ chat, isOpen, onToggle }: { chat: ChatHandle; isOpen:
 }
 
 function WatcherBody({ agent, missing }: { agent: Agent | undefined; missing: string }) {
+  const viewKey = useViewKey(agent)
   if (!agent)
     return (
       <div class="log-chat-empty">
@@ -232,7 +224,7 @@ function WatcherBody({ agent, missing }: { agent: Agent | undefined; missing: st
         </Button>
       </div>
     )
-  return <AgentPane key={agent.id} a={agent} />
+  return <AgentPane key={viewKey} a={agent} />
 }
 
 export function watcherChat(agent: Agent | undefined, missing = 'This agent has ended') {

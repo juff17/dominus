@@ -241,6 +241,23 @@ test('an agent closed, or the setting turned off, while others are being told is
   assert.deepEqual(await toldWhen(h => void (h.seen.isOn = false)), ['s1'])
 })
 
+test('one whose process dies while it is cut off is not waited for, and carries on once it runs again', async () => {
+  const h = hub()
+  h.seen.isOnline = false
+  await h.show([working])
+  await h.show([cut])
+  assert.deepEqual([h.c.isWaiting('s1'), h.c.isPending()], [true, true])
+  h.seen.jobs = [job({ state: 'failed' })]
+  await h.show([agent({ state: 'idle', stopped: true, failed: true })])
+  assert.deepEqual([h.c.isWaiting('s1'), h.c.isPending()], [false, false])
+  h.seen.isOnline = true
+  await h.wait(DEAD_MS * 2)
+  assert.deepEqual([h.seen.told, h.seen.restarted], [[], []])
+  await h.show([cut])
+  await h.wait(SETTLE_MS)
+  assert.deepEqual(h.seen.told, ['s1'])
+})
+
 test('an agent closed while its message goes out is not kept in work', async () => {
   const h: ReturnType<typeof hub> = hub(undefined, {
     nudge: async a => {
@@ -268,4 +285,34 @@ test('switched off, nothing is told, restarted or kept running', async () => {
   h.seen.isOn = true
   await h.wait(SETTLE_MS)
   assert.deepEqual(h.seen.restarted, ['j1'], 'on again, the same session is restarted')
+})
+
+const HOUR = 3_600_000
+
+test('with the clock set back an hour, a cut agent is still told, and told again after the next cut', async () => {
+  const h = hub()
+  await h.show([working])
+  await h.show([cut])
+  await h.show([cut], -HOUR)
+  await h.wait(SETTLE_MS)
+  assert.deepEqual(h.seen.told, ['s1'])
+  await h.show([cut], -HOUR)
+  await h.wait(SETTLE_MS + WAITS_MS[1])
+  assert.deepEqual(h.seen.told, ['s1', 's1'])
+})
+
+test('with the clock set back an hour, an agent whose process died is still opened again, and a rested one forgotten', async () => {
+  const h = hub()
+  h.seen.jobs = [job()]
+  await h.show([working])
+  await h.show([])
+  await h.show([], -HOUR)
+  await h.wait(DEAD_MS + 5000)
+  assert.deepEqual(h.seen.restarted, ['j1'])
+  const r = hub()
+  await r.show([working])
+  await r.show([rested])
+  await r.show([rested], -HOUR)
+  await r.wait(RESTED_MS)
+  assert.deepEqual(JSON.parse(readFileSync(r.file, 'utf8')).sessions, {})
 })

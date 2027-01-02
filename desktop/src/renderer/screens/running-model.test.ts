@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { type RunWork, type Running, agentKey, agentOfKey, firstOf, runningOf, worksOf } from './running-model.ts'
+import { type RunWork, type Running, agentKey, agentOfKey, firstOf, keyNow, runningOf, worksOf } from './running-model.ts'
 import type { PrFamily } from '../api.ts'
 import { APP_PROJECT, pullUrl } from '../../../../tests/fixtures/names.ts'
 
@@ -59,4 +59,9 @@ test('an agent’s key is told from a monitor’s', () => {
   assert.equal(agentOfKey(agentKey('s-1')), 's-1')
   assert.equal(agentOfKey('s-1:t1'), null)
   assert.equal(agentOfKey(undefined), null)
+})
+
+test('an agent picked in the list is the one picked after its /clear, and other rows keep their key', () => {
+  const agents = [{ id: 'b', formerIds: ['a'] }, { id: 'c' }]
+  assert.deepEqual([agentKey('a'), agentKey('c'), agentKey('gone'), 'run:1', undefined].map(key => keyNow(key, agents)), [agentKey('b'), agentKey('c'), agentKey('gone'), 'run:1', undefined])
 })

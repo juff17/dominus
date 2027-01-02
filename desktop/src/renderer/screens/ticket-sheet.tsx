@@ -1,14 +1,14 @@
 import type { ComponentChildren } from 'preact'
-import { useState } from 'preact/hooks'
 import { ShownKind, type TicketField } from '../../../../backend/clients/jira/ticket-field.ts'
 import { PromptBox } from '../dictation/promptbox.tsx'
 import { type Agent, D, State, openAgent, opened, useSetting, useAges } from '../api.ts'
 import { type Got, actOn, useGot, useGotOn } from '../endpoints.ts'
 import { Ago, Ages, Badge, Banner, Check, CloseButton, Ink, Pill, Shimmer, Tag } from '../parts.tsx'
-import { changes, useSync } from '../effects.ts'
 import { STATE, Tone, stateLook } from '../states.ts'
 import { Glyph, ICON, Icon } from '../icons.tsx'
-import { Empty, Switch, useEscape } from '../ui.tsx'
+import { useSync } from '../effects.ts'
+import { type KeptForm, keptForms } from '../keptform.ts'
+import { Empty, Switch, forget, useEscape } from '../ui.tsx'
 import { TicketMarkdown } from './draft-markdown.tsx'
 import { EnvironmentPicker, useEnvironments } from './environments.tsx'
 import { TICKET_ROLE } from './role-model.ts'
@@ -164,22 +164,18 @@ function Facts({ t, d, colors }: { t: Ticket; d: TicketDetails | null; colors: E
   )
 }
 
+type StartPicks = { isOpen: boolean; isFix: boolean; review: boolean; test: boolean; environmentId: string }
+const forms = keptForms<StartPicks>(forget, 'starting the agent you described')
+const startOf = (t: Ticket, role: Role): KeptForm<StartPicks> => forms.at(`${t.key} ${role}`)
 const ROLES = [Role.Work, Role.Review] as const
-type Details = Partial<Record<Role, string>>
-const typed = new Map<string, Details>()
-const typing = changes()
 
 function Agents({ t, agentOf, close }: { t: Ticket; agentOf: AgentOf; close: () => void }) {
-  typing.useChanges()
-  const details = typed.get(t.key) ?? {}
-  const setDetails = (next: Details) => {
-    typed.set(t.key, next)
-    typing.tell()
-  }
   useEscape(() => {
-    const open = ROLES.filter(role => details[role] !== undefined && !agentOf(t.agents[role]) && !starts.doing(t.key, role))
-    if (!open.length) return close()
-    setDetails({ ...details, ...Object.fromEntries(open.map(role => [role, undefined])) })
+    const empty = ROLES.filter(role => !agentOf(t.agents[role]) && !starts.doing(t.key, role))
+      .map(role => startOf(t, role))
+      .filter(form => form.picks().isOpen && !form.isWritten())
+    if (empty.length) for (const form of empty) form.pick({ isOpen: false })
+    else close()
   })
   const next = nextRole(role => !!agentOf(t.agents[role]) || !!t.ended?.[role])
   const firstScope = useSetting('tickets.review.scope')
@@ -187,15 +183,17 @@ function Agents({ t, agentOf, close }: { t: Ticket; agentOf: AgentOf; close: () 
     <section aria-label="Agents">
       <h3 class="sect">Agents</h3>
       {ROLES.map(role => (
-        <RoleCard key={role} t={t} role={role} a={agentOf(t.agents[role])} isNext={role === next} firstScope={firstScope} detail={details[role]} setDetail={text => setDetails({ ...typed.get(t.key), [role]: text })} />
+        <RoleCard key={role} t={t} role={role} a={agentOf(t.agents[role])} isNext={role === next} firstScope={firstScope} form={startOf(t, role)} />
       ))}
     </section>
   )
 }
 
-function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ticket; role: Role; a: Agent | undefined; isNext: boolean; firstScope: unknown; detail: string | undefined; setDetail: (text: string | undefined) => void }) {
-  const [isFix, setIsFix] = useState(true)
-  const [picks, setPicks] = useState<Partial<Record<Half, boolean>>>({})
+function RoleCard({ t, role, a, isNext, firstScope, form }: { t: Ticket; role: Role; a: Agent | undefined; isNext: boolean; firstScope: unknown; form: KeptForm<StartPicks> }) {
+  form.useChanges()
+  useSync(() => form.leave, [])
+  const picks = form.picks()
+  const { isOpen = false, isFix = true, environmentId = '' } = picks
   const isReviewing = picks.review ?? firstScope !== Scope.Test
   const isTesting = picks.test ?? firstScope !== Scope.Review
   const scope = scopeOf(isReviewing, isTesting)
@@ -205,10 +203,9 @@ function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ti
     return null
   }, [a?.id])
   const environments = useEnvironments()
-  const [environmentId, setEnvironmentId] = useState('')
   const environment = environments.list.find(e => e.id === environmentId)
   const takesEnvironment = role === Role.Work || isTesting
-  const picker = takesEnvironment && environments.isLoaded && <EnvironmentPicker environments={environments} value={environment?.id ?? ''} set={setEnvironmentId} />
+  const picker = takesEnvironment && environments.isLoaded && <EnvironmentPicker environments={environments} value={environment?.id ?? ''} set={id => form.pick({ environmentId: id })} />
   const canStart = !a && !doing
   const s = a ? stateLook(a) : doing ? { ...STATE.working, name: doing } : null
   const e = a ? undefined : t.ended?.[role]
@@ -216,16 +213,19 @@ function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ti
   const h = e ? howOf(e) : null
   const tone = (s ?? h)?.tone
   const name = ROLE_NAME[role].toLowerCase()
-  const isOpen = detail !== undefined
   const needsYou = a?.state === State.Needs && !a.isStopped
   const said = a ? saidBy(a) : ''
   const start = () =>
     void starts.run(t.key, role, Doing.Start, async () => {
-      const context = detail?.trim() ? detail : ''
+      const detail = form.text()
+      const context = isOpen && detail.trim() ? detail : ''
       const review = role === Role.Review && scope ? { isFix, scope } : {}
       const on = takesEnvironment && environment ? { environmentId: environment.id } : {}
       const r = await actOn('POST /v1/tickets/{ticketKey}/agents', { ticketKey: t.key }, { role, ...review, ...on, ...(context ? { context } : {}) })
-      if (r.isOk) setDetail(undefined)
+      if (r.isOk) {
+        form.sent(detail)
+        form.leave()
+      }
       return r.isOk
     })
   return (
@@ -262,13 +262,13 @@ function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ti
       {canStart && t.startFailed?.role === role && (
         <span class="ticket-failed">A rule couldn’t start it: {failedWhy(t)}</span>
       )}
-      {canStart && isOpen && <DetailsField ticket={t.key} role={role} text={detail} set={setDetail} />}
+      {canStart && isOpen && <DetailsField ticket={t.key} role={role} text={form.text()} set={form.type} />}
       {canStart && role === Role.Review && (
         <div class="ticket-halves">
-          <Check on={isReviewing} onChange={on => setPicks({ ...picks, review: on })}>
+          <Check on={isReviewing} onChange={on => form.pick({ review: on })}>
             Review the code
           </Check>
-          <Check on={isTesting} onChange={on => setPicks({ ...picks, test: on })}>
+          <Check on={isTesting} onChange={on => form.pick({ test: on })}>
             Test it in the app
           </Check>
           {picker && <div class="ticket-half-env">{picker}</div>}
@@ -278,11 +278,14 @@ function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ti
       {canStart && (
         <div class="ticket-role-set">
           {role !== Role.Work && (
-            <Switch label={`${ROLE_NAME[role]} may fix`} on={isFix} onChange={setIsFix}>
+            <Switch label={`${ROLE_NAME[role]} may fix`} on={isFix} onChange={on => form.pick({ isFix: on })}>
               Fixes allowed
             </Switch>
           )}
-          <button type="button" class="link quiet-link" aria-expanded={isOpen} aria-label={`${isOpen ? 'Remove' : 'Add'} details for the ${name}`} onClick={() => setDetail(isOpen ? undefined : '')}>
+          <button type="button" class="link quiet-link" aria-expanded={isOpen} aria-label={`${isOpen ? 'Remove' : 'Add'} details for the ${name}`} onClick={() => {
+              if (isOpen) form.type('')
+              form.pick({ isOpen: !isOpen })
+            }}>
             {isOpen ? 'Remove details' : 'Add details'}
           </button>
         </div>
@@ -293,7 +296,6 @@ function RoleCard({ t, role, a, isNext, firstScope, detail, setDetail }: { t: Ti
 
 const Scope = { Both: 'both', Review: 'review', Test: 'test' } as const
 type Scope = (typeof Scope)[keyof typeof Scope]
-type Half = 'review' | 'test'
 
 const scopeOf = (isReviewing: boolean, isTesting: boolean): Scope | null => (isReviewing && isTesting ? Scope.Both : isReviewing ? Scope.Review : isTesting ? Scope.Test : null)
 

@@ -112,5 +112,5 @@ export function ticketMoves(d: ClaimDeps) {
     return { notes, left: '' }
   }
 
-  return { shift, claim }
+  return { shift, claim, standing }
 }

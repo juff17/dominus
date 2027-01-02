@@ -135,6 +135,7 @@ test('a worktree is left alone while a session is in it, running or stopped, and
   }
   users = [{ id: 's-1', pid: 41, title: 'Fix the sync' }]
   await assert.rejects(worktree.run({ ...p, at: Date.now() - 60_000 }, run), /Fix the sync works in/)
+  await assert.rejects(worktree.run({ ...p, at: Date.now() + 3_600_000 }, run), /Fix the sync works in/, 'asked before the clock was set back')
   assert.ok(existsSync(path))
   await worktree.run(p, run)
   assert.ok(!existsSync(path), 'the session that just closed doesn’t count while it leaves the list')

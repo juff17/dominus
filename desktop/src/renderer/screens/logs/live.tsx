@@ -3,22 +3,25 @@ import { type Status, Tone } from '../../../../../backend/services/logs/types.ts
 import { D, Screen, go, messageOf, say, useLive } from '../../api.ts'
 import { send as request, useGotCurrent } from '../../endpoints.ts'
 import { useAdjust } from '../../effects.ts'
+import { mayLeave } from '../../leaving.ts'
 import { Banner, CloseButton } from '../../parts.tsx'
 import { Tone as Look } from '../../states.ts'
 import { ICON } from '../../icons.tsx'
 import { Empty } from '../../ui.tsx'
-import { couldntRead } from '../../read-names.ts'
-import { LogsChat, sendTo, useChat } from './chat.tsx'
+import { LogsChat, useChat } from './chat.tsx'
+import { sendTo } from './queue.ts'
 import { type Comment, CommentCard, CommentDraft, CommentState, type LineActions, LogRow, Pair, Toolbar } from './lines.tsx'
 import { Filter, Pods, Time, WatchForm } from './menus.tsx'
+import { Problem } from './problem.tsx'
 import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, type Row, RowKind, envOfLine, hasLines, isReadable, keyOfRef, lineRows, nameOf, notesOff, pairRows, placeOf, plainText, readQuery, refsIn, sayCut, withNotes } from './model.ts'
 import { ChoiceList, LOOK, Path, levelsOf } from './path.tsx'
 import { Align, Pop } from './pop.tsx'
 import { ReportState, useWatchers } from './reports.ts'
-import { type Looks, around, setLive, useLiveState } from './state.ts'
-import { RECONNECTING, type Stream, TimeMode, useStream } from './stream.ts'
+import { type LiveState, type Looks, around, setLive, useLiveState } from './state.ts'
+import { type Stream, TimeMode, useStream } from './stream.ts'
 import { PopPageButton } from '../popout.tsx'
 import { LogsTab, LogsTabs } from './tabs.tsx'
+import { NEW_COMMENT, isUnder, useUnsentComments } from './unsentcomments.ts'
 import { VirtualList } from './virtual.tsx'
 import { Button, IconButton } from '../../button.tsx'
 import { PageTools } from '../../pagetools.tsx'
@@ -53,11 +56,12 @@ export function Live() {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const lastPick = useRef<string | null>(null)
-  const [draft, setDraft] = useState<{ selection: string; at: string; text: string } | null>(null)
+  const [draft, setDraft] = useState<{ selection: string; at: string; place: string; text: string } | null>(null)
   const [replies, setReplies] = useState<Readonly<Record<string, string | null>>>({})
   const { isUp } = useLive()
   const [watchLines, setWatchLines] = useState<{ selection: string; label: string } | null>(null)
   const [isBusy, setBusy] = useState(false)
+  const [asking, setAsking] = useState<ReadonlySet<string> | null>(null)
   const first = s.paths[0] ?? []
   const second = s.isSplit ? (s.paths[1] ?? []) : []
   const keep = useMemo(() => new Set([...picked, ...(draft ? [draft.at] : [])]), [picked, draft?.at])
@@ -84,6 +88,12 @@ export function Live() {
   }, [aRows, bRows, comments, env])
   const isDraftShown = draft !== null && [...aRows, ...(s.isSplit ? bRows : [])].some(r => refsIn(r).includes(draft.at))
   const targetKey = useMemo(() => (s.target ? keyOfRef([...aRows, ...bRows], s.target) : null), [aRows, bRows, s.target])
+  const { hasComment, whileSending } = useUnsentComments(draft?.text, replies)
+  const show = (o: Pick<LiveState, 'paths'> & Partial<LiveState>) => {
+    const isLeft = hasComment && draft !== null && !o.paths.slice(0, (o.isSplit ?? s.isSplit) ? 2 : 1).some(p => isUnder(draft.place, placeOf(p)))
+    if (isLeft) void mayLeave().then(yes => yes && setLive(o))
+    else setLive(o)
+  }
   const placeKey = `${s.paths.map(placeOf).join('|')}|${s.isSplit}`
 
   const shownPaths = useRef(s.paths)
@@ -93,10 +103,10 @@ export function Live() {
     const kept = [first, ...(s.isSplit ? [second] : [])].map(placeOf).filter(p => p && was.includes(p))
     const isKept = (ref: string): boolean => {
       const l = [...a.lines, ...b.lines].find(x => x.ref === ref)
-      return l !== undefined && kept.some(p => l.place === p || l.place.startsWith(`${p}/`))
+      return l !== undefined && kept.some(p => isUnder(l.place, p))
     }
     setPicked(p => new Set([...p].filter(isKept)))
-    setDraft(d => (d && isKept(d.at) ? d : null))
+    setDraft(d => (d && kept.some(p => isUnder(d.place, p)) ? d : null))
     lastPick.current = null
     if (!kept.includes(placeOf(first))) setFollowing(s.target === null)
   }, [placeKey], { isAtStart: true })
@@ -178,18 +188,22 @@ export function Live() {
     return true
   }
   const onAsk = async () => {
+    const asked = picked
+    setAsking(asked)
     const sel = await select()
-    if (!sel) return
-    if (!(await tell(`[${sel.label}] `, false))) return
-    setPicked(new Set())
-    lastPick.current = null
+    const isTold = sel !== null && (await tell(`[${sel.label}] `, false))
+    setAsking(was => (was === asked ? null : was))
+    if (!isTold) return
+    setPicked(p => new Set([...p].filter(ref => !asked.has(ref))))
+    if (lastPick.current && asked.has(lastPick.current)) lastPick.current = null
   }
   const onComment = async () => {
-    const at = pickedLines.at(-1)?.ref
+    const at = pickedLines.at(-1)
+    if (!at || (hasComment && draft?.at !== at.ref && !(await mayLeave()))) return
     const sel = await select()
-    if (!sel || !at) return
+    if (!sel) return
     setFollowing(false)
-    setDraft({ selection: sel.id, at, text: '' })
+    setDraft(was => ({ selection: sel.id, at: at.ref, place: at.place, text: was?.at === at.ref ? was.text : '' }))
   }
   const onWatch = async () => {
     const sel = await select()
@@ -210,7 +224,7 @@ export function Live() {
       say({ isOk: false, message: messageOf(r).message })
       return false
     }
-    setDraft(null)
+    setDraft(was => (was?.selection === draft.selection && was.text.trim() === text ? null : was))
     setPicked(new Set())
     const { typed } = r.body
     if (!typed) return true
@@ -234,14 +248,14 @@ export function Live() {
       if (r) void go({ screen: Screen.Logs, tab: 'watchers', id: r.watcherId })
     },
   }
-  const card = (c: Comment, hasQuote = false) => <CommentCard key={c.id} c={c} reply={replies[c.id] ?? null} setReply={text => setReplies(r => ({ ...r, [c.id]: text }))} hasQuote={hasQuote} chatState={chat.state} isQueued={c.typed !== null && chat.queued.has(c.typed)} onTyped={t => void tell(t, true)} onRestart={() => void chat.open()} />
+  const card = (c: Comment, hasQuote = false) => <CommentCard key={c.id} c={c} reply={replies[c.id] ?? null} setReply={text => setReplies(r => ({ ...r, [c.id]: text }))} onSent={text => setReplies(r => (r[c.id]?.trim() === text ? { ...r, [c.id]: null } : r))} whileSending={work => whileSending(c.id, work)} hasQuote={hasQuote} chatState={chat.state} isQueued={c.typed !== null && chat.queued.has(c.typed)} onTyped={t => void tell(t, true)} onRestart={() => void chat.open()} />
   const note = (row: Row | PairRow) => {
-    if (row.kind === RowKind.Draft) return <CommentDraft text={draft?.text ?? ''} setText={text => setDraft(d => d && { ...d, text })} onSend={sendComment} onCancel={() => setDraft(null)} />
+    if (row.kind === RowKind.Draft) return <CommentDraft text={draft?.text ?? ''} setText={text => setDraft(d => d && { ...d, text })} onSend={text => whileSending(NEW_COMMENT, () => sendComment(text))} onCancel={() => setDraft(null)} />
     const c = row.kind === RowKind.Note ? comments.find(x => x.id === row.id) : undefined
     return c ? card(c) : null
   }
-  const setPath = (i: number) => (path: string[]) => setLive({ paths: s.paths.map((p, k) => (k === i ? path : p)), target: null, ...(s.time.mode === TimeMode.Previous ? { time: { mode: 'live' } } : {}) })
-  const unsplit = (keep: number) => setLive({ isSplit: false, paths: [s.paths[keep] ?? []] })
+  const setPath = (i: number) => (path: string[]) => show({ paths: s.paths.map((p, k) => (k === i ? path : p)), target: null, ...(s.time.mode === TimeMode.Previous ? { time: { mode: 'live' } } : {}) })
+  const unsplit = (keep: number) => show({ isSplit: false, paths: [s.paths[keep] ?? []] })
   const onFollow = (on: boolean, isAsked = false) => {
     if (on && isDraftShown && !isAsked) return
     setFollowing(on)
@@ -452,7 +466,7 @@ export function Live() {
               Follow new lines
             </Button>
           )}
-          {hasToolbar && <Toolbar n={pickedLines.length} busy={isBusy} onAsk={() => void onAsk()} onComment={() => void onComment()} canWatch={isPickShown} onWatch={() => void onWatch()} onCopy={onCopy} onClear={() => {
+          {hasToolbar && <Toolbar n={pickedLines.length} busy={isBusy || asking === picked} onAsk={() => void onAsk()} onComment={() => void onComment()} canWatch={isPickShown} onWatch={() => void onWatch()} onCopy={onCopy} onClear={() => {
                 setPicked(new Set())
                 lastPick.current = null
               }} />}
@@ -480,17 +494,6 @@ function Cut({ stream, name }: { stream: Stream; name: string }) {
     <Banner tone={Look.Warn} isFlat>
       {name ? `${name}: ` : ''}
       {sayCut(stream.isCut)}
-    </Banner>
-  )
-}
-
-function Problem({ stream, name }: { stream: Stream; name: string }) {
-  if (!stream.problem) return null
-  const isLost = stream.problem === RECONNECTING
-  return (
-    <Banner tone={isLost ? Look.Warn : Look.Danger} isFlat role="alert">
-      {isLost ? stream.problem : couldntRead(name || 'the logs', stream.problem)}
-      {!isLost && !stream.isRefused && stream.lines.length > 0 && '. Trying again.'}
     </Banner>
   )
 }

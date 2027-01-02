@@ -19,7 +19,7 @@ const MOST_MS = 24 * HOUR_MS
 
 export type After = { sha: string; base: string; until: FollowUntil; phase: Phase; at: number; isSeen: boolean; proposal: string; login: string }
 export type Merged = { url: string; branch: string; base: string; sha: string }
-export type MergeRun = { checks: Job[]; runs_open: boolean; url: string }
+export type MergeRun = { checks: Job[]; runs_open: boolean; url: string; pipelines?: string[] }
 
 export type AfterCx = Say & { state: State; log: Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>; now: () => number; stuckAfter: number; desk: Desk }
 
@@ -93,7 +93,7 @@ async function waitForAnswer(cx: AfterCx, a: After): Promise<boolean> {
   return (await cx.desk.statusOf(a.proposal)) === null && over(cx, a, `the question about watching ${a.base} was withdrawn`)
 }
 
-export async function stepAfter(cx: AfterCx, read: (sha: string, base: string) => Promise<MergeRun>): Promise<boolean> {
+export async function stepAfter(cx: AfterCx, read: (sha: string, base: string) => Promise<MergeRun>, isRetryScheduled: () => Promise<boolean>): Promise<boolean> {
   const a = afterOf(cx.state)
   if (!a || a.phase === Phase.Over) return over(cx, a ?? { sha: '', base: '', until: FollowUntil.Finishes, phase: Phase.Over, at: 0, isSeen: false, proposal: '', login: '' }, 'nothing is left to watch')
   if (a.phase === Phase.Ask) return waitForAnswer(cx, a)
@@ -109,6 +109,6 @@ export async function stepAfter(cx: AfterCx, read: (sha: string, base: string) =
   const now = { ...a, isSeen: true }
   const failed = blockingOf(run.checks).find(c => c.status === 'failed')
   if (a.until === FollowUntil.Fails && failed) return over(cx, now, `${failed.name} failed on ${a.base}`)
-  if (result && !(a.until === FollowUntil.Passes && result === 'failed')) return over(cx, now, `the pipeline on ${a.base} ${result} for ${sh}`)
+  if (result && !(a.until === FollowUntil.Passes && result === 'failed') && !(await isRetryScheduled())) return over(cx, now, `the pipeline on ${a.base} ${result} for ${sh}`)
   return waited > MOST_MS && over(cx, now, `the pipeline on ${a.base} is still not done ${MOST_MS / HOUR_MS} hours on`)
 }

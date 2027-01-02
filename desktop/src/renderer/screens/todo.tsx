@@ -1,8 +1,11 @@
 import { memo } from 'preact/compat'
 import { useState } from 'preact/hooks'
-import { type Agent, type AgoOf, ask, onlyOne, openAgent, useLive, useNav, useOnce } from '../api.ts'
+import { type Agent, type AgoOf, ask, openAgent, useLive, useNav, useOnce } from '../api.ts'
+import { onlyOne, useOnlyOne } from '../onlyone.ts'
+import { agentAt } from '../agentids.ts'
 import { timeOf } from '../clock.ts'
 import { useSteady, useWhileShown } from '../effects.ts'
+import { keptForms } from '../keptform.ts'
 import { type Got, actOn, send, useGotCurrent, useSettings } from '../endpoints.ts'
 import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
 import { Ages, Check, Pill, RowBox, Tag } from '../parts.tsx'
@@ -10,7 +13,7 @@ import { ReadError } from '../readerror.tsx'
 import { useSameList } from '../samelist.ts'
 import { STATE, Tone } from '../states.ts'
 import { Chevron, Glyph, ICON } from '../icons.tsx'
-import { Empty, ImageFor, Pick, Seg, numbered, usePasted } from '../ui.tsx'
+import { Empty, ImageFor, Pick, Seg, forget, numbered, useKeptForm } from '../ui.tsx'
 import { PopPageButton } from './popout.tsx'
 import { type Editable, TodoForm, typeName } from './todoform.tsx'
 import { Button } from '../button.tsx'
@@ -81,6 +84,8 @@ const TodoItem = memo(({ t, agent, isOn, isHere, isOpening, toggle, edit }: Item
   </div>
 ))
 
+const quick = keptForms<{ folder: string }>(forget, 'filing the todo you described').at('')
+
 export const TodoPlace = { Worktree: 'worktree', Branch: 'branch' } as const
 export type TodoPlace = (typeof TodoPlace)[keyof typeof TodoPlace]
 export const GroupBy = { Category: 'category', Repo: 'repo' } as const
@@ -91,11 +96,10 @@ export function TodoScreen() {
   const { data, error, confirmed } = useGotCurrent('GET /v1/todos')
   const [busy, once] = useOnce()
   const [by, setBy] = useState<GroupBy>('category')
-  const [text, setText] = useState('')
-  const pictures = usePasted(ImageFor.Todo)
+  const { text, pictures } = useKeptForm(quick, ImageFor.Todo)
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [where, setWhere] = useState<TodoPlace | null>(null)
-  const [filing, addOnce] = useOnce()
+  const [filing, addOnce] = useOnlyOne(quick.id)
   const settings = useSettings().data
   const handoffWhere = settings?.sections.flatMap(x => x.rows).find(r => r.key === 'todo.handoff.branch')?.value === 'branch' ? 'branch' : 'worktree'
   const [showDone, setShowDone] = useState(false)
@@ -112,7 +116,7 @@ export function TodoScreen() {
   const toggle = useSteady((id: string, on: boolean) => setSel(s => (on ? new Set([...s, id]) : new Set([...s].filter(x => x !== id)))))
   const todos = useSameList(data?.todos ?? NONE, t => t.id)
   if (!data) return error ? <ReadError what="the list" why={error} /> : <Empty>Reading the list…</Empty>
-  const here = snapshot?.agents.find(a => a.id === (route.agentId ?? lastAgent))?.cwd ?? snapshot?.agents.find(a => !a.isWatcher)?.cwd ?? ''
+  const here = quick.picks().folder ?? agentAt(snapshot?.agents ?? [], route.agentId ?? lastAgent ?? undefined)?.cwd ?? snapshot?.agents.find(a => !a.isWatcher)?.cwd ?? ''
   const holds = (t: Todo) => t.root && (here === t.root || (t.repo !== 'none' && here.startsWith(`${t.root}/`)))
   const hereRoot = todos.filter(holds).map(t => t.root).sort((x, y) => y.length - x.length)[0] ?? here
   const open = todos.filter(t => !t.doneAt)
@@ -125,13 +129,17 @@ export function TodoScreen() {
   const names: readonly string[] = data.categories
   const order = [...groups.keys()].sort((a, b) => (a === 'filing' ? -1 : b === 'filing' ? 1 : by === GroupBy.Category ? names.indexOf(a) - names.indexOf(b) : a.localeCompare(b)))
   const folder = here
+  const type = (words: string) => {
+    quick.type(words)
+    quick.pick({ folder: words.trim() && folder ? folder : undefined })
+  }
   const fileIt = () =>
     addOnce(async () => {
-      const res = await actOn('POST /v1/todos/file', {}, { text, folder, images: numbered(pictures.images) })
-      if (res.isOk) {
-        setText('')
-        pictures.clear()
-      }
+      const { images } = pictures
+      const res = await actOn('POST /v1/todos/file', {}, { text, folder, images: numbered(images) })
+      if (!res.isOk) return
+      quick.sent(text, images)
+      quick.leave()
     })
   const file = () => {
     if (text.trim() && !pictures.isAdding) void fileIt()
@@ -167,7 +175,7 @@ export function TodoScreen() {
           label="Describe a todo"
           placeholder="Describe the item and let Claude file it"
           value={text}
-          onChange={setText}
+          onChange={type}
           submitOn={SubmitOn.Enter}
           onSubmit={file}
           pictures={pictures}
@@ -228,8 +236,8 @@ export function TodoScreen() {
                   folder,
                   pictures,
                   added: () => {
-                    setText('')
-                    pictures.clear()
+                    quick.sent(text, pictures.images)
+                    quick.leave()
                   },
                 },
               }

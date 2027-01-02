@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { D, ask, currentNav, opened, useOnce } from '../api.ts'
+import { guardLeaving } from '../leaving.ts'
 import { actOn, send as sendTo, urlOf, useGotIf } from '../endpoints.ts'
-import { useAdjust } from '../effects.ts'
+import { useAdjust, useSync } from '../effects.ts'
 import { Ago, Banner, CloseButton, LineCount, RemoveButton, Badge, Tag } from '../parts.tsx'
 import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
@@ -11,12 +12,12 @@ import { PromptBox, SubmitOn } from '../dictation/promptbox.tsx'
 import { Shots } from './shots.tsx'
 import { type Draft, DraftState, type Fields, REFUSED, REFUSED_NEXT, RefusedBy, STATE, titleOf } from './draft-model.ts'
 import { Markdown, diffClass } from './draft-markdown.tsx'
-import { Notes } from './draft-notes.tsx'
+import { type Answer, Notes } from './draft-notes.tsx'
 import { DraftFields, VersionHistory, Writer } from './draft-side.tsx'
 import { madeBy, nextMajor, nextMinor, threadsOf } from './draft-threads.ts'
 import { Mark, diffMarkdown } from '../markdowndiff.ts'
 import { sprintText } from './draft-names.ts'
-import { editOf, followed, isEdited } from './draft-edit.ts'
+import { editOf, followed, isEdited, leaveQuestion } from './draft-edit.ts'
 import { stepOf } from './draft-paging.ts'
 import { Button } from '../button.tsx'
 
@@ -36,7 +37,9 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
   const [flashed, setFlashed] = useState('')
   const pane = useRef<HTMLDivElement>(null)
   const [note, setNote] = useState('')
-  const [isSendingNote, setSendingNote] = useState(false)
+  const [sentNote, setSentNote] = useState('')
+  const [answer, setAnswer] = useState<Answer | null>(null)
+  const [sentReply, setSentReply] = useState('')
   const [busy, once] = useOnce()
   const [doing, setDoing] = useState<Doing | ''>('')
   const main = (what: Doing, f: () => Promise<unknown>) =>
@@ -48,6 +51,15 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
   const text = useRef<HTMLDivElement>(null)
   const isDirty = isEdited(edit)
   const isBehind = base.version !== d.version
+  const question = isFiled ? '' : leaveQuestion({ edit: isDirty, note: note !== sentNote && !!note.trim(), reply: answer?.text !== sentReply && !!answer?.text.trim() })
+  useSync(() => {
+    guardLeaving(question ? () => ask(question, 'Leave', true) : null)
+    return () => guardLeaving(null)
+  }, [question])
+  const closeDone = () => {
+    guardLeaving(null)
+    close()
+  }
   const card = useRef<HTMLElement>(null)
   useEffect(() => {
     if (!pick || isDirty) return
@@ -66,7 +78,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
   useAdjust(() => setEdit(was => followed(was, d)), [d.version])
   useEffect(() => {
     if (d.isUnseen) void sendTo('PUT /v1/tickets/drafts/{draftId}/marks', at, { isSeen: true })
-  }, [d.id, d.version])
+  }, [d.id, d.version, d.isUnseen])
   const { data: fields, error: fieldsErr } = useGotIf(!isFiled, 'GET /v1/tickets/fields', { all: true, draftId: d.id })
   const version = d.versions.find(v => v.n === shown) ?? d.versions.find(v => v.n === d.version)
   const viewing = version && version.n !== d.version ? version.n : null
@@ -124,20 +136,27 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
   const send = () =>
     void once(async () => {
       if (!note.trim()) return
-      setSendingNote(true)
+      setSentNote(note)
       const r = await actOn('POST /v1/tickets/drafts/{draftId}/notes', at, { text: note, ...(quote ? { quote } : {}), ...from })
-      setSendingNote(false)
+      setSentNote('')
       if (!r.isOk) return
       setNote(was => (was === note ? '' : was))
       setQuote(was => (was === quote ? '' : was))
       follow()
     })
-  const reply = async (replyTo: string, text: string): Promise<boolean> => {
-    const r = await once(() => actOn('POST /v1/tickets/drafts/{draftId}/notes', at, { text, replyTo, ...from }))
-    if (!r?.isOk) return false
-    follow()
-    return true
+  const startReply = async (to: string) => {
+    if (answer?.text.trim() && answer.to !== to && !(await ask(leaveQuestion({ edit: false, note: false, reply: true }), 'Leave', true))) return
+    setAnswer({ to, text: '' })
   }
+  const reply = (replyTo: string, text: string) =>
+    void once(async () => {
+      setSentReply(text)
+      const r = await actOn('POST /v1/tickets/drafts/{draftId}/notes', at, { text, replyTo, ...from })
+      setSentReply('')
+      if (!r.isOk) return
+      setAnswer(was => (was?.text === text ? null : was))
+      follow()
+    })
   const restore = () =>
     main(Doing.Restore, async () => {
       if (!past) return
@@ -147,13 +166,13 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
   const file = () =>
     main(Doing.Submit, async () => {
       const r = await actOn('POST /v1/tickets/drafts/{draftId}/file', at, { version: d.version })
-      if (r.isOk && currentNav().route.id === d.id) close()
+      if (r.isOk && currentNav().route.id === d.id) closeDone()
     })
   const discard = async () => {
     if (!(await ask(`Discard the draft “${titleOf(d)}”? This can’t be undone.`, 'Discard', true))) return
     void once(async () => {
       const r = await actOn('DELETE /v1/tickets/drafts/{draftId}', at)
-      if (r.isOk) close()
+      if (r.isOk) closeDone()
     })
   }
   const pickQuote = () => {
@@ -291,7 +310,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
               </>
             )}
             {d.images.length > 0 && <Shots paths={d.images} src={n => urlOf('GET /v1/tickets/drafts/{draftId}/images/{n}', { ...at, n: String(n) })} label="Images" />}
-            <Notes threads={notesThen} at={viewing ? (version?.label ?? '') : ''} isClosed={isFiled} canReply={!isFiled && !isBusy && !stuck} busy={busy} flashed={flashed} reply={reply} show={show} />
+            <Notes threads={notesThen} at={viewing ? (version?.label ?? '') : ''} isClosed={isFiled} canReply={!isFiled && !isBusy && !stuck} busy={busy} isReplying={sentReply !== ''} flashed={flashed} answer={answer} setAnswer={setAnswer} start={to => void startReply(to)} reply={reply} show={show} />
             {!isFiled && (
               <div class="draft-ask">
                 {quote && (
@@ -300,7 +319,7 @@ export function DraftCard({ d, prev, next, pick, close }: { d: Draft; prev?: Dra
                     <RemoveButton isSmall label="Note on the whole draft" onClick={() => setQuote('')} />
                   </span>
                 )}
-                <PromptBox label="Note to the agent" isDisabled={!!stuck} isSending={isSendingNote} placeholder={stuck || (quote ? 'What should change in the selected part?' : 'Ask the agent to change something in the draft')} value={note} onChange={setNote} submitOn={SubmitOn.Enter} onSubmit={send} send={{ label: 'Send', isBlocked: busy || !!stuck }} />
+                <PromptBox label="Note to the agent" isDisabled={!!stuck} isSending={sentNote !== ''} placeholder={stuck || (quote ? 'What should change in the selected part?' : 'Ask the agent to change something in the draft')} value={note} onChange={setNote} submitOn={SubmitOn.Enter} onSubmit={send} send={{ label: 'Send', isBlocked: busy || !!stuck }} />
               </div>
             )}
           </div>

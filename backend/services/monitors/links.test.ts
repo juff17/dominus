@@ -28,6 +28,10 @@ test('a PR no list has yet is by the session that opened it, unless that one is 
   assert.equal(authorOf(URL, agents, prsBy({}), 'watcher'), null)
 })
 
+test('a PR no list has yet is by the session that opened it, also when that one was cleared since', () => {
+  assert.equal(authorOf(URL, [agent('other'), agent('cleared', { formerIds: ['writer'] })], prsBy({}), 'writer')?.id, 'cleared')
+})
+
 test('a live author comes before a stopped one, then the oldest', () => {
   const stopped = agent('stopped', { since: 1, stopped: true })
   const late = agent('late', { since: 9 })

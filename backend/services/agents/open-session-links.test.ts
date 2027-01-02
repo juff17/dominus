@@ -90,3 +90,14 @@ test('other work gets its turn while the links of a long older session are read,
   assert.deepEqual(both.map(l => l.monitors.map(m => m.description)), [['web logs'], ['web logs']])
   assert.ok(turns >= 8, `${turns} turns for 10 MB`)
 })
+
+test('a /clear leaves an agent its PR, ticket and monitor, and a conversation reopened from before it takes them along', async () => {
+  const one = started({ hosts: listed(5), opened: { c1: [{ url: url(5), ticket: '', at: 1 }] }, tickets: { c1: ['AB-5'] } })
+  one.show(agent('c1', { monitors: [{ key: 'k', task: 't', description: 'web logs', kind: 'log-watcher', command: '', state: 'watching', startedAt: 1, history: [], event: null }] as unknown as Agent['monitors'] }))
+  await one.links.step()
+  const two = started()
+  two.show(agent('c2', { jobId: 'job-c1', formerIds: ['c1'] }))
+  assert.deepEqual(two.seen(), { prs: ['#5'], tickets: ['AB-5'], monitors: ['web logs'] })
+  two.show(agent('c2', { jobId: 'job-c1' }), agent('c1', { jobId: 'job-new' }))
+  assert.deepEqual(two.seen().tickets, [])
+})

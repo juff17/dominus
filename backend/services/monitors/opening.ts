@@ -1,3 +1,5 @@
+import type { Agent } from '../../agents/classify.ts'
+import { isIdOf } from '../../agents/owner.ts'
 import type { Proposal } from '../../agents/proposals.ts'
 import type { HostResult } from '../../clients/forge/prs.ts'
 import { sameUrl } from '../../core/pr-label.ts'
@@ -11,5 +13,5 @@ function isUnlisted(o: Opened, hosts: readonly HostResult[]): boolean {
   return !host.ok || host.at < o.at + LISTED_AFTER_MS
 }
 
-export const isOpeningPr = (session: string, proposals: readonly Proposal[], opened: readonly Opened[], hosts: readonly HostResult[]): boolean =>
-  proposals.some(p => p.kind === 'open' && p.claude_session === session) || opened.some(o => isUnlisted(o, hosts))
+export const isOpeningPr = (a: Pick<Agent, 'id' | 'formerIds'>, proposals: readonly Proposal[], opened: readonly Opened[], hosts: readonly HostResult[]): boolean =>
+  proposals.some(p => p.kind === 'open' && isIdOf(a, p.claude_session)) || opened.some(o => isUnlisted(o, hosts))

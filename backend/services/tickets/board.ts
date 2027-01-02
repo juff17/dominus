@@ -1,5 +1,6 @@
 import { type Agent, AgentKind } from '../../agents/classify.ts'
 import { isRecord } from '../../core/json.ts'
+import { isAfter } from '../../core/steady.ts'
 import { ROLES, Role } from '../../agents/launch.ts'
 import { type Board, type Person, type Ticket, Why } from '../../clients/jira/tracker.ts'
 import { JIRA_NEEDED, type JiraKey } from '../../settings/env.ts'
@@ -54,14 +55,14 @@ export function waitLeft(f: Fetch, now: number): number {
   return Math.max(0, f.at + (f.retryAfter ?? 30) * 1000 - now)
 }
 
-export function mergeLinks(onDisk: Record<string, Links>, mine: Record<string, Links>, keepFrom: number, isListed: (link: Link) => boolean = () => false): Record<string, Links> {
+export function mergeLinks(onDisk: Record<string, Links>, mine: Record<string, Links>, keepFrom: number, isListed: (link: Link) => boolean = () => false, now = Number.POSITIVE_INFINITY): Record<string, Links> {
   const out: Record<string, Links> = {}
   for (const key of new Set([...Object.keys(onDisk), ...Object.keys(mine)])) {
     const links: Links = {}
     for (const role of ROLES) {
       const a = onDisk[key]?.[role]
       const b = mine[key]?.[role]
-      const newer = a && b ? (b.at >= a.at ? b : a) : (a ?? b)
+      const newer = a && b ? (isAfter(a.at, b.at, now) ? a : b) : (a ?? b)
       if (newer && (newer.at >= keepFrom || isListed(newer))) links[role] = newer
     }
     if (Object.keys(links).length) out[key] = links
@@ -147,6 +148,9 @@ export function takeBoard(m: TicketsModel, board: Board, at: number): void {
     if (t) t.column = to
   }
 }
+
+export const rolesLinkedTo = (links: Record<string, Links>, jobId: string): { key: string; role: Role }[] =>
+  Object.entries(links).flatMap(([key, roles]) => ROLES.flatMap(role => (roles[role]?.jobId === jobId ? [{ key, role }] : [])))
 
 export function relinked(links: Record<string, Links>, key: string, role: Role, jobId: string, at: number): Record<string, Links> | null {
   const had = links[key]?.[role]

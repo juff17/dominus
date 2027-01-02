@@ -264,3 +264,15 @@ test('a pasted picture you take out after a failed try is not posted on the next
   assert.equal((await e.approve(p.id, { images: [right], dropImages: [wrong] })).ok, true)
   assert.equal(b.forge.posts().at(-1)?.fields.body, `x\n\n![01.png](${ASSET})\n\n![image-2.png](${ASSET})`)
 })
+
+test('a comment posted without the picture of a failed try is remembered as it was posted', async t => {
+  const b = box(t, { 'POST repos/jd/gizmo/pulls/91/comments': { _exit: 1, _stderr: 'HTTP 502' } })
+  const p = await b.propose(comment, { prUrl: GH, path: 'a.ts', line: 3, body: 'x', images: [b.write('01.png')] })
+  await assert.rejects(b.approve(comment, p))
+  assert.equal(p.posted_body, `x\n\n![01.png](${ASSET})`)
+  b.forge.serve({ 'POST repos/jd/gizmo/pulls/91/comments': { id: 1 } })
+  Object.assign(p, { images: [], image_sources: [] })
+  await b.approve(comment, p)
+  assert.equal(b.forge.posts().at(-1)?.fields.body, 'x')
+  assert.equal('posted_body' in p, false)
+})

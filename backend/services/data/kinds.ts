@@ -37,6 +37,7 @@ export function kinds(): Kind[] {
     { name: 'held-starts', words: 'agents waiting for trust', path: monitors('held-starts.json'), shape: whole },
     { name: 'session-links', words: 'PRs and tickets of past agents', path: monitors('session-links.json'), shape: mapIn('sessions') },
     { name: 'in-work', words: 'agents at work', path: join(state, 'in-work.json'), shape: whole },
+    { name: 'former-sessions', words: 'sessions of agents before a /clear', path: join(state, 'former-sessions.json'), shape: mapIn('agents') },
     { name: 'todos', words: 'todos', path: file('todos'), shape: listIn('items'), pretty: true, isAsked: true, asksRemoval: v => isRecord(v) && !v.done },
     { name: 'notes', words: 'notes', path: file('notes'), shape: folder, isAsked: true },
     { name: 'history', words: 'past agents', path: join(state, 'history.json'), shape: mapIn('agents') },

@@ -160,6 +160,18 @@ test('the reader picks up only what was appended, and a half-written line waits 
   assert.equal(r.read(s).prompt!.text, 'first')
 })
 
+test('with the clock set back an hour, a transcript that was not there yet is still looked for again', () => {
+  const projects = tmp()
+  let now = 10_000_000
+  const r = transcriptReader(projects, undefined, () => now)
+  const s = { cwd: '/r', sessionId: 's' }
+  assert.equal(r.read(s).prompt, null)
+  mkdirSync(join(projects, '-r'))
+  writeFileSync(join(projects, '-r', 's.jsonl'), userLine('first'))
+  now -= 3_600_000
+  assert.equal(r.read(s).prompt?.text, 'first')
+})
+
 test('a multibyte character split across two reads still decodes', () => {
   const projects = tmp()
   mkdirSync(join(projects, '-r'))

@@ -46,7 +46,7 @@ function repoName(repo: string, all: readonly string[]): string {
 function rowName(v: View, app: App, o: Topic, which: string): string {
   if (o.pick === Picks.People) return which.replace(/^@/, '')
   if (o.pick === Picks.Repos) return repoName(which, isForge(app) ? v.repos[app] : [])
-  return `A column no longer on the board (${which})`
+  return `A column no longer on the board (${which})${/^\d+$/.test(which) ? ': pick its column again' : ''}`
 }
 
 export function rowsOf(v: View, app: App, o: Topic): Row[] {

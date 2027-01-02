@@ -1,11 +1,12 @@
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { createWriteStream, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
+import { createWriteStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { type Logger, errorMessage } from '../../../core/log.ts'
 import { installRoot } from '../../../core/paths.ts'
+import { t } from '../../../core/text.ts'
 
 type Archive = { name: string; url: string; sha256: string; bytes: number }
 const PARAKEET: Archive = {
@@ -18,7 +19,7 @@ const PARAKEET: Archive = {
 export const ModelState = { Missing: 'missing', Downloading: 'downloading', Unpacking: 'unpacking', Ready: 'ready', Failed: 'failed' } as const
 export type ModelState = (typeof ModelState)[keyof typeof ModelState]
 type ModelView = { state: ModelState; percent: number; err: string }
-type Model = { dir: () => string; view: () => ModelView; isReady: () => boolean; install: () => Promise<void> }
+type Model = { dir: () => string; view: () => ModelView; isReady: () => boolean; isInstalling: () => boolean; install: () => Promise<void> }
 
 const FILES = ['encoder.int8.onnx', 'decoder.int8.onnx', 'joiner.int8.onnx', 'tokens.txt']
 const DOWNLOAD_MS = 60 * 60_000
@@ -39,6 +40,7 @@ type Options = { log: Logger; archive?: Archive; root?: string; onChange?: () =>
 
 export function speechModel({ log, archive = PARAKEET, root = join(installRoot(), 'speech'), onChange = () => {} }: Options): Model {
   const dir = join(root, archive.name)
+  const tmp = join(root, '.download')
   let running: Promise<void> | null = null
   let phase: ModelState = ModelState.Missing
   let percent = 0
@@ -73,7 +75,6 @@ export function speechModel({ log, archive = PARAKEET, root = join(installRoot()
 
   const run = async () => {
     const started = performance.now()
-    const tmp = join(root, '.download')
     err = ''
     show(ModelState.Downloading)
     log.info('speech model download started', { id: archive.name, bytes: archive.bytes })
@@ -98,9 +99,25 @@ export function speechModel({ log, archive = PARAKEET, root = join(installRoot()
     }
   }
 
+  const settleCutOff = () => {
+    if (!existsSync(tmp)) return
+    try {
+      if (isReady()) return rmSync(tmp, { recursive: true, force: true })
+      phase = ModelState.Failed
+      err = t('desktop.api.dictationCutOff')
+      const left = readdirSync(tmp)
+      for (const f of left) rmSync(join(tmp, f), { recursive: true, force: true })
+      if (left.length) log.warn('speech model download was cut off', { id: archive.name, left })
+    } catch (e) {
+      log.warn('cut off speech model download not cleared', { id: archive.name, err: e })
+    }
+  }
+  settleCutOff()
+
   return {
     dir: () => dir,
     isReady,
+    isInstalling: () => running !== null,
     view: () => {
       if (!running && isReady()) return { state: ModelState.Ready, percent: 100, err: '' }
       if (!running && phase === ModelState.Ready) return { state: ModelState.Missing, percent: 0, err: '' }

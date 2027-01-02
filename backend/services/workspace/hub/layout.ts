@@ -258,7 +258,7 @@ export function setSpan(layout: Layout, id: string, span: string): Layout {
       if (w.id !== id) return w
       const k = kindOf(w.type)
       const { span: _was, ...rest } = w
-      return k?.spans && span !== defaultSpan(k) ? { ...rest, span } : rest
+      return k?.spans && span && span !== defaultSpan(k) ? { ...rest, span } : rest
     }),
   }
 }
@@ -330,7 +330,7 @@ export function check(raw: unknown): { layout: Layout; problems: [] } | { layout
       problems.push({ field: at, message: `${at} must be an object` })
       return
     }
-    const { id, type, option, span, wide, narrow } = v
+    const { id, type, option, wide, narrow } = v
     if (typeof id !== 'string' || !ID.test(id)) problems.push({ field: `${at}.id`, message: 'id must be 1 to 40 letters, digits and dashes' })
     else if (ids.has(id)) problems.push({ field: `${at}.id`, message: `id ${id} is used twice` })
     else ids.add(id)
@@ -339,6 +339,7 @@ export function check(raw: unknown): { layout: Layout; problems: [] } | { layout
       return
     }
     const k = kindOf(type)
+    const span = k && v.span === '' ? undefined : v.span
     if (k && !optionIsValid(k, option)) problems.push({ field: `${at}.option`, message: `${String(option)} isn’t an option of ${k.name}` })
     if (!k && option !== undefined && (typeof option !== 'string' || option.length > 200)) problems.push({ field: `${at}.option`, message: 'option must be text' })
     if (!spanIsValid(k, span)) problems.push({ field: `${at}.span`, message: k ? `${String(span)} isn’t a time span of ${k.name}` : 'span must be short text' })

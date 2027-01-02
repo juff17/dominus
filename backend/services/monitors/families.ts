@@ -1,6 +1,7 @@
 import { own } from '../../core/own.ts'
 import { monitorsOf, startedToWatch } from '../../agents/board.ts'
 import type { Agent, Monitor } from '../../agents/classify.ts'
+import { byId } from '../../agents/owner.ts'
 import { AgentRole } from '../../agents/roles.ts'
 import type { ForgeId } from '../../core/forge.ts'
 import { HUB_PLUGIN, skillAt } from '../../core/hub-skills.ts'
@@ -20,7 +21,7 @@ type FamilyAgent = { id: string; title: string; role: AgentRole | null; part: Pa
 export type PrFamily = { key: string; url: string; forge: ForgeId; repo: string; ref: string; title: string; state: FamilyState; ticket: string; agents: FamilyAgent[] }
 export type KeptPr = AgentPr & { part: Part; state: FamilyState }
 
-type Member = Pick<Agent, 'id' | 'title' | 'prompt' | 'monitors' | 'since' | 'watcher' | 'role'>
+type Member = Pick<Agent, 'id' | 'formerIds' | 'title' | 'prompt' | 'monitors' | 'since' | 'watcher' | 'role'>
 export type FamilySources = {
   prsOf: (a: Member) => readonly AgentPr[]
   keptOf: (id: string) => readonly KeptPr[]
@@ -100,11 +101,11 @@ export function prFamilies(agents: readonly Member[], from: FamilySources): PrFa
         return a ? [{ a, part, isPast }] : []
       })
       for (const id of new Set(openers.map(o => o.session))) {
-        const a = live.get(id)
-        if (a && !members.has(id)) here.push({ a, part: Part.Author, isPast: false })
+        const a = byId(agents, id)
+        if (a && !here.some(m => m.a === a)) here.push({ a, part: Part.Author, isPast: false })
       }
       here.sort((x, y) => PART_RANK[x.part] - PART_RANK[y.part] || x.a.since - y.a.since)
-      const gone = new Map(openers.filter(o => !live.has(o.session)).map(o => [o.session, o]))
+      const gone = new Map(openers.filter(o => !byId(agents, o.session)).map(o => [o.session, o]))
       const ticket =
         openers.find(o => o.ticket)?.ticket ??
         here

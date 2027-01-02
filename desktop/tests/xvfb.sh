@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+ulimit -c 0
 unset WAYLAND_DISPLAY
 # shellcheck source=../../tests/run-folder.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../../tests/run-folder.sh"

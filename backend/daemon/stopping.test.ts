@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { type Server, createServer, request } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { type TestContext, test } from 'node:test'
 import { logger } from '../core/log.ts'
+import { listen } from './dominusd.ts'
+import { ownSocket } from './own-socket.ts'
 import { openRequests } from './requests.ts'
-import { type Running, stopping } from './stopping.ts'
+import { type Running, StopReason, stopping } from './stopping.ts'
 
 function bench(more: Partial<Running> = {}) {
   const did: string[] = []
@@ -43,6 +49,16 @@ test('asked to finish, it refuses new changes at once and stays open until those
   sending.resolve()
   await done
   assert.equal(b.did.at(-1), 'exit')
+})
+
+test('it says it is ending from the moment it is asked to, so what can only wait can stop waiting', async () => {
+  for (const end of ['finish', 'stop'] as const) {
+    const b = bench()
+    assert.equal(b.stops.isEnding(), false)
+    const done = end === 'finish' ? b.stops.finish('command') : b.stops.stop(StopReason.Asked)
+    assert.equal(b.stops.isEnding(), true, end)
+    await done
+  }
 })
 
 test('the data is closed before its place is given up, so the next one never opens it too, and the tabs keep their marks', async () => {
@@ -128,4 +144,92 @@ test('a read that was let in still ends its count, and is no reason to wait', as
   end()
   await turn()
   assert.equal(isIdle, true)
+})
+
+const { socketsBlocked }: { socketsBlocked(): Promise<string | false> } = await import(new URL('../../tests/harness.mjs', import.meta.url).href)
+const sockets = { skip: await socketsBlocked() }
+
+const ask = (path: string): Promise<string> =>
+  new Promise(resolve => {
+    const req = request({ socketPath: path, agent: false }, res => {
+      let text = ''
+      res.setEncoding('utf8').on('data', (part: string) => void (text += part)).on('end', () => resolve(text))
+    })
+    req.on('error', (err: NodeJS.ErrnoException) => resolve(String(err.code)))
+    req.end()
+  })
+
+function place(t: TestContext) {
+  const dir = mkdtempSync(join(tmpdir(), 'own-socket-'))
+  const path = join(dir, 'api.sock')
+  const servers: Server[] = []
+  t.after(() => {
+    for (const s of servers) {
+      s.closeAllConnections()
+      s.close()
+    }
+    rmSync(dir, { recursive: true, force: true })
+  })
+  const serves = async (name: string, server = createServer((_, res) => void res.end(name))) => {
+    servers.push(server)
+    await listen(server, path)
+    return { server, own: ownSocket(path, server) }
+  }
+  const stopped = async ({ server, own }: Awaited<ReturnType<typeof serves>>, reason: StopReason) => {
+    const b = bench({ server: { close: own.close, closeIdleConnections: () => server.closeIdleConnections(), closeAllConnections: () => server.closeAllConnections() }, letGo: own.remove })
+    await b.stops.stop(reason)
+    assert.equal(b.did.at(-1), 'exit')
+  }
+  return { path, serves, stopped }
+}
+
+test('one that was replaced leaves the socket of the one that took its place, also when a signal stops it first', sockets, async t => {
+  for (const reason of [StopReason.Replaced, 'SIGTERM'] as const) {
+    const p = place(t)
+    const first = await p.serves('first')
+    const second = await p.serves('second')
+    await p.stopped(first, reason)
+    assert.equal(await ask(p.path), 'second', reason)
+    assert.deepEqual([first.own.isOurs(), second.own.isOurs()], [false, true])
+  }
+})
+
+test('one that was replaced closes the connections it still has', sockets, async t => {
+  const p = place(t)
+  const asked = Promise.withResolvers<void>()
+  const first = await p.serves('first', createServer(() => asked.resolve()))
+  const waiting = ask(p.path)
+  await asked.promise
+  await p.serves('second')
+  await p.stopped(first, StopReason.Replaced)
+  assert.equal(await waiting, 'ECONNRESET')
+})
+
+test('an ordinary stop removes its own socket and answers no more', sockets, async t => {
+  for (const reason of [StopReason.Asked, StopReason.Idle, 'SIGTERM'] as const) {
+    const p = place(t)
+    const only = await p.serves('only')
+    assert.equal(only.own.isOurs(), true)
+    await p.stopped(only, reason)
+    assert.deepEqual([existsSync(p.path), await ask(p.path)], [false, 'ENOENT'], reason)
+  }
+})
+
+test('a socket that is gone is no longer its own', sockets, async t => {
+  const p = place(t)
+  const only = await p.serves('only')
+  rmSync(p.path)
+  assert.equal(only.own.isOurs(), false)
+})
+
+test('one that was replaced gives up its place before its last work, and leaves the tabs to the next', async () => {
+  const sending = Promise.withResolvers<void>()
+  const b = bench({ engine: { settled: () => sending.promise, saveUnsaved: () => {}, underWay: () => [] } })
+  const done = b.stops.stop(StopReason.Replaced)
+  await turn()
+  const early = [...b.did]
+  sending.resolve()
+  await done
+  assert.deepEqual(['let go', 'tabs cleared', 'exit'].map(what => early.includes(what)), [true, false, false])
+  assert.deepEqual([b.did.includes('tabs cleared'), b.did.at(-1)], [false, 'exit'])
 })

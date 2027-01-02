@@ -74,7 +74,7 @@ const PastRow = memo(({ p, isSelected }: { p: PastAgent; isSelected: boolean }) 
   const h = HOW[p.how]
   const where = [p.role ? '' : KIND[p.kind], p.ticket, p.repo, p.worktree].filter(Boolean).join(' · ')
   return (
-    <Row class="agent-row" isOn={isSelected} data-past={p.id} onClick={() => void go({ screen: Screen.Session, agentId: p.id })}>
+    <Row class="agent-row" isOn={isSelected} data-past={p.id} onClick={() => void go({ screen: Screen.Session, agentId: p.id, isPast: true })}>
       <span class="agent-top">
         <Ink title={h.name} tone={h.tone}>
           <Glyph mark={h.glyph} />

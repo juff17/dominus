@@ -31,6 +31,7 @@ import { BOUND_ROUTES, RouteScope, type Tokens, UNWATCHED_ROUTE, tokens } from '
 import { CALLER_HEADER, callerOf } from '../server/caller.ts'
 import { type Once, idempotency } from './idempotency.ts'
 import { idleCheck, isAnythingAwaited } from './idle.ts'
+import { type OwnSocket, ownSocket } from './own-socket.ts'
 import { type Requests, openRequests } from './requests.ts'
 import { StopReason, type Stopping, stopping } from './stopping.ts'
 import { ACTION_FAILED, Problem, type Reply, type Route, eventStream, invalid, paramsAt, problemReply, requestOf, routeAt, send } from '../server/http.ts'
@@ -229,6 +230,7 @@ async function main(): Promise<void> {
   let life: Stopping | undefined
   let refresh: Refresh
   let server: Server
+  let socket: OwnSocket
   let mcp: HttpMcp
   let agentd: Agentd | undefined
   let bgJobs: BgJob[] | null = null
@@ -291,12 +293,13 @@ async function main(): Promise<void> {
     })
     tok = tokens()
     mcp = httpMcp({ port: port('mcp'), callerOf: sessions.pidOf, apiFor: pid => mcpApi(pid, sock, file('mcpToken'), async () => true), touch })
-    connected = connect({ log, tokens: tok, mcp: { sessions, port: mcp.port }, bgJobs: () => bgJobs, lastSaid: a => agentd?.lastSaid(a) ?? null, data, stop: by => void life?.finish(by) })
+    connected = connect({ log, tokens: tok, mcp: { sessions, port: mcp.port }, bgJobs: () => bgJobs, lastSaid: a => agentd?.lastSaid(a) ?? null, data, stop: by => void life?.finish(by), isEnding: () => life?.isEnding() ?? false })
     const { publish } = connected.hub
     heldStarts.onChange(publish)
     refresh = refresher({ publish, wake: () => runner?.wake(Wake.Changed) })
     server = createServer(handler(connected.hub, connected.module.routes, touch, tok, idempotency(), requests, refresh.written))
     await listen(server, sock)
+    socket = ownSocket(sock, server)
     mcp.start()
   } finally {
     starting()
@@ -306,7 +309,7 @@ async function main(): Promise<void> {
   } catch (err) {
     log.warn('old images not swept', { err })
   }
-  const { hub: ctx, module, engine, carryOn: carrying, past, syncDiagrams } = connected
+  const { hub: ctx, module, engine, carryOn: carrying, past, isResuming, isInstalling, syncDiagrams } = connected
   const watching = createAgentd({
     review: reviewChecker({ dir: VIEWED }),
     onState: state => ctx.setState(state),
@@ -344,7 +347,7 @@ async function main(): Promise<void> {
     requests,
     runner,
     mcp,
-    server,
+    server: { close: socket.close, closeIdleConnections: () => server.closeIdleConnections(), closeAllConnections: () => server.closeAllConnections() },
     watching,
     stopLooking: () => {
       refresh.stop()
@@ -354,11 +357,7 @@ async function main(): Promise<void> {
     note: tellUser,
     closeData: data.close,
     letGo: () => {
-      try {
-        unlinkSync(sock)
-      } catch (err) {
-        if (errCode(err) !== 'ENOENT') log.warn('socket not removed', { path: sock, err })
-      }
+      socket.remove()
       release(pidFile, process.pid)
     },
     exit: () => process.exit(0),
@@ -366,9 +365,9 @@ async function main(): Promise<void> {
   })
   life = stops
   checkIdle = idleCheck({
-    hasPlace: () => holds(pidFile, process.pid, alivePid),
+    hasPlace: () => socket.isOurs() && holds(pidFile, process.pid, alivePid),
     isUsed: () => stay || carrying.isPending() || ctx.streams() > 0 || sessions.inUse(),
-    isAwaited: () => isAnythingAwaited({ holds: heldStarts, engine, data }),
+    isAwaited: () => isAnythingAwaited({ holds: heldStarts, engine, data, isResuming, isInstalling }),
     isStopping: stops.isStopping,
     settled: stops.settled,
     replaced: () => void stops.stop(StopReason.Replaced),

@@ -745,6 +745,10 @@ test('polling: each forge is read once its own interval has passed since it was 
       m.data.hosts.map(h => h.host),
       ['gl.example'],
     )
+    clock -= 3_600_000
+    m.poll()
+    await settle()
+    assert.equal(fetched().length, 7, 'a clock set back an hour stops no reading')
     assert.equal(m.data.refreshing, false)
   } finally {
     done()

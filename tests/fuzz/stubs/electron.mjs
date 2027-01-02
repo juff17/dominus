@@ -83,7 +83,8 @@ export class Tray extends EventEmitter {
   setContextMenu() {}
   destroy() {}
 }
-export const Menu = { buildFromTemplate: () => ({}) }
+export const Menu = { buildFromTemplate: () => ({}), setApplicationMenu: () => {} }
+export const powerMonitor = new EventEmitter()
 export const nativeImage = { createFromBitmap: () => ({}) }
 export const session = {
   defaultSession: {

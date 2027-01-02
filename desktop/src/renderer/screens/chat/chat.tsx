@@ -8,10 +8,10 @@ import { AskCard, LimitBox, TerminalOnly, useAsk, useLimit } from './ask.tsx'
 import { Composer } from './composer.tsx'
 import { Flow } from './flow.tsx'
 import { Blocks, LiveLine, You } from './items.tsx'
-import { blocksOf, halted, keptFrom, latestOf, limitOf, openGroup } from './model.ts'
+import { blocksOf, halted, keptFrom, latestOf, limitOf, openGroup, pickedUp, withUndelivered } from './model.ts'
 import { Strip } from './strip.tsx'
 import { SubChat } from './subchat.tsx'
-import { useTalk } from './talk.ts'
+import { addToDraft, useTalk } from './talk.ts'
 
 const SAME_TURN_MS = 400
 
@@ -28,7 +28,7 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
   const isBusy = isLive && a.state === State.Working && !a.isFree
   const limit = isLive && !isBusy && a.state !== State.Needs && !sending.length && !talk.queued.length ? limitOf(talk.items) : null
   const continuing = useLimit(a, isShown && !!limit, limit?.n ?? -1)
-  const blocks = useMemo(() => blocksOf([...talk.items, ...talk.running]), [talk.items, talk.running])
+  const blocks = useMemo(() => withUndelivered(blocksOf([...talk.items, ...talk.running]), talk.undelivered, talk.hasOlder), [talk.items, talk.running, talk.undelivered, talk.hasOlder])
   const from = useMemo(() => keptFrom(blocks), [blocks])
   const isReading = !ended && !chat.isRead && !talk.items.length
   const latest = openGroup(blocks, isBusy || a.state === State.Needs)
@@ -47,7 +47,7 @@ export function Chat({ a, isShown = true, ended = false, onTerminal }: ChatProps
             {chat.isRead ? 'Nothing said yet.' : 'Reading the chat…'}
           </Empty>
         )}
-        <Blocks blocks={blocks} latest={latest} from={from} onOpen={setOpened} />
+        <Blocks blocks={blocks} latest={latest} from={from} onOpen={setOpened} onBack={a.isStopped ? undefined : sent => addToDraft(a.id, pickedUp(sent, []).text)} />
         {isBusy && <LiveLine since={a.stateSince} doing={a.cmd} isLate={isReading} />}
         {talk.queued.map(({ text, images }, i) => (
           <You key={i} text={text} images={images} isWaiting />
