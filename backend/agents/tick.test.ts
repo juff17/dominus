@@ -21,6 +21,7 @@ const box = sandbox('tick')
 after(() => box.cleanup())
 process.env.AGENT_HUB_SETTINGS = box.env.AGENT_HUB_SETTINGS
 process.env.AGENT_HUB_LOG_DIR ??= join(box.root, 'logs')
+process.env.DOMINUS_ANTIGRAVITY_DIR = join(box.root, 'agy')
 const { createAgentd } = await import('./tick.ts')
 const { lanes } = await import('./lanes-fixture.test.ts')
 const { prBase, saveState } = await import('./watching/shared.ts')
@@ -655,6 +656,24 @@ test('with Restart stopped agents on, each stopped task agent is restarted once 
   assert.equal(jobs.asked, 3)
   assert.deepEqual(restarted, ['stop1'])
   assert.ok(existsSync(join(run, 'restarted', 'stop1')))
+  setRestart(false)
+})
+
+test('Restart stopped agents leaves an agent that saved no conversation stopped, since a restart would run its first prompt again', async () => {
+  setRestart(true)
+  const saved = '11111111-1111-4111-8111-111111111111'
+  const never = '22222222-2222-4222-8222-222222222222'
+  const logs = join(box.root, 'agy', 'brain', saved, '.system_generated', 'logs')
+  mkdirSync(logs, { recursive: true })
+  writeFileSync(join(logs, 'transcript_full.jsonl'), '')
+  const { d, run, tmux } = agentd()
+  mkdirSync(join(run, 'jobs'), { recursive: true })
+  for (const [id, sessionId] of [['5a5e0001', saved], ['0e0e0002', never]])
+    writeFileSync(join(run, 'jobs', `${id}.json`), JSON.stringify({ id, coder: 'antigravity', sessionId, cwd: '/p/dominus', name: 'fix', program: 'agy', args: [], prompt: 'fix it', startedAt: BASE - 3_600_000 }))
+  const agents = await listedTick(d)
+  assert.deepEqual(agents.filter(a => a.stopped).map(a => a.jobId).sort(), ['0e0e0002', '5a5e0001'])
+  await new Promise(setImmediate)
+  assert.deepEqual(tmux.calls.filter(c => c.includes('new-session')).map(c => c[c.indexOf('-s') + 1]), ['5a5e0001'])
   setRestart(false)
 })
 

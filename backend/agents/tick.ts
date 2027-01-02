@@ -322,8 +322,10 @@ export function createAgentd({
     return { isOk: r.ok, message: r.ok ? t('hub.notes.restarted', { title: a.title }) : (untrusted ?? t('hub.notes.restartFailed', { title: a.title, err: r.err })) }
   }
 
+  const wouldStartOver = ({ id, cwd, coder }: Agent): boolean => Boolean(coder) && findTranscript(join(claudeDir, 'projects'), { sessionId: id, cwd, coder }) === null
+
   function restartStopped(agents: Agent[]): void {
-    for (const a of agents.filter(x => !watches(x))) {
+    for (const a of agents.filter(x => !watches(x) && !wouldStartOver(x))) {
       try {
         if (!claimRestart(RESTARTED, a.jobId!)) continue
       } catch (err) {

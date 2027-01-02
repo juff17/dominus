@@ -726,7 +726,19 @@ test('discarding a draft stops its writer agent, one that was still starting too
   mid.svc.discard(mid.id)
   go()
   await noted
-  assert.deepEqual(mid.stopped, ['job1', 'job2'])
+  assert.deepEqual(mid.stopped, ['job1', 'job1', 'job2'])
+  const ended = await savedDraft()
+  ended.agents.length = 0
+  ended.tick(60_000)
+  ended.svc.discard(ended.id)
+  assert.deepEqual(ended.stopped, ['job1'], 'a writer no longer listed keeps its job record until it is stopped')
+  const replaced = await savedDraft()
+  replaced.agents.length = 0
+  replaced.tick(60_000)
+  replaced.w.hasSession = () => false
+  assert.ok((await replaced.svc.note(replaced.id, { text: 'split it' })).ok)
+  replaced.svc.discard(replaced.id)
+  assert.deepEqual(replaced.stopped, ['job1', 'job2'], 'a writer an earlier run left behind is stopped too')
   const own = chatDraft()
   own.svc.discard(own.id)
   assert.deepEqual(own.stopped, [])

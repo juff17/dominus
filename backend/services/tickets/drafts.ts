@@ -284,7 +284,7 @@ export function startFiling(d: Draft, version: number, now: number): Draft {
   return { ...d, state: DraftState.Filing, updatedAt: now }
 }
 
-const writersOf = (d: Draft): Link[] => [...d.earlier, ...(d.writer && !d.writer.isSession ? [d.writer] : [])]
+export const writersOf = (d: Draft): Link[] => [...d.earlier, ...(d.writer && !d.writer.isSession ? [d.writer] : [])]
 
 export const filedOk = (d: Draft, f: Filed, closes = false): Draft => ({ ...unrefused(d), state: DraftState.Filed, filed: f, updatedAt: f.at, closing: closes ? writersOf(d) : [] })
 
