@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { setImmediate as settle } from 'node:timers/promises'
@@ -12,18 +12,13 @@ import { OnlyUserError, ProposeError } from '../../backend/services/approvals/ty
 import { watched } from '../../backend/services/approvals/watched.ts'
 import { rulesWith } from '../../backend/settings/rule-fixtures.test.ts'
 import { PROJECT, REPO_NAME, pullUrl } from '../fixtures/names.ts'
+import { MOVES } from './moves.mjs'
 
 const KINDS = ['reply', 'retry', 'move']
 const SESSIONS = ['s-1', 's-2']
 const THINGS = [0, 1]
 const DAY = 24 * 3600_000
 const DEAD_PID = 999_999_999
-const DOC = new URL('../../docs/approval-states.md', import.meta.url)
-
-export const MOVES = new Set(
-  [...readFileSync(DOC, 'utf8').split('## Moves')[1].matchAll(/^\| (\S+) \| (\S+) \| (\S+) \|$/gm)].slice(1).map(m => m.slice(1).join(' ')),
-)
-
 const prOf = thing => ({ key: `github.com/${PROJECT}#${70 + thing}`, url: pullUrl(70 + thing), host: 'github.com', project: PROJECT, number: 70 + thing, forge: 'github', repo: REPO_NAME, ref: `#${70 + thing}` })
 
 const pick = fc.nat(7)
@@ -117,7 +112,7 @@ function model() {
   const unsure = new Map()
   const live = () => [...items.values()].filter(i => i.state !== 'gone')
   const move = (item, name, to) => {
-    assert.ok(MOVES.has(`${item.state} ${name} ${to}`), `docs/approval-states.md has no move: ${item.state} ${name} ${to}`)
+    assert.ok(MOVES.has(`${item.state} ${name} ${to}`), `tests/model/moves.mjs has no move: ${item.state} ${name} ${to}`)
     item.state = to
   }
   const nth = n => live()[n % (live().length || 1)]

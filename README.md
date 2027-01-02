@@ -754,7 +754,7 @@ The fake Jira does both through `jiraSaid`. A restart of the computer is covered
 `tests/model` runs random orders of events against the approval code and against a simple version of
 it, and compares them after each step: propose, approve, reject, withdraw, a closed session, a crash,
 a restart, a reboot and the PR watchers. Nothing may be sent twice, lost, or sent without a yes.
-[Approval states](docs/approval-states.md) lists every move, and a move it doesn't list fails. One
+[`moves.mjs`](tests/model/moves.mjs) lists every move between states, and a move it doesn't list fails. One
 half runs the engine in memory, the other a real dominusd in the fake world that it kills part way.
 
 ```bash
