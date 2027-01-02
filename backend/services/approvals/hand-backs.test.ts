@@ -22,7 +22,7 @@ import { watched } from './watched.ts'
 import { watchedRoutes } from './watched-routes.ts'
 
 const PR = { key: 'github.com/jd/gizmo#77', url: pullUrl(77), number: 77, forge: 'github', repo: REPO_NAME, ref: '#77' }
-const WHAT = 'push p1 (feat · Push: 3 commits) approved without 1234567: drop those commits from feat, run everything CI runs, then propose the push again'
+const WHAT = 'push p1 (feat · Push: 3 commits) approved without 1234567: drop those commits from feat, run the checks the change reaches, then propose the push again'
 const AT = 1_000_000
 
 const agent = (o: Partial<Agent> = {}): Agent => ({ id: 's-1', jobId: 'j-1', title: 'Retry payouts', state: 'idle', monitors: [], pane: null, ...o }) as unknown as Agent

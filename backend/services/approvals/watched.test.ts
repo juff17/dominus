@@ -21,7 +21,7 @@ test('a sweep skips a file not named for its id, so it never removes another pro
   assert.equal(existsSync(join(dir, 'b.json')), true, why)
 })
 
-test('an approved move and a push handed back are told to run everything CI runs', t => {
+test('an approved move and a push handed back are told to run the checks the change reaches', t => {
   const dir = mkdtempSync(join(tmpdir(), 'watched-full-check-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const base = { title: 'T', session: 's', pr: { key: 'h/o/r#3' }, status: 'handed', local: 'babysit-PR3' }
@@ -29,7 +29,7 @@ test('an approved move and a push handed back are told to run everything CI runs
   writeFileSync(join(dir, 'b.json'), JSON.stringify({ ...base, id: 'b', kind: 'push', result: { message: 'ok', drop: ['1234567890'] } }))
   const texts = watched(fileStore(dir)).outcomes('h/o/r#3', 's').map(o => o.text)
   assert.equal(texts.length, 2)
-  for (const text of texts) assert.match(text, /run everything CI runs/)
+  for (const text of texts) assert.match(text, /run the checks the change reaches/)
 })
 
 const PR = 'github.com/jd/gizmo#7'

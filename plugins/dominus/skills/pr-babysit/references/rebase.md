@@ -60,8 +60,8 @@ fork's own commits.
      Redo the rebase with their answer.
    - Never use `git rebase --skip`, and never resolve a whole file with
      `--ours` / `--theirs` without reading it.
-6. Verify: check for anything else the rebase broke and run everything CI
-   runs, as SKILL.md says under "Getting changes back to the PR". If something
+6. Verify: check for anything else the rebase broke, and run the checks
+   SKILL.md names under "Getting changes back to the PR". If something
    fails because of the rebase, fix it and run them again. If it fails on the
    base branch as well, say so and don't fix it.
 7. Propose the push (SKILL.md step 6), then brief with the rebase item format in [briefing.md](briefing.md):
