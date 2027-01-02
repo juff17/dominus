@@ -8,6 +8,7 @@ const MUTATION_MINUTES = { proposals: 300 }
 /** @type {readonly Nightly[]} */
 export const NIGHTLY = [
   { name: 'property', run: ['npm', 'run', 'property', '--', '--seed={seed}', '--times=400'], minutes: 45 },
+  { name: 'model', run: ['npm', 'run', 'model', '--', '--seed={seed}', '--times=5'], minutes: 45 },
   { name: 'chaos', run: ['npm', 'run', 'chaos'], minutes: 30 },
   { name: 'soak-api', run: ['scripts/soak.sh', 'api', '10', '--load'], minutes: 120 },
   { name: 'fuzz-gaps', run: ['./test.sh', 'fuzz'], minutes: 20 },
