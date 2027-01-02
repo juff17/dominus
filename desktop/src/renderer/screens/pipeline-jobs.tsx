@@ -7,7 +7,7 @@ import { everySeen } from '../sight.ts'
 import { ReadError } from '../readerror.tsx'
 import { Tone } from '../states.ts'
 import { stageOf } from '../stage-look.ts'
-import { Ages, Ink, RowBox } from '../parts.tsx'
+import { Ages, Ink, RowBox, StateWords } from '../parts.tsx'
 import { Glyph, ICON, Icon } from '../icons.tsx'
 import type { JobLog, Pipeline } from '../../../../backend/services/monitors/api.ts'
 import { ACTIONS, type Ask, type Job, JobCan, JobState, firstOf, groupsOf, idOf, isInList, mustAsk, noLogText, questionOf, refOf, repoOf, timeOf, wordOf } from './pipeline-jobs-model.ts'
@@ -148,7 +148,7 @@ function JobPane({ p, job, acting, now }: { p: Pipeline; job: Job; acting: Actin
           {job.name}
         </h3>
         <Ink class="pj-word" color={color}>
-          {wordOf(job)}
+          <StateWords mark={g}>{wordOf(job)}</StateWords>
         </Ink>
         <span class="mono sub">{timeOf(job, now)}</span>
         <span class="grow" />

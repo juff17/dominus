@@ -7,7 +7,7 @@ import { type Agent, type Note, type ProposalSummary, RunGroup, Screen, State, g
 import { type Got, actOn, useGotCurrent, useGotLast, useGotOn } from '../../endpoints.ts'
 import { countOf } from '../../fold.ts'
 import { plainText } from '../../markdown.ts'
-import { Badge, Check, Ink, Pill, Tag } from '../../parts.tsx'
+import { Badge, Check, Ink, Pill, StateWords, Tag } from '../../parts.tsx'
 import { useSameList } from '../../samelist.ts'
 import { type Look, STATE, Tone, needsYou } from '../../states.ts'
 import { prRef, sameUrl } from '../../../../../backend/core/pr-label.ts'
@@ -33,7 +33,7 @@ import { newestDrawing } from './newest.ts'
 import { PeekKind, type WidgetProps, isOn, optionOf } from './peek.ts'
 import { TicketBoard, needsJira, useCreateTicket } from './ticketboard.tsx'
 import { Button } from '../../button.tsx'
-import { Glyph, Marked } from '../../icons.tsx'
+import { Glyph } from '../../icons.tsx'
 
 const txt = (t: ComponentChildren, tone?: Tone, mono = false) => (
   <Ink class={`ellipsis${mono ? ' mono' : ''}`} tone={tone} color="var(--fg)">
@@ -166,7 +166,7 @@ function Board({ chrome, peek, peeked }: WidgetProps) {
         {lanes.map(([look, list]) => (
           <section key={look.name} aria-label={look.name} class="lane small">
             <h3>
-              <Badge look={look} isSmall />
+              <Badge look={look} isSmall isStill={!list.length} />
               <Pill>{list.length}</Pill>
             </h3>
             <div class="hw-cards">
@@ -283,7 +283,7 @@ const agentsOn = (t: Ticket) => Object.values(t.agents).filter((x): x is string 
 const lookOfTicket = (t: Ticket, a: Agent | undefined): Look => (a ? STATE[a.lane ?? a.state] : agentsOn(t).length ? STATE.ended : STATE.idle)
 function agentCell(t: Ticket, a: Agent | undefined): ComponentChildren {
   const look = lookOfTicket(t, a)
-  return agentsOn(t).length > 0 && txt(<Marked>{`${look.glyph} ${look.name.toLowerCase()}`}</Marked>, look.tone)
+  return agentsOn(t).length > 0 && txt(<><Glyph mark={look.glyph} isLead /><StateWords mark={look.glyph}>{look.name.toLowerCase()}</StateWords></>, look.tone)
 }
 const NO_COLUMNS: readonly Column[] = []
 

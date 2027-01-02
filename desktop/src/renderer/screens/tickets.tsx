@@ -15,6 +15,7 @@ import { ReadError } from '../readerror.tsx'
 import { useSameList } from '../samelist.ts'
 import { type Look, STATE, Tone, lookOf } from '../states.ts'
 import { Glyph, ICON, Marked } from '../icons.tsx'
+import { isMark, splitMarks } from '../marks.ts'
 import { Empty, Search, useClickAway } from '../ui.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { useStatusLine } from './ticket-pr.tsx'
@@ -173,12 +174,10 @@ function TicketOver({ close, children }: { close: () => void; children: Componen
 }
 
 function StatusLine({ line }: { line: Line }) {
-  if (line.role)
-    return (
-      <Badge isSmall tone={line.tone}>
-        <Marked>{line.text}</Marked>
-      </Badge>
-    )
+  if (line.role) {
+    const [mark = '', ...words] = splitMarks(line.text)
+    return isMark(mark) ? <Badge isSmall tone={line.tone} mark={mark}>{words.join('')}</Badge> : <Badge isSmall tone={line.tone}>{line.text}</Badge>
+  }
   return (
     <>
       {line.icon && <JiraIcon path={line.icon} />}

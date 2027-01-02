@@ -250,6 +250,7 @@ table.grid tbody tr:hover { background: var(--hover); }
 .tag > b { font-weight: 600; }
 .chip-edit { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border-radius: var(--radius-sm); background: var(--control); color: var(--fg); font-size: var(--text-sm); }
 .toggle-pill { display: inline-flex; align-items: center; gap: 5px; height: var(--size-control-sm); padding: 0 9px; flex-shrink: 0; border: 0; border-radius: var(--radius-sm); background: transparent; box-shadow: inset 0 0 0 1px var(--border); color: var(--sub); font: 500 var(--text-sm)/1 var(--font-ui); white-space: nowrap; }
+.toggle-pill > .ellipsis { line-height: 1.5; }
 .toggle-pill:hover { color: var(--soft); }
 .toggle-pill[aria-pressed=true] { background: var(--tone-fill, var(--control-hover)); box-shadow: none; color: var(--tone, var(--fg)); }
 .check { display: inline-flex; align-items: center; gap: 7px; color: var(--sub); font-size: var(--text-sm); cursor: pointer; }

@@ -3,7 +3,7 @@ import { useEffect } from 'preact/hooks'
 import { refWord } from '../../../../backend/core/pr-label.ts'
 import { modelName } from '../../../../backend/settings/models.ts'
 import { type Agent, type ProposalSummary, RunGroup, Screen, go, home, pin, useLive } from '../api.ts'
-import { Ago, Badge, GlyphBox, Ink, Pill, Row, Tag } from '../parts.tsx'
+import { Ago, Badge, GlyphBox, Ink, Pill, Row, StateWords, Tag } from '../parts.tsx'
 import { type Look, STATE, Tone } from '../states.ts'
 import { Glyph, ICON, Icon, Marked } from '../icons.tsx'
 import { Empty } from '../ui.tsx'
@@ -141,7 +141,7 @@ function Kid({ k, isAt }: { k: RunKid; isAt: boolean }) {
       </Ink>
       <b class="ellipsis">{memberLabel(k.member)}</b>
       <span class="ellipsis tree-note in-tone" data-tone={!row && look.isUrgent ? Tone.Warn : Tone.Quiet}>
-        {text}
+        <StateWords mark={glyph.glyph}>{text}</StateWords>
       </span>
       <span class="age">{row && <Ago at={at} />}</span>
     </Row>

@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact'
 import { refWord } from '../../../../backend/core/pr-label.ts'
 import { type Agent, type AgentPr, D, MonitorState, type PastMonitor, type ProposalSummary, Screen, go, openAgent, opened, stopMonitor, useLive, useAges } from '../api.ts'
 import { useGotLast } from '../endpoints.ts'
-import { Ago, Badge, Ink, Row, Shimmer } from '../parts.tsx'
+import { Ago, Badge, Ink, Row, Shimmer, StateWords } from '../parts.tsx'
 import { STATE, Tone } from '../states.ts'
 import { Glyph, ICON, Icon, Marked } from '../icons.tsx'
 import type { Mark } from '../marks.ts'
@@ -113,7 +113,7 @@ function MemberRow({ m, isHere }: { m: Member; isHere: boolean }) {
         </Ink>
         <b class="ellipsis grow">{memberLabel(m)}</b>
         <span class="tree-note in-tone" data-tone={isUrgent ? 'warn' : 'quiet'}>
-          {text}
+          <StateWords mark={glyph}>{text}</StateWords>
         </span>
       </Row>
       {watch && agent && <Stop m={watch} owner={nameOf(agent)} />}

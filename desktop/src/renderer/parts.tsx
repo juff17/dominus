@@ -8,7 +8,7 @@ import { tabStep } from './tabstep.ts'
 import { Glyph, ICON } from './icons.tsx'
 import type { Mark } from './marks.ts'
 import { Scrim, autoFocus } from './ui.tsx'
-import { type Look, type Tone, colorOf } from './states.ts'
+import { type Look, STATE, type Tone, colorOf } from './states.ts'
 import { Button, IconButton, type Native, classes } from './button.tsx'
 
 export const CloseButton = ({ label = 'Close', title, onClick, isSmall, isFocused }: { label?: string; title?: string; onClick: () => void; isSmall?: boolean; isFocused?: boolean }) => (
@@ -39,11 +39,13 @@ export const Shimmer = ({ children, class: also = '', isOn = true }: ShimmerProp
   </span>
 )
 
-type BadgeProps = { look?: Pick<Look, 'glyph' | 'tone' | 'name'>; tone?: Tone; mark?: Mark; isSmall?: boolean; title?: string; children?: ComponentChildren }
-export const Badge = ({ look, tone = look?.tone, mark = look?.glyph, isSmall, title, children = look?.name }: BadgeProps) => (
-  <span class={`badge${isSmall ? ' small' : ''}`} data-tone={tone} title={title}>
+export const StateWords = ({ mark, class: also, children }: { mark: Mark | undefined; class?: string; children: string }) => <Shimmer class={also} isOn={mark === STATE.working.glyph}>{children}</Shimmer>
+
+type BadgeProps = { look?: Pick<Look, 'glyph' | 'tone' | 'name'>; tone?: Tone; mark?: Mark; isSmall?: boolean; isStill?: boolean; title?: string; children?: ComponentChildren }
+export const Badge = ({ look, tone = look?.tone, mark = look?.glyph, isSmall, isStill, title, children = look?.name }: BadgeProps) => (
+  <span class={`badge${isSmall ? ' small' : ''}${isStill ? ' still' : ''}`} data-tone={tone} title={title}>
     {mark && <Glyph mark={mark} size={13} />}
-    {mark === '✻' && typeof children === 'string' ? <Shimmer>{children}</Shimmer> : <span class="ellipsis">{children}</span>}
+    {typeof children === 'string' ? <StateWords mark={mark}>{children}</StateWords> : <span class="ellipsis">{children}</span>}
   </span>
 )
 
