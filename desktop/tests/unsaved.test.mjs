@@ -473,6 +473,7 @@ test('New agent: the folder and the other picks come back with the words, and go
   await page.keyboard.press('Escape')
   await newAgent().waitFor({ state: 'detached' })
   await open()
+  await until('the picks back', async () => (await mode.inputValue()) === 'plan')
   assert.deepEqual([await task().inputValue(), await folder.inputValue(), await mode.inputValue()], ['Fix it over there', picked, 'plan'])
   await task().fill('')
   await page.keyboard.press('Escape')
