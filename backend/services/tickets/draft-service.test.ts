@@ -726,7 +726,12 @@ test('discarding a draft stops its writer agent, one that was still starting too
   mid.svc.discard(mid.id)
   go()
   await noted
-  assert.deepEqual(mid.stopped, ['job1', 'job2'])
+  assert.deepEqual(mid.stopped, ['job1', 'job1', 'job2'])
+  const ended = await savedDraft()
+  ended.agents.length = 0
+  ended.tick(60_000)
+  ended.svc.discard(ended.id)
+  assert.deepEqual(ended.stopped, ['job1'], 'a writer no longer listed keeps its job record until it is stopped')
   const own = chatDraft()
   own.svc.discard(own.id)
   assert.deepEqual(own.stopped, [])

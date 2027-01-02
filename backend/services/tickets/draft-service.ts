@@ -445,8 +445,7 @@ export function draftsService(w: DraftWorld) {
     const d = need(id)
     if (d.state === DraftState.Filed) throw new DraftRefused('filed', 'This draft was submitted: it stays in History')
     if (filing.has(id)) throw new DraftRefused('filing', 'This draft is being submitted')
-    const isNew = d.writer && w.now() - d.writer.at < STARTING_MS
-    const job = d.writer?.isSession ? null : (liveWriter(d)?.jobId ?? (isNew ? d.writer?.jobId : null))
+    const job = d.writer?.isSession ? null : (liveWriter(d)?.jobId ?? d.writer?.jobId)
     w.store.remove(id)
     log.info('draft discarded', { id })
     void stopJob(id, job)
