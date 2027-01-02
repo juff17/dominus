@@ -22,8 +22,16 @@ const TEMPORARY = /(?:\/tmp|\/var\/tmp|\/dev\/shm)\/\S*/g
 const HEX = /\b(?=[0-9a-f]*\d)[0-9a-f]{7,}\b/g
 const DIGITS = /\d+/g
 const QUOTES = /["']/g
-const REDIRECT = /^#?[<>]/
+const REDIRECT = /^[#&]?[<>]/
 const ASSIGNS = /^[A-Za-z_]\w*=/
+const INNER = /(?:^|\s)(?:\/[\w./-]{1,60}\/)?(?:ba|z|da|k)?sh\s+(?:-[a-z]*o\s+\w+\s+|--?[a-z]+\s+){0,3}-[a-z]*c\s+(["'])([\s\S]*)\1[^"']*$/
+const WRAPPERS = new Map<string, readonly string[]>([
+  ...['!', '{', 'command', 'do', 'elif', 'else', 'exec', 'if', 'nohup', 'setsid', 'then', 'until', 'while', 'xvfb-run'].map(w => [w, []] as const),
+  ['env', ['-u', '-C']], ['nice', ['-n']], ['stdbuf', ['-i', '-o', '-e']], ['sudo', ['-u', '-g', '--user', '--group']], ['time', ['-f', '-o']], ['timeout', ['-k', '-s', '--kill-after', '--signal']],
+])
+const LIGHT = new Set(['.', '[', '[[', 'break', 'case', 'cat', 'cd', 'continue', 'done', 'echo', 'esac', 'exit', 'export', 'false', 'fi', 'for', 'grep', 'head', 'kill', 'local', 'ls', 'mkdir', 'printf', 'pwd', 'read', 'return', 'set', 'sleep', 'sort', 'source', 'tail', 'tee', 'test', 'trap', 'true', 'uniq', 'unset', 'wait', 'wc', '}'])
+const LOOKS_UP = /^-[vV]$/
+const CONTINUED = /\\\n/g
 
 function withoutHeredocs(text: string): string {
   const lines = text.split('\n')
@@ -42,36 +50,63 @@ function withoutHeredocs(text: string): string {
   return kept.join('\n')
 }
 
-function partsOf(command: string): string[] {
-  const parts: string[] = []
+type Part = { text: string; isRest: boolean }
+
+function partsOf(command: string): Part[] {
+  const parts: Part[] = []
   let part = ''
+  let isRest = false
   let quote = ''
-  for (const c of withoutHeredocs(command.slice(0, MOST_READ)).slice(0, MOST_TEXT)) {
-    if (!quote && ';|&\n()'.includes(c)) {
-      parts.push(part)
+  const text = withoutHeredocs(command.slice(0, MOST_READ)).slice(0, MOST_TEXT).replace(CONTINUED, ' ')
+  for (const [i, c] of text.split('').entries()) {
+    const isRedirect = c === '&' && ('<>'.includes(text[i - 1] ?? ' ') || text[i + 1] === '>')
+    if (!quote && !isRedirect && ';|&\n()'.includes(c)) {
+      parts.push({ text: part, isRest })
       part = ''
+      isRest = c === ')'
       continue
     }
     if (quote === c) quote = ''
     else if (!quote && (c === '"' || c === "'")) quote = c
     part += c
   }
-  return [...parts, part].filter(p => p.trim()).slice(0, MOST_PARTS)
+  return [...parts, { text: part, isRest }].filter(p => p.text.trim()).slice(0, MOST_PARTS)
+}
+
+function unwrapped(all: readonly string[]): string[] {
+  let words = [...all]
+  while (words.length) {
+    const name = words[0].slice(words[0].lastIndexOf('/') + 1)
+    const takesValue = WRAPPERS.get(name)
+    if ((!takesValue && !ASSIGNS.test(words[0])) || (name === 'command' && LOOKS_UP.test(words[1] ?? ''))) break
+    words = words.slice(1)
+    while (takesValue && words[0]?.startsWith('-')) words = words.slice(takesValue.includes(words[0]) ? 2 : 1)
+    if (name === 'timeout') words = words.slice(1)
+  }
+  return words
 }
 
 function wordsOf(part: string): string[] {
   const words = part.replace(WORKTREE, '').replace(TEMPORARY, 'TMP').replace(HEX, '#').replace(DIGITS, '#').replace(QUOTES, '').split(/\s+/).filter(w => w && !REDIRECT.test(w)).slice(0, MOST_WORDS)
-  const first = words.findIndex(w => !ASSIGNS.test(w))
-  return first < 0 ? [] : words.slice(first)
+  return unwrapped(words)
+}
+
+function opened({ text, isRest }: Part): string[] {
+  const inner = isRest ? null : INNER.exec(text)
+  return inner && !wordsOf(text.slice(0, inner.index)).length ? partsOf(inner[2]).map(p => p.text) : [text]
+}
+
+function commandsIn(text: string): string[][] {
+  const all = partsOf(text).flatMap(opened).slice(0, MOST_PARTS).map(wordsOf).filter(w => w.length)
+  const telling = all.filter(w => !LIGHT.has(w[0]))
+  return telling.length ? telling : all
 }
 
 const keyOf = (...names: (string | number)[]): string => createHash('sha256').update(names.join('\0')).digest('base64url').slice(0, 12)
 
 const repoOf = (cwd: string): string => cwd.replace(/\/\.claude\/worktrees\/[^/]+.*/, '')
 
-function keysOf(part: string, repo: string): string[] {
-  const words = wordsOf(part)
-  if (!words.length) return []
+function keysOf(words: readonly string[], repo: string): string[] {
   const plain = words.filter(w => !w.startsWith('-'))
   const levels = [words.slice(0, 1), words.slice(0, 2), words.slice(0, 3), plain.slice(0, 3), words]
   return levels.flatMap((l, i) => [keyOf(i, l.join(' ')), keyOf(repo, i, l.join(' '))])
@@ -107,7 +142,7 @@ export function costBook(kept: unknown = {}): CostBook {
     seen.set(key, [heavy * FADE + (isHeavy ? 1 : 0), runs * FADE + 1, isHeavy ? mixed(cores, cost.cores) : cores, isHeavy ? Math.max(cost.memory, mixed(memory, cost.memory)) : memory])
   }
 
-  const partKeys = (command: string, cwd: string): string[][] => partsOf(command).map(p => keysOf(p, repoOf(cwd))).filter(k => k.length)
+  const partKeys = (command: string, cwd: string): string[][] => commandsIn(command).map(words => keysOf(words, repoOf(cwd)))
   const likeliest = <T extends { guess: Guess }>(all: readonly T[]): T | undefined => all.reduce<T | undefined>((a, b) => (a && a.guess.chance > b.guess.chance ? a : b), undefined)
   const guessed = (command: string, cwd: string) => partKeys(command, cwd).map(keys => ({ keys, guess: guessPart(keys) }))
 

@@ -52,6 +52,47 @@ test('in a chain only the likeliest part is blamed, so cd and tail stay light', 
   assert.equal(isHeavy(book, 'FORCE=1 make check; echo done'), true)
 })
 
+test('a heavy command is known inside what only runs it, and learned through it', () => {
+  const wrapped = [
+    'timeout 60 make check', 'timeout -k 5 -s KILL 1m make check', 'timeout --signal KILL 60 make check', '/usr/bin/time -p make check', 'nice -n 10 make check', 'sudo -u ci make check', 'env -u HOME CI=1 make check', 'nohup make check', 'command make check', 'exec make check', 'setsid make check', 'stdbuf -o L make check', 'xvfb-run -a make check',
+    'for i in 1 2; do make check; done', 'if make check; then echo ok; fi', 'while ! make check; do sleep 1; done', '{ make check; }', 'until make check; do sleep 1; done', 'if false; then exit; elif make check; then exit; else exit; fi', 'if false; then exit; else make check; fi', 'timeout 60 \\\n  make check',
+    'bash -c "make check"', "sh -c 'cd app && make check'", '/bin/bash -l -c "make check" 2>&1', 'bash -euo pipefail -c "make check"', 'bash --login -c "make check"', '(cd app) && bash -c "make check"', 'timeout 60 bash -lc "make check"', 'env CI=1 timeout 60 nice make check',
+  ]
+  const book = taught([['make check', true]])
+  for (const c of wrapped) {
+    assert.equal(isHeavy(book, c), true, c)
+    assert.equal(isHeavy(taught([[c, true]]), 'make check'), true, `learned from ${c}`)
+  }
+})
+
+test('a wrapper is not blamed for what it ran, and a command run elsewhere is its own', () => {
+  const book = taught([['timeout 60 make check', true], ['bash -c "make check"', true]], 5)
+  for (const c of ['timeout 60 git status', 'bash -c "git status"', 'bash deploy.sh', 'docker exec web sh -c "make check"', 'docker exec $(docker ps -qf name=web) sh -c "make check"', 'docker exec web \\\n  sh -c "make check"', 'command -v make', 'command -V make', 'ssh host bash -c "make check"', 'timeout 60', 'echo bash -c "make check"']) assert.equal(isHeavy(book, c), false, c)
+})
+
+test('small shell commands take no blame beside another command, and are learned when alone', () => {
+  const small = [
+    '. ./env', '[ -f a ]', '[[ -f a ]]', 'break', 'case a in', 'cat a', 'cd /srv', 'continue', 'done', 'echo done', 'esac', 'exit 1', 'export A=1', 'false', 'fi', 'for i in 1 2', 'grep x', 'head -5', 'kill 1', 'local a', 'ls', 'mkdir a', 'printf x', 'pwd', 'read a', 'return 1', 'set -e',
+    'sleep 1', 'sort', 'source a', 'tail -5', 'tee a', 'test -f a', 'trap x EXIT', 'true', 'uniq', 'unset A', 'wait', 'wc -l',
+  ]
+  for (const c of small) {
+    const book = taught([[`./slow; ${c}`, true]])
+    assert.equal(isHeavy(book, './slow'), true, c)
+    assert.equal(isHeavy(book, c), false, c)
+    assert.equal(isHeavy(taught([[c, true]]), c), true, `${c} alone`)
+  }
+})
+
+test('a redirect is no command of its own and takes no blame', () => {
+  for (const c of ['make check 2>&1', 'make check &> out.txt', 'make check >& out.txt', 'make check 2>&1 | tail -5']) {
+    const book = taught([[c, true]])
+    assert.equal(isHeavy(book, 'make check'), true, c)
+    assert.equal(isHeavy(book, 'git status 2>&1'), false, c)
+  }
+  for (const c of ['make check 2>&1', 'make check &>out.txt', 'make check >out.txt']) assert.deepEqual(taught([[c, true]]).saved(), taught([['make check', true]]).saved(), c)
+  assert.equal(isHeavy(taught([['make check', true]]), 'sleep 1 & make check'), true)
+})
+
 test('words in quotes or a heredoc are not commands', () => {
   const book = taught([['make check', true]])
   assert.equal(isHeavy(book, 'echo "first; make check"'), false)
@@ -66,7 +107,7 @@ test('what only looks like a heredoc hides no command', () => {
 
 test('a command made to be slow to read is read at once', () => {
   const spent = cpuMs(() => {
-    for (const c of [`: <<${'a'.repeat(9000)}${'\n'.repeat(10_000)}`, '/'.repeat(20_000), `${'<<a '.repeat(5000)}`, `${'<<a\n'.repeat(5000)}a`]) costBook().guess(c, REPO)
+    for (const c of [`: <<${'a'.repeat(9000)}${'\n'.repeat(10_000)}`, '/'.repeat(20_000), `${'<<a '.repeat(5000)}`, `${'<<a\n'.repeat(5000)}a`, 'timeout '.repeat(5000), `${'bash -c "'.repeat(3000)}`, `sh -c "${'\' '.repeat(3000)}`, `sh -c '${'" ; '.repeat(3000)}'`, ' /a'.repeat(7000)]) costBook().guess(c, REPO)
   })
   assert.ok(spent < 1000, `${spent} ms`)
 })
