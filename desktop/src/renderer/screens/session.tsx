@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { modelName } from '../../../../backend/settings/models.ts'
 import { type Agent, First, home, messageOf, Need, pin, popped, useLive, useNav, useOnce, usePinned } from '../api.ts'
 import { useAdjust, useRetry, useSync } from '../effects.ts'
 import { Ages, Check, Tabs } from '../parts.tsx'
@@ -361,10 +360,6 @@ function Details({ a, ended }: { a: Agent; ended: boolean }) {
           </span>
           <span>{ctx}% used</span>
         </dd>
-        <dt class="sub">Model</dt>
-        <dd>{a.model ? modelName(a.model) : 'Default'}</dd>
-        <dt class="sub">Runs</dt>
-        <dd>{a.where || a.kind}</dd>
         <dt class="sub">Folder</dt>
         <dd class="mono" title={home(a.cwd)}>
           {home(a.worktree ? a.cwd.split('/.claude/worktrees/')[0] : a.cwd)}
