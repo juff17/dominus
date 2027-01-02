@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { historyEntry, isLongSettled, mayBePosted } from './settled.ts'
+import { historyEntry, isLongSettled, mayBeSent } from './settled.ts'
 import type { Stored } from './types.ts'
 
 const DAY = 24 * 3600_000
@@ -19,15 +19,16 @@ test('a comment’s place is the same whatever it says, so a new wording is seen
   assert.deepEqual(['general:0123456789ab', 'comment:src/a.ts:3:0123456789ab', 'reply:rc:0123456789ab', 'general:01234'].map(placeOf), ['general', 'comment:src/a.ts:3', 'reply:rc:0123456789ab', 'general:01234'])
 })
 
-test('a post may be there already when the last try at that place on that PR got no clear answer', () => {
+test('a post or a job run may have gone out already when the last try at that place on that PR got no clear answer', () => {
   const sent = (more: object = {}) => ({ kind: 'reply', pr: PR.key, place: 'reply:rc:1', ok: false, isUnsure: true, ...more })
   const p = stored({ status: 'pending' })
-  assert.equal(mayBePosted(p, [sent()]), true)
-  assert.equal(mayBePosted(p, [sent(), sent({ isUnsure: false })]), true, 'a sure failure says nothing about the one before')
-  assert.equal(mayBePosted(p, [sent(), sent({ ok: true, isUnsure: false })]), false)
-  assert.equal(mayBePosted(p, []), false)
-  for (const other of [{ kind: 'resolve' }, { pr: 'github.com/jd/gizmo#78' }, { place: 'reply:rc:2' }]) assert.equal(mayBePosted(p, [sent(other)]), false, JSON.stringify(other))
-  assert.equal(mayBePosted(stored({ kind: 'retry' }), [sent({ kind: 'retry' })]), false, 'a retry posts nothing')
+  assert.equal(mayBeSent(p, [sent()]), true)
+  assert.equal(mayBeSent(p, [sent(), sent({ isUnsure: false })]), true, 'a sure failure says nothing about the one before')
+  assert.equal(mayBeSent(p, [sent(), sent({ ok: true, isUnsure: false })]), false)
+  assert.equal(mayBeSent(p, []), false)
+  for (const other of [{ kind: 'resolve' }, { pr: 'github.com/jd/gizmo#78' }, { place: 'reply:rc:2' }]) assert.equal(mayBeSent(p, [sent(other)]), false, JSON.stringify(other))
+  const again = (kind: string) => mayBeSent(stored({ kind }), [sent({ kind })])
+  assert.deepEqual(['reply', 'comment', 'general', 'resolve', 'jira', 'retry', 'manual', 'deploy', 'push', 'open', 'move'].map(again), [true, true, true, true, true, true, true, true, false, false, false])
 })
 
 test('what is over is forgotten a week after it settled, and what can still be tried is kept', () => {
