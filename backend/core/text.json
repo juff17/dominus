@@ -450,7 +450,7 @@
         "sub": "How new agents, todos and ticket workers plan, build and check their work. Pick one of yours to use it in place of Dominus’s. New agent can pick another for one agent."
       },
       "hub.limitLoad": {
-        "label": "Limit agents’ load",
+        "label": "Limit agents’ load (experimental)",
         "sub": "Many agents running tests or builds at once can slow your computer down. This needs Linux with systemd 252 or later\n**On**: agents together use at most 85% of your processor and 80% of your memory. Dominus learns which commands are heavy, in any language, and they take turns. Quick commands start at once\n**Off**: agents use as much as they ask for"
       },
       "hub.restartStopped": {
