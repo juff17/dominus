@@ -1,6 +1,6 @@
 import * as z from 'zod'
 import { type Api, RESULT, filled, from0, image } from '../../server/endpoint.ts'
-import { ChatItem, Question, Subagent, Task } from './items.ts'
+import { BackgroundCommand, ChatItem, Question, Subagent, Task } from './items.ts'
 
 const MOST_CHARS = 100_000
 
@@ -61,6 +61,7 @@ export const CHAT_API = {
           problem: z.string().describe('Why the conversation can’t be read, or empty'),
           tasks: z.array(Task).describe('The agent’s own task list, in order. A new list takes the place of one that is all done'),
           agents: z.array(Subagent).describe('The subagents that work now, and the ones started since your last message'),
+          commands: z.array(BackgroundCommand).describe('Commands and monitors that still run in the background'),
           mode: z.string().describe('The permission mode, such as auto, or empty when unknown'),
           isWatched: z.boolean().describe('For the next 15 seconds, GET /v1/events?changes=true names this read as out of date whenever the conversation changes. Without changes=true it never does. Asking again starts them over. When false, only asking tells'),
         }),

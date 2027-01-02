@@ -41,6 +41,10 @@
 .chat-tasks .doing { font-weight: 500; }
 .chat-tasks .done { color: var(--sub); }
 .chat-all { margin: 2px 4px; }
+.chat-commands { margin: 0; padding: 0; list-style: none; }
+.chat-commands .chat-tool.chat-tool:hover { background: none; }
+.chat-limit { border: 1px solid var(--warn-line); }
+.chat-limit b { display: block; font-weight: 600; }
 .chat-subhead { flex-shrink: 0; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-bottom: 1px solid var(--hairline); }
 .chat-subhead h2 { font-size: var(--text-md); font-weight: 600; }
 .chat-out { margin: 0; max-height: 320px; padding: 8px 12px 10px 35px; background: var(--sunken); font: var(--text-sm)/18px var(--font-mono); color: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; }

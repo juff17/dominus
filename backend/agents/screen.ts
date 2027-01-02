@@ -147,9 +147,9 @@ export function questionOn(screen: string): ScreenQuestion | null {
 
 const LIMIT_FOOTER_LINES = 8
 const LIMIT_LINE = /^\s*[▲△⚠]?\s*Usage limit reached\b/i
-const CONTINUING_LINE = /^\s*(Continuing automatically\b.*)$/i
-const CONTINUING_OPEN = /\b(?:automatically|at|in)$/i
-const CONTINUING_WAIT = /^Continuing automatically\s+(?:at|in)\s+\S/i
+const CONTINUING_LINE = /^\s*(Continuing (?:automatically|shortly)\b.*)$/i
+const CONTINUING_OPEN = /\b(?:automatically|at|in|on|when)$/i
+const CONTINUING_WAIT = /^Continuing (?:shortly\b|automatically\s+(?:at|in|on|when)\s+\S)/i
 const HINT_START = /^(?:esc to cancel|\/usage-credits)\b/i
 
 export function limitOn(screen: string): string | null {

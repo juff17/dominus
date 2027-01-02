@@ -1,16 +1,16 @@
-import type { ChatItem, Subagent, Task } from '../../../../../backend/services/chat/items.ts'
+import type { BackgroundCommand, ChatItem, Subagent, Task } from '../../../../../backend/services/chat/items.ts'
 import { SubagentState, TaskState, isUnfinished } from '../../../../../backend/services/chat/kinds.ts'
 import type { Got } from '../../endpoints.ts'
 
 export type Page = Got<'GET /v1/agents/{agentId}/chat'>
 export type ToolItem = Extract<ChatItem, { kind: 'tool' }>
-export type Talk = { version: string; items: readonly ChatItem[]; hasOlder: boolean; running: readonly ChatItem[]; queued: readonly { text: string; images: number }[]; tasks: readonly Task[]; agents: readonly Subagent[]; mode: string }
+export type Talk = { version: string; items: readonly ChatItem[]; hasOlder: boolean; running: readonly ChatItem[]; queued: readonly { text: string; images: number }[]; tasks: readonly Task[]; agents: readonly Subagent[]; commands: readonly BackgroundCommand[]; mode: string }
 export type Block = { kind: 'agents'; n: number; agents: readonly Subagent[] } | { kind: 'tools'; n: number; tools: readonly ToolItem[] } | { kind: 'item'; n: number; item: Exclude<ChatItem, ToolItem> } | { kind: 'asked'; n: number; tool: ToolItem }
 
-export const NO_TALK: Talk = { version: '', items: [], hasOlder: false, running: [], queued: [], tasks: [], agents: [], mode: '' }
+export const NO_TALK: Talk = { version: '', items: [], hasOlder: false, running: [], queued: [], tasks: [], agents: [], commands: [], mode: '' }
 
 export function merged(was: Talk, page: Page): Talk {
-  const rest = { version: page.version, running: page.running, queued: page.queued, tasks: page.tasks, agents: page.agents, mode: page.mode }
+  const rest = { version: page.version, running: page.running, queued: page.queued, tasks: page.tasks, agents: page.agents, commands: page.commands, mode: page.mode }
   if (page.isWhole) return { ...rest, items: page.items, hasOlder: page.hasOlder }
   if (!page.items.length) return { ...rest, items: was.items, hasOlder: was.hasOlder }
   const byPlace = new Map(was.items.map(i => [i.n, i]))
@@ -66,7 +66,7 @@ export const workingFirst = (agents: readonly Subagent[]): Subagent[] => [...inS
 
 const stopped = (x: Subagent): Subagent => (isUnfinished(x.state) ? { ...x, state: SubagentState.Stopped } : x)
 
-export const halted = (talk: Talk): Talk => ({ ...talk, agents: talk.agents.map(stopped), items: talk.items.map(i => (i.kind === 'tool' && i.agent ? { ...i, agent: stopped(i.agent) } : i)) })
+export const halted = (talk: Talk): Talk => ({ ...talk, commands: [], agents: talk.agents.map(stopped), items: talk.items.map(i => (i.kind === 'tool' && i.agent ? { ...i, agent: stopped(i.agent) } : i)) })
 
 export function latestOf(talk: Talk, x: Subagent): Subagent {
   const item = talk.items.find(i => i.kind === 'tool' && i.agent?.id === x.id)
@@ -132,3 +132,13 @@ export const givenOf = (p: Picked): { picks: number[]; other: string } => ({ pic
 
 const MODE_NAMES: Record<string, string> = { default: 'Asks first', auto: 'Auto mode', acceptEdits: 'Accepts edits', plan: 'Plan mode', bypassPermissions: 'No permission checks', dontAsk: 'Never asks' }
 export const modeName = (mode: string): string => MODE_NAMES[mode] ?? ''
+
+export type Limit = { n: number; title: string; resets: string }
+
+export function limitOf(items: readonly ChatItem[]): Limit | null {
+  const last = items.findLast(i => i.kind !== 'notice' || i.isLimit === true)
+  if (last?.kind !== 'notice') return null
+  const window = /hit your (?:([\w-]+) )?limit/i.exec(last.text)?.[1] ?? 'usage'
+  const resets = /\bresets? (.+?)\.?$/i.exec(last.text.trim())?.[1] ?? ''
+  return { n: last.n, title: `${window[0].toUpperCase()}${window.slice(1)} limit reached`, resets: resets && `Resets ${resets}.` }
+}

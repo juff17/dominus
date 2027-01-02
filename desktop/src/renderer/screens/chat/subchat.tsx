@@ -7,10 +7,11 @@ import { ICON } from '../../icons.tsx'
 import { Badge } from '../../parts.tsx'
 import { STATE } from '../../states.ts'
 import { Empty } from '../../ui.tsx'
+import { LimitBox } from './ask.tsx'
 import { useLasted } from './agents.tsx'
 import { Flow } from './flow.tsx'
 import { Blocks, LiveLine } from './items.tsx'
-import { blocksOf, halted, keptFrom, latestOf, openGroup } from './model.ts'
+import { blocksOf, halted, keptFrom, latestOf, limitOf, openGroup } from './model.ts'
 import { useTalk } from './talk.ts'
 
 type SubChatProps = { a: Agent; x: Subagent; isShown: boolean; isLive: boolean; ended: boolean; back: string; onBack: () => void }
@@ -24,6 +25,7 @@ export function SubChat({ a, x, isShown, isLive, ended, back, onBack }: SubChatP
   const blocks = useMemo(() => blocksOf([...talk.items, ...talk.running]), [talk])
   const from = useMemo(() => keptFrom(blocks), [blocks])
   const latest = openGroup(blocks, isBusy)
+  const limit = isBusy ? null : limitOf(talk.items)
   const nested = opened && <SubChat key={opened.id} a={a} x={latestOf(talk, opened)} isShown={isShown} isLive={isLive} ended={ended} back="Back" onBack={() => setOpened(null)} />
   return (
     <>
@@ -43,6 +45,7 @@ export function SubChat({ a, x, isShown, isLive, ended, back, onBack }: SubChatP
           {isBusy && <LiveLine since={x.startedAt} doing={x.doing} />}
         </Flow>
         <div class="chat-foot">
+          {limit && <LimitBox limit={limit} />}
           <div class="chat-says">You can read this but not write in it. It reports to the agent that started it.</div>
         </div>
       </div>

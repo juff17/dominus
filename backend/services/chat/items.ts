@@ -25,6 +25,11 @@ export type Subagent = z.output<typeof Subagent>
 export const Task = z.object({ id: z.string(), text: z.string(), state: z.enum(TaskState) }).meta({ id: 'ChatTask' })
 export type Task = z.output<typeof Task>
 
+export const BackgroundCommand = z
+  .object({ id: z.string(), name: z.string().describe('What the agent says it is for, or else the command'), command: z.string().describe('Its first line, or empty'), startedAt: at })
+  .meta({ id: 'ChatBackgroundCommand' })
+export type BackgroundCommand = z.output<typeof BackgroundCommand>
+
 export const ChatItem = z
   .discriminatedUnion('kind', [
     z.object({ kind: z.literal(ItemKind.You), n, at, text: z.string(), command: z.string().describe('The skill or command it ran, such as /dominus:check, or empty'), images: z.int() }),

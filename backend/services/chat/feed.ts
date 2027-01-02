@@ -9,8 +9,9 @@ import { withoutImagesLine } from '../../core/images.ts'
 import { errorMessage, logger, warnOnce } from '../../core/log.ts'
 import { CLAUDE_DIR } from '../../core/paths.ts'
 import { t } from '../../core/text.ts'
+import { backgroundNow } from './background.ts'
 import { type Entry, type Feed, type Talker, type ToolItem, type Prompt, agentsNow, hearLines, newFeed, runningIn, unanswered, unsend } from './hear.ts'
-import type { ChatItem, Subagent, Task } from './items.ts'
+import type { BackgroundCommand, ChatItem, Subagent, Task } from './items.ts'
 import { ItemKind, ToolState } from './kinds.ts'
 import { type Subagents, readSubagents, subagentOf } from './subagents.ts'
 import { taskList } from './tasks.ts'
@@ -24,7 +25,7 @@ const PAGE = 80
 const AT_ONCE = 4
 
 type Asked = { since?: string; before?: number }
-type Page = { version: string; isWhole: boolean; items: ChatItem[]; hasOlder: boolean; running: ToolItem[]; queued: { text: string; images: number }[]; tasks: Task[]; agents: Subagent[]; mode: string; problem: string }
+type Page = { version: string; isWhole: boolean; items: ChatItem[]; hasOlder: boolean; running: ToolItem[]; queued: { text: string; images: number }[]; tasks: Task[]; agents: Subagent[]; commands: BackgroundCommand[]; mode: string; problem: string }
 type Speaker = Pick<Agent, 'id' | 'cwd' | 'coder' | 'startedAt'>
 type Talk = { id: string; since: number; subs: Subagents; talker: Talker; run: string; file: string; size: number; base: number; isAll: boolean; feed: Feed; slimTo: number; problem: string; turn: Promise<unknown>; rest: Promise<void> | null }
 
@@ -37,7 +38,7 @@ export type Feeds = {
   unsend: (a: Speaker, n: number) => Promise<void>
 }
 
-const NOTHING: Page = { version: '', isWhole: true, items: [], hasOlder: false, running: [], queued: [], tasks: [], agents: [], mode: '', problem: '' }
+const NOTHING: Page = { version: '', isWhole: true, items: [], hasOlder: false, running: [], queued: [], tasks: [], agents: [], commands: [], mode: '', problem: '' }
 
 async function hearTo(f: Feed, file: number, size: number): Promise<void> {
   for await (const { lines, end } of linesFrom(file, f.end, size)) {
@@ -97,7 +98,7 @@ async function watchSubagents({ feed: f, talker, subs, since }: Talk): Promise<v
   }
 }
 
-const told = (f: Feed): string => JSON.stringify([f.queued, f.mode, runningIn(f), taskList(f.tasks), agentsNow(f)])
+const told = (f: Feed): string => JSON.stringify([f.queued, f.mode, runningIn(f), taskList(f.tasks), agentsNow(f), [...f.background.keys()]])
 
 async function replace(talk: Talk, now: Feed): Promise<boolean> {
   const was = talk.feed
@@ -115,9 +116,9 @@ async function replace(talk: Talk, now: Feed): Promise<boolean> {
   return now.rev !== was.rev
 }
 
-function pageOf({ run, isAll, feed: f, problem }: Talk): Omit<Page, 'items' | 'isWhole'> {
+function pageOf({ run, isAll, feed: f, problem, since }: Talk): Omit<Page, 'items' | 'isWhole'> {
   const queued = f.queued.filter(q => typedText(q) !== null).map(q => withoutImagesLine(withoutPasteTags(q).trim()))
-  return { version: `${run}:${f.rev}`, hasOlder: !isAll, running: [...f.started.values()], queued, tasks: taskList(f.tasks), agents: agentsNow(f), mode: f.mode, problem }
+  return { version: `${run}:${f.rev}`, hasOlder: !isAll, running: [...f.started.values()], queued, tasks: taskList(f.tasks), agents: agentsNow(f), commands: backgroundNow(f.background, since, Date.now()), mode: f.mode, problem }
 }
 
 function latest(talk: Talk, since: string | undefined): Page {
