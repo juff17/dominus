@@ -41,7 +41,7 @@ import {
   saveByAgent,
   seen,
   startFiling,
-  withWriter, DraftState,
+  withWriter, writersOf, DraftState,
 } from './drafts.ts'
 import { fieldValue, refusedFields } from '../../clients/jira/field-values.ts'
 import { missingRequired } from '../../clients/jira/jira-writer.ts'
@@ -445,10 +445,10 @@ export function draftsService(w: DraftWorld) {
     const d = need(id)
     if (d.state === DraftState.Filed) throw new DraftRefused('filed', 'This draft was submitted: it stays in History')
     if (filing.has(id)) throw new DraftRefused('filing', 'This draft is being submitted')
-    const job = d.writer?.isSession ? null : (liveWriter(d)?.jobId ?? d.writer?.jobId)
+    const jobs = new Set([...writersOf(d).map(l => l.jobId), d.writer?.isSession ? undefined : liveWriter(d)?.jobId])
     w.store.remove(id)
     log.info('draft discarded', { id })
-    void stopJob(id, job)
+    for (const job of jobs) void stopJob(id, job)
     return d
   }
 
